@@ -1,6 +1,7 @@
+mod app;
+mod store;
 mod stream;
-mod viewer;
 
 fn main() -> std::io::Result<()> {
-    viewer::main()
+    app::main()
 }

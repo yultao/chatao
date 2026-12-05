@@ -1,6 +1,9 @@
 use std::io::stdout;
+use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::{Duration, Instant};
+
+use crate::store;
 
 use crate::stream;
 
@@ -37,7 +40,7 @@ pub fn main() -> std::io::Result<()> {
         PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES),
     );
 
-    let app_result = App::new().run(&mut terminal);
+    let app_result = App::open().run(&mut terminal);
 
     let _ = execute!(stdout(), PopKeyboardEnhancementFlags, DisableMouseCapture);
     ratatui::restore();
@@ -51,7 +54,7 @@ enum Focus {
     Prompt,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Role {
     You,
     Ai,
@@ -133,6 +136,8 @@ struct App {
     models_rx: Option<Receiver<Result<Vec<stream::RemoteModel>, String>>>,
     chat: Option<ChatStream>,
     hits: Hits,
+    /// `None` in tests so they never read or write `~/.chatao`.
+    store_path: Option<PathBuf>,
 }
 
 impl App {
@@ -154,7 +159,15 @@ impl App {
             models_rx: None,
             chat: None,
             hits: Hits::default(),
+            store_path: None,
         }
+    }
+
+    fn open() -> Self {
+        let mut app = Self::new();
+        app.store_path = store::default_path();
+        app.restore();
+        app
     }
 
     fn run(&mut self, terminal: &mut DefaultTerminal) -> std::io::Result<()> {
@@ -180,6 +193,7 @@ impl App {
                 last_tick = Instant::now();
             }
         }
+        self.save_store();
         Ok(())
     }
 
@@ -200,16 +214,10 @@ impl App {
         }
 
         let sidebar = sidebar_width(body.width);
-        let [conversations, main] = Layout::horizontal([
-            Constraint::Length(sidebar),
-            Constraint::Fill(1),
-        ])
-        .areas(body);
-        let [chat, prompt] = Layout::vertical([
-            Constraint::Fill(1),
-            Constraint::Length(BOX_HEIGHT),
-        ])
-        .areas(main);
+        let [conversations, main] =
+            Layout::horizontal([Constraint::Length(sidebar), Constraint::Fill(1)]).areas(body);
+        let [chat, prompt] =
+            Layout::vertical([Constraint::Fill(1), Constraint::Length(BOX_HEIGHT)]).areas(main);
         self.render_conversations(frame, conversations);
         self.render_chat(frame, chat);
         self.render_prompt(frame, prompt);
@@ -309,7 +317,11 @@ impl App {
     }
 
     fn help_line(&self) -> Line<'static> {
-        let streaming = if self.chat.is_some() { " │ Streaming" } else { "" };
+        let streaming = if self.chat.is_some() {
+            " │ Streaming"
+        } else {
+            ""
+        };
         Line::from(Span::styled(
             format!(
                 " Tab: Focus │ Ctrl+G: Model │ Ctrl+N: New │ ↑↓: Select │ Shift+Enter: New line │ Enter: Send │ Ctrl+C: Quit{streaming} "
@@ -536,11 +548,7 @@ impl App {
     }
 
     fn cycle_focus(&mut self, forward: bool) {
-        let order = [
-            Focus::Conversations,
-            Focus::Chat,
-            Focus::Prompt,
-        ];
+        let order = [Focus::Conversations, Focus::Chat, Focus::Prompt];
         let current = order
             .iter()
             .position(|focus| *focus == self.focus)
@@ -745,6 +753,7 @@ impl App {
             conversation.cursor = 0;
             conversation.stick = true;
         }
+        self.save_store();
         if !self.live {
             return;
         }
@@ -782,6 +791,7 @@ impl App {
         self.conversations.push(Conversation::new(id));
         self.active = self.conversations.len() - 1;
         self.focus = Focus::Prompt;
+        self.save_store();
     }
 
     fn move_conversation(&mut self, next: bool) {
@@ -843,9 +853,6 @@ impl App {
                 Ok(stream::StreamMsg::Delta(text)) => {
                     self.append_reply(chat.conversation, chat.message, &text);
                 }
-                Ok(stream::StreamMsg::Context(_)) => {
-                    // Tool payloads and the repeated history stay off the transcript.
-                }
                 Ok(stream::StreamMsg::Error(text)) => {
                     self.append_reply(chat.conversation, chat.message, &text);
                     finished = true;
@@ -858,9 +865,84 @@ impl App {
                 }
             }
         }
-        if !finished {
+        if finished {
+            self.save_store();
+        } else {
             self.chat = Some(chat);
         }
+    }
+
+    fn restore(&mut self) {
+        let Some(path) = self.store_path.clone() else {
+            return;
+        };
+        let Some(snapshot) = store::load(&path) else {
+            return;
+        };
+        if snapshot.conversations.is_empty() {
+            return;
+        }
+        self.conversations = snapshot
+            .conversations
+            .into_iter()
+            .map(|saved| Conversation {
+                id: saved.id,
+                title: saved.title,
+                messages: saved
+                    .messages
+                    .into_iter()
+                    .map(|message| Message {
+                        role: match message.role.as_str() {
+                            "assistant" => Role::Ai,
+                            _ => Role::You,
+                        },
+                        content: message.content,
+                        speaker: message.speaker,
+                        sent_at: message.sent_at,
+                    })
+                    .collect(),
+                input: saved.input,
+                cursor: saved.cursor,
+                chat_scroll: 0,
+                stick: true,
+            })
+            .collect();
+        self.next_conversation = snapshot.next_id.max(1);
+        self.active = snapshot.active.min(self.conversations.len() - 1);
+    }
+
+    fn save_store(&self) {
+        let Some(path) = &self.store_path else {
+            return;
+        };
+        let snapshot = store::Snapshot {
+            next_id: self.next_conversation,
+            active: self.active,
+            conversations: self
+                .conversations
+                .iter()
+                .map(|conversation| store::Conversation {
+                    id: conversation.id,
+                    title: conversation.title.clone(),
+                    input: conversation.input.clone(),
+                    cursor: conversation.cursor,
+                    messages: conversation
+                        .messages
+                        .iter()
+                        .map(|message| store::Message {
+                            role: match message.role {
+                                Role::You => "user".to_string(),
+                                Role::Ai => "assistant".to_string(),
+                            },
+                            content: message.content.clone(),
+                            speaker: message.speaker.clone(),
+                            sent_at: message.sent_at.clone(),
+                        })
+                        .collect(),
+                })
+                .collect(),
+        };
+        let _ = store::save(path, &snapshot);
     }
 
     fn append_reply(&mut self, conversation: usize, message: usize, text: &str) {
@@ -924,9 +1006,7 @@ impl App {
 /// readable without crowding the chat.
 fn sidebar_width(total: u16) -> u16 {
     let preferred = total.saturating_mul(3) / 10;
-    preferred
-        .clamp(22, 40)
-        .min(total.saturating_sub(24))
+    preferred.clamp(22, 40).min(total.saturating_sub(24))
 }
 
 fn conversation_title(text: &str) -> String {
@@ -988,8 +1068,7 @@ fn wrap_body(text: &str, width: usize) -> Vec<Line<'static>> {
         let mut current = String::new();
         for word in words {
             let gap = if current.is_empty() { 0 } else { 1 };
-            if !current.is_empty() && current.chars().count() + gap + word.chars().count() > width
-            {
+            if !current.is_empty() && current.chars().count() + gap + word.chars().count() > width {
                 lines.push(Line::from(current));
                 current = word.to_string();
             } else {
@@ -1060,10 +1139,7 @@ fn prompt_cursor_line(line: &str, column: usize, prefix: &str) -> Line<'static> 
     let mut spans = vec![Span::raw(prefix.to_string()), Span::raw(before)];
     match under {
         Some(ch) => {
-            spans.push(Span::styled(
-                ch.to_string(),
-                Style::new().bg(CYAN).fg(VOID),
-            ));
+            spans.push(Span::styled(ch.to_string(), Style::new().bg(CYAN).fg(VOID)));
             spans.push(Span::raw(after));
         }
         None => spans.push(Span::styled(" ", Style::new().bg(CYAN).fg(VOID))),
@@ -1074,9 +1150,9 @@ fn prompt_cursor_line(line: &str, column: usize, prefix: &str) -> Line<'static> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ratatui::Terminal;
     use ratatui::backend::TestBackend;
     use ratatui::buffer::Buffer;
-    use ratatui::Terminal;
 
     fn app() -> App {
         let mut app = App::new();
@@ -1111,9 +1187,6 @@ mod tests {
         assert!(screen.contains("Conversations"), "{screen}");
         assert!(screen.contains("Chat History"), "{screen}");
         assert!(screen.contains("Prompt Input"), "{screen}");
-        assert!(!screen.contains("Image View"), "{screen}");
-        assert!(!screen.contains("Thumbnail"), "{screen}");
-        assert!(!screen.contains("Image Paths"), "{screen}");
         assert!(app.hits.conversations.x < app.hits.chat.x);
         assert_eq!(app.hits.conversations.y, app.hits.chat.y);
         assert!(app.hits.conversations.height > app.hits.chat.height);
@@ -1163,27 +1236,38 @@ mod tests {
     }
 
     #[test]
-    fn repeated_history_is_not_appended_to_the_reply() {
+    fn conversations_reload_from_the_store() {
+        let dir = std::env::temp_dir().join(format!("chatao-app-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("conversations.json");
+
         let mut app = app();
-        app.conversations[0].messages.push(Message {
-            role: Role::Ai,
-            content: "Hello".to_string(),
-            speaker: "General".to_string(),
-            sent_at: "2026-12-04 18:00".to_string(),
-        });
-        let (tx, rx) = mpsc::channel();
-        tx.send(stream::StreamMsg::Context(
-            "Hello\nHello".to_string(),
-        ))
-        .unwrap();
-        tx.send(stream::StreamMsg::Done).unwrap();
-        app.chat = Some(ChatStream {
-            rx,
-            conversation: 0,
-            message: 0,
-        });
-        app.drain();
-        assert_eq!(app.conversations[0].messages[0].content, "Hello");
+        app.store_path = Some(path.clone());
+        for ch in "remember this".chars() {
+            app.handle_key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        app.handle_key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::CONTROL));
+        for ch in "draft".chars() {
+            app.handle_key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        app.save_store();
+
+        let mut restored = App::new();
+        restored.store_path = Some(path);
+        restored.restore();
+        assert_eq!(restored.conversations.len(), 2);
+        assert_eq!(restored.conversations[0].title, "remember this");
+        assert_eq!(
+            restored.conversations[0].messages[0].content,
+            "remember this"
+        );
+        assert_eq!(restored.conversations[0].messages[0].role, Role::You);
+        assert_eq!(restored.active, 1);
+        assert_eq!(restored.active().input, "draft");
+        assert_eq!(restored.active().cursor, 5);
+        assert_eq!(restored.next_conversation, 3);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
