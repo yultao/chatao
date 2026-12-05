@@ -16,6 +16,8 @@ pub struct Turn {
 
 pub enum StreamMsg {
     Delta(String),
+    /// One formatted line from the `agentao_events` field. Not part of the reply.
+    Event(String),
     Done,
     Error(String),
     Cancelled,
@@ -170,6 +172,7 @@ fn read_stream(
             }
             let message = match item {
                 SseItem::Delta(text) => StreamMsg::Delta(text),
+                SseItem::Event(text) => StreamMsg::Event(text),
                 SseItem::Done => StreamMsg::Done,
             };
             let finished = matches!(message, StreamMsg::Done);
@@ -239,6 +242,7 @@ pub struct SseParser {
 #[derive(Debug)]
 pub enum SseItem {
     Delta(String),
+    Event(String),
     Done,
 }
 
@@ -264,8 +268,13 @@ impl SseParser {
                     items.push(SseItem::Delta(text.to_string()));
                 }
             }
-            // Unknown fields such as agent_messages are ignored so tool
-            // payloads and repeated history stay off the transcript.
+            for event in chunk.agentao_events {
+                let line = format_event(&event);
+                if !line.is_empty() {
+                    items.push(SseItem::Event(line));
+                }
+            }
+            // agent_messages is left unread so history stays off the transcript.
         }
         items
     }
@@ -275,6 +284,73 @@ impl SseParser {
 struct StreamChunk {
     #[serde(default)]
     choices: Vec<StreamChoice>,
+    /// Agentao execution events. `agentao-events` is accepted as an alias.
+    #[serde(default, alias = "agentao-events")]
+    agentao_events: Vec<AgentaoEvent>,
+}
+
+#[derive(Deserialize)]
+struct AgentaoEvent {
+    #[serde(rename = "type", default)]
+    kind: String,
+    #[serde(default)]
+    data: serde_json::Value,
+}
+
+fn format_event(event: &AgentaoEvent) -> String {
+    let kind = event.kind.trim();
+    let kind = if kind.is_empty() { "event" } else { kind };
+    match kind {
+        "text" => {
+            let count = text_count(&event.data);
+            format!("text {count} chars")
+        }
+        "tool" => {
+            let name = event
+                .data
+                .get("name")
+                .and_then(|value| value.as_str())
+                .unwrap_or("tool");
+            let args = event
+                .data
+                .get("arguments")
+                .and_then(|value| value.as_str())
+                .unwrap_or("");
+            if args.is_empty() {
+                format!("tool  {name}")
+            } else {
+                format!("tool  {name} {args}")
+            }
+        }
+        other => {
+            let text = json_text(&event.data);
+            if text.is_empty() {
+                other.to_string()
+            } else {
+                format!("{other}  {text}")
+            }
+        }
+    }
+}
+
+fn text_count(value: &serde_json::Value) -> String {
+    match value {
+        serde_json::Value::Number(number) => number.to_string(),
+        serde_json::Value::String(text) => text
+            .trim()
+            .trim_end_matches(" chars")
+            .trim()
+            .to_string(),
+        other => json_text(other),
+    }
+}
+
+fn json_text(value: &serde_json::Value) -> String {
+    match value {
+        serde_json::Value::String(text) => text.clone(),
+        serde_json::Value::Null => String::new(),
+        other => other.to_string(),
+    }
 }
 
 #[derive(Deserialize)]
@@ -333,6 +409,34 @@ mod tests {
         assert!(matches!(&items[1], SseItem::Delta(text) if text == "here."));
         assert!(matches!(items[2], SseItem::Done));
         assert_eq!(items.len(), 3);
+    }
+
+    #[test]
+    fn parses_agentao_events_apart_from_the_reply() {
+        let raw = concat!(
+            "data: {\"choices\":[{\"delta\":{}}],\"agentao_events\":[{\"type\":\"status\",\"data\":\"retrieve\"}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}],\"agentao-events\":[{\"type\":\"tool\",\"data\":{\"id\":\"1\",\"name\":\"fetch\",\"arguments\":\"{}\"}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"content\":\"\"}}],\"agentao_events\":[{\"type\":\"context\",\"data\":\"Source: tcp.md\"}]}\n\n",
+            "data: [DONE]\n\n",
+        );
+        let mut parser = SseParser::default();
+        let items = parser.push(raw);
+        assert!(matches!(&items[0], SseItem::Event(text) if text == "status  retrieve"));
+        assert!(matches!(&items[1], SseItem::Delta(text) if text == "Hi"));
+        assert!(matches!(&items[2], SseItem::Event(text) if text == "tool  fetch {}"));
+        assert!(matches!(&items[3], SseItem::Event(text) if text == "context  Source: tcp.md"));
+        assert!(matches!(items[4], SseItem::Done));
+        assert_eq!(items.len(), 5);
+    }
+
+    #[test]
+    fn text_chunks_emit_a_char_count_event_and_the_reply() {
+        let raw = "data: {\"choices\":[{\"delta\":{\"content\":\"Hello\"}}],\"agentao_events\":[{\"type\":\"text\",\"data\":\"5 chars\"}]}\n\n";
+        let mut parser = SseParser::default();
+        let items = parser.push(raw);
+        assert!(matches!(&items[0], SseItem::Delta(text) if text == "Hello"));
+        assert!(matches!(&items[1], SseItem::Event(text) if text == "text 5 chars"));
+        assert_eq!(items.len(), 2);
     }
 
     #[test]

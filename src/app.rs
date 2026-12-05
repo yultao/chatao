@@ -57,6 +57,8 @@ pub fn main() -> std::io::Result<()> {
 enum Focus {
     Conversations,
     Chat,
+    Flow,
+    Events,
     Prompt,
 }
 
@@ -83,6 +85,11 @@ struct Conversation {
     model: Option<String>,
     chat_scroll: u16,
     stick: bool,
+    events: Vec<String>,
+    events_scroll: u16,
+    events_stick: bool,
+    flow_scroll: u16,
+    flow_stick: bool,
 }
 
 impl Conversation {
@@ -96,6 +103,11 @@ impl Conversation {
             model: None,
             chat_scroll: 0,
             stick: false,
+            events: Vec::new(),
+            events_scroll: 0,
+            events_stick: true,
+            flow_scroll: 0,
+            flow_stick: true,
         }
     }
 }
@@ -104,6 +116,8 @@ struct Hits {
     conversations: Rect,
     conversation_rows: Vec<(u32, Rect)>,
     chat: Rect,
+    flow: Rect,
+    events: Rect,
     prompt: Rect,
     model_rows: Vec<(usize, Rect)>,
 }
@@ -114,6 +128,8 @@ impl Default for Hits {
             conversations: Rect::default(),
             conversation_rows: Vec::new(),
             chat: Rect::default(),
+            flow: Rect::default(),
+            events: Rect::default(),
             prompt: Rect::default(),
             model_rows: Vec::new(),
         }
@@ -147,7 +163,6 @@ struct App {
     preferred_model: Option<String>,
     chat: Option<ChatStream>,
     last_error: Option<String>,
-    pending_delete: bool,
     help_open: bool,
     hits: Hits,
     /// `None` in tests so they never read or write `~/.chatao`.
@@ -175,7 +190,6 @@ impl App {
             preferred_model: None,
             chat: None,
             last_error: None,
-            pending_delete: false,
             help_open: false,
             hits: Hits::default(),
             store_path: None,
@@ -237,12 +251,22 @@ impl App {
         }
 
         let sidebar = sidebar_width(body.width);
+        let events_col = events_width(body.width);
         let [conversations, main] =
             Layout::horizontal([Constraint::Length(sidebar), Constraint::Fill(1)]).areas(body);
+        let [chat_col, events] = Layout::horizontal([
+            Constraint::Fill(1),
+            Constraint::Length(events_col),
+        ])
+        .areas(main);
         let [chat, prompt] =
-            Layout::vertical([Constraint::Fill(1), Constraint::Length(BOX_HEIGHT)]).areas(main);
+            Layout::vertical([Constraint::Fill(1), Constraint::Length(BOX_HEIGHT)]).areas(chat_col);
+        let [flow, event_log] =
+            Layout::vertical([Constraint::Fill(1), Constraint::Fill(1)]).areas(events);
         self.render_conversations(frame, conversations);
         self.render_chat(frame, chat);
+        self.render_flow(frame, flow);
+        self.render_events(frame, event_log);
         self.render_prompt(frame, prompt);
         if self.models_open {
             self.render_model_picker(frame, body);
@@ -256,7 +280,7 @@ impl App {
         let lines = [
             "Esc          close picker / cancel stream / focus sidebar",
             "Ctrl+R       retry last turn or refresh models when offline",
-            "Ctrl+D       delete conversation (confirm if non-empty)",
+            "Ctrl+D       delete the current conversation",
             "Ctrl+L       clear messages in active conversation",
             "Ctrl+G / M   model picker",
             "Ctrl+N       new conversation",
@@ -385,10 +409,7 @@ impl App {
     }
 
     fn help_line(&self) -> Line<'static> {
-        let text = if self.pending_delete {
-            " Ctrl+D again: confirm delete │ Esc: cancel "
-                .to_string()
-        } else if self.help_open {
+        let text = if self.help_open {
             " ?: close help ".to_string()
         } else if self.chat.is_some() {
             " Esc / Ctrl+C: Cancel stream │ ?: Help "
@@ -490,6 +511,118 @@ impl App {
         frame.render_widget(Paragraph::new(shown).style(hud()), inner);
     }
 
+    fn render_flow(&mut self, frame: &mut Frame, area: Rect) {
+        let block = panel("Flow", self.focus == Focus::Flow);
+        let inner = block.inner(area);
+        frame.render_widget(block, area);
+        self.hits.flow = area;
+        if inner.width == 0 || inner.height == 0 {
+            return;
+        }
+        if self.active().events.is_empty() {
+            frame.render_widget(
+                Paragraph::new("Steps show up here as events arrive.")
+                    .style(Style::new().fg(HUD).bg(VOID))
+                    .wrap(Wrap { trim: false }),
+                inner,
+            );
+            return;
+        }
+
+        let live = self
+            .chat
+            .as_ref()
+            .is_some_and(|chat| chat.conversation == self.active);
+        let lines = self.flow_lines(inner.width as usize, live);
+        let total = lines.len() as u16;
+        let max_scroll = total.saturating_sub(inner.height);
+        let conversation = self.active_mut();
+        if conversation.flow_stick || conversation.flow_scroll >= max_scroll {
+            conversation.flow_scroll = max_scroll;
+            conversation.flow_stick = true;
+        }
+        let shown: Vec<_> = lines
+            .into_iter()
+            .skip(conversation.flow_scroll as usize)
+            .take(inner.height as usize)
+            .collect();
+        frame.render_widget(Paragraph::new(shown).style(hud()), inner);
+    }
+
+    fn flow_lines(&self, width: usize, live: bool) -> Vec<Line<'static>> {
+        let events = &self.active().events;
+        let mut lines = Vec::new();
+        for (index, event) in events.iter().enumerate() {
+            let last = index + 1 == events.len();
+            let style = if live && last {
+                Style::new().fg(CYAN).bold()
+            } else {
+                Style::new().fg(INK)
+            };
+            let (glyph, word) = flow_mark(event);
+            let text = fit_start(&format!("{glyph} {word}"), width);
+            lines.push(Line::from(Span::styled(text, style)));
+            if !last {
+                lines.push(Line::from(Span::styled("│", Style::new().fg(CYAN_DIM))));
+            }
+        }
+        lines
+    }
+
+    fn render_events(&mut self, frame: &mut Frame, area: Rect) {
+        let block = panel("Events", self.focus == Focus::Events);
+        let inner = block.inner(area);
+        frame.render_widget(block, area);
+        self.hits.events = area;
+        if inner.width == 0 || inner.height == 0 {
+            return;
+        }
+        if self.active().events.is_empty() {
+            frame.render_widget(
+                Paragraph::new("Status, context, and tool calls show up here.")
+                    .style(Style::new().fg(HUD).bg(VOID))
+                    .wrap(Wrap { trim: false }),
+                inner,
+            );
+            return;
+        }
+
+        let body = pin_text_count(frame, inner, self.latest_text_count(), false);
+        let lines = self.event_lines(body.width as usize);
+        let total = lines.len() as u16;
+        let max_scroll = total.saturating_sub(body.height);
+        let conversation = self.active_mut();
+        if conversation.events_stick || conversation.events_scroll >= max_scroll {
+            conversation.events_scroll = max_scroll;
+            conversation.events_stick = true;
+        }
+        let shown: Vec<_> = lines
+            .into_iter()
+            .skip(conversation.events_scroll as usize)
+            .take(body.height as usize)
+            .collect();
+        frame.render_widget(Paragraph::new(shown).style(hud()), body);
+    }
+
+    fn latest_text_count(&self) -> Option<usize> {
+        self.active()
+            .events
+            .iter()
+            .rev()
+            .find_map(|event| text_char_count(event))
+    }
+
+    fn event_lines(&self, width: usize) -> Vec<Line<'static>> {
+        let mut lines = Vec::new();
+        for (index, event) in self.active().events.iter().enumerate() {
+            lines.extend(wrap_body(event, width));
+            if index + 1 != self.active().events.len() {
+                lines.push(Line::from(""));
+            }
+        }
+        lines
+    }
+
     fn chat_lines(&self, width: usize) -> Vec<Line<'static>> {
         let mut lines = Vec::new();
         for (index, message) in self.active().messages.iter().enumerate() {
@@ -537,9 +670,14 @@ impl App {
         let cursor = self.active().cursor.min(input.chars().count());
         let (row, col) = cursor_position(&input, cursor);
         let show_cursor = self.focus == Focus::Prompt && self.cursor_on;
+        let prompt = if self.chat.is_some() && !self.cursor_on {
+            "   "
+        } else {
+            ">> "
+        };
         let mut lines = Vec::new();
         for (index, line) in input.split('\n').enumerate() {
-            let prefix = if index == 0 { ">> " } else { "" };
+            let prefix = if index == 0 { prompt } else { "" };
             if show_cursor && index == row {
                 lines.push(prompt_cursor_line(line, col, prefix));
             } else {
@@ -555,22 +693,6 @@ impl App {
             return;
         }
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
-
-        if self.pending_delete {
-            match key.code {
-                KeyCode::Char('d') if ctrl => {
-                    self.pending_delete = false;
-                    self.delete_conversation();
-                }
-                KeyCode::Esc => self.pending_delete = false,
-                KeyCode::Char('c') if ctrl => {
-                    self.pending_delete = false;
-                    self.running = false;
-                }
-                _ => {}
-            }
-            return;
-        }
 
         if self.help_open {
             match key.code {
@@ -622,6 +744,8 @@ impl App {
                         Focus::Prompt => self.edit_prompt(code),
                         Focus::Conversations => self.conversation_key(code),
                         Focus::Chat => self.chat_key(code),
+                        Focus::Flow => self.flow_key(code),
+                        Focus::Events => self.events_key(code),
                     }
                 }
             }
@@ -675,6 +799,10 @@ impl App {
                 }
                 if self.hits.prompt.contains(pos) {
                     self.focus = Focus::Prompt;
+                } else if self.hits.flow.contains(pos) {
+                    self.focus = Focus::Flow;
+                } else if self.hits.events.contains(pos) {
+                    self.focus = Focus::Events;
                 } else if self.hits.chat.contains(pos) {
                     self.focus = Focus::Chat;
                 } else if self.hits.conversations.contains(pos) {
@@ -683,12 +811,22 @@ impl App {
             }
             MouseEventKind::ScrollUp if self.hits.chat.contains(pos) => self.scroll_chat(-3),
             MouseEventKind::ScrollDown if self.hits.chat.contains(pos) => self.scroll_chat(3),
+            MouseEventKind::ScrollUp if self.hits.flow.contains(pos) => self.scroll_flow(-3),
+            MouseEventKind::ScrollDown if self.hits.flow.contains(pos) => self.scroll_flow(3),
+            MouseEventKind::ScrollUp if self.hits.events.contains(pos) => self.scroll_events(-3),
+            MouseEventKind::ScrollDown if self.hits.events.contains(pos) => self.scroll_events(3),
             _ => {}
         }
     }
 
     fn cycle_focus(&mut self, forward: bool) {
-        let order = [Focus::Conversations, Focus::Chat, Focus::Prompt];
+        let order = [
+            Focus::Conversations,
+            Focus::Chat,
+            Focus::Flow,
+            Focus::Events,
+            Focus::Prompt,
+        ];
         let current = order
             .iter()
             .position(|focus| *focus == self.focus)
@@ -776,11 +914,41 @@ impl App {
         }
     }
 
+    fn flow_key(&mut self, code: KeyCode) {
+        match code {
+            KeyCode::Up | KeyCode::PageUp => self.scroll_flow(-5),
+            KeyCode::Down | KeyCode::PageDown => self.scroll_flow(5),
+            _ => {}
+        }
+    }
+
+    fn events_key(&mut self, code: KeyCode) {
+        match code {
+            KeyCode::Up | KeyCode::PageUp => self.scroll_events(-5),
+            KeyCode::Down | KeyCode::PageDown => self.scroll_events(5),
+            _ => {}
+        }
+    }
+
     fn scroll_chat(&mut self, delta: i16) {
         let conversation = self.active_mut();
         let next = conversation.chat_scroll as i32 + delta as i32;
         conversation.chat_scroll = next.max(0) as u16;
         conversation.stick = false;
+    }
+
+    fn scroll_flow(&mut self, delta: i16) {
+        let conversation = self.active_mut();
+        let next = conversation.flow_scroll as i32 + delta as i32;
+        conversation.flow_scroll = next.max(0) as u16;
+        conversation.flow_stick = false;
+    }
+
+    fn scroll_events(&mut self, delta: i16) {
+        let conversation = self.active_mut();
+        let next = conversation.events_scroll as i32 + delta as i32;
+        conversation.events_scroll = next.max(0) as u16;
+        conversation.events_stick = false;
     }
 
     fn edit_prompt(&mut self, code: KeyCode) {
@@ -914,6 +1082,14 @@ impl App {
     }
 
     fn start_stream_for_active(&mut self) {
+        {
+            let conversation = self.active_mut();
+            conversation.events.clear();
+            conversation.events_scroll = 0;
+            conversation.events_stick = true;
+            conversation.flow_scroll = 0;
+            conversation.flow_stick = true;
+        }
         let history = self.request_history();
         let conversation = self.active;
         let message = self.active().messages.len();
@@ -1019,15 +1195,7 @@ impl App {
         if self.chat.is_some() {
             return;
         }
-        let empty = {
-            let current = self.active();
-            current.messages.is_empty() && current.input.trim().is_empty()
-        };
-        if empty {
-            self.delete_conversation();
-        } else {
-            self.pending_delete = true;
-        }
+        self.delete_conversation();
     }
 
     fn delete_conversation(&mut self) {
@@ -1058,6 +1226,11 @@ impl App {
         conversation.messages.clear();
         conversation.chat_scroll = 0;
         conversation.stick = true;
+        conversation.events.clear();
+        conversation.events_scroll = 0;
+        conversation.events_stick = true;
+        conversation.flow_scroll = 0;
+        conversation.flow_stick = true;
         self.last_error = None;
         self.save_store();
     }
@@ -1162,6 +1335,9 @@ impl App {
                 Ok(stream::StreamMsg::Delta(text)) => {
                     self.append_reply(chat.conversation, chat.message, &text);
                 }
+                Ok(stream::StreamMsg::Event(text)) => {
+                    self.append_event(chat.conversation, &text);
+                }
                 Ok(stream::StreamMsg::Error(text)) => {
                     error = Some(text);
                     finished = true;
@@ -1245,6 +1421,11 @@ impl App {
                 model: saved.model,
                 chat_scroll: 0,
                 stick: true,
+                events: Vec::new(),
+                events_scroll: 0,
+                events_stick: true,
+                flow_scroll: 0,
+                flow_stick: true,
             })
             .collect();
         self.next_conversation = snapshot.next_id.max(1);
@@ -1303,6 +1484,32 @@ impl App {
         }
         message.content.push_str(text);
         conversation.stick = true;
+    }
+
+    fn append_event(&mut self, conversation: usize, text: &str) {
+        let Some(conversation) = self.conversations.get_mut(conversation) else {
+            return;
+        };
+        if text.is_empty() {
+            return;
+        }
+        if let Some(added) = text_char_count(text) {
+            if let Some(last) = conversation.events.last_mut() {
+                if let Some(previous) = text_char_count(last) {
+                    let body = format!("text {} chars", previous + added);
+                    *last = match event_stamp(last) {
+                        Some(stamp) => format!("[{stamp}] {body}"),
+                        None => body,
+                    };
+                    conversation.events_stick = true;
+                    conversation.flow_stick = true;
+                    return;
+                }
+            }
+        }
+        conversation.events.push(format!("[{}] {text}", event_clock()));
+        conversation.events_stick = true;
+        conversation.flow_stick = true;
     }
 
     fn apply_models(&mut self, models: Vec<stream::RemoteModel>) {
@@ -1375,6 +1582,95 @@ impl App {
     }
 }
 
+fn event_clock() -> String {
+    std::process::Command::new("date")
+        .arg("+%H:%M:%S")
+        .output()
+        .ok()
+        .and_then(|output| String::from_utf8(output.stdout).ok())
+        .map(|text| text.trim().to_string())
+        .filter(|text| !text.is_empty())
+        .unwrap_or_else(|| "—".to_string())
+}
+
+/// `[12:04:05] ` prefix, when the line was stamped.
+fn event_stamp(event: &str) -> Option<&str> {
+    let rest = event.strip_prefix('[')?;
+    let close = rest.find("] ")?;
+    Some(&rest[..close])
+}
+
+fn event_body(event: &str) -> &str {
+    event_stamp(event)
+        .map(|stamp| &event[stamp.len() + 3..])
+        .unwrap_or(event)
+}
+
+/// `text 12 chars` from a reply-token event. Consecutive counts collapse into one line.
+fn text_char_count(line: &str) -> Option<usize> {
+    let rest = event_body(line).strip_prefix("text ")?;
+    let count = rest.strip_suffix(" chars")?;
+    count.parse().ok()
+}
+
+/// Keeps `text N chars` on the last row so later status lines cannot scroll it away.
+fn pin_text_count(frame: &mut Frame, area: Rect, count: Option<usize>, live: bool) -> Rect {
+    let Some(count) = count else {
+        return area;
+    };
+    if area.height == 0 {
+        return area;
+    }
+    let label = fit_start(&format!("text {count} chars"), area.width as usize);
+    let style = if live {
+        Style::new().fg(CYAN).bold()
+    } else {
+        Style::new().fg(CYAN)
+    };
+    if area.height == 1 {
+        frame.render_widget(Paragraph::new(Span::styled(label, style)), area);
+        return Rect { height: 0, ..area };
+    }
+    let body = Rect {
+        height: area.height - 1,
+        ..area
+    };
+    let footer = Rect {
+        y: area.y + body.height,
+        height: 1,
+        ..area
+    };
+    frame.render_widget(Paragraph::new(Span::styled(label, style)), footer);
+    body
+}
+
+/// One small shape and one word. Details stay in the Events panel.
+/// ○ status, ▭ context, □ text, △ tool.
+fn flow_mark(event: &str) -> (&'static str, &'static str) {
+    let event = event_body(event);
+    if event.starts_with("text ") {
+        ("□", "text")
+    } else if event.starts_with("tool  ") {
+        ("△", "tool")
+    } else if event.starts_with("context") {
+        ("▭", "context")
+    } else {
+        ("○", "status")
+    }
+}
+
+fn fit_start(text: &str, width: usize) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    if width == 0 || chars.len() <= width {
+        return text.to_string();
+    }
+    if width == 1 {
+        return "…".to_string();
+    }
+    let head: String = chars.into_iter().take(width - 1).collect();
+    format!("{head}…")
+}
+
 fn is_cancelled_stub(message: &Message) -> bool {
     message.role == Role::Ai
         && (message.content.trim() == CANCELLED_MARK
@@ -1395,6 +1691,12 @@ fn truncate_status(text: &str, max: usize) -> String {
 fn sidebar_width(total: u16) -> u16 {
     let preferred = total.saturating_mul(3) / 10;
     preferred.clamp(22, 40).min(total.saturating_sub(24))
+}
+
+/// Right-hand column for `agentao_events`. Stays readable beside the chat.
+fn events_width(total: u16) -> u16 {
+    let preferred = total.saturating_mul(28) / 100;
+    preferred.clamp(24, 40).min(total.saturating_sub(48))
 }
 
 fn conversation_title(text: &str) -> String {
@@ -1599,9 +1901,15 @@ mod tests {
         assert!(screen.contains("CHATAO"), "{screen}");
         assert!(screen.contains("Conversations"), "{screen}");
         assert!(screen.contains("Chat History"), "{screen}");
+        assert!(screen.contains("Flow"), "{screen}");
+        assert!(screen.contains("Events"), "{screen}");
         assert!(screen.contains("Prompt Input"), "{screen}");
         assert!(app.hits.conversations.x < app.hits.chat.x);
+        assert!(app.hits.chat.x < app.hits.flow.x);
+        assert_eq!(app.hits.flow.x, app.hits.events.x);
         assert_eq!(app.hits.conversations.y, app.hits.chat.y);
+        assert_eq!(app.hits.flow.y, app.hits.conversations.y);
+        assert!(app.hits.events.y > app.hits.flow.y);
         assert!(app.hits.conversations.height > app.hits.chat.height);
         assert_eq!(app.hits.prompt.x, app.hits.chat.x);
         assert!(app.hits.prompt.y >= app.hits.chat.y + app.hits.chat.height);
@@ -1706,6 +2014,116 @@ mod tests {
     }
 
     #[test]
+    fn events_stay_out_of_the_reply() {
+        let mut app = app();
+        app.conversations[0].messages.push(Message {
+            role: Role::Ai,
+            content: String::new(),
+            speaker: "General".to_string(),
+            sent_at: "now".to_string(),
+        });
+        let (tx, rx) = mpsc::channel();
+        tx.send(stream::StreamMsg::Event("status  retrieve".to_string()))
+            .unwrap();
+        tx.send(stream::StreamMsg::Delta("Hello".to_string())).unwrap();
+        tx.send(stream::StreamMsg::Event("tool  fetch {}".to_string()))
+            .unwrap();
+        tx.send(stream::StreamMsg::Done).unwrap();
+        app.chat = Some(ChatStream {
+            rx,
+            cancel: Arc::new(AtomicBool::new(false)),
+            conversation: 0,
+            message: 0,
+        });
+        app.drain();
+        assert_eq!(app.conversations[0].messages[0].content, "Hello");
+        assert_eq!(
+            app.conversations[0]
+                .events
+                .iter()
+                .map(|event| event_body(event))
+                .collect::<Vec<_>>(),
+            vec!["status  retrieve", "tool  fetch {}"]
+        );
+        assert!(app.conversations[0].events.iter().all(|event| event_stamp(event).is_some()));
+        let screen = text_of(&draw(&mut app, 120, 30));
+        assert!(screen.contains("status retrieve"), "{screen}");
+        assert!(screen.contains("tool fetch {}"), "{screen}");
+        assert!(screen.contains("Hello"), "{screen}");
+    }
+
+    #[test]
+    fn text_count_stays_on_screen_after_later_status() {
+        let mut app = app();
+        app.conversations[0].events = vec![
+            "status  prepares chat".to_string(),
+            format!("context  {}", "notes ".repeat(200)),
+            "text 40 chars".to_string(),
+            "status  agent stream ends with iterations: 1, Tool calls: 0".to_string(),
+            "status  agentao calls agent ends".to_string(),
+        ];
+        let screen = text_of(&draw(&mut app, 100, 24));
+        assert!(screen.contains("text 40 chars"), "{screen}");
+    }
+
+    #[test]
+    fn flow_panel_is_shapes_without_event_text() {
+        let mut app = app();
+        app.conversations[0].events = vec![
+            "status  prepares chat".to_string(),
+            "context  notes from tcp".to_string(),
+            "text 12 chars".to_string(),
+            "tool  fetch {}".to_string(),
+        ];
+        let screen = text_of(&draw(&mut app, 120, 40));
+        assert!(screen.contains("○ status"), "{screen}");
+        assert!(screen.contains("▭ context"), "{screen}");
+        assert!(screen.contains("□ text"), "{screen}");
+        assert!(screen.contains("△ tool"), "{screen}");
+        let flow_top = app.hits.flow.y;
+        let flow_bottom = flow_top + app.hits.flow.height;
+        let mut flow_text = String::new();
+        for (index, line) in screen.lines().enumerate() {
+            let y = index as u16;
+            if y >= flow_top && y < flow_bottom {
+                flow_text.push_str(line);
+                flow_text.push('\n');
+            }
+        }
+        assert!(!flow_text.contains("prepares"), "{flow_text}");
+        assert!(!flow_text.contains("fetch"), "{flow_text}");
+        assert!(!flow_text.contains("chars"), "{flow_text}");
+        assert!(!flow_text.contains("notes"), "{flow_text}");
+        assert!(screen.contains("text 12 chars"), "{screen}");
+    }
+
+    #[test]
+    fn text_events_collapse_into_one_char_count() {
+        let mut app = app();
+        app.append_event(0, "status  prepares chat");
+        app.append_event(0, "text 4 chars");
+        let text_stamp = event_stamp(&app.conversations[0].events[1]).map(str::to_string);
+        app.append_event(0, "text 8 chars");
+        app.append_event(0, "tool  fetch {}");
+        app.append_event(0, "text 3 chars");
+        assert_eq!(
+            app.conversations[0]
+                .events
+                .iter()
+                .map(|event| event_body(event))
+                .collect::<Vec<_>>(),
+            vec![
+                "status  prepares chat",
+                "text 12 chars",
+                "tool  fetch {}",
+                "text 3 chars",
+            ]
+        );
+        assert!(text_stamp.is_some());
+        assert_eq!(text_stamp.as_deref(), event_stamp(&app.conversations[0].events[1]));
+    }
+
+    #[test]
     fn default_model_comes_from_config() {
         let mut app = app();
         app.config.default_model = "knowledge".to_string();
@@ -1733,6 +2151,22 @@ mod tests {
         let screen = text_of(&draw(&mut app, 80, 24));
         assert!(screen.contains(">> a"), "{screen}");
         assert!(!screen.contains(">> b"), "{screen}");
+    }
+
+    #[test]
+    fn prompt_mark_flashes_while_agentao_is_responding() {
+        let mut app = app();
+        fake_chat(&mut app);
+        app.cursor_on = true;
+        let on = text_of(&draw(&mut app, 80, 24));
+        assert!(on.contains(">> "), "{on}");
+        app.cursor_on = false;
+        let off = text_of(&draw(&mut app, 80, 24));
+        assert!(!off.contains(">> "), "{off}");
+        app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        app.cursor_on = false;
+        let idle = text_of(&draw(&mut app, 80, 24));
+        assert!(idle.contains(">> "), "{idle}");
     }
 
     #[test]
@@ -1814,11 +2248,27 @@ mod tests {
             sent_at: "now".to_string(),
         });
         app.handle_key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::CONTROL));
-        assert!(app.pending_delete);
-        app.handle_key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::CONTROL));
-        assert!(!app.pending_delete);
         assert!(app.active().messages.is_empty());
+        assert!(app.active().events.is_empty());
         assert_eq!(app.active().title, "New chat");
+
+        app.conversations[0].messages.push(Message {
+            role: Role::You,
+            content: "stay".to_string(),
+            speaker: "You".to_string(),
+            sent_at: "now".to_string(),
+        });
+        app.handle_key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::CONTROL));
+        let index = app.active;
+        app.conversations[index].messages.push(Message {
+            role: Role::You,
+            content: "drop me".to_string(),
+            speaker: "You".to_string(),
+            sent_at: "now".to_string(),
+        });
+        app.handle_key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::CONTROL));
+        assert_eq!(app.conversations.len(), 1);
+        assert_eq!(app.conversations[0].messages[0].content, "stay");
     }
 
     #[test]
