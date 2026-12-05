@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use serde::Deserialize;
 
-pub const API_BASE: &str = "http://localhost:9090/v1";
+use crate::config::Config;
 
 #[derive(Clone)]
 pub struct Turn {
@@ -24,15 +24,12 @@ pub struct RemoteModel {
     pub name: String,
 }
 
-pub fn list_models() -> Result<Vec<RemoteModel>, String> {
-    let client = reqwest::blocking::Client::builder()
-        .connect_timeout(Duration::from_secs(3))
-        .timeout(Duration::from_secs(10))
-        .build()
-        .map_err(|error| error.to_string())?;
-    let url = format!("{API_BASE}/models");
-    let response = client
-        .get(&url)
+pub fn list_models(config: &Config) -> Result<Vec<RemoteModel>, String> {
+    let client = build_client(3, 10)?;
+    let url = format!("{}/models", config.api_base);
+    let mut request = client.get(&url);
+    request = with_auth(request, config);
+    let response = request
         .send()
         .map_err(|error| format!("Could not reach {url}: {error}"))?;
     let status = response.status();
@@ -80,20 +77,21 @@ struct ModelEntry {
     name: Option<String>,
 }
 
-pub fn spawn(model: String, messages: Vec<Turn>, tx: Sender<StreamMsg>) {
+pub fn spawn(config: Config, model: String, messages: Vec<Turn>, tx: Sender<StreamMsg>) {
     std::thread::spawn(move || {
-        if let Err(error) = read_stream(&model, &messages, &tx) {
+        if let Err(error) = read_stream(&config, &model, &messages, &tx) {
             let _ = tx.send(StreamMsg::Error(error));
         }
     });
 }
 
-fn read_stream(model: &str, messages: &[Turn], tx: &Sender<StreamMsg>) -> Result<(), String> {
-    let client = reqwest::blocking::Client::builder()
-        .connect_timeout(Duration::from_secs(10))
-        .timeout(Duration::from_secs(600))
-        .build()
-        .map_err(|error| error.to_string())?;
+fn read_stream(
+    config: &Config,
+    model: &str,
+    messages: &[Turn],
+    tx: &Sender<StreamMsg>,
+) -> Result<(), String> {
+    let client = build_client(10, 600)?;
     let body = serde_json::json!({
         "model": model,
         "messages": messages
@@ -105,11 +103,12 @@ fn read_stream(model: &str, messages: &[Turn], tx: &Sender<StreamMsg>) -> Result
             .collect::<Vec<_>>(),
         "stream": true,
     });
-    let response = client
-        .post(format!("{API_BASE}/chat/completions"))
-        .json(&body)
+    let url = format!("{}/chat/completions", config.api_base);
+    let mut request = client.post(&url).json(&body);
+    request = with_auth(request, config);
+    let response = request
         .send()
-        .map_err(|error| format!("Could not reach {API_BASE}/chat/completions: {error}"))?;
+        .map_err(|error| format!("Could not reach {url}: {error}"))?;
     let status = response.status();
     if !status.is_success() {
         let text = response.text().unwrap_or_default();
@@ -141,6 +140,25 @@ fn read_stream(model: &str, messages: &[Turn], tx: &Sender<StreamMsg>) -> Result
     }
     let _ = tx.send(StreamMsg::Done);
     Ok(())
+}
+
+fn build_client(connect_secs: u64, timeout_secs: u64) -> Result<reqwest::blocking::Client, String> {
+    // reqwest honors HTTP_PROXY / HTTPS_PROXY / ALL_PROXY / NO_PROXY by default.
+    reqwest::blocking::Client::builder()
+        .connect_timeout(Duration::from_secs(connect_secs))
+        .timeout(Duration::from_secs(timeout_secs))
+        .build()
+        .map_err(|error| error.to_string())
+}
+
+fn with_auth(
+    request: reqwest::blocking::RequestBuilder,
+    config: &Config,
+) -> reqwest::blocking::RequestBuilder {
+    match &config.api_token {
+        Some(token) => request.header("Authorization", format!("Bearer {token}")),
+        None => request,
+    }
 }
 
 #[derive(Default)]
@@ -176,6 +194,8 @@ impl SseParser {
                     items.push(SseItem::Delta(text.to_string()));
                 }
             }
+            // Unknown fields such as agent_messages are ignored so tool
+            // payloads and repeated history stay off the transcript.
         }
         items
     }
@@ -218,7 +238,11 @@ fn take_frame(buffer: &mut String) -> Option<String> {
             data.push_str(payload.trim_start());
         }
     }
-    if data.is_empty() { None } else { Some(data) }
+    if data.is_empty() {
+        None
+    } else {
+        Some(data)
+    }
 }
 
 #[cfg(test)]
@@ -226,7 +250,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_sse_deltas() {
+    fn parses_sse_deltas_and_ignores_agent_messages() {
         let raw = concat!(
             "data: {\"choices\":[{\"delta\":{\"content\":\"Look \"}}]}\n\n",
             "data: {\"choices\":[{\"delta\":{\"content\":\"here.\"}}]}\n\n",
