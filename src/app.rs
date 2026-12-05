@@ -1,5 +1,7 @@
-use std::io::stdout;
+use std::io::{self, stdout};
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::{Duration, Instant};
 
@@ -24,6 +26,7 @@ const TICK_RATE: Duration = Duration::from_millis(500);
 const BOX_LINES: u16 = 6;
 /// Outer height of the prompt, including the border.
 const BOX_HEIGHT: u16 = BOX_LINES + 2;
+const CANCELLED_MARK: &str = "〔cancelled〕";
 
 const VOID: Color = Color::Rgb(4, 8, 18);
 const INK: Color = Color::Rgb(186, 230, 253);
@@ -40,7 +43,10 @@ pub fn main() -> std::io::Result<()> {
         PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES),
     );
 
-    let app_result = App::open().run(&mut terminal);
+    let app_result = match App::open() {
+        Ok(mut app) => app.run(&mut terminal),
+        Err(error) => Err(error),
+    };
 
     let _ = execute!(stdout(), PopKeyboardEnhancementFlags, DisableMouseCapture);
     ratatui::restore();
@@ -74,6 +80,7 @@ struct Conversation {
     messages: Vec<Message>,
     input: String,
     cursor: usize,
+    model: Option<String>,
     chat_scroll: u16,
     stick: bool,
 }
@@ -86,6 +93,7 @@ impl Conversation {
             messages: Vec::new(),
             input: String::new(),
             cursor: 0,
+            model: None,
             chat_scroll: 0,
             stick: false,
         }
@@ -114,6 +122,7 @@ impl Default for Hits {
 
 struct ChatStream {
     rx: Receiver<stream::StreamMsg>,
+    cancel: Arc<AtomicBool>,
     conversation: usize,
     message: usize,
 }
@@ -135,7 +144,11 @@ struct App {
     model_scroll: u16,
     model_error: Option<String>,
     models_rx: Option<Receiver<Result<Vec<stream::RemoteModel>, String>>>,
+    preferred_model: Option<String>,
     chat: Option<ChatStream>,
+    last_error: Option<String>,
+    pending_delete: bool,
+    help_open: bool,
     hits: Hits,
     /// `None` in tests so they never read or write `~/.chatao`.
     store_path: Option<PathBuf>,
@@ -152,24 +165,32 @@ impl App {
             conv_scroll: 0,
             cursor_on: true,
             live: true,
-            config: Config::load(),
+            config: Config::default(),
             models: Vec::new(),
             model_index: 0,
             models_open: false,
             model_scroll: 0,
             model_error: None,
             models_rx: None,
+            preferred_model: None,
             chat: None,
+            last_error: None,
+            pending_delete: false,
+            help_open: false,
             hits: Hits::default(),
             store_path: None,
         }
     }
 
-    fn open() -> Self {
+    fn open() -> io::Result<Self> {
+        let config = Config::load()?;
         let mut app = Self::new();
+        app.config = config;
+        app.preferred_model = Some(app.config.default_model.clone());
+        let _ = store::ensure_dir();
         app.store_path = store::default_path();
         app.restore();
-        app
+        Ok(app)
     }
 
     fn run(&mut self, terminal: &mut DefaultTerminal) -> std::io::Result<()> {
@@ -226,6 +247,45 @@ impl App {
         if self.models_open {
             self.render_model_picker(frame, body);
         }
+        if self.help_open {
+            self.render_help(frame, body);
+        }
+    }
+
+    fn render_help(&self, frame: &mut Frame, area: Rect) {
+        let lines = [
+            "Esc          close picker / cancel stream / focus sidebar",
+            "Ctrl+R       retry last turn or refresh models when offline",
+            "Ctrl+D       delete conversation (confirm if non-empty)",
+            "Ctrl+L       clear messages in active conversation",
+            "Ctrl+G / M   model picker",
+            "Ctrl+N       new conversation",
+            "Ctrl+C       cancel stream, then quit",
+            "?            toggle this help",
+            "Enter        send (Shift/Alt+Enter or Ctrl+J: newline)",
+        ];
+        let height = (lines.len() as u16 + 2).clamp(6, area.height.max(6));
+        let width = area.width.min(72).max(40);
+        let rect = Rect {
+            x: area.x + area.width.saturating_sub(width) / 2,
+            y: area.y + area.height.saturating_sub(height) / 2,
+            width,
+            height,
+        };
+        let block = panel("Keys", true).title(Line::from(" ? ").right_aligned());
+        let inner = block.inner(rect);
+        frame.render_widget(Block::default().style(hud()), rect);
+        frame.render_widget(block, rect);
+        if inner.width == 0 || inner.height == 0 {
+            return;
+        }
+        let text = lines.join("\n");
+        frame.render_widget(
+            Paragraph::new(text)
+                .style(Style::new().fg(INK).bg(VOID))
+                .wrap(Wrap { trim: false }),
+            inner,
+        );
     }
 
     fn render_model_picker(&mut self, frame: &mut Frame, area: Rect) {
@@ -311,26 +371,36 @@ impl App {
         } else {
             ("● LIVE ", CYAN)
         };
-        Line::from(vec![
+        let mut spans = vec![
             Span::styled(format!(" [Model: {model}] "), Style::new().fg(HUD)),
             Span::styled(mark, Style::new().fg(color).bold()),
-        ])
-        .right_aligned()
+        ];
+        if let Some(error) = &self.last_error {
+            spans.push(Span::styled(
+                format!(" ERR: {} ", truncate_status(error, 28)),
+                Style::new().fg(MAGENTA).bold(),
+            ));
+        }
+        Line::from(spans).right_aligned()
     }
 
     fn help_line(&self) -> Line<'static> {
-        let streaming = if self.chat.is_some() {
-            " │ Streaming"
+        let text = if self.pending_delete {
+            " Ctrl+D again: confirm delete │ Esc: cancel "
+                .to_string()
+        } else if self.help_open {
+            " ?: close help ".to_string()
+        } else if self.chat.is_some() {
+            " Esc / Ctrl+C: Cancel stream │ ?: Help "
+                .to_string()
+        } else if self.last_error.is_some() || self.model_error.is_some() {
+            " Ctrl+R: Retry │ Esc: dismiss error │ ?: Help │ Ctrl+C: Quit "
+                .to_string()
         } else {
-            ""
+            " Tab │ Ctrl+G: Model │ Ctrl+N: New │ Ctrl+R: Retry │ Ctrl+D: Del │ Ctrl+L: Clear │ ?: Help │ Ctrl+C: Quit "
+                .to_string()
         };
-        Line::from(Span::styled(
-            format!(
-                " Tab: Focus │ Ctrl+G: Model │ Ctrl+N: New │ ↑↓: Select │ Shift+Enter: New line │ Enter: Send │ Ctrl+C: Quit{streaming} "
-            ),
-            Style::new().fg(HUD),
-        ))
-        .centered()
+        Line::from(Span::styled(text, Style::new().fg(HUD))).centered()
     }
 
     fn render_conversations(&mut self, frame: &mut Frame, area: Rect) {
@@ -389,8 +459,14 @@ impl App {
             return;
         }
         if self.active().messages.is_empty() {
+            let hint = if let Some(error) = &self.last_error {
+                format!("{error}\nCtrl+R retries. Esc dismisses.")
+            } else {
+                "Enter sends to the selected model. Ctrl+G lists models. ? shows keys."
+                    .to_string()
+            };
             frame.render_widget(
-                Paragraph::new("Enter sends to the selected model. Ctrl+G lists models.")
+                Paragraph::new(hint)
                     .style(Style::new().fg(HUD).bg(VOID))
                     .wrap(Wrap { trim: false }),
                 inner,
@@ -421,6 +497,17 @@ impl App {
             if index + 1 != self.active().messages.len() {
                 lines.push(Line::from(""));
             }
+        }
+        if let Some(error) = &self.last_error {
+            lines.push(Line::from(""));
+            lines.push(Line::from(Span::styled(
+                format!("Error: {error}"),
+                Style::new().fg(MAGENTA).bold(),
+            )));
+            lines.push(Line::from(Span::styled(
+                "Ctrl+R retry · Esc dismiss",
+                Style::new().fg(HUD),
+            )));
         }
         lines
     }
@@ -468,12 +555,54 @@ impl App {
             return;
         }
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+
+        if self.pending_delete {
+            match key.code {
+                KeyCode::Char('d') if ctrl => {
+                    self.pending_delete = false;
+                    self.delete_conversation();
+                }
+                KeyCode::Esc => self.pending_delete = false,
+                KeyCode::Char('c') if ctrl => {
+                    self.pending_delete = false;
+                    self.running = false;
+                }
+                _ => {}
+            }
+            return;
+        }
+
+        if self.help_open {
+            match key.code {
+                KeyCode::Char('?') | KeyCode::Esc => self.help_open = false,
+                KeyCode::Char('c') if ctrl => {
+                    if self.chat.is_some() {
+                        self.cancel_stream();
+                    } else {
+                        self.running = false;
+                    }
+                }
+                _ => {}
+            }
+            return;
+        }
+
         match key.code {
-            KeyCode::Char('c') if ctrl => self.running = false,
+            KeyCode::Char('c') if ctrl => {
+                if self.chat.is_some() {
+                    self.cancel_stream();
+                } else {
+                    self.running = false;
+                }
+            }
             KeyCode::Char('n') if ctrl => self.new_conversation(),
             KeyCode::Char('m' | 'g') if ctrl => self.open_models(),
+            KeyCode::Char('r') if ctrl => self.retry(),
+            KeyCode::Char('d') if ctrl => self.request_delete(),
+            KeyCode::Char('l') if ctrl => self.clear_conversation(),
+            KeyCode::Char('?') => self.help_open = true,
             KeyCode::Char('j') if ctrl && self.focus == Focus::Prompt => self.insert_char('\n'),
-            KeyCode::Enter if self.models_open => self.models_open = false,
+            KeyCode::Enter if self.models_open => self.confirm_model(),
             KeyCode::Enter
                 if self.focus == Focus::Prompt
                     && (key.modifiers.contains(KeyModifiers::SHIFT)
@@ -484,13 +613,7 @@ impl App {
             KeyCode::Enter if self.focus == Focus::Prompt => self.submit(),
             KeyCode::Tab => self.cycle_focus(true),
             KeyCode::BackTab => self.cycle_focus(false),
-            KeyCode::Esc => {
-                if self.models_open {
-                    self.models_open = false;
-                } else {
-                    self.focus = Focus::Conversations;
-                }
-            }
+            KeyCode::Esc => self.handle_escape(),
             code => {
                 if self.models_open {
                     self.model_key(code);
@@ -505,6 +628,21 @@ impl App {
         }
     }
 
+    fn handle_escape(&mut self) {
+        if self.models_open {
+            self.models_open = false;
+            return;
+        }
+        if self.chat.is_some() {
+            self.cancel_stream();
+            return;
+        }
+        if self.last_error.take().is_some() {
+            return;
+        }
+        self.focus = Focus::Conversations;
+    }
+
     fn handle_mouse(&mut self, mouse: MouseEvent) {
         let pos = Position::new(mouse.column, mouse.row);
         match mouse.kind {
@@ -516,7 +654,7 @@ impl App {
                     .find(|(_, rect)| rect.contains(pos))
                 {
                     self.model_index = index;
-                    self.models_open = false;
+                    self.confirm_model();
                     return;
                 }
                 if let Some(&(id, _)) = self
@@ -530,7 +668,7 @@ impl App {
                         .iter()
                         .position(|conversation| conversation.id == id)
                     {
-                        self.active = index;
+                        self.select_conversation(index);
                     }
                     self.focus = Focus::Conversations;
                     return;
@@ -582,7 +720,7 @@ impl App {
                 let index = usize::from(ch as u8 - b'1');
                 if index < self.models.len() {
                     self.model_index = index;
-                    self.models_open = false;
+                    self.confirm_model();
                 }
             }
             _ => {}
@@ -598,6 +736,17 @@ impl App {
         } else {
             self.model_index = self.model_index.saturating_sub(1);
         }
+    }
+
+    fn confirm_model(&mut self) {
+        self.models_open = false;
+        if self.models.is_empty() {
+            return;
+        }
+        let id = self.model_id().to_string();
+        self.preferred_model = Some(id.clone());
+        self.active_mut().model = Some(id);
+        self.save_store();
     }
 
     fn conversation_key(&mut self, code: KeyCode) {
@@ -725,6 +874,7 @@ impl App {
             .messages
             .iter()
             .filter(|message| !message.content.trim().is_empty())
+            .filter(|message| !is_cancelled_stub(message))
             .map(|message| crate::stream::Turn {
                 role: match message.role {
                     Role::You => "user".to_string(),
@@ -740,6 +890,7 @@ impl App {
         if text.is_empty() || self.chat.is_some() {
             return;
         }
+        self.last_error = None;
         {
             let conversation = self.active_mut();
             if conversation.title == "New chat" {
@@ -759,6 +910,10 @@ impl App {
         if !self.live {
             return;
         }
+        self.start_stream_for_active();
+    }
+
+    fn start_stream_for_active(&mut self) {
         let history = self.request_history();
         let conversation = self.active;
         let message = self.active().messages.len();
@@ -770,18 +925,141 @@ impl App {
             speaker,
             sent_at,
         });
+        let cancel = Arc::new(AtomicBool::new(false));
         let (tx, rx) = mpsc::channel();
         stream::spawn(
             self.config.clone(),
             self.model_id().to_string(),
             history,
+            Arc::clone(&cancel),
             tx,
         );
         self.chat = Some(ChatStream {
             rx,
+            cancel,
             conversation,
             message,
         });
+    }
+
+    fn cancel_stream(&mut self) {
+        let Some(chat) = self.chat.take() else {
+            return;
+        };
+        chat.cancel.store(true, Ordering::Relaxed);
+        self.finish_cancelled(chat.conversation, chat.message);
+        self.save_store();
+    }
+
+    fn finish_cancelled(&mut self, conversation: usize, message: usize) {
+        let Some(conversation) = self.conversations.get_mut(conversation) else {
+            return;
+        };
+        let Some(reply) = conversation.messages.get_mut(message) else {
+            return;
+        };
+        if reply.content.trim().is_empty() {
+            conversation.messages.remove(message);
+        } else if !reply.content.contains(CANCELLED_MARK) {
+            if !reply.content.ends_with('\n') {
+                reply.content.push('\n');
+            }
+            reply.content.push_str(CANCELLED_MARK);
+        }
+        conversation.stick = true;
+    }
+
+    fn retry(&mut self) {
+        if self.chat.is_some() {
+            return;
+        }
+        let offline = self.model_error.is_some() || self.models.is_empty();
+        if offline && self.live {
+            self.refresh_models();
+        }
+
+        let active = self.active;
+        let messages = &self.conversations[active].messages;
+        let Some(last_user) = messages.iter().rposition(|message| message.role == Role::You) else {
+            if offline {
+                self.last_error = None;
+            }
+            return;
+        };
+
+        // Drop trailing empty / cancelled AI stubs after the last user turn.
+        while let Some(last) = self.conversations[active].messages.last() {
+            if last.role == Role::Ai
+                && (last.content.trim().is_empty() || is_cancelled_stub(last))
+            {
+                self.conversations[active].messages.pop();
+            } else {
+                break;
+            }
+        }
+
+        let still_has_user = self.conversations[active]
+            .messages
+            .get(last_user)
+            .is_some_and(|message| message.role == Role::You);
+        if !still_has_user {
+            return;
+        }
+
+        self.last_error = None;
+        if !self.live {
+            self.save_store();
+            return;
+        }
+        self.start_stream_for_active();
+        self.save_store();
+    }
+
+    fn request_delete(&mut self) {
+        if self.chat.is_some() {
+            return;
+        }
+        let empty = {
+            let current = self.active();
+            current.messages.is_empty() && current.input.trim().is_empty()
+        };
+        if empty {
+            self.delete_conversation();
+        } else {
+            self.pending_delete = true;
+        }
+    }
+
+    fn delete_conversation(&mut self) {
+        if self.conversations.len() == 1 {
+            let id = self.conversations[0].id;
+            self.conversations[0] = Conversation::new(id);
+            self.focus = Focus::Prompt;
+            self.last_error = None;
+            self.save_store();
+            return;
+        }
+        let index = self.active;
+        self.conversations.remove(index);
+        if self.active >= self.conversations.len() {
+            self.active = self.conversations.len() - 1;
+        }
+        self.apply_conversation_model();
+        self.focus = Focus::Prompt;
+        self.last_error = None;
+        self.save_store();
+    }
+
+    fn clear_conversation(&mut self) {
+        if self.chat.is_some() {
+            return;
+        }
+        let conversation = self.active_mut();
+        conversation.messages.clear();
+        conversation.chat_scroll = 0;
+        conversation.stick = true;
+        self.last_error = None;
+        self.save_store();
     }
 
     fn new_conversation(&mut self) {
@@ -795,9 +1073,12 @@ impl App {
         }
         let id = self.next_conversation;
         self.next_conversation = self.next_conversation.saturating_add(1);
-        self.conversations.push(Conversation::new(id));
+        let mut conversation = Conversation::new(id);
+        conversation.model = Some(self.model_id().to_string());
+        self.conversations.push(conversation);
         self.active = self.conversations.len() - 1;
         self.focus = Focus::Prompt;
+        self.last_error = None;
         self.save_store();
     }
 
@@ -805,10 +1086,28 @@ impl App {
         if self.conversations.is_empty() {
             return;
         }
-        if next {
-            self.active = (self.active + 1).min(self.conversations.len() - 1);
+        let index = if next {
+            (self.active + 1).min(self.conversations.len() - 1)
         } else {
-            self.active = self.active.saturating_sub(1);
+            self.active.saturating_sub(1)
+        };
+        self.select_conversation(index);
+    }
+
+    fn select_conversation(&mut self, index: usize) {
+        if index >= self.conversations.len() {
+            return;
+        }
+        self.active = index;
+        self.apply_conversation_model();
+    }
+
+    fn apply_conversation_model(&mut self) {
+        if let Some(model) = self.active().model.clone() {
+            self.preferred_model = Some(model);
+        }
+        if !self.models.is_empty() {
+            self.sync_model_index();
         }
     }
 
@@ -856,28 +1155,57 @@ impl App {
             return;
         };
         let mut finished = false;
+        let mut cancelled = false;
+        let mut error: Option<String> = None;
         loop {
             match chat.rx.try_recv() {
                 Ok(stream::StreamMsg::Delta(text)) => {
                     self.append_reply(chat.conversation, chat.message, &text);
                 }
                 Ok(stream::StreamMsg::Error(text)) => {
-                    self.append_reply(chat.conversation, chat.message, &text);
+                    error = Some(text);
+                    finished = true;
+                }
+                Ok(stream::StreamMsg::Cancelled) => {
+                    cancelled = true;
                     finished = true;
                 }
                 Ok(stream::StreamMsg::Done) => finished = true,
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => {
+                    if chat.cancel.load(Ordering::Relaxed) {
+                        cancelled = true;
+                    }
                     finished = true;
                     break;
                 }
             }
         }
         if finished {
+            if cancelled || chat.cancel.load(Ordering::Relaxed) {
+                self.finish_cancelled(chat.conversation, chat.message);
+            } else if let Some(text) = error {
+                self.fail_reply(chat.conversation, chat.message, text);
+            }
             self.save_store();
         } else {
             self.chat = Some(chat);
         }
+    }
+
+    fn fail_reply(&mut self, conversation: usize, message: usize, text: String) {
+        self.last_error = Some(text);
+        let Some(conversation) = self.conversations.get_mut(conversation) else {
+            return;
+        };
+        let Some(reply) = conversation.messages.get(message) else {
+            return;
+        };
+        // Drop empty assistant stubs so errors never look like model output.
+        if reply.content.trim().is_empty() {
+            conversation.messages.remove(message);
+        }
+        conversation.stick = true;
     }
 
     fn restore(&mut self) {
@@ -890,6 +1218,9 @@ impl App {
         if snapshot.conversations.is_empty() {
             return;
         }
+        self.preferred_model = snapshot
+            .selected_model
+            .or_else(|| Some(self.config.default_model.clone()));
         self.conversations = snapshot
             .conversations
             .into_iter()
@@ -911,12 +1242,14 @@ impl App {
                     .collect(),
                 input: saved.input,
                 cursor: saved.cursor,
+                model: saved.model,
                 chat_scroll: 0,
                 stick: true,
             })
             .collect();
         self.next_conversation = snapshot.next_id.max(1);
         self.active = snapshot.active.min(self.conversations.len() - 1);
+        self.apply_conversation_model();
     }
 
     fn save_store(&self) {
@@ -926,6 +1259,7 @@ impl App {
         let snapshot = store::Snapshot {
             next_id: self.next_conversation,
             active: self.active,
+            selected_model: self.preferred_model.clone(),
             conversations: self
                 .conversations
                 .iter()
@@ -934,9 +1268,13 @@ impl App {
                     title: conversation.title.clone(),
                     input: conversation.input.clone(),
                     cursor: conversation.cursor,
+                    model: conversation.model.clone(),
                     messages: conversation
                         .messages
                         .iter()
+                        .filter(|message| {
+                            !(message.role == Role::Ai && message.content.trim().is_empty())
+                        })
                         .map(|message| store::Message {
                             role: match message.role {
                                 Role::You => "user".to_string(),
@@ -972,21 +1310,44 @@ impl App {
             self.model_error = Some("The server returned no models.".to_string());
             return;
         }
-        let current = self.model_id().to_string();
-        let preferred = self.config.default_model.clone();
-        self.model_index = models
-            .iter()
-            .position(|model| model.id == current)
-            .or_else(|| models.iter().position(|model| model.id == preferred))
-            .unwrap_or(0);
         self.models = models;
         self.model_error = None;
+        self.sync_model_index();
+    }
+
+    fn sync_model_index(&mut self) {
+        if self.models.is_empty() {
+            return;
+        }
+        let conversation_model = self.active().model.clone();
+        let preferred = self.preferred_model.clone();
+        let config_default = self.config.default_model.clone();
+        self.model_index = conversation_model
+            .as_deref()
+            .and_then(|id| self.models.iter().position(|model| model.id == id))
+            .or_else(|| {
+                preferred
+                    .as_deref()
+                    .and_then(|id| self.models.iter().position(|model| model.id == id))
+            })
+            .or_else(|| {
+                self.models
+                    .iter()
+                    .position(|model| model.id == config_default)
+            })
+            .unwrap_or(0);
+        let id = self.model_id().to_string();
+        self.preferred_model = Some(id.clone());
+        if self.active().model.is_none() {
+            self.active_mut().model = Some(id);
+        }
     }
 
     fn model_id(&self) -> &str {
         self.models
             .get(self.model_index)
             .map(|model| model.id.as_str())
+            .or(self.preferred_model.as_deref())
             .unwrap_or(self.config.default_model.as_str())
     }
 
@@ -1000,6 +1361,8 @@ impl App {
     fn model_label(&self) -> String {
         if let Some(model) = self.models.get(self.model_index) {
             model.name.clone()
+        } else if let Some(id) = &self.preferred_model {
+            id.clone()
         } else if self.model_error.is_some() {
             "—".to_string()
         } else {
@@ -1009,6 +1372,21 @@ impl App {
 
     fn on_tick(&mut self) {
         self.cursor_on = !self.cursor_on;
+    }
+}
+
+fn is_cancelled_stub(message: &Message) -> bool {
+    message.role == Role::Ai
+        && (message.content.trim() == CANCELLED_MARK
+            || message.content.trim_end().ends_with(CANCELLED_MARK))
+}
+
+fn truncate_status(text: &str, max: usize) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    if chars.len() <= max {
+        text.to_string()
+    } else {
+        format!("{}…", chars.iter().take(max.saturating_sub(1)).collect::<String>())
     }
 }
 
@@ -1189,6 +1567,31 @@ mod tests {
         out
     }
 
+    fn fake_chat(app: &mut App) {
+        let (tx, rx) = mpsc::channel();
+        let cancel = Arc::new(AtomicBool::new(false));
+        app.conversations[0].messages.push(Message {
+            role: Role::You,
+            content: "hi".to_string(),
+            speaker: "You".to_string(),
+            sent_at: "now".to_string(),
+        });
+        app.conversations[0].messages.push(Message {
+            role: Role::Ai,
+            content: String::new(),
+            speaker: "General".to_string(),
+            sent_at: "now".to_string(),
+        });
+        app.chat = Some(ChatStream {
+            rx,
+            cancel,
+            conversation: 0,
+            message: 1,
+        });
+        // Keep sender alive until cancel/drain drops the chat handle.
+        std::mem::forget(tx);
+    }
+
     #[test]
     fn layout_is_chat_only() {
         let mut app = app();
@@ -1293,6 +1696,7 @@ mod tests {
         tx.send(stream::StreamMsg::Done).unwrap();
         app.chat = Some(ChatStream {
             rx,
+            cancel: Arc::new(AtomicBool::new(false)),
             conversation: 0,
             message: 0,
         });
@@ -1329,5 +1733,158 @@ mod tests {
         let screen = text_of(&draw(&mut app, 80, 24));
         assert!(screen.contains(">> a"), "{screen}");
         assert!(!screen.contains(">> b"), "{screen}");
+    }
+
+    #[test]
+    fn esc_cancels_stream_and_unlocks_submit() {
+        let mut app = app();
+        fake_chat(&mut app);
+        assert!(app.chat.is_some());
+        app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        assert!(app.chat.is_none());
+        assert_eq!(app.conversations[0].messages.len(), 1);
+        assert_eq!(app.conversations[0].messages[0].role, Role::You);
+        for ch in "again".chars() {
+            app.handle_key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert_eq!(app.conversations[0].messages.len(), 2);
+    }
+
+    #[test]
+    fn stream_error_stays_out_of_transcript() {
+        let mut app = app();
+        app.conversations[0].messages.push(Message {
+            role: Role::You,
+            content: "hi".to_string(),
+            speaker: "You".to_string(),
+            sent_at: "now".to_string(),
+        });
+        app.conversations[0].messages.push(Message {
+            role: Role::Ai,
+            content: String::new(),
+            speaker: "General".to_string(),
+            sent_at: "now".to_string(),
+        });
+        let (tx, rx) = mpsc::channel();
+        tx.send(stream::StreamMsg::Error("boom".to_string()))
+            .unwrap();
+        app.chat = Some(ChatStream {
+            rx,
+            cancel: Arc::new(AtomicBool::new(false)),
+            conversation: 0,
+            message: 1,
+        });
+        app.drain();
+        assert!(app.chat.is_none());
+        assert_eq!(app.last_error.as_deref(), Some("boom"));
+        assert_eq!(app.conversations[0].messages.len(), 1);
+        assert!(!app.conversations[0].messages[0].content.contains("boom"));
+    }
+
+    #[test]
+    fn ctrl_c_cancels_before_quit() {
+        let mut app = app();
+        fake_chat(&mut app);
+        app.handle_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
+        assert!(app.running);
+        assert!(app.chat.is_none());
+        app.handle_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
+        assert!(!app.running);
+    }
+
+    #[test]
+    fn clear_and_delete_conversation_keys() {
+        let mut app = app();
+        app.conversations[0].messages.push(Message {
+            role: Role::You,
+            content: "keep title".to_string(),
+            speaker: "You".to_string(),
+            sent_at: "now".to_string(),
+        });
+        app.conversations[0].title = "keep title".to_string();
+        app.handle_key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL));
+        assert!(app.active().messages.is_empty());
+        assert_eq!(app.active().title, "keep title");
+
+        app.conversations[0].messages.push(Message {
+            role: Role::You,
+            content: "bye".to_string(),
+            speaker: "You".to_string(),
+            sent_at: "now".to_string(),
+        });
+        app.handle_key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::CONTROL));
+        assert!(app.pending_delete);
+        app.handle_key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::CONTROL));
+        assert!(!app.pending_delete);
+        assert!(app.active().messages.is_empty());
+        assert_eq!(app.active().title, "New chat");
+    }
+
+    #[test]
+    fn model_selection_persists_across_restore() {
+        let dir = std::env::temp_dir().join(format!("chatao-model-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("conversations.json");
+
+        let mut app = app();
+        app.store_path = Some(path.clone());
+        app.apply_models(vec![
+            stream::RemoteModel {
+                id: "general".to_string(),
+                name: "General".to_string(),
+            },
+            stream::RemoteModel {
+                id: "knowledge".to_string(),
+                name: "Knowledge".to_string(),
+            },
+        ]);
+        app.models_open = true;
+        app.handle_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+        app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert_eq!(app.model_id(), "knowledge");
+        assert_eq!(app.active().model.as_deref(), Some("knowledge"));
+
+        let mut restored = App::new();
+        restored.store_path = Some(path);
+        restored.restore();
+        restored.apply_models(vec![
+            stream::RemoteModel {
+                id: "general".to_string(),
+                name: "General".to_string(),
+            },
+            stream::RemoteModel {
+                id: "knowledge".to_string(),
+                name: "Knowledge".to_string(),
+            },
+        ]);
+        assert_eq!(restored.model_id(), "knowledge");
+        assert_eq!(restored.preferred_model.as_deref(), Some("knowledge"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn save_skips_empty_assistant_stubs() {
+        let dir = std::env::temp_dir().join(format!("chatao-stub-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("conversations.json");
+        let mut app = app();
+        app.store_path = Some(path.clone());
+        app.conversations[0].messages.push(Message {
+            role: Role::You,
+            content: "hi".to_string(),
+            speaker: "You".to_string(),
+            sent_at: "now".to_string(),
+        });
+        app.conversations[0].messages.push(Message {
+            role: Role::Ai,
+            content: String::new(),
+            speaker: "General".to_string(),
+            sent_at: "now".to_string(),
+        });
+        app.save_store();
+        let snapshot = store::load(&path).unwrap();
+        assert_eq!(snapshot.conversations[0].messages.len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

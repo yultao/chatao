@@ -1,6 +1,9 @@
 use std::env;
 use std::fs;
+use std::io::{Error, ErrorKind};
 use std::path::PathBuf;
+
+use crate::store;
 
 const DEFAULT_API_BASE: &str = "http://localhost:9090/v1";
 const DEFAULT_MODEL: &str = "general";
@@ -24,24 +27,50 @@ impl Default for Config {
 }
 
 impl Config {
-    pub fn load() -> Self {
-        let mut config = Self::default();
-        if let Some(path) = config_file_path() {
-            if let Ok(text) = fs::read_to_string(&path) {
-                apply_toml(&mut config, &text);
+    /// Load config with precedence env > file > defaults.
+    /// Creates `~/.chatao` when HOME is set. Returns an error for an empty
+    /// `api_base` after overrides are applied.
+    pub fn load() -> Result<Self, Error> {
+        if let Err(error) = store::ensure_dir() {
+            // Missing HOME is fine for ephemeral/test runs; other IO errors are loud.
+            if error.kind() != ErrorKind::NotFound {
+                return Err(error);
             }
+        }
+
+        let mut config = Self::default();
+        match config_file_path() {
+            Some(path) => {
+                match fs::read_to_string(&path) {
+                    Ok(text) => apply_toml(&mut config, &text),
+                    Err(error) if error.kind() == ErrorKind::NotFound => {}
+                    Err(error) => {
+                        return Err(Error::new(
+                            error.kind(),
+                            format!("Could not read {}: {error}", path.display()),
+                        ));
+                    }
+                }
+            }
+            None => {}
         }
         apply_env(&mut config);
         config.api_base = normalize_base(&config.api_base);
+        if config.api_base.is_empty() {
+            return Err(Error::new(
+                ErrorKind::InvalidInput,
+                "api_base is empty; set CHATAO_API_BASE or api_base in ~/.chatao/config.toml",
+            ));
+        }
         if config.default_model.trim().is_empty() {
             config.default_model = DEFAULT_MODEL.to_string();
         }
-        config
+        Ok(config)
     }
 }
 
-fn config_file_path() -> Option<PathBuf> {
-    env::var_os("HOME").map(|home| PathBuf::from(home).join(".chatao").join("config.toml"))
+pub fn config_file_path() -> Option<PathBuf> {
+    store::chatao_dir().map(|dir| dir.join("config.toml"))
 }
 
 fn apply_env(config: &mut Config) {
@@ -178,5 +207,13 @@ mod tests {
     #[test]
     fn normalize_strips_trailing_slash() {
         assert_eq!(normalize_base("http://localhost:9090/v1/"), "http://localhost:9090/v1");
+    }
+
+    #[test]
+    fn empty_api_base_from_toml_is_rejected_after_normalize() {
+        let mut config = Config::default();
+        apply_toml(&mut config, r#"api_base = "   ""#);
+        config.api_base = normalize_base(&config.api_base);
+        assert!(config.api_base.is_empty());
     }
 }
