@@ -1,4 +1,6 @@
 use std::io::{BufReader, Read};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 
@@ -16,6 +18,7 @@ pub enum StreamMsg {
     Delta(String),
     Done,
     Error(String),
+    Cancelled,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -77,10 +80,22 @@ struct ModelEntry {
     name: Option<String>,
 }
 
-pub fn spawn(config: Config, model: String, messages: Vec<Turn>, tx: Sender<StreamMsg>) {
+pub fn spawn(
+    config: Config,
+    model: String,
+    messages: Vec<Turn>,
+    cancel: Arc<AtomicBool>,
+    tx: Sender<StreamMsg>,
+) {
     std::thread::spawn(move || {
-        if let Err(error) = read_stream(&config, &model, &messages, &tx) {
-            let _ = tx.send(StreamMsg::Error(error));
+        match read_stream(&config, &model, &messages, &cancel, &tx) {
+            Ok(()) => {}
+            Err(_) if cancel.load(Ordering::Relaxed) => {
+                let _ = tx.send(StreamMsg::Cancelled);
+            }
+            Err(error) => {
+                let _ = tx.send(StreamMsg::Error(error));
+            }
         }
     });
 }
@@ -89,8 +104,14 @@ fn read_stream(
     config: &Config,
     model: &str,
     messages: &[Turn],
+    cancel: &AtomicBool,
     tx: &Sender<StreamMsg>,
 ) -> Result<(), String> {
+    if cancel.load(Ordering::Relaxed) {
+        let _ = tx.send(StreamMsg::Cancelled);
+        return Ok(());
+    }
+
     let client = build_client(10, 600)?;
     let body = serde_json::json!({
         "model": model,
@@ -104,11 +125,25 @@ fn read_stream(
         "stream": true,
     });
     let url = format!("{}/chat/completions", config.api_base);
-    let mut request = client.post(&url).json(&body);
-    request = with_auth(request, config);
-    let response = request
-        .send()
-        .map_err(|error| format!("Could not reach {url}: {error}"))?;
+    let response = match send_chat(&client, config, &url, &body) {
+        Ok(response) => response,
+        Err(error) if is_connect_failure(&error) => {
+            // One reconnect attempt on connect/timeout failures only.
+            if cancel.load(Ordering::Relaxed) {
+                let _ = tx.send(StreamMsg::Cancelled);
+                return Ok(());
+            }
+            send_chat(&client, config, &url, &body).map_err(|retry| {
+                format!("{error} (retry failed: {retry})")
+            })?
+        }
+        Err(error) => return Err(error),
+    };
+    if cancel.load(Ordering::Relaxed) {
+        let _ = tx.send(StreamMsg::Cancelled);
+        return Ok(());
+    }
+
     let status = response.status();
     if !status.is_success() {
         let text = response.text().unwrap_or_default();
@@ -119,12 +154,20 @@ fn read_stream(
     let mut parser = SseParser::default();
     let mut buf = [0u8; 2048];
     loop {
+        if cancel.load(Ordering::Relaxed) {
+            let _ = tx.send(StreamMsg::Cancelled);
+            return Ok(());
+        }
         let read = reader.read(&mut buf).map_err(|error| error.to_string())?;
         if read == 0 {
             break;
         }
         let text = String::from_utf8_lossy(&buf[..read]);
         for item in parser.push(&text) {
+            if cancel.load(Ordering::Relaxed) {
+                let _ = tx.send(StreamMsg::Cancelled);
+                return Ok(());
+            }
             let message = match item {
                 SseItem::Delta(text) => StreamMsg::Delta(text),
                 SseItem::Done => StreamMsg::Done,
@@ -138,8 +181,35 @@ fn read_stream(
             }
         }
     }
-    let _ = tx.send(StreamMsg::Done);
+    if cancel.load(Ordering::Relaxed) {
+        let _ = tx.send(StreamMsg::Cancelled);
+    } else {
+        let _ = tx.send(StreamMsg::Done);
+    }
     Ok(())
+}
+
+fn send_chat(
+    client: &reqwest::blocking::Client,
+    config: &Config,
+    url: &str,
+    body: &serde_json::Value,
+) -> Result<reqwest::blocking::Response, String> {
+    let mut request = client.post(url).json(body);
+    request = with_auth(request, config);
+    request
+        .send()
+        .map_err(|error| format!("Could not reach {url}: {error}"))
+}
+
+fn is_connect_failure(error: &str) -> bool {
+    let lower = error.to_ascii_lowercase();
+    lower.contains("timed out")
+        || lower.contains("timeout")
+        || lower.contains("connection refused")
+        || lower.contains("connect")
+        || lower.contains("dns")
+        || lower.contains("unreachable")
 }
 
 fn build_client(connect_secs: u64, timeout_secs: u64) -> Result<reqwest::blocking::Client, String> {
@@ -282,5 +352,27 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn cancel_flag_stops_before_request() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let cancel = Arc::new(AtomicBool::new(true));
+        spawn(
+            Config::default(),
+            "general".to_string(),
+            Vec::new(),
+            cancel,
+            tx,
+        );
+        let message = rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert!(matches!(message, StreamMsg::Cancelled));
+    }
+
+    #[test]
+    fn detects_connect_failures() {
+        assert!(is_connect_failure("Could not reach http://x: timed out"));
+        assert!(is_connect_failure("connection refused"));
+        assert!(!is_connect_failure("HTTP 500: boom"));
     }
 }

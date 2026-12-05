@@ -1,0 +1,7 @@
+# Copy to ~/.chatao/config.toml and edit.
+# Environment variables override these values:
+#   CHATAO_API_BASE, CHATAO_API_TOKEN / CHATAO_API_KEY, CHATAO_MODEL
+
+api_base = "http://localhost:9090/v1"
+# api_token = "sk-..."
+model = "general"

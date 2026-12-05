@@ -13,6 +13,8 @@ pub struct Snapshot {
     #[serde(default)]
     pub active: usize,
     #[serde(default)]
+    pub selected_model: Option<String>,
+    #[serde(default)]
     pub conversations: Vec<Conversation>,
 }
 
@@ -25,6 +27,8 @@ pub struct Conversation {
     pub input: String,
     #[serde(default)]
     pub cursor: usize,
+    #[serde(default)]
+    pub model: Option<String>,
     #[serde(default)]
     pub messages: Vec<Message>,
 }
@@ -40,12 +44,27 @@ pub struct Message {
     pub sent_at: String,
 }
 
-pub fn default_path() -> Option<PathBuf> {
+pub fn chatao_dir() -> Option<PathBuf> {
     let home = std::env::var_os("HOME")?;
     if home.is_empty() {
         return None;
     }
-    Some(PathBuf::from(home).join(".chatao").join(FILE_NAME))
+    Some(PathBuf::from(home).join(".chatao"))
+}
+
+pub fn ensure_dir() -> Result<PathBuf, Error> {
+    let Some(dir) = chatao_dir() else {
+        return Err(Error::new(
+            ErrorKind::NotFound,
+            "HOME is unset; cannot create ~/.chatao",
+        ));
+    };
+    fs::create_dir_all(&dir)?;
+    Ok(dir)
+}
+
+pub fn default_path() -> Option<PathBuf> {
+    Some(chatao_dir()?.join(FILE_NAME))
 }
 
 /// `None` when the file is missing or unreadable. A file that does not parse
@@ -85,11 +104,13 @@ fn normalize(mut snapshot: Snapshot) -> Snapshot {
         return Snapshot {
             next_id: 2,
             active: 0,
+            selected_model: snapshot.selected_model,
             conversations: vec![Conversation {
                 id: 1,
                 title: new_chat_title(),
                 input: String::new(),
                 cursor: 0,
+                model: None,
                 messages: Vec::new(),
             }],
         };
@@ -110,6 +131,22 @@ fn normalize(mut snapshot: Snapshot) -> Snapshot {
         let len = conversation.input.chars().count();
         if conversation.cursor > len {
             conversation.cursor = len;
+        }
+        if let Some(model) = conversation.model.as_mut() {
+            let trimmed = model.trim();
+            if trimmed.is_empty() {
+                conversation.model = None;
+            } else if trimmed != model.as_str() {
+                *model = trimmed.to_string();
+            }
+        }
+    }
+    if let Some(model) = snapshot.selected_model.as_mut() {
+        let trimmed = model.trim();
+        if trimmed.is_empty() {
+            snapshot.selected_model = None;
+        } else if trimmed != model.as_str() {
+            *model = trimmed.to_string();
         }
     }
     snapshot
@@ -136,11 +173,13 @@ mod tests {
         let snapshot = Snapshot {
             next_id: 4,
             active: 0,
+            selected_model: Some("knowledge".to_string()),
             conversations: vec![Conversation {
                 id: 3,
                 title: "Hello".to_string(),
                 input: "draft".to_string(),
                 cursor: 5,
+                model: Some("knowledge".to_string()),
                 messages: vec![Message {
                     role: "user".to_string(),
                     content: "Hello".to_string(),
@@ -161,6 +200,30 @@ mod tests {
         assert!(load(&path).is_none());
         assert!(path.with_extension("json.bak").is_file());
         assert!(!path.exists());
+        let _ = fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn loads_legacy_snapshots_without_model_fields() {
+        let path = dir("legacy").join(FILE_NAME);
+        fs::write(
+            &path,
+            r#"{
+              "next_id": 2,
+              "active": 0,
+              "conversations": [{
+                "id": 1,
+                "title": "Old",
+                "input": "",
+                "cursor": 0,
+                "messages": []
+              }]
+            }"#,
+        )
+        .unwrap();
+        let snapshot = load(&path).unwrap();
+        assert_eq!(snapshot.selected_model, None);
+        assert_eq!(snapshot.conversations[0].model, None);
         let _ = fs::remove_dir_all(path.parent().unwrap());
     }
 }
