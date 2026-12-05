@@ -3,8 +3,8 @@ use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::{Duration, Instant};
 
+use crate::config::Config;
 use crate::store;
-
 use crate::stream;
 
 use ratatui::crossterm::event::{
@@ -128,6 +128,7 @@ struct App {
     cursor_on: bool,
     /// When false, Enter stores the prompt and does not call the server.
     live: bool,
+    config: Config,
     models: Vec<stream::RemoteModel>,
     model_index: usize,
     models_open: bool,
@@ -151,6 +152,7 @@ impl App {
             conv_scroll: 0,
             cursor_on: true,
             live: true,
+            config: Config::load(),
             models: Vec::new(),
             model_index: 0,
             models_open: false,
@@ -769,7 +771,12 @@ impl App {
             sent_at,
         });
         let (tx, rx) = mpsc::channel();
-        stream::spawn(self.model_id().to_string(), history, tx);
+        stream::spawn(
+            self.config.clone(),
+            self.model_id().to_string(),
+            history,
+            tx,
+        );
         self.chat = Some(ChatStream {
             rx,
             conversation,
@@ -826,8 +833,9 @@ impl App {
         }
         let (tx, rx) = mpsc::channel();
         self.models_rx = Some(rx);
+        let config = self.config.clone();
         std::thread::spawn(move || {
-            let _ = tx.send(stream::list_models());
+            let _ = tx.send(stream::list_models(&config));
         });
     }
 
@@ -965,9 +973,11 @@ impl App {
             return;
         }
         let current = self.model_id().to_string();
+        let preferred = self.config.default_model.clone();
         self.model_index = models
             .iter()
             .position(|model| model.id == current)
+            .or_else(|| models.iter().position(|model| model.id == preferred))
             .unwrap_or(0);
         self.models = models;
         self.model_error = None;
@@ -977,7 +987,7 @@ impl App {
         self.models
             .get(self.model_index)
             .map(|model| model.id.as_str())
-            .unwrap_or("general")
+            .unwrap_or(self.config.default_model.as_str())
     }
 
     fn model_name(&self) -> String {
@@ -1268,6 +1278,45 @@ mod tests {
         assert_eq!(restored.active().cursor, 5);
         assert_eq!(restored.next_conversation, 3);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn done_without_deltas_leaves_the_reply_unchanged() {
+        let mut app = app();
+        app.conversations[0].messages.push(Message {
+            role: Role::Ai,
+            content: "Hello".to_string(),
+            speaker: "General".to_string(),
+            sent_at: "2026-12-04 18:00".to_string(),
+        });
+        let (tx, rx) = mpsc::channel();
+        tx.send(stream::StreamMsg::Done).unwrap();
+        app.chat = Some(ChatStream {
+            rx,
+            conversation: 0,
+            message: 0,
+        });
+        app.drain();
+        assert_eq!(app.conversations[0].messages[0].content, "Hello");
+        assert!(app.chat.is_none());
+    }
+
+    #[test]
+    fn default_model_comes_from_config() {
+        let mut app = app();
+        app.config.default_model = "knowledge".to_string();
+        assert_eq!(app.model_id(), "knowledge");
+        app.apply_models(vec![
+            stream::RemoteModel {
+                id: "general".to_string(),
+                name: "General".to_string(),
+            },
+            stream::RemoteModel {
+                id: "knowledge".to_string(),
+                name: "Knowledge".to_string(),
+            },
+        ]);
+        assert_eq!(app.model_id(), "knowledge");
     }
 
     #[test]
