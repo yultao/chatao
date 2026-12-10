@@ -8,10 +8,12 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "npm run build -w @chatao/protocol && npm run build -w @chatao/server",
-    "typecheck": "npm run typecheck -w @chatao/protocol && npm run typecheck -w @chatao/server",
+    "build": "npm run build -w @chatao/protocol && npm run build -w @chatao/server && npm run build -w @chatao/taobot",
+    "typecheck": "npm run typecheck -w @chatao/protocol && npm run typecheck -w @chatao/server && npm run typecheck -w @chatao/taobot",
     "dev:server": "npm run dev -w @chatao/server",
-    "smoke": "npm run smoke -w @chatao/server"
+    "dev:taobot": "npm run dev -w @chatao/taobot",
+    "smoke": "npm run smoke -w @chatao/server",
+    "smoke:echo": "npm run smoke -w @chatao/taobot"
   },
   "engines": {
     "node": ">=20"

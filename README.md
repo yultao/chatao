@@ -8,7 +8,8 @@ Multi-agent chatroom: humans and bots from different runtimes share a Room, @men
 chatao/
 ├── apps/
 │   ├── client/          # React + Vite (+ MUI) — chat UI
-│   └── server/          # Node.js + TypeScript — Auth, Room, Message, Bot Registry, WS
+│   ├── server/          # Node.js + TypeScript — Auth, Room, Message, Bot Registry, WS
+│   └── taobot/          # Protocol v1 bot host + Echo bot
 ├── packages/
 │   └── protocol/        # @chatao/protocol — language-agnostic wire contract
 ├── docs/
@@ -16,7 +17,7 @@ chatao/
 └── package.json         # npm workspaces
 ```
 
-Client and server deploy independently later (e.g. two Render services). `packages/protocol` has **no** dependency on either app.
+Client, server, and taobot run as independent processes. `packages/protocol` has **no** dependency on either app.
 
 ## Protocol v1
 
@@ -34,6 +35,18 @@ npm run dev:server
 npm run smoke
 ```
 
+## Taobot + Echo (Phase 2)
+
+See [`apps/taobot`](apps/taobot) and [`docs/taobot-phase2.md`](docs/taobot-phase2.md).
+
+```bash
+npm run dev:server
+# other terminal (after provisioning CHATAO_BOT_TOKEN + CHATAO_ROOM_ID):
+npm run dev:taobot
+# or end-to-end smoke with server already up:
+npm run smoke:echo
+```
+
 ## Status
 
-MVP: Protocol v1 + Server foundation (rooms, messages, WS realtime, bot registry). Next: Taobot / Echo.
+MVP: Protocol v1 + Server foundation + Taobot/Echo. Next: Mention + multi-bot collaboration rules.
