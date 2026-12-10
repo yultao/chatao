@@ -20,7 +20,7 @@ Uses `@chatao/sdk` only — no server changes required.
 | `CHATAO_WS_URL` | no | Default `ws://127.0.0.1:8787/ws` |
 | `CHATAO_URL` | no | HTTP origin (derived from WS URL if unset) |
 | `CURSOR_AGENT_BIN` | no | Override binary; else `agent` then `cursor-agent` on `PATH` |
-| `CURSOR_WORKDIR` | no | `--workspace` (default: process cwd) |
+| `CURSOR_WORKDIR` / `CHATAO_WORKDIR` | no | `--workspace` (default: process cwd). Prefer a **per-bot** dir such as `$HOME/taobot/<bot-id>`. |
 | `CURSOR_MODEL` | no | `--model` |
 | `CURSOR_FORCE=1` | no | `--force` (unattended approvals) |
 | `CURSOR_YOLO=1` | no | `--yolo` |

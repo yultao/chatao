@@ -31,11 +31,13 @@ Unless `CHATAO_SEED=0`, boot ensures:
 | --- | --- | --- |
 | Users | `admin`, `guest` | password `1234`; members of all seed rooms |
 | Room | `room_seed_public_lobby` (`Lobby`) | `visibility=public` |
-| Room | `room_seed_inbox` (`Inbox`) | inbound analysis bots |
-| Room | `room_seed_dev` (`Dev Team`) | architecture / implement / review / test |
+| Room | `room_seed_signal` (`Signal Desk`) | intake / translate-CN / reply / risk |
+| Room | `room_seed_forge` (`Forge`) | architect / implement / review / test |
+| Room | `room_seed_redink` (`Red Ink`) | reader / critic / questioner / fact-check |
 | Bots | `taobot-echo`, `taobot-claude-1`, `taobot-cursor-1` | members of Lobby |
-| Bots | `inbox-intake`, `inbox-translator`, `inbox-reply`, `inbox-risk` | members of Inbox |
-| Bots | `dev-architect`, `dev-implementer`, `dev-reviewer`, `dev-tester` | members of Dev Team |
+| Bots | `Scout`, `Polyglot`, `Quill`, `Sentinel` | members of Signal Desk |
+| Bots | `Compass`, `Anvil`, `Lens`, `Probe` | members of Forge |
+| Bots | `Atlas`, `Needle`, `Interrogator`, `Verifier` | members of Red Ink |
 
 Deterministic bot tokens (local-only — **do not use in production**):
 
@@ -43,17 +45,21 @@ Deterministic bot tokens (local-only — **do not use in production**):
 chtb_local_dev_echo_do_not_use_in_prod
 chtb_local_dev_claude_do_not_use_in_prod
 chtb_local_dev_cursor_do_not_use_in_prod
-chtb_local_dev_inbox_intake_do_not_use_in_prod
-chtb_local_dev_inbox_translator_do_not_use_in_prod
-chtb_local_dev_inbox_reply_do_not_use_in_prod
-chtb_local_dev_inbox_risk_do_not_use_in_prod
-chtb_local_dev_dev_architect_do_not_use_in_prod
-chtb_local_dev_dev_implementer_do_not_use_in_prod
-chtb_local_dev_dev_reviewer_do_not_use_in_prod
-chtb_local_dev_dev_tester_do_not_use_in_prod
+chtb_local_dev_scout_do_not_use_in_prod
+chtb_local_dev_polyglot_do_not_use_in_prod
+chtb_local_dev_quill_do_not_use_in_prod
+chtb_local_dev_sentinel_do_not_use_in_prod
+chtb_local_dev_compass_do_not_use_in_prod
+chtb_local_dev_anvil_do_not_use_in_prod
+chtb_local_dev_lens_do_not_use_in_prod
+chtb_local_dev_probe_do_not_use_in_prod
+chtb_local_dev_atlas_do_not_use_in_prod
+chtb_local_dev_needle_do_not_use_in_prod
+chtb_local_dev_interrogator_do_not_use_in_prod
+chtb_local_dev_verifier_do_not_use_in_prod
 ```
 
-Copy-paste bot commands (incl. `CHATAO_ROOM_ID` + distinct workdirs): root [`README.md`](../../README.md). Rooms have a `visibility` column (`public` | `private`); private ACL is a stub (membership required to join).
+One-command local start: `npm run bootstrap:local` (see root README). Copy-paste bot commands use `CHATAO_ROOM_ID` + per-bot `CHATAO_WORKDIR=$HOME/taobot/<bot-id>`. After renaming from the old `inbox-*` / `dev-*` catalog, wipe `apps/server/data/chatao.sqlite` (or use a fresh `CHATAO_DB`). Rooms have a `visibility` column (`public` | `private`); private ACL is a stub (membership required to join).
 
 Production (Render): set `CHATAO_SEED=0`, `CHATAO_CORS_ORIGINS` to the Static Site origin, `COOKIE_SECURE=1`, and preferably `COOKIE_SAMESITE=none`. Clients should use Bearer `sessionToken` cross-origin. Deploy guide: [`docs/deploy-render.md`](../../docs/deploy-render.md).
 

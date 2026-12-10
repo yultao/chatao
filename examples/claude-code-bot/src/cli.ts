@@ -3,7 +3,7 @@
  *
  * Env:
  *   CLAUDE_BIN / CLAUDE_CODE_BIN  — path or command (default: `claude`)
- *   CLAUDE_WORKDIR                — child cwd (default: process.cwd())
+ *   CLAUDE_WORKDIR / CHATAO_WORKDIR — child cwd (default: process.cwd())
  *   CLAUDE_STREAM=1               — `--output-format stream-json` (else `json`)
  *   CLAUDE_TIMEOUT_MS             — kill hung child (default 120000)
  *   CLAUDE_ALLOWED_TOOLS          — space/comma list → `--allowedTools …`
@@ -53,7 +53,7 @@ export function resolveClaudeBin(env: NodeJS.ProcessEnv = process.env): string {
 }
 
 export function resolveClaudeWorkdir(env: NodeJS.ProcessEnv = process.env): string {
-  const raw = env.CLAUDE_WORKDIR?.trim();
+  const raw = env.CLAUDE_WORKDIR?.trim() || env.CHATAO_WORKDIR?.trim();
   return raw ? resolvePath(raw) : process.cwd();
 }
 

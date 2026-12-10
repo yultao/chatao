@@ -1,0 +1,302 @@
+#!/usr/bin/env bash
+# Local bootstrap: install, build, create per-bot workdirs under ~/taobot/<bot-id>/,
+# then start server + client + all seeded bots (each with its own cwd + CHATAO_WORKDIR).
+# Ctrl-C stops the whole process group.
+#
+# Usage (from repo root):
+#   npm run bootstrap:local
+#   # or
+#   ./scripts/dev-up.sh
+#
+# Env overrides:
+#   TAOBOT_HOME   workdirs + logs root (default: $HOME/taobot)
+#   CHATAO_URL    HTTP origin (default: http://127.0.0.1:8787)
+#   CHATAO_WS_URL WS origin  (default: ws://127.0.0.1:8787/ws)
+#   SKIP_INSTALL=1  skip npm install
+#   SKIP_BUILD=1    skip npm run build
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+TAOBOT_HOME="${TAOBOT_HOME:-$HOME/taobot}"
+CHATAO_URL="${CHATAO_URL:-http://127.0.0.1:8787}"
+CHATAO_WS_URL="${CHATAO_WS_URL:-ws://127.0.0.1:8787/ws}"
+LOG_DIR="$TAOBOT_HOME/logs"
+PIDS=()
+
+log() { printf '[bootstrap] %s\n' "$*"; }
+
+cleanup() {
+  local code=$?
+  trap - EXIT INT TERM
+  log "stopping ${#PIDS[@]} process(es)…"
+  for pid in "${PIDS[@]:-}"; do
+    if kill -0 "$pid" 2>/dev/null; then
+      kill "$pid" 2>/dev/null || true
+    fi
+  done
+  sleep 0.4
+  for pid in "${PIDS[@]:-}"; do
+    if kill -0 "$pid" 2>/dev/null; then
+      kill -9 "$pid" 2>/dev/null || true
+    fi
+  done
+  exit "$code"
+}
+trap cleanup EXIT INT TERM
+
+# Run a command with an explicit cwd. Logs to ~/taobot/logs/<name>.log
+start_bg() {
+  local name="$1"
+  local cwd="$2"
+  shift 2
+  local logfile="$LOG_DIR/${name}.log"
+  mkdir -p "$cwd"
+  log "start $name (cwd=$cwd) → $logfile"
+  (
+    cd "$cwd"
+    "$@" >"$logfile" 2>&1
+  ) &
+  PIDS+=("$!")
+}
+
+wait_health() {
+  local url="$CHATAO_URL/api/health"
+  local i=0
+  log "waiting for $url"
+  until curl -sf "$url" >/dev/null 2>&1; do
+    i=$((i + 1))
+    if (( i > 60 )); then
+      log "server health check timed out — see $LOG_DIR/server.log"
+      exit 1
+    fi
+    sleep 0.5
+  done
+  log "server healthy"
+}
+
+# Each bot gets ~/taobot/<bot-id>/ with its own duty note. Never share workdirs.
+prepare_bot_workdir() {
+  local bot_id="$1"
+  local title="$2"
+  local duty="$3"
+  local dir="$TAOBOT_HOME/$bot_id"
+  mkdir -p "$dir"
+  cat >"$dir/CLAUDE.md" <<EOF
+# ${title}
+
+Bot id: \`${bot_id}\`
+
+Duty: ${duty}
+
+Local Chatao seed workdir for this bot only. Do not reuse across bots.
+EOF
+}
+
+if [[ "${SKIP_INSTALL:-0}" != "1" ]]; then
+  log "npm install"
+  npm install
+else
+  log "skip npm install (SKIP_INSTALL=1)"
+fi
+
+if [[ "${SKIP_BUILD:-0}" != "1" ]]; then
+  log "npm run build"
+  npm run build
+else
+  log "skip npm run build (SKIP_BUILD=1)"
+fi
+
+mkdir -p "$LOG_DIR"
+
+# —— Prepare one workdir per seeded bot id ——
+prepare_bot_workdir bot_seed_taobot_echo "taobot-echo" "Local-dev Echo bot (protocol test)"
+prepare_bot_workdir bot_seed_taobot_claude_1 "taobot-claude-1" "Local-dev Claude Code CLI bot"
+prepare_bot_workdir bot_seed_taobot_cursor_1 "taobot-cursor-1" "Local-dev Cursor Agent CLI bot"
+
+prepare_bot_workdir bot_seed_scout "Scout" "Intake: classify intent, tone, deadlines, and asks from inbound messages"
+prepare_bot_workdir bot_seed_polyglot "Polyglot" "Translate-CN: Chinese translation; keep proper nouns and key lines intact"
+prepare_bot_workdir bot_seed_quill "Quill" "Reply drafts: draft reply suggestions (formal + short)"
+prepare_bot_workdir bot_seed_sentinel "Sentinel" "Risk: flag sensitive commitments and legal/business concerns"
+
+prepare_bot_workdir bot_seed_compass "Compass" "Architect: boundaries, system design, and trade-offs"
+prepare_bot_workdir bot_seed_anvil "Anvil" "Implement: write and land code changes"
+prepare_bot_workdir bot_seed_lens "Lens" "Review: quality and security review"
+prepare_bot_workdir bot_seed_probe "Probe" "Test: acceptance and regression checks"
+
+prepare_bot_workdir bot_seed_atlas "Atlas" "Reader: summarize structure and claims"
+prepare_bot_workdir bot_seed_needle "Needle" "Critic: challenge weak arguments and gaps"
+prepare_bot_workdir bot_seed_interrogator "Interrogator" "Questioner: pose clarifying / stress-test questions"
+prepare_bot_workdir bot_seed_verifier "Verifier" "Fact-check: verify citations and factual claims"
+
+log "per-bot workdirs under $TAOBOT_HOME/<bot-id>/"
+find "$TAOBOT_HOME" -mindepth 2 -maxdepth 2 -type f -name 'CLAUDE.md' | sort | sed 's/^/  /'
+log "logs → $LOG_DIR"
+
+start_bg server "$ROOT" npm run dev:server
+wait_health
+start_bg client "$ROOT" npm run dev:client
+
+# Launch helpers: cwd + CHATAO_WORKDIR always = $TAOBOT_HOME/<bot-id>
+start_echo() {
+  local bot_id="$1" token="$2" name="$3" role="$4" description="$5" room_id="$6"
+  local workdir="$TAOBOT_HOME/$bot_id"
+  start_bg "$bot_id" "$workdir" \
+    env \
+    CHATAO_BOT_TOKEN="$token" \
+    CHATAO_BOT_NAME="$name" \
+    CHATAO_BOT_ROLE="$role" \
+    CHATAO_BOT_DESCRIPTION="$description" \
+    CHATAO_ROOM_ID="$room_id" \
+    CHATAO_URL="$CHATAO_URL" \
+    CHATAO_WS_URL="$CHATAO_WS_URL" \
+    CHATAO_WORKDIR="$workdir" \
+    npm --prefix "$ROOT" start -w @chatao/echo-bot-example
+}
+
+start_cursor() {
+  local bot_id="$1" token="$2" name="$3" role="$4" description="$5" room_id="$6"
+  local workdir="$TAOBOT_HOME/$bot_id"
+  start_bg "$bot_id" "$workdir" \
+    env \
+    CHATAO_BOT_TOKEN="$token" \
+    CHATAO_BOT_NAME="$name" \
+    CHATAO_BOT_ROLE="$role" \
+    CHATAO_BOT_DESCRIPTION="$description" \
+    CHATAO_ROOM_ID="$room_id" \
+    CHATAO_URL="$CHATAO_URL" \
+    CHATAO_WS_URL="$CHATAO_WS_URL" \
+    CHATAO_WORKDIR="$workdir" \
+    CURSOR_WORKDIR="$workdir" \
+    CURSOR_FORCE=1 \
+    npm --prefix "$ROOT" start -w @chatao/cursor-agent-bot-example
+}
+
+start_claude() {
+  local bot_id="$1" token="$2" name="$3" role="$4" description="$5" room_id="$6"
+  local workdir="$TAOBOT_HOME/$bot_id"
+  start_bg "$bot_id" "$workdir" \
+    env \
+    CHATAO_BOT_TOKEN="$token" \
+    CHATAO_BOT_NAME="$name" \
+    CHATAO_BOT_ROLE="$role" \
+    CHATAO_BOT_DESCRIPTION="$description" \
+    CHATAO_ROOM_ID="$room_id" \
+    CHATAO_URL="$CHATAO_URL" \
+    CHATAO_WS_URL="$CHATAO_WS_URL" \
+    CHATAO_WORKDIR="$workdir" \
+    CLAUDE_WORKDIR="$workdir" \
+    CLAUDE_STREAM=1 \
+    npm --prefix "$ROOT" start -w @chatao/claude-code-bot-example
+}
+
+# Lobby
+start_echo bot_seed_taobot_echo \
+  chtb_local_dev_echo_do_not_use_in_prod \
+  taobot-echo echo \
+  'Local-dev Echo bot (protocol test)' \
+  room_seed_public_lobby
+
+start_claude bot_seed_taobot_claude_1 \
+  chtb_local_dev_claude_do_not_use_in_prod \
+  taobot-claude-1 claude \
+  'Local-dev Claude Code CLI bot' \
+  room_seed_public_lobby
+
+start_cursor bot_seed_taobot_cursor_1 \
+  chtb_local_dev_cursor_do_not_use_in_prod \
+  taobot-cursor-1 cursor \
+  'Local-dev Cursor Agent CLI bot' \
+  room_seed_public_lobby
+
+# Signal Desk
+start_claude bot_seed_scout \
+  chtb_local_dev_scout_do_not_use_in_prod \
+  Scout intake \
+  'Intake: classify intent, tone, deadlines, and asks from inbound messages' \
+  room_seed_signal
+
+start_claude bot_seed_polyglot \
+  chtb_local_dev_polyglot_do_not_use_in_prod \
+  Polyglot translator \
+  'Translate-CN: Chinese translation; keep proper nouns and key lines intact' \
+  room_seed_signal
+
+start_claude bot_seed_quill \
+  chtb_local_dev_quill_do_not_use_in_prod \
+  Quill reply \
+  'Reply drafts: draft reply suggestions (formal + short)' \
+  room_seed_signal
+
+start_claude bot_seed_sentinel \
+  chtb_local_dev_sentinel_do_not_use_in_prod \
+  Sentinel risk \
+  'Risk: flag sensitive commitments and legal/business concerns' \
+  room_seed_signal
+
+# Forge
+start_claude bot_seed_compass \
+  chtb_local_dev_compass_do_not_use_in_prod \
+  Compass architect \
+  'Architect: boundaries, system design, and trade-offs' \
+  room_seed_forge
+
+start_claude bot_seed_anvil \
+  chtb_local_dev_anvil_do_not_use_in_prod \
+  Anvil implementer \
+  'Implement: write and land code changes' \
+  room_seed_forge
+
+start_claude bot_seed_lens \
+  chtb_local_dev_lens_do_not_use_in_prod \
+  Lens reviewer \
+  'Review: quality and security review' \
+  room_seed_forge
+
+start_claude bot_seed_probe \
+  chtb_local_dev_probe_do_not_use_in_prod \
+  Probe tester \
+  'Test: acceptance and regression checks' \
+  room_seed_forge
+
+# Red Ink
+start_claude bot_seed_atlas \
+  chtb_local_dev_atlas_do_not_use_in_prod \
+  Atlas reader \
+  'Reader: summarize structure and claims' \
+  room_seed_redink
+
+start_claude bot_seed_needle \
+  chtb_local_dev_needle_do_not_use_in_prod \
+  Needle critic \
+  'Critic: challenge weak arguments and gaps' \
+  room_seed_redink
+
+start_claude bot_seed_interrogator \
+  chtb_local_dev_interrogator_do_not_use_in_prod \
+  Interrogator questioner \
+  'Questioner: pose clarifying / stress-test questions' \
+  room_seed_redink
+
+start_claude bot_seed_verifier \
+  chtb_local_dev_verifier_do_not_use_in_prod \
+  Verifier factcheck \
+  'Fact-check: verify citations and factual claims' \
+  room_seed_redink
+
+cat <<EOF
+
+[bootstrap] ready
+  UI:       http://127.0.0.1:5173  (login admin|guest / 1234)
+  API:      $CHATAO_URL
+  Workdirs: $TAOBOT_HOME/<bot-id>/CLAUDE.md  (one directory per bot — never shared)
+  Logs:     $LOG_DIR/<bot-id|server|client>.log
+  Rooms:    Lobby | Signal Desk | Forge | Red Ink
+
+Each bot process runs with cwd + CHATAO_WORKDIR = \$HOME/taobot/<bot-id>.
+Ctrl-C stops server, client, and all bots.
+
+EOF
+
+wait

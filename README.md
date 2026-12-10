@@ -18,6 +18,8 @@ chatao/
 │   ├── openai-stream-bot/    # OpenAI streaming Completions via SDK
 │   ├── cursor-agent-bot/     # Cursor CLI (agent) via SDK
 │   └── claude-code-bot/       # Claude Code CLI via SDK
+├── scripts/
+│   └── dev-up.sh             # One-command local bootstrap
 ├── docs/
 ├── docker-compose.yml
 └── package.json
@@ -29,25 +31,44 @@ Client, server, and bots run as independent processes. `packages/protocol` has *
 
 See [`docs/protocol-v1.md`](docs/protocol-v1.md) and [`packages/protocol`](packages/protocol).
 
-## Quick start (local)
+## Quick start (one command)
+
+Install, build, create per-bot workdirs under `~/taobot/<bot-id>/`, then start **server + client + all seeded bots**:
+
+```bash
+npm run bootstrap:local
+# same as: bash scripts/dev-up.sh
+```
+
+- UI: http://127.0.0.1:5173 — login `admin` or `guest` / `1234`
+- Logs: `~/taobot/logs/`
+- Each bot: `cwd` + `CHATAO_WORKDIR=$HOME/taobot/<bot-id>` (never shared)
+- Claude role bots use `examples/claude-code-bot` (mock if `claude` missing); Lobby echo/cursor keep their examples
+- Ctrl-C stops everything
+
+Skip steps with `SKIP_INSTALL=1` / `SKIP_BUILD=1`. Override home with `TAOBOT_HOME=…`.
+
+### Manual terminals (optional)
 
 ```bash
 npm install
 npm run build
 ```
 
-### Terminal 1 — server
+#### Terminal 1 — server
 
 On first boot the server seeds local-dev data (idempotent):
 
 - Users: `admin` / `guest` (password `1234` for both)
 - Public rooms (all seed users are members):
   - `Lobby` (`room_seed_public_lobby`)
-  - `Inbox` (`room_seed_inbox`) — inbound analysis / translate / reply / risk
-  - `Dev Team` (`room_seed_dev`) — architecture / implement / review / test
-- Lobby bots (already members): `taobot-echo`, `taobot-claude-1`, `taobot-cursor-1`
-- Inbox bots: `inbox-intake`, `inbox-translator`, `inbox-reply`, `inbox-risk`
-- Dev Team bots: `dev-architect`, `dev-implementer`, `dev-reviewer`, `dev-tester`
+  - `Signal Desk` (`room_seed_signal`) — intake / translate-CN / reply drafts / risk
+  - `Forge` (`room_seed_forge`) — architect / implement / review / test
+  - `Red Ink` (`room_seed_redink`) — reader / critic / questioner / fact-check
+- Lobby bots: `taobot-echo`, `taobot-claude-1`, `taobot-cursor-1`
+- Signal Desk: `Scout`, `Polyglot`, `Quill`, `Sentinel`
+- Forge: `Compass`, `Anvil`, `Lens`, `Probe`
+- Red Ink: `Atlas`, `Needle`, `Interrogator`, `Verifier`
 
 ```bash
 npm run dev:server       # :8787
@@ -55,23 +76,26 @@ npm run dev:server       # :8787
 
 Disable seed with `CHATAO_SEED=0` (Render sets this). **Seed bot tokens are local-only — rotate / do not use in production.**
 
-### Terminal 2 — client
+**Upgrading from the old `Inbox` / `Dev Team` / `inbox-*` / `dev-*` seed:** wipe the local DB (delete `apps/server/data/chatao.sqlite` or set a fresh `CHATAO_DB`) so the new catalog is the only set. Boot also deletes retired `room_seed_inbox` / `room_seed_dev` and their bot rows when present, but a clean wipe is the reliable path for rename.
+
+#### Terminal 2 — client
 
 ```bash
 npm run dev:client       # :5173 (proxies /api + /ws)
 ```
 
-Log in as `admin` or `guest` / `1234`, open **Lobby**, **Inbox**, or **Dev Team**.
+Log in as `admin` or `guest` / `1234`, open **Lobby**, **Signal Desk**, **Forge**, or **Red Ink**.
 
 ### Bot terminals (copy-paste)
 
-Tokens are fixed for local clone→run (no UI bot create required). Bots are already invited into their room; pin `CHATAO_ROOM_ID` when you want that room only. Use a **distinct `CLAUDE_WORKDIR` per bot process** so CLI work does not serialize across roles.
+Tokens are fixed for local clone→run (no UI bot create required). Bots are already invited into their room; pin `CHATAO_ROOM_ID` when you want that room only. **Every bot must use its own workdir** — `$HOME/taobot/<bot-id>` (set `CHATAO_WORKDIR`; Claude/Cursor examples also honor it / `CLAUDE_WORKDIR` / `CURSOR_WORKDIR`).
 
 #### Lobby
 
-**Echo** (`taobot-echo`):
+**Echo** (`taobot-echo` / `bot_seed_taobot_echo`):
 
 ```bash
+mkdir -p "$HOME/taobot/bot_seed_taobot_echo"
 CHATAO_BOT_TOKEN=chtb_local_dev_echo_do_not_use_in_prod \
 CHATAO_BOT_NAME=taobot-echo \
 CHATAO_BOT_ROLE=echo \
@@ -79,6 +103,7 @@ CHATAO_BOT_DESCRIPTION='Local-dev Echo bot (protocol test)' \
 CHATAO_ROOM_ID=room_seed_public_lobby \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
+CHATAO_WORKDIR="$HOME/taobot/bot_seed_taobot_echo" \
 npm start -w @chatao/echo-bot-example
 ```
 
@@ -94,9 +119,10 @@ CHATAO_URL=http://127.0.0.1:8787 \
 npm run dev:taobot
 ```
 
-**Claude** (`taobot-claude-1` — needs `claude` on PATH for live; otherwise mock):
+**Claude** (`taobot-claude-1` / `bot_seed_taobot_claude_1` — needs `claude` on PATH for live; otherwise mock):
 
 ```bash
+mkdir -p "$HOME/taobot/bot_seed_taobot_claude_1"
 CHATAO_BOT_TOKEN=chtb_local_dev_claude_do_not_use_in_prod \
 CHATAO_BOT_NAME=taobot-claude-1 \
 CHATAO_BOT_ROLE=claude \
@@ -104,14 +130,15 @@ CHATAO_BOT_DESCRIPTION='Local-dev Claude Code CLI bot' \
 CHATAO_ROOM_ID=room_seed_public_lobby \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
+CHATAO_WORKDIR="$HOME/taobot/bot_seed_taobot_claude_1" \
 CLAUDE_STREAM=1 \
-CLAUDE_WORKDIR=/tmp/chatao-lobby-claude \
 npm start -w @chatao/claude-code-bot-example
 ```
 
-**Cursor** (`taobot-cursor-1` — needs `agent` / `cursor-agent` on PATH):
+**Cursor** (`taobot-cursor-1` / `bot_seed_taobot_cursor_1` — needs `agent` / `cursor-agent` on PATH):
 
 ```bash
+mkdir -p "$HOME/taobot/bot_seed_taobot_cursor_1"
 CHATAO_BOT_TOKEN=chtb_local_dev_cursor_do_not_use_in_prod \
 CHATAO_BOT_NAME=taobot-cursor-1 \
 CHATAO_BOT_ROLE=cursor \
@@ -119,147 +146,210 @@ CHATAO_BOT_DESCRIPTION='Local-dev Cursor Agent CLI bot' \
 CHATAO_ROOM_ID=room_seed_public_lobby \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
-CURSOR_WORKDIR=/tmp/chatao-lobby-cursor \
+CHATAO_WORKDIR="$HOME/taobot/bot_seed_taobot_cursor_1" \
 CURSOR_FORCE=1 \
 npm start -w @chatao/cursor-agent-bot-example
 ```
 
-#### Inbox Analysis (`room_seed_inbox`)
+#### Signal Desk (`room_seed_signal`)
 
-Purpose: analyze inbound messages/emails → understand, translate to Chinese, draft replies, flag risk. Run each bot in its own terminal with a distinct workdir.
+Purpose: inbound analysis → understand, translate to Chinese, draft replies, flag risk. One terminal + workdir per bot.
 
-**Intake** (`inbox-intake`):
+**Scout** (`bot_seed_scout`, intake):
 
 ```bash
-CHATAO_BOT_TOKEN=chtb_local_dev_inbox_intake_do_not_use_in_prod \
-CHATAO_BOT_NAME=inbox-intake \
+mkdir -p "$HOME/taobot/bot_seed_scout"
+CHATAO_BOT_TOKEN=chtb_local_dev_scout_do_not_use_in_prod \
+CHATAO_BOT_NAME=Scout \
 CHATAO_BOT_ROLE=intake \
 CHATAO_BOT_DESCRIPTION='Intake: classify intent, tone, deadlines, and asks from inbound messages' \
-CHATAO_ROOM_ID=room_seed_inbox \
+CHATAO_ROOM_ID=room_seed_signal \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
+CHATAO_WORKDIR="$HOME/taobot/bot_seed_scout" \
 CLAUDE_STREAM=1 \
-CLAUDE_WORKDIR=/tmp/chatao-inbox-intake \
 npm start -w @chatao/claude-code-bot-example
 ```
 
-**Translator** (`inbox-translator`):
+**Polyglot** (`bot_seed_polyglot`, translate-CN):
 
 ```bash
-CHATAO_BOT_TOKEN=chtb_local_dev_inbox_translator_do_not_use_in_prod \
-CHATAO_BOT_NAME=inbox-translator \
+mkdir -p "$HOME/taobot/bot_seed_polyglot"
+CHATAO_BOT_TOKEN=chtb_local_dev_polyglot_do_not_use_in_prod \
+CHATAO_BOT_NAME=Polyglot \
 CHATAO_BOT_ROLE=translator \
-CHATAO_BOT_DESCRIPTION='Translator: Chinese translation; keep proper nouns and key lines intact' \
-CHATAO_ROOM_ID=room_seed_inbox \
+CHATAO_BOT_DESCRIPTION='Translate-CN: Chinese translation; keep proper nouns and key lines intact' \
+CHATAO_ROOM_ID=room_seed_signal \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
+CHATAO_WORKDIR="$HOME/taobot/bot_seed_polyglot" \
 CLAUDE_STREAM=1 \
-CLAUDE_WORKDIR=/tmp/chatao-inbox-translator \
 npm start -w @chatao/claude-code-bot-example
 ```
 
-**Reply** (`inbox-reply`):
+**Quill** (`bot_seed_quill`, reply drafts):
 
 ```bash
-CHATAO_BOT_TOKEN=chtb_local_dev_inbox_reply_do_not_use_in_prod \
-CHATAO_BOT_NAME=inbox-reply \
+mkdir -p "$HOME/taobot/bot_seed_quill"
+CHATAO_BOT_TOKEN=chtb_local_dev_quill_do_not_use_in_prod \
+CHATAO_BOT_NAME=Quill \
 CHATAO_BOT_ROLE=reply \
-CHATAO_BOT_DESCRIPTION='Reply: draft reply suggestions (formal + short)' \
-CHATAO_ROOM_ID=room_seed_inbox \
+CHATAO_BOT_DESCRIPTION='Reply drafts: draft reply suggestions (formal + short)' \
+CHATAO_ROOM_ID=room_seed_signal \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
+CHATAO_WORKDIR="$HOME/taobot/bot_seed_quill" \
 CLAUDE_STREAM=1 \
-CLAUDE_WORKDIR=/tmp/chatao-inbox-reply \
 npm start -w @chatao/claude-code-bot-example
 ```
 
-**Risk** (`inbox-risk`):
+**Sentinel** (`bot_seed_sentinel`, risk):
 
 ```bash
-CHATAO_BOT_TOKEN=chtb_local_dev_inbox_risk_do_not_use_in_prod \
-CHATAO_BOT_NAME=inbox-risk \
+mkdir -p "$HOME/taobot/bot_seed_sentinel"
+CHATAO_BOT_TOKEN=chtb_local_dev_sentinel_do_not_use_in_prod \
+CHATAO_BOT_NAME=Sentinel \
 CHATAO_BOT_ROLE=risk \
 CHATAO_BOT_DESCRIPTION='Risk: flag sensitive commitments and legal/business concerns' \
-CHATAO_ROOM_ID=room_seed_inbox \
+CHATAO_ROOM_ID=room_seed_signal \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
+CHATAO_WORKDIR="$HOME/taobot/bot_seed_sentinel" \
 CLAUDE_STREAM=1 \
-CLAUDE_WORKDIR=/tmp/chatao-inbox-risk \
 npm start -w @chatao/claude-code-bot-example
 ```
 
-#### Dev Team (`room_seed_dev`)
+#### Forge (`room_seed_forge`)
 
-**Architect** (`dev-architect`):
+**Compass** (`bot_seed_compass`, architect):
 
 ```bash
-CHATAO_BOT_TOKEN=chtb_local_dev_dev_architect_do_not_use_in_prod \
-CHATAO_BOT_NAME=dev-architect \
+mkdir -p "$HOME/taobot/bot_seed_compass"
+CHATAO_BOT_TOKEN=chtb_local_dev_compass_do_not_use_in_prod \
+CHATAO_BOT_NAME=Compass \
 CHATAO_BOT_ROLE=architect \
-CHATAO_BOT_DESCRIPTION='Architecture: boundaries, system design, and trade-offs' \
-CHATAO_ROOM_ID=room_seed_dev \
+CHATAO_BOT_DESCRIPTION='Architect: boundaries, system design, and trade-offs' \
+CHATAO_ROOM_ID=room_seed_forge \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
+CHATAO_WORKDIR="$HOME/taobot/bot_seed_compass" \
 CLAUDE_STREAM=1 \
-CLAUDE_WORKDIR=/tmp/chatao-dev-architect \
 npm start -w @chatao/claude-code-bot-example
 ```
 
-**Implementer** (`dev-implementer`):
+**Anvil** (`bot_seed_anvil`, implement):
 
 ```bash
-CHATAO_BOT_TOKEN=chtb_local_dev_dev_implementer_do_not_use_in_prod \
-CHATAO_BOT_NAME=dev-implementer \
+mkdir -p "$HOME/taobot/bot_seed_anvil"
+CHATAO_BOT_TOKEN=chtb_local_dev_anvil_do_not_use_in_prod \
+CHATAO_BOT_NAME=Anvil \
 CHATAO_BOT_ROLE=implementer \
-CHATAO_BOT_DESCRIPTION='Implementer: write and land code changes' \
-CHATAO_ROOM_ID=room_seed_dev \
+CHATAO_BOT_DESCRIPTION='Implement: write and land code changes' \
+CHATAO_ROOM_ID=room_seed_forge \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
+CHATAO_WORKDIR="$HOME/taobot/bot_seed_anvil" \
 CLAUDE_STREAM=1 \
-CLAUDE_WORKDIR=/tmp/chatao-dev-implementer \
 npm start -w @chatao/claude-code-bot-example
 ```
 
-**Reviewer** (`dev-reviewer`):
+**Lens** (`bot_seed_lens`, review):
 
 ```bash
-CHATAO_BOT_TOKEN=chtb_local_dev_dev_reviewer_do_not_use_in_prod \
-CHATAO_BOT_NAME=dev-reviewer \
+mkdir -p "$HOME/taobot/bot_seed_lens"
+CHATAO_BOT_TOKEN=chtb_local_dev_lens_do_not_use_in_prod \
+CHATAO_BOT_NAME=Lens \
 CHATAO_BOT_ROLE=reviewer \
-CHATAO_BOT_DESCRIPTION='Reviewer: quality and security review' \
-CHATAO_ROOM_ID=room_seed_dev \
+CHATAO_BOT_DESCRIPTION='Review: quality and security review' \
+CHATAO_ROOM_ID=room_seed_forge \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
+CHATAO_WORKDIR="$HOME/taobot/bot_seed_lens" \
 CLAUDE_STREAM=1 \
-CLAUDE_WORKDIR=/tmp/chatao-dev-reviewer \
 npm start -w @chatao/claude-code-bot-example
 ```
 
-**Tester** (`dev-tester`):
+**Probe** (`bot_seed_probe`, test):
 
 ```bash
-CHATAO_BOT_TOKEN=chtb_local_dev_dev_tester_do_not_use_in_prod \
-CHATAO_BOT_NAME=dev-tester \
+mkdir -p "$HOME/taobot/bot_seed_probe"
+CHATAO_BOT_TOKEN=chtb_local_dev_probe_do_not_use_in_prod \
+CHATAO_BOT_NAME=Probe \
 CHATAO_BOT_ROLE=tester \
-CHATAO_BOT_DESCRIPTION='Tester: acceptance and regression checks' \
-CHATAO_ROOM_ID=room_seed_dev \
+CHATAO_BOT_DESCRIPTION='Test: acceptance and regression checks' \
+CHATAO_ROOM_ID=room_seed_forge \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
+CHATAO_WORKDIR="$HOME/taobot/bot_seed_probe" \
 CLAUDE_STREAM=1 \
-CLAUDE_WORKDIR=/tmp/chatao-dev-tester \
 npm start -w @chatao/claude-code-bot-example
 ```
 
-### Future room (README only — not seeded yet)
+#### Red Ink (`room_seed_redink`)
 
-**Doc Critique** — planned public room for document review. Suggested bot roles (seed later):
+**Atlas** (`bot_seed_atlas`, reader):
 
-| Bot name (suggested) | Role | Description |
-| --- | --- | --- |
-| `doc-reader` | Reader | Summarize structure and claims |
-| `doc-critic` | Critic | Challenge weak arguments and gaps |
-| `doc-questioner` | Questioner | Pose clarifying / stress-test questions |
-| `doc-factcheck` | Fact-check | Optional: verify citations and factual claims |
+```bash
+mkdir -p "$HOME/taobot/bot_seed_atlas"
+CHATAO_BOT_TOKEN=chtb_local_dev_atlas_do_not_use_in_prod \
+CHATAO_BOT_NAME=Atlas \
+CHATAO_BOT_ROLE=reader \
+CHATAO_BOT_DESCRIPTION='Reader: summarize structure and claims' \
+CHATAO_ROOM_ID=room_seed_redink \
+CHATAO_URL=http://127.0.0.1:8787 \
+CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
+CHATAO_WORKDIR="$HOME/taobot/bot_seed_atlas" \
+CLAUDE_STREAM=1 \
+npm start -w @chatao/claude-code-bot-example
+```
+
+**Needle** (`bot_seed_needle`, critic):
+
+```bash
+mkdir -p "$HOME/taobot/bot_seed_needle"
+CHATAO_BOT_TOKEN=chtb_local_dev_needle_do_not_use_in_prod \
+CHATAO_BOT_NAME=Needle \
+CHATAO_BOT_ROLE=critic \
+CHATAO_BOT_DESCRIPTION='Critic: challenge weak arguments and gaps' \
+CHATAO_ROOM_ID=room_seed_redink \
+CHATAO_URL=http://127.0.0.1:8787 \
+CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
+CHATAO_WORKDIR="$HOME/taobot/bot_seed_needle" \
+CLAUDE_STREAM=1 \
+npm start -w @chatao/claude-code-bot-example
+```
+
+**Interrogator** (`bot_seed_interrogator`, questioner):
+
+```bash
+mkdir -p "$HOME/taobot/bot_seed_interrogator"
+CHATAO_BOT_TOKEN=chtb_local_dev_interrogator_do_not_use_in_prod \
+CHATAO_BOT_NAME=Interrogator \
+CHATAO_BOT_ROLE=questioner \
+CHATAO_BOT_DESCRIPTION='Questioner: pose clarifying / stress-test questions' \
+CHATAO_ROOM_ID=room_seed_redink \
+CHATAO_URL=http://127.0.0.1:8787 \
+CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
+CHATAO_WORKDIR="$HOME/taobot/bot_seed_interrogator" \
+CLAUDE_STREAM=1 \
+npm start -w @chatao/claude-code-bot-example
+```
+
+**Verifier** (`bot_seed_verifier`, fact-check):
+
+```bash
+mkdir -p "$HOME/taobot/bot_seed_verifier"
+CHATAO_BOT_TOKEN=chtb_local_dev_verifier_do_not_use_in_prod \
+CHATAO_BOT_NAME=Verifier \
+CHATAO_BOT_ROLE=factcheck \
+CHATAO_BOT_DESCRIPTION='Fact-check: verify citations and factual claims' \
+CHATAO_ROOM_ID=room_seed_redink \
+CHATAO_URL=http://127.0.0.1:8787 \
+CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
+CHATAO_WORKDIR="$HOME/taobot/bot_seed_verifier" \
+CLAUDE_STREAM=1 \
+npm start -w @chatao/claude-code-bot-example
+```
 
 ## Deploy (Render)
 

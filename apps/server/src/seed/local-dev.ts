@@ -4,12 +4,18 @@
  */
 import { createHash } from 'node:crypto';
 import { getDb } from '../db/index.js';
-import { getBotById, getBotTokenById } from '../repos/bots.js';
-import { addRoomMember, getRoomById } from '../repos/rooms.js';
+import { deleteBot, getBotById, getBotTokenById } from '../repos/bots.js';
+import { addRoomMember, deleteRoom, getRoomById } from '../repos/rooms.js';
 import { getUserById, getUserByUsername } from '../repos/users.js';
 import { hashPassword } from '../util/passwords.js';
 import { nowIso } from '../util/ids.js';
-import { SEED_BOTS, SEED_PUBLIC_ROOMS, SEED_USERS } from './defaults.js';
+import {
+  RETIRED_SEED_BOT_IDS,
+  RETIRED_SEED_ROOM_IDS,
+  SEED_BOTS,
+  SEED_PUBLIC_ROOMS,
+  SEED_USERS,
+} from './defaults.js';
 
 function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
@@ -139,6 +145,20 @@ function ensureMember(
   addRoomMember({ roomId, actorId, actorKind, displayName });
 }
 
+/** Drop prior inbox-* / Dev Team seed rows when upgrading an existing local DB. */
+function retireLegacySeedCatalog(): void {
+  for (const botId of RETIRED_SEED_BOT_IDS) {
+    if (getBotById(botId)) {
+      deleteBot(botId);
+    }
+  }
+  for (const roomId of RETIRED_SEED_ROOM_IDS) {
+    if (getRoomById(roomId)) {
+      deleteRoom(roomId);
+    }
+  }
+}
+
 /** Seed local-dev users, public rooms, and TaoBots when enabled. */
 export function seedLocalDev(): void {
   if (!shouldRunLocalDevSeed()) {
@@ -153,6 +173,8 @@ export function seedLocalDev(): void {
   if (!admin) {
     throw new Error('local-dev seed: admin user missing after ensure');
   }
+
+  retireLegacySeedCatalog();
 
   const guest = getUserById(SEED_USERS.guest.id) ?? getUserByUsername(SEED_USERS.guest.username);
   const rooms = Object.values(SEED_PUBLIC_ROOMS);
@@ -182,7 +204,7 @@ export function seedLocalDev(): void {
 
   console.log(
     `[chatao-server] local-dev seed ready: users admin/guest (pw ${SEED_USERS.admin.password}), ` +
-      `rooms ${rooms.map((r) => r.id).join(', ')}, bots ${bots.map((b) => b.name).join(', ')} ` +
+      `rooms ${rooms.map((r) => `${r.name}=${r.id}`).join(', ')}, bots ${bots.map((b) => b.name).join(', ')} ` +
       `— tokens in README (not for production)`,
   );
 }

@@ -76,7 +76,9 @@ function isCliOnPath(bin: string): boolean {
 }
 
 export function loadCursorCliConfig(env: NodeJS.ProcessEnv = process.env): CursorCliConfig {
-  const workdir = resolvePath(env.CURSOR_WORKDIR?.trim() || process.cwd());
+  const workdir = resolvePath(
+    env.CURSOR_WORKDIR?.trim() || env.CHATAO_WORKDIR?.trim() || process.cwd(),
+  );
   const model = env.CURSOR_MODEL?.trim() || undefined;
   const force = truthy(env.CURSOR_FORCE) || truthy(env.CURSOR_YOLO);
   const yolo = truthy(env.CURSOR_YOLO);

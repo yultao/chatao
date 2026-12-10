@@ -19,7 +19,7 @@
  *
  * Env (Cursor CLI):
  *   CURSOR_AGENT_BIN / PATH (`agent` or `cursor-agent`)
- *   CURSOR_WORKDIR    (workspace; default cwd)
+ *   CURSOR_WORKDIR / CHATAO_WORKDIR (workspace; default cwd)
  *   CURSOR_MODEL      → --model
  *   CURSOR_FORCE=1    → --force
  *   CURSOR_YOLO=1     → --yolo (also implies force)
