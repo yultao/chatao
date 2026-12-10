@@ -52,10 +52,15 @@ class Hub {
     return state;
   }
 
-  detach(connectionId: string): void {
+  detach(connectionId: string, opts?: { announceOffline?: boolean }): void {
     const state = this.byId.get(connectionId);
     if (!state) return;
-    for (const roomId of state.rooms) {
+    const announce = opts?.announceOffline !== false;
+    const rooms = [...state.rooms];
+    for (const roomId of rooms) {
+      if (announce) {
+        this.broadcastPresence(roomId, state.actor, 'offline');
+      }
       this.unsubscribe(connectionId, roomId);
     }
     this.byId.delete(connectionId);
@@ -154,6 +159,7 @@ class Hub {
           } catch {
             // ignore
           }
+          // detach announces presence offline for subscribed rooms.
           this.detach(state.id);
         }
       }

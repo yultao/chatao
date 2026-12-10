@@ -6,7 +6,19 @@ import {
   listBotSessions,
   upsertBotSession,
 } from '../repos/bot-sessions.js';
-import { createBot, listBots, botToActor, botCapabilities } from '../repos/bots.js';
+import {
+  createBot,
+  createBotToken,
+  listBots,
+  listBotTokens,
+  getBotById,
+  getBotTokenById,
+  revokeBotToken,
+  botToActor,
+  botCapabilities,
+  tokenToPublic,
+  userOwnsBot,
+} from '../repos/bots.js';
 import {
   insertMessage,
   IdempotencyConflictError,
@@ -254,24 +266,119 @@ export function buildApiRouter(): Router {
   });
 
   api.post('/bots', requireUser, (req: AuthedRequest, res) => {
-    const { name, avatarUrl, description, capabilities } = req.body ?? {};
+    const { name, avatarUrl, description, capabilities, tokenLabel } = req.body ?? {};
     if (typeof name !== 'string' || !name.trim()) {
       res.status(400).json({ error: 'invalid_payload', message: 'name required' });
       return;
     }
-    const { bot, token } = createBot({
+    const { bot, token, tokenMeta } = createBot({
       name,
       createdBy: req.user!.id,
       ...(typeof avatarUrl === 'string' ? { avatarUrl } : {}),
       ...(typeof description === 'string' ? { description } : {}),
       ...(Array.isArray(capabilities) ? { capabilities: capabilities.map(String) } : {}),
+      ...(typeof tokenLabel === 'string' ? { tokenLabel } : {}),
     });
     res.status(201).json({
       bot: botToActor(bot),
       capabilities: botCapabilities(bot),
       token,
+      tokenMeta,
       warning: 'Store the token now; it cannot be retrieved again.',
     });
+  });
+
+  api.get('/bots/:botId', requireUser, (req, res) => {
+    const bot = getBotById(req.params.botId!);
+    if (!bot) {
+      res.status(404).json({ error: 'not_found', message: 'Bot not found' });
+      return;
+    }
+    res.json({
+      bot: botToActor(bot),
+      capabilities: botCapabilities(bot),
+      description: bot.description,
+      createdAt: bot.created_at,
+      createdBy: bot.created_by,
+    });
+  });
+
+  // --- Bot tokens (create / list / revoke) ---------------------------------
+
+  api.get('/bots/:botId/tokens', requireUser, (req: AuthedRequest, res) => {
+    const bot = getBotById(req.params.botId!);
+    if (!bot) {
+      res.status(404).json({ error: 'not_found', message: 'Bot not found' });
+      return;
+    }
+    if (!userOwnsBot(bot, req.user!.id)) {
+      res.status(403).json({ error: 'forbidden', message: 'Only the bot owner can list tokens' });
+      return;
+    }
+    const includeRevoked =
+      req.query.includeRevoked === '1' || req.query.includeRevoked === 'true';
+    res.json({
+      tokens: listBotTokens(bot.id, { includeRevoked }).map(tokenToPublic),
+    });
+  });
+
+  api.post('/bots/:botId/tokens', requireUser, (req: AuthedRequest, res) => {
+    const bot = getBotById(req.params.botId!);
+    if (!bot) {
+      res.status(404).json({ error: 'not_found', message: 'Bot not found' });
+      return;
+    }
+    if (!userOwnsBot(bot, req.user!.id)) {
+      res.status(403).json({ error: 'forbidden', message: 'Only the bot owner can create tokens' });
+      return;
+    }
+    const label = typeof req.body?.label === 'string' ? req.body.label : undefined;
+    const { token, tokenMeta } = createBotToken(bot.id, {
+      ...(label !== undefined ? { label } : {}),
+    });
+    res.status(201).json({
+      token,
+      tokenMeta,
+      warning: 'Store the token now; it cannot be retrieved again.',
+    });
+  });
+
+  api.post('/bots/:botId/tokens/:tokenId/revoke', requireUser, (req: AuthedRequest, res) => {
+    const bot = getBotById(req.params.botId!);
+    if (!bot) {
+      res.status(404).json({ error: 'not_found', message: 'Bot not found' });
+      return;
+    }
+    if (!userOwnsBot(bot, req.user!.id)) {
+      res.status(403).json({ error: 'forbidden', message: 'Only the bot owner can revoke tokens' });
+      return;
+    }
+    const tokenRow = getBotTokenById(req.params.tokenId!);
+    if (!tokenRow || tokenRow.bot_id !== bot.id) {
+      res.status(404).json({ error: 'not_found', message: 'Token not found' });
+      return;
+    }
+    const revoked = revokeBotToken(tokenRow.id)!;
+    res.json({ token: tokenToPublic(revoked) });
+  });
+
+  api.delete('/bots/:botId/tokens/:tokenId', requireUser, (req: AuthedRequest, res) => {
+    const bot = getBotById(req.params.botId!);
+    if (!bot) {
+      res.status(404).json({ error: 'not_found', message: 'Bot not found' });
+      return;
+    }
+    if (!userOwnsBot(bot, req.user!.id)) {
+      res.status(403).json({ error: 'forbidden', message: 'Only the bot owner can revoke tokens' });
+      return;
+    }
+    const tokenRow = getBotTokenById(req.params.tokenId!);
+    if (!tokenRow || tokenRow.bot_id !== bot.id) {
+      res.status(404).json({ error: 'not_found', message: 'Token not found' });
+      return;
+    }
+    const revoked = revokeBotToken(tokenRow.id)!;
+    res.json({ token: tokenToPublic(revoked) });
   });
 
   // --- Bot sessions (per botId + roomId) ------------------------------------

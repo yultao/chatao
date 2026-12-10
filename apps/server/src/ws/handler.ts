@@ -363,7 +363,8 @@ function handleMessageSend(state: ConnectionState, envelope: ProtocolMessage): v
     return;
   }
 
-  if (!isRoomMember(roomId, state.actor.id) && !state.rooms.has(roomId)) {
+  // Durable membership required — room.join creates it; send must not invent it.
+  if (!isRoomMember(roomId, state.actor.id)) {
     hub.sendError(state.id, 'forbidden', 'Join the room before sending messages', {
       failedMessageId: envelope.id,
       roomId,
@@ -371,14 +372,13 @@ function handleMessageSend(state: ConnectionState, envelope: ProtocolMessage): v
     return;
   }
 
-  // Ensure membership if they subscribed but DB row was missing.
-  if (!isRoomMember(roomId, state.actor.id)) {
-    addRoomMember({
+  // Live subscription required so the sender receives message.new ACK fan-out.
+  if (!state.rooms.has(roomId)) {
+    hub.sendError(state.id, 'forbidden', 'Subscribe with room.join before sending messages', {
+      failedMessageId: envelope.id,
       roomId,
-      actorId: state.actor.id,
-      actorKind: state.kind,
-      ...(state.actor.displayName ? { displayName: state.actor.displayName } : {}),
     });
+    return;
   }
 
   const idempotencyKey = messageIdempotencyKey({
@@ -483,8 +483,15 @@ function handleEventPublish(state: ConnectionState, envelope: ProtocolMessage): 
     return;
   }
 
-  if (!state.rooms.has(roomId) && !isRoomMember(roomId, state.actor.id)) {
+  if (!isRoomMember(roomId, state.actor.id)) {
     hub.sendError(state.id, 'forbidden', 'Join the room before publishing events', {
+      failedMessageId: envelope.id,
+      roomId,
+    });
+    return;
+  }
+  if (!state.rooms.has(roomId)) {
+    hub.sendError(state.id, 'forbidden', 'Subscribe with room.join before publishing events', {
       failedMessageId: envelope.id,
       roomId,
     });

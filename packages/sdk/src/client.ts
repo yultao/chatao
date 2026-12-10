@@ -1,0 +1,580 @@
+import {
+  MessageTypes,
+  PROTOCOL_VERSION,
+  ProtocolLimits,
+  type BotConnectedPayload,
+  type BotRegisteredPayload,
+  type Envelope,
+  type ErrorPayload,
+  type EventPublishPayload,
+  type MessageNewPayload,
+  type MessageSendPayload,
+  type RoomJoinedPayload,
+  type RoomMessage,
+} from '@chatao/protocol';
+import { randomUUID } from 'node:crypto';
+import WebSocket from 'ws';
+import { makeEnvelope, parseEnvelope } from './envelope.js';
+
+export type MessageHandler = (
+  envelope: Envelope,
+  payload: MessageNewPayload,
+) => void | Promise<void>;
+
+export interface ChataoBotEvents {
+  connected: (info: BotConnectedPayload) => void;
+  registered: (info: BotRegisteredPayload) => void;
+  roomJoined: (info: RoomJoinedPayload) => void;
+  messageNew: MessageHandler;
+  error: (payload: ErrorPayload, envelope: Envelope) => void;
+  disconnected: (code: number, reason: string) => void;
+  log: (line: string) => void;
+}
+
+export interface ChataoBotConfig {
+  /** WebSocket endpoint, e.g. ws://127.0.0.1:8787/ws */
+  wsUrl: string;
+  /** Bot token (`chtb_…`). */
+  botToken: string;
+  /** Display name sent on bot.register. */
+  botName: string;
+  botDescription?: string;
+  capabilities?: string[];
+  /** Rooms to join (and re-join after reconnect). */
+  roomIds?: string[];
+  /** Initial reconnect delay (ms); doubles up to maxReconnectDelayMs. */
+  reconnectDelayMs?: number;
+  maxReconnectDelayMs?: number;
+  /** Wait for message.new ACK after sendMessageAndWait. */
+  sendAckTimeoutMs?: number;
+}
+
+/**
+ * Protocol v1 WebSocket client for third-party bots.
+ *
+ * Lifecycle: connect → bot.connect → bot.register → room.join(s) → heartbeat.
+ * Soft reconnect: resumeSessionId when known, then re-register and re-join.
+ *
+ * `message.new` is the durable ACK for `message.send`. Use `sendMessageAndWait`
+ * to await that ACK (or a correlated `error`) with a timeout.
+ */
+export class ChataoBot {
+  readonly config: Required<
+    Pick<
+      ChataoBotConfig,
+      | 'wsUrl'
+      | 'botToken'
+      | 'botName'
+      | 'botDescription'
+      | 'capabilities'
+      | 'reconnectDelayMs'
+      | 'maxReconnectDelayMs'
+      | 'sendAckTimeoutMs'
+    >
+  > & { roomIds: string[] };
+
+  private socket: WebSocket | null = null;
+  private botId: string | null = null;
+  private sessionId: string | null = null;
+  private displayName: string;
+  private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private reconnectAttempt = 0;
+  private stopped = false;
+  private intentionalClose = false;
+  private readonly desiredRooms = new Set<string>();
+  private readonly handlers: {
+    [K in keyof ChataoBotEvents]?: Array<ChataoBotEvents[K]>;
+  } = {};
+  private connectWaiters: Array<{
+    resolve: (info: BotConnectedPayload) => void;
+    reject: (err: Error) => void;
+  }> = [];
+  private roomJoinWaiters = new Map<
+    string,
+    Array<{ resolve: (info: RoomJoinedPayload) => void; reject: (err: Error) => void }>
+  >();
+  private ackWaiters = new Map<
+    string,
+    Array<{
+      resolve: (message: RoomMessage) => void;
+      reject: (err: Error) => void;
+      envelopeId: string;
+    }>
+  >();
+
+  constructor(config: ChataoBotConfig) {
+    this.config = {
+      wsUrl: config.wsUrl,
+      botToken: config.botToken,
+      botName: config.botName,
+      botDescription: config.botDescription ?? '',
+      capabilities: config.capabilities ?? [],
+      roomIds: config.roomIds ?? [],
+      reconnectDelayMs: config.reconnectDelayMs ?? 1_000,
+      maxReconnectDelayMs: config.maxReconnectDelayMs ?? 30_000,
+      sendAckTimeoutMs: config.sendAckTimeoutMs ?? ProtocolLimits.sendAckTimeoutMs,
+    };
+    this.displayName = config.botName;
+    for (const roomId of this.config.roomIds) {
+      this.desiredRooms.add(roomId);
+    }
+  }
+
+  on<K extends keyof ChataoBotEvents>(event: K, handler: ChataoBotEvents[K]): this {
+    const bucket = this.handlers[event] as ChataoBotEvents[K][] | undefined;
+    if (bucket) {
+      bucket.push(handler);
+    } else {
+      (this.handlers as Record<string, unknown[]>)[event] = [handler];
+    }
+    return this;
+  }
+
+  private emit<K extends keyof ChataoBotEvents>(
+    event: K,
+    ...args: Parameters<ChataoBotEvents[K]>
+  ): void {
+    const list = this.handlers[event] as ChataoBotEvents[K][] | undefined;
+    if (!list) return;
+    for (const handler of list) {
+      (handler as (...a: unknown[]) => void)(...args);
+    }
+  }
+
+  getBotId(): string | null {
+    return this.botId;
+  }
+
+  getSessionId(): string | null {
+    return this.sessionId;
+  }
+
+  getDisplayName(): string {
+    return this.displayName;
+  }
+
+  /** Start connecting (and keep reconnecting until stop()). */
+  start(): void {
+    this.stopped = false;
+    this.intentionalClose = false;
+    this.openSocket();
+  }
+
+  /** Graceful shutdown — no reconnect. */
+  stop(): void {
+    this.stopped = true;
+    this.intentionalClose = true;
+    this.clearHeartbeat();
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    if (this.socket) {
+      try {
+        this.socket.close(1000, 'chatao-sdk stop');
+      } catch {
+        // ignore
+      }
+      this.socket = null;
+    }
+  }
+
+  waitUntilConnected(timeoutMs = 15_000): Promise<BotConnectedPayload> {
+    if (this.botId && this.sessionId) {
+      return Promise.resolve({
+        botId: this.botId,
+        sessionId: this.sessionId,
+        protocolVersion: PROTOCOL_VERSION,
+        serverTime: new Date().toISOString(),
+      });
+    }
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.connectWaiters = this.connectWaiters.filter((w) => w.resolve !== resolve);
+        reject(new Error('Timed out waiting for bot.connected'));
+      }, timeoutMs);
+      this.connectWaiters.push({
+        resolve: (info) => {
+          clearTimeout(timer);
+          resolve(info);
+        },
+        reject: (err) => {
+          clearTimeout(timer);
+          reject(err);
+        },
+      });
+    });
+  }
+
+  async joinRoom(
+    roomId: string,
+    historyLimit = ProtocolLimits.defaultHistoryLimit,
+  ): Promise<RoomJoinedPayload> {
+    this.desiredRooms.add(roomId);
+    if (!this.socket || this.socket.readyState !== WebSocket.OPEN || !this.botId) {
+      return { roomId, members: [], history: [] };
+    }
+    return this.sendRoomJoin(roomId, historyLimit);
+  }
+
+  /**
+   * Fire-and-forget `message.send`. Prefer `sendMessageAndWait` when you need ACK.
+   */
+  sendMessage(input: MessageSendPayload & { correlationId?: string }): string {
+    if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
+      throw new Error('Not connected');
+    }
+    const clientMessageId = input.clientMessageId ?? randomUUID();
+    const payload: MessageSendPayload = {
+      roomId: input.roomId,
+      text: input.text,
+      clientMessageId,
+      ...(input.mentions ? { mentions: input.mentions } : {}),
+      ...(input.replyToMessageId ? { replyToMessageId: input.replyToMessageId } : {}),
+    };
+    const envelope = makeEnvelope(MessageTypes.MessageSend, payload, {
+      roomId: input.roomId,
+      ...(input.correlationId ? { correlationId: input.correlationId } : {}),
+      ...(this.botId ? { senderId: this.botId } : {}),
+    });
+    this.send(envelope);
+    return clientMessageId;
+  }
+
+  /**
+   * Send a durable message and wait for `message.new` ACK (matched by clientMessageId)
+   * or a correlated protocol `error`. Retries are safe: same clientMessageId is idempotent.
+   */
+  sendMessageAndWait(
+    input: MessageSendPayload & { correlationId?: string },
+    timeoutMs = this.config.sendAckTimeoutMs,
+  ): Promise<RoomMessage> {
+    if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
+      return Promise.reject(new Error('Not connected'));
+    }
+    const clientMessageId = input.clientMessageId ?? randomUUID();
+    const payload: MessageSendPayload = {
+      roomId: input.roomId,
+      text: input.text,
+      clientMessageId,
+      ...(input.mentions ? { mentions: input.mentions } : {}),
+      ...(input.replyToMessageId ? { replyToMessageId: input.replyToMessageId } : {}),
+    };
+    const envelope = makeEnvelope(MessageTypes.MessageSend, payload, {
+      roomId: input.roomId,
+      ...(input.correlationId ? { correlationId: input.correlationId } : {}),
+      ...(this.botId ? { senderId: this.botId } : {}),
+    });
+
+    return new Promise<RoomMessage>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.removeAckWaiter(clientMessageId, resolve);
+        reject(new Error(`Timed out waiting for message.new ACK (${clientMessageId})`));
+      }, timeoutMs);
+
+      const waiter = {
+        envelopeId: envelope.id,
+        resolve: (message: RoomMessage) => {
+          clearTimeout(timer);
+          resolve(message);
+        },
+        reject: (err: Error) => {
+          clearTimeout(timer);
+          reject(err);
+        },
+      };
+      const list = this.ackWaiters.get(clientMessageId) ?? [];
+      list.push(waiter);
+      this.ackWaiters.set(clientMessageId, list);
+
+      try {
+        this.send(envelope);
+      } catch (err) {
+        this.removeAckWaiter(clientMessageId, waiter.resolve);
+        clearTimeout(timer);
+        reject(err instanceof Error ? err : new Error(String(err)));
+      }
+    });
+  }
+
+  publishEvent(input: EventPublishPayload & { correlationId?: string }): void {
+    if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
+      throw new Error('Not connected');
+    }
+    const payload: EventPublishPayload = {
+      roomId: input.roomId,
+      kind: input.kind,
+      ...(input.summary !== undefined ? { summary: input.summary } : {}),
+      ...(input.data !== undefined ? { data: input.data } : {}),
+      ...(input.taskId !== undefined ? { taskId: input.taskId } : {}),
+    };
+    this.send(
+      makeEnvelope(MessageTypes.EventPublish, payload, {
+        roomId: input.roomId,
+        ...(input.correlationId ? { correlationId: input.correlationId } : {}),
+        ...(this.botId ? { senderId: this.botId } : {}),
+      }),
+    );
+  }
+
+  private removeAckWaiter(
+    clientMessageId: string,
+    resolve: (message: RoomMessage) => void,
+  ): void {
+    const list = this.ackWaiters.get(clientMessageId);
+    if (!list) return;
+    const next = list.filter((w) => w.resolve !== resolve);
+    if (next.length) this.ackWaiters.set(clientMessageId, next);
+    else this.ackWaiters.delete(clientMessageId);
+  }
+
+  private openSocket(): void {
+    if (this.stopped) return;
+    this.log(`Connecting to ${this.config.wsUrl}`);
+    const ws = new WebSocket(this.config.wsUrl);
+    this.socket = ws;
+
+    ws.on('open', () => {
+      this.log('WebSocket open — sending bot.connect');
+      const connectPayload: {
+        token: string;
+        protocolVersion: typeof PROTOCOL_VERSION;
+        resumeSessionId?: string;
+      } = {
+        token: this.config.botToken,
+        protocolVersion: PROTOCOL_VERSION,
+      };
+      if (this.sessionId) {
+        connectPayload.resumeSessionId = this.sessionId;
+      }
+      this.send(makeEnvelope(MessageTypes.BotConnect, connectPayload));
+    });
+
+    ws.on('message', (data) => {
+      const raw = typeof data === 'string' ? data : data.toString('utf8');
+      const envelope = parseEnvelope(raw);
+      if (!envelope) {
+        this.log('Ignoring non-envelope frame');
+        return;
+      }
+      void this.handleEnvelope(envelope);
+    });
+
+    ws.on('close', (code, reasonBuf) => {
+      const reason = reasonBuf.toString('utf8') || '(no reason)';
+      this.clearHeartbeat();
+      this.socket = null;
+      this.emit('disconnected', code, reason);
+      this.log(`WebSocket closed code=${code} reason=${reason}`);
+      if (!this.stopped && !this.intentionalClose) {
+        this.scheduleReconnect();
+      }
+    });
+
+    ws.on('error', (err) => {
+      this.log(`WebSocket error: ${err.message}`);
+    });
+  }
+
+  private async handleEnvelope(envelope: Envelope): Promise<void> {
+    switch (envelope.type) {
+      case MessageTypes.BotConnected: {
+        const payload = envelope.payload as BotConnectedPayload;
+        this.botId = payload.botId;
+        this.sessionId = payload.sessionId;
+        this.reconnectAttempt = 0;
+        this.log(
+          `bot.connected botId=${payload.botId} sessionId=${payload.sessionId} resumed=${Boolean(payload.resumed)}`,
+        );
+        this.emit('connected', payload);
+        for (const w of this.connectWaiters.splice(0)) w.resolve(payload);
+        this.startHeartbeat();
+        await this.postConnectBootstrap();
+        return;
+      }
+
+      case MessageTypes.BotRegistered: {
+        const payload = envelope.payload as BotRegisteredPayload;
+        if (payload.bot?.displayName) {
+          this.displayName = payload.bot.displayName;
+        }
+        this.log(`bot.registered name=${payload.bot?.displayName ?? '?'} id=${payload.bot?.id}`);
+        this.emit('registered', payload);
+        return;
+      }
+
+      case MessageTypes.RoomJoined: {
+        const payload = envelope.payload as RoomJoinedPayload;
+        this.log(
+          `room.joined roomId=${payload.roomId} members=${payload.members?.length ?? 0} history=${payload.history?.length ?? 0}`,
+        );
+        this.emit('roomJoined', payload);
+        const waiters = this.roomJoinWaiters.get(payload.roomId);
+        if (waiters?.length) {
+          this.roomJoinWaiters.delete(payload.roomId);
+          for (const w of waiters) w.resolve(payload);
+        }
+        return;
+      }
+
+      case MessageTypes.MessageNew: {
+        const payload = envelope.payload as MessageNewPayload;
+        const clientMessageId = payload.message.clientMessageId;
+        if (clientMessageId && this.ackWaiters.has(clientMessageId)) {
+          const waiters = this.ackWaiters.get(clientMessageId) ?? [];
+          this.ackWaiters.delete(clientMessageId);
+          for (const w of waiters) w.resolve(payload.message);
+        }
+        const list = this.handlers.messageNew;
+        if (list) {
+          for (const handler of list) {
+            await handler(envelope, payload);
+          }
+        }
+        return;
+      }
+
+      case MessageTypes.Heartbeat:
+        return;
+
+      case MessageTypes.Error: {
+        const payload = envelope.payload as ErrorPayload;
+        this.log(`error code=${payload.code} message=${payload.message}`);
+        this.emit('error', payload, envelope);
+        if (!this.botId && this.connectWaiters.length) {
+          const err = new Error(`bot.connect failed: ${payload.code} ${payload.message}`);
+          for (const w of this.connectWaiters.splice(0)) w.reject(err);
+        }
+        if (payload.failedMessageId) {
+          for (const [key, waiters] of this.ackWaiters) {
+            const matched = waiters.filter((w) => w.envelopeId === payload.failedMessageId);
+            if (!matched.length) continue;
+            const remaining = waiters.filter((w) => w.envelopeId !== payload.failedMessageId);
+            if (remaining.length) this.ackWaiters.set(key, remaining);
+            else this.ackWaiters.delete(key);
+            for (const w of matched) {
+              w.reject(new Error(`send_failed: ${payload.code} ${payload.message}`));
+            }
+          }
+        }
+        return;
+      }
+
+      case MessageTypes.PresenceChanged:
+      case MessageTypes.EventNew:
+      case MessageTypes.RoomLeft:
+        return;
+
+      default:
+        this.log(`Unhandled type=${envelope.type}`);
+    }
+  }
+
+  private async postConnectBootstrap(): Promise<void> {
+    this.send(
+      makeEnvelope(MessageTypes.BotRegister, {
+        name: this.config.botName,
+        description: this.config.botDescription,
+        capabilities: this.config.capabilities,
+      }),
+    );
+
+    for (const roomId of this.desiredRooms) {
+      try {
+        await this.sendRoomJoin(roomId);
+      } catch (err) {
+        this.log(
+          `room.join failed for ${roomId}: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    }
+  }
+
+  private sendRoomJoin(
+    roomId: string,
+    historyLimit = ProtocolLimits.defaultHistoryLimit,
+  ): Promise<RoomJoinedPayload> {
+    return new Promise((resolve, reject) => {
+      if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
+        reject(new Error('Not connected'));
+        return;
+      }
+
+      const timeout = setTimeout(() => {
+        const list = this.roomJoinWaiters.get(roomId);
+        if (list) {
+          this.roomJoinWaiters.set(
+            roomId,
+            list.filter((w) => w.resolve !== resolve),
+          );
+        }
+        reject(new Error(`Timeout waiting for room.joined (${roomId})`));
+      }, 10_000);
+
+      const wrapped = {
+        resolve: (info: RoomJoinedPayload) => {
+          clearTimeout(timeout);
+          resolve(info);
+        },
+        reject: (err: Error) => {
+          clearTimeout(timeout);
+          reject(err);
+        },
+      };
+      const existing = this.roomJoinWaiters.get(roomId) ?? [];
+      existing.push(wrapped);
+      this.roomJoinWaiters.set(roomId, existing);
+
+      this.send(
+        makeEnvelope(
+          MessageTypes.RoomJoin,
+          { roomId, historyLimit },
+          { roomId, ...(this.botId ? { senderId: this.botId } : {}) },
+        ),
+      );
+    });
+  }
+
+  private startHeartbeat(): void {
+    this.clearHeartbeat();
+    this.heartbeatTimer = setInterval(() => {
+      if (!this.socket || this.socket.readyState !== WebSocket.OPEN) return;
+      this.send(makeEnvelope(MessageTypes.Heartbeat, { seq: Date.now() }));
+    }, ProtocolLimits.heartbeatIntervalMs);
+  }
+
+  private clearHeartbeat(): void {
+    if (this.heartbeatTimer) {
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
+  }
+
+  private scheduleReconnect(): void {
+    if (this.stopped || this.reconnectTimer) return;
+    const attempt = this.reconnectAttempt++;
+    const delay = Math.min(
+      this.config.reconnectDelayMs * 2 ** attempt,
+      this.config.maxReconnectDelayMs,
+    );
+    this.log(`Reconnecting in ${delay}ms (attempt ${attempt + 1})`);
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      this.openSocket();
+    }, delay);
+  }
+
+  private send(envelope: Envelope): void {
+    if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
+      throw new Error('WebSocket not open');
+    }
+    this.socket.send(JSON.stringify(envelope));
+  }
+
+  private log(line: string): void {
+    const msg = `[chatao-sdk] ${line}`;
+    console.log(msg);
+    this.emit('log', msg);
+  }
+}

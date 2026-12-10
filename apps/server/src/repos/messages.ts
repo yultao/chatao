@@ -78,6 +78,7 @@ export function messageRowToRoomMessage(row: MessageRow): RoomMessage {
   if (mentions.length) message.mentions = mentions;
   if (row.reply_to_message_id) message.replyToMessageId = row.reply_to_message_id;
   if (row.correlation_id) message.correlationId = row.correlation_id;
+  if (row.client_message_id) message.clientMessageId = row.client_message_id;
   return message;
 }
 

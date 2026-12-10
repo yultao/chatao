@@ -63,6 +63,11 @@ export interface RoomMessage {
   /** Parent / reply-to durable message id, if any. */
   replyToMessageId?: string;
   correlationId?: string;
+  /**
+   * Echo of the client idempotency key when one was supplied on `message.send`.
+   * Clients use this to correlate ACK (`message.new`) with an in-flight send.
+   */
+  clientMessageId?: string;
 }
 
 export interface RoomJoinedPayload {
@@ -163,6 +168,8 @@ export type ErrorCode =
   | 'in_flight_limit'
   | 'collaboration_chain_limit'
   | 'self_trigger_blocked'
+  | 'execution_timeout'
+  | 'send_failed'
   | 'internal';
 
 export interface ErrorPayload {

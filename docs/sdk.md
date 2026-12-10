@@ -1,0 +1,69 @@
+# `@chatao/sdk` — third-party bot guide
+
+Build a bot against a running Chatao **Server** using Protocol v1 only. You do **not** need to change server code.
+
+| Layer | Package | Role |
+| --- | --- | --- |
+| Contract | `@chatao/protocol` | Envelopes, types, `shouldAutoAct`, limits |
+| Helpers | `@chatao/sdk` | WS client, ACK wait, HTTP token/session helpers |
+| Reference host | `apps/taobot` | Full Echo / Relay / runtime adapters |
+| Minimal example | `examples/echo-bot` | SDK-only Echo |
+
+## 1. Provision a bot token (HTTP)
+
+As a logged-in human:
+
+```http
+POST /api/bots
+Authorization: Bearer <sessionToken>
+{ "name": "Echo", "capabilities": ["echo"] }
+```
+
+Response includes `token` (`chtb_…`) **once** and `tokenMeta` (id, prefix, label).
+
+Rotate / list / revoke (owner only):
+
+```http
+GET    /api/bots/:botId/tokens
+POST   /api/bots/:botId/tokens          { "label": "ci" }
+POST   /api/bots/:botId/tokens/:tokenId/revoke
+DELETE /api/bots/:botId/tokens/:tokenId
+```
+
+SDK helpers: `createBot`, `listBotTokens`, `createBotToken`, `revokeBotToken`.
+
+## 2. Connect (WebSocket)
+
+1. Open `ws://host/ws` (no human session).
+2. First frame: `bot.connect` with the token.
+3. Receive `bot.connected` → `bot.register` → `room.join` for each room.
+4. Heartbeat ~25s; on disconnect, reconnect with exponential backoff and optional `resumeSessionId`, then re-join rooms.
+
+`ChataoBot` in `@chatao/sdk` implements this lifecycle.
+
+## 3. Messages, ACK, idempotency
+
+- Send with `message.send` and a `clientMessageId`.
+- Server persists once; fan-out is `message.new` (this is the durable ACK).
+- Retries with the same `clientMessageId` in a room replay the original message (no duplicate).
+- `sendMessageAndWait()` resolves on matching `message.new.clientMessageId` or rejects on correlated `error` / timeout (`ProtocolLimits.sendAckTimeoutMs`).
+
+## 4. Mentions & auto-act
+
+Receiving `message.new` ≠ acting. Use `shouldAutoAct({ botId, sender, mentions, collaborationDepth })` before work. Publish thinking on `event.publish`; put the public reply in `message.send`.
+
+## 5. Room permissions
+
+- `room.join` creates durable membership and live subscription.
+- `message.send` / `event.publish` require **both** durable membership and a live `room.join` on this socket.
+
+## 6. Run the example
+
+```bash
+npm run build -w @chatao/protocol -w @chatao/sdk
+npm run dev:server
+# provision token + room, then:
+CHATAO_BOT_TOKEN=chtb_… CHATAO_ROOM_ID=room_… npm start -w @chatao/echo-bot-example
+```
+
+Or use the in-repo host: `CHATAO_BOT_ROLE=echo npm run dev:taobot`.

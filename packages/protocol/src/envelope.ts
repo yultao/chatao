@@ -38,4 +38,11 @@ export const ProtocolLimits = {
   heartbeatTimeoutMs: 60_000,
   /** Default recent history size returned on room.joined. */
   defaultHistoryLimit: 50,
+  /**
+   * Suggested max time for a bot runtime turn (handle → reply/events).
+   * Hosts SHOULD publish `event.publish` kind `failed` and clear in-flight on timeout.
+   */
+  executionTimeoutMs: 60_000,
+  /** Suggested client wait for message.new ACK after message.send. */
+  sendAckTimeoutMs: 15_000,
 } as const;

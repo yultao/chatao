@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import type { Envelope, MessageNewPayload, RoomMessage } from '@chatao/protocol';
+import { ProtocolLimits, type Envelope, type MessageNewPayload, type RoomMessage } from '@chatao/protocol';
 import {
   correlationFor,
   decideAutoAct,
   readCollaborationDepth,
 } from './auto-act.js';
 import type { TaobotClient } from './client.js';
-import type { RuntimeAdapter } from './runtimes/types.js';
+import type { RuntimeAdapter, RuntimeResult } from './runtimes/types.js';
 import { emptySession } from './runtimes/types.js';
 import { BotSessionStore, type BotSessionRecord } from './sessions.js';
 
@@ -19,6 +19,26 @@ export interface AttachRuntimeOptions {
    * runtimeSessionId survive taobot restarts.
    */
   persistSessions?: boolean;
+  /** Cap runtime.handle duration; on timeout publish event.failed. */
+  executionTimeoutMs?: number;
+}
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`${label} timed out after ${timeoutMs}ms`));
+    }, timeoutMs);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err: unknown) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
 }
 
 /**
@@ -33,6 +53,8 @@ export function attachRuntime(client: TaobotClient, options: AttachRuntimeOption
   const { runtime } = options;
   const textFallback = options.textMentionFallback ?? client.config.echoTextMention;
   const persist = options.persistSessions !== false;
+  const executionTimeoutMs =
+    options.executionTimeoutMs ?? ProtocolLimits.executionTimeoutMs;
   const store = new BotSessionStore(client.config.httpUrl, client.config.botToken);
 
   /** Per-room in-flight — ProtocolLimits.maxInFlightTasksPerBotPerRoom = 1. */
@@ -90,6 +112,7 @@ export function attachRuntime(client: TaobotClient, options: AttachRuntimeOption
           store,
           persist,
           textFallback,
+          executionTimeoutMs,
           inFlight,
           seenMessageIds,
           sessions,
@@ -113,6 +136,7 @@ export function attachRuntime(client: TaobotClient, options: AttachRuntimeOption
       store,
       persist,
       textFallback,
+      executionTimeoutMs,
       inFlight,
       seenMessageIds,
       sessions,
@@ -129,6 +153,7 @@ async function handleMessage(
     store: BotSessionStore;
     persist: boolean;
     textFallback: boolean;
+    executionTimeoutMs: number;
     inFlight: Set<string>;
     seenMessageIds: Set<string>;
     sessions: Map<string, BotSessionRecord>;
@@ -169,6 +194,8 @@ async function handleMessage(
   opts.inFlight.add(message.roomId);
   opts.seenMessageIds.add(message.id);
 
+  const correlationId = correlationFor(message, opts.envelope.correlationId);
+
   try {
     let session =
       opts.sessions.get(message.roomId) ?? emptySession(botId, message.roomId);
@@ -181,16 +208,45 @@ async function handleMessage(
       opts.sessions.set(message.roomId, session);
     }
 
-    const correlationId = correlationFor(message, opts.envelope.correlationId);
-    const result = await opts.runtime.handle({
-      botId,
-      botName: client.getDisplayName(),
-      message,
-      envelope: opts.envelope,
-      payload: opts.payload,
-      correlationId,
-      session,
-    });
+    let result: RuntimeResult;
+    try {
+      result = await withTimeout(
+        opts.runtime.handle({
+          botId,
+          botName: client.getDisplayName(),
+          message,
+          envelope: opts.envelope,
+          payload: opts.payload,
+          correlationId,
+          session,
+        }),
+        opts.executionTimeoutMs,
+        `runtime.${opts.runtime.id}`,
+      );
+    } catch (err) {
+      const summary =
+        err instanceof Error ? err.message : 'Runtime execution failed';
+      const timedOut = /timed out/i.test(summary);
+      console.error(`[taobot] runtime failure:`, summary);
+      try {
+        client.publishEvent({
+          roomId: message.roomId,
+          kind: 'failed',
+          summary: timedOut ? `execution_timeout: ${summary}` : summary,
+          data: {
+            code: timedOut ? 'execution_timeout' : 'send_failed',
+          },
+          taskId: correlationId,
+          correlationId,
+        });
+      } catch (publishErr) {
+        console.error(
+          `[taobot] failed to publish failure event:`,
+          publishErr instanceof Error ? publishErr.message : publishErr,
+        );
+      }
+      return;
+    }
 
     // Runtime Event stream first (thinking / tools / status) — not chat history.
     for (const event of result.events ?? []) {
@@ -205,14 +261,27 @@ async function handleMessage(
     }
 
     if (result.reply) {
-      client.sendMessage({
-        roomId: message.roomId,
-        text: result.reply.text,
-        replyToMessageId: message.id,
-        clientMessageId: randomUUID(),
-        correlationId,
-        ...(result.reply.mentions ? { mentions: result.reply.mentions } : {}),
-      });
+      try {
+        client.sendMessage({
+          roomId: message.roomId,
+          text: result.reply.text,
+          replyToMessageId: message.id,
+          clientMessageId: randomUUID(),
+          correlationId,
+          ...(result.reply.mentions ? { mentions: result.reply.mentions } : {}),
+        });
+      } catch (err) {
+        const summary = err instanceof Error ? err.message : 'message.send failed';
+        console.error(`[taobot] send failure:`, summary);
+        client.publishEvent({
+          roomId: message.roomId,
+          kind: 'failed',
+          summary,
+          data: { code: 'send_failed' },
+          taskId: correlationId,
+          correlationId,
+        });
+      }
     }
 
     const patch = {

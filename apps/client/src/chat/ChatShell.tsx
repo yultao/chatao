@@ -192,12 +192,20 @@ export function ChatShell() {
   async function handleSend(input: { text: string; mentions: MessageMention[] }) {
     if (!activeRoomId) return;
     // Prefer HTTP so history is durable even if WS hiccups; WS still delivers realtime.
-    const { message } = await api.sendMessage(activeRoomId, {
-      text: input.text,
-      ...(input.mentions.length ? { mentions: input.mentions } : {}),
-      clientMessageId: crypto.randomUUID(),
-    });
-    setMessages((prev) => mergeMessages(prev, [message]));
+    // clientMessageId makes retries idempotent if the UI retries after a timeout.
+    const clientMessageId = crypto.randomUUID();
+    try {
+      const { message } = await api.sendMessage(activeRoomId, {
+        text: input.text,
+        ...(input.mentions.length ? { mentions: input.mentions } : {}),
+        clientMessageId,
+      });
+      setMessages((prev) => mergeMessages(prev, [message]));
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to send message');
+      throw err;
+    }
   }
 
   function selectRoom(roomId: string) {

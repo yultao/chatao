@@ -1,0 +1,92 @@
+/**
+ * Minimal Echo bot — Protocol via @chatao/sdk only.
+ *
+ * Env:
+ *   CHATAO_BOT_TOKEN  (required)
+ *   CHATAO_ROOM_ID    (required)
+ *   CHATAO_WS_URL     (optional, default ws://127.0.0.1:8787/ws)
+ *   CHATAO_BOT_NAME   (optional, default EchoSdk)
+ */
+import type { MessageNewPayload } from '@chatao/protocol';
+import { ChataoBot, shouldAutoAct } from '@chatao/sdk';
+
+function requireEnv(name: string): string {
+  const v = process.env[name]?.trim();
+  if (!v) throw new Error(`${name} is required`);
+  return v;
+}
+
+const wsUrl =
+  process.env.CHATAO_WS_URL?.replace(/\/$/, '') ?? 'ws://127.0.0.1:8787/ws';
+const botToken = requireEnv('CHATAO_BOT_TOKEN');
+const roomId = requireEnv('CHATAO_ROOM_ID');
+const botName = process.env.CHATAO_BOT_NAME?.trim() || 'EchoSdk';
+
+const bot = new ChataoBot({
+  wsUrl,
+  botToken,
+  botName,
+  botDescription: 'examples/echo-bot — @chatao/sdk reference',
+  capabilities: ['echo'],
+  roomIds: [roomId],
+});
+
+bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
+  const botId = bot.getBotId();
+  if (!botId) return;
+
+  const { message, collaborationDepth } = payload;
+  const decision = shouldAutoAct({
+    botId,
+    sender: message.sender,
+    ...(message.mentions ? { mentions: message.mentions } : {}),
+    ...(collaborationDepth !== undefined ? { collaborationDepth } : {}),
+  });
+  if (!decision.act) return;
+
+  const text = `Echo: ${message.text}`;
+  try {
+    bot.publishEvent({
+      roomId: message.roomId,
+      kind: 'thinking',
+      summary: 'Echoing…',
+      taskId: message.correlationId ?? message.id,
+      correlationId: message.correlationId ?? message.id,
+    });
+    const acked = await bot.sendMessageAndWait({
+      roomId: message.roomId,
+      text,
+      replyToMessageId: message.id,
+      correlationId: message.correlationId ?? message.id,
+    });
+    bot.publishEvent({
+      roomId: message.roomId,
+      kind: 'completed',
+      summary: `Replied ${acked.id}`,
+      taskId: message.correlationId ?? message.id,
+      correlationId: message.correlationId ?? message.id,
+    });
+  } catch (err) {
+    console.error('[echo-bot] send failed', err);
+    try {
+      bot.publishEvent({
+        roomId: message.roomId,
+        kind: 'failed',
+        summary: err instanceof Error ? err.message : String(err),
+        data: { code: 'send_failed' },
+        taskId: message.correlationId ?? message.id,
+        correlationId: message.correlationId ?? message.id,
+      });
+    } catch {
+      // ignore
+    }
+  }
+});
+
+bot.on('error', (payload) => {
+  console.error('[echo-bot] protocol error', payload.code, payload.message);
+});
+
+bot.start();
+await bot.waitUntilConnected();
+console.log(`[echo-bot] online as ${bot.getDisplayName()} (${bot.getBotId()}) in ${roomId}`);

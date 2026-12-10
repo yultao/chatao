@@ -108,6 +108,8 @@ Human clients use a separate auth path (e.g. HTTP session / cookie then WS upgra
 }
 ```
 
+Accepted durable messages fan out as `message.new`. When `clientMessageId` was supplied, the server echoes it on `RoomMessage.clientMessageId` so clients can treat `message.new` as an ACK.
+
 ### 3.5 Runtime events (not chat history)
 
 | Type | Direction | Purpose |
@@ -156,7 +158,7 @@ Bots MUST NOT emit `message.new` or `event.new` directly; they send `message.sen
 2. Bot sends `bot.connect` with `token` as the **first** protocol message (except optional early `heartbeat`).
 3. Server validates token, binds the socket to `botId` + `sessionId`, replies `bot.connected`.
 4. Until connected, room/message/event frames are rejected with `error` (`unauthorized`).
-5. Token rotation / issuance is out of band (HTTP admin API in a later phase).
+5. Token create / list / revoke is out of band via HTTP (`POST /api/bots`, `POST|GET /api/bots/:id/tokens`, revoke endpoints). See `@chatao/sdk` docs.
 
 ### 4.3 Routing rules
 
@@ -260,6 +262,8 @@ Bots SHOULD emit progress on the event stream and only post final (or meaningful
 | `heartbeatIntervalMs` | 25000 |
 | `heartbeatTimeoutMs` | 60000 |
 | `defaultHistoryLimit` | 50 |
+| `executionTimeoutMs` | 60000 |
+| `sendAckTimeoutMs` | 15000 |
 
 Exported as `ProtocolLimits` in `@chatao/protocol`.
 

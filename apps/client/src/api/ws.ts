@@ -45,6 +45,7 @@ function makeClientEnvelope(
 /**
  * Human WebSocket session for one active room.
  * Auth via `?token=` (session token). Re-joins room on (re)connect.
+ * Heartbeat + exponential backoff reconnect (Phase 6 polish).
  */
 export class RoomSocket {
   private socket: WebSocket | null = null;
@@ -54,6 +55,9 @@ export class RoomSocket {
   private roomId: string | null = null;
   private handlers: RoomSocketHandlers = {};
   private status: WsStatus = 'idle';
+  private reconnectAttempt = 0;
+  private readonly baseReconnectMs = 1_000;
+  private readonly maxReconnectMs = 30_000;
 
   setHandlers(handlers: RoomSocketHandlers): void {
     this.handlers = handlers;
@@ -66,6 +70,7 @@ export class RoomSocket {
   connect(roomId: string): void {
     this.intentionallyClosed = false;
     this.roomId = roomId;
+    this.reconnectAttempt = 0;
     this.open();
   }
 
@@ -121,6 +126,7 @@ export class RoomSocket {
     this.socket = socket;
 
     socket.onopen = () => {
+      this.reconnectAttempt = 0;
       this.setStatus('open');
       this.joinRoom();
       this.startHeartbeat();
@@ -142,8 +148,18 @@ export class RoomSocket {
         return;
       }
       this.setStatus('closed');
-      this.reconnectTimer = setTimeout(() => this.open(), 1500);
+      this.scheduleReconnect();
     };
+  }
+
+  private scheduleReconnect(): void {
+    if (this.intentionallyClosed || this.reconnectTimer) return;
+    const attempt = this.reconnectAttempt++;
+    const delay = Math.min(this.baseReconnectMs * 2 ** attempt, this.maxReconnectMs);
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      this.open();
+    }, delay);
   }
 
   private joinRoom(): void {
@@ -204,7 +220,7 @@ export class RoomSocket {
     this.heartbeatTimer = setInterval(() => {
       if (this.socket?.readyState === WebSocket.OPEN) {
         this.socket.send(
-          JSON.stringify(makeClientEnvelope(MessageTypes.Heartbeat, {})),
+          JSON.stringify(makeClientEnvelope(MessageTypes.Heartbeat, { seq: Date.now() })),
         );
       }
     }, ProtocolLimits.heartbeatIntervalMs);

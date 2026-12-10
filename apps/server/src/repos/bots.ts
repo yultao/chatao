@@ -17,8 +17,79 @@ export interface BotRow {
   updated_at: string;
 }
 
+export interface BotTokenRow {
+  id: string;
+  bot_id: string;
+  token_hash: string;
+  token_prefix: string;
+  label: string | null;
+  created_at: string;
+  revoked_at: string | null;
+}
+
+export interface PublicBotToken {
+  id: string;
+  botId: string;
+  tokenPrefix: string;
+  label: string | null;
+  createdAt: string;
+  revokedAt: string | null;
+  active: boolean;
+}
+
 function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
+}
+
+function mintRawToken(): { token: string; tokenHash: string; tokenPrefix: string } {
+  const token = `chtb_${newToken(24)}`;
+  return {
+    token,
+    tokenHash: hashToken(token),
+    tokenPrefix: token.slice(0, 12),
+  };
+}
+
+export function tokenToPublic(t: BotTokenRow): PublicBotToken {
+  return {
+    id: t.id,
+    botId: t.bot_id,
+    tokenPrefix: t.token_prefix,
+    label: t.label,
+    createdAt: t.created_at,
+    revokedAt: t.revoked_at,
+    active: t.revoked_at == null,
+  };
+}
+
+/**
+ * Ensure every legacy bot that only has bots.token_hash gets a bot_tokens row.
+ * Safe to call on every startup.
+ */
+export function migrateLegacyBotTokens(): void {
+  const bots = listBots();
+  const insert = getDb().prepare(
+    `INSERT OR IGNORE INTO bot_tokens (
+       id, bot_id, token_hash, token_prefix, label, created_at, revoked_at
+     ) VALUES (?, ?, ?, ?, ?, ?, NULL)`,
+  );
+  for (const bot of bots) {
+    const existing = row<{ c: number }>(
+      getDb()
+        .prepare(`SELECT COUNT(*) AS c FROM bot_tokens WHERE bot_id = ?`)
+        .get(bot.id),
+    );
+    if ((existing?.c ?? 0) > 0) continue;
+    if (!bot.token_hash) continue;
+    insert.run(
+      newId('tok'),
+      bot.id,
+      bot.token_hash,
+      bot.token_prefix || 'chtb_legacy',
+      'legacy',
+      bot.created_at,
+    );
+  }
 }
 
 export function createBot(input: {
@@ -27,35 +98,114 @@ export function createBot(input: {
   avatarUrl?: string;
   description?: string;
   capabilities?: string[];
-}): { bot: BotRow; token: string } {
+  tokenLabel?: string;
+}): { bot: BotRow; token: string; tokenMeta: PublicBotToken } {
   const id = newId('bot');
-  const token = `chtb_${newToken(24)}`;
-  const tokenHash = hashToken(token);
-  const tokenPrefix = token.slice(0, 12);
+  const minted = mintRawToken();
   const now = nowIso();
   const capabilitiesJson = JSON.stringify(input.capabilities ?? []);
+  const db = getDb();
 
+  db.prepare(
+    `INSERT INTO bots (
+       id, name, token_hash, token_prefix, avatar_url, description,
+       capabilities_json, created_by, created_at, updated_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    id,
+    input.name.trim(),
+    minted.tokenHash,
+    minted.tokenPrefix,
+    input.avatarUrl ?? null,
+    input.description ?? null,
+    capabilitiesJson,
+    input.createdBy ?? null,
+    now,
+    now,
+  );
+
+  const tokenId = newId('tok');
+  db.prepare(
+    `INSERT INTO bot_tokens (
+       id, bot_id, token_hash, token_prefix, label, created_at, revoked_at
+     ) VALUES (?, ?, ?, ?, ?, ?, NULL)`,
+  ).run(
+    tokenId,
+    id,
+    minted.tokenHash,
+    minted.tokenPrefix,
+    input.tokenLabel ?? 'default',
+    now,
+  );
+
+  const tokenRow = getBotTokenById(tokenId)!;
+  return { bot: getBotById(id)!, token: minted.token, tokenMeta: tokenToPublic(tokenRow) };
+}
+
+export function createBotToken(
+  botId: string,
+  input?: { label?: string },
+): { token: string; tokenMeta: PublicBotToken } {
+  if (!getBotById(botId)) {
+    throw new Error('bot_not_found');
+  }
+  const minted = mintRawToken();
+  const now = nowIso();
+  const tokenId = newId('tok');
   getDb()
     .prepare(
-      `INSERT INTO bots (
-         id, name, token_hash, token_prefix, avatar_url, description,
-         capabilities_json, created_by, created_at, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO bot_tokens (
+         id, bot_id, token_hash, token_prefix, label, created_at, revoked_at
+       ) VALUES (?, ?, ?, ?, ?, ?, NULL)`,
     )
-    .run(
-      id,
-      input.name.trim(),
-      tokenHash,
-      tokenPrefix,
-      input.avatarUrl ?? null,
-      input.description ?? null,
-      capabilitiesJson,
-      input.createdBy ?? null,
-      now,
-      now,
-    );
+    .run(tokenId, botId, minted.tokenHash, minted.tokenPrefix, input?.label ?? null, now);
 
-  return { bot: getBotById(id)!, token };
+  // Keep bots.token_hash pointing at the newest active token for legacy readers.
+  getDb()
+    .prepare(
+      `UPDATE bots SET token_hash = ?, token_prefix = ?, updated_at = ? WHERE id = ?`,
+    )
+    .run(minted.tokenHash, minted.tokenPrefix, now, botId);
+
+  return { token: minted.token, tokenMeta: tokenToPublic(getBotTokenById(tokenId)!) };
+}
+
+export function listBotTokens(botId: string, opts?: { includeRevoked?: boolean }): BotTokenRow[] {
+  if (opts?.includeRevoked) {
+    return rows<BotTokenRow>(
+      getDb()
+        .prepare(
+          `SELECT * FROM bot_tokens WHERE bot_id = ? ORDER BY created_at DESC`,
+        )
+        .all(botId),
+    );
+  }
+  return rows<BotTokenRow>(
+    getDb()
+      .prepare(
+        `SELECT * FROM bot_tokens
+         WHERE bot_id = ? AND revoked_at IS NULL
+         ORDER BY created_at DESC`,
+      )
+      .all(botId),
+  );
+}
+
+export function getBotTokenById(tokenId: string): BotTokenRow | undefined {
+  return row<BotTokenRow>(
+    getDb().prepare(`SELECT * FROM bot_tokens WHERE id = ?`).get(tokenId),
+  );
+}
+
+export function revokeBotToken(tokenId: string): BotTokenRow | undefined {
+  const existing = getBotTokenById(tokenId);
+  if (!existing) return undefined;
+  if (existing.revoked_at) return existing;
+  const now = nowIso();
+  getDb()
+    .prepare(`UPDATE bot_tokens SET revoked_at = ? WHERE id = ?`)
+    .run(now, tokenId);
+  return getBotTokenById(tokenId);
 }
 
 export function getBotById(id: string): BotRow | undefined {
@@ -64,9 +214,15 @@ export function getBotById(id: string): BotRow | undefined {
 
 export function authenticateBotToken(token: string): BotRow | undefined {
   const tokenHash = hashToken(token);
-  return row<BotRow>(
-    getDb().prepare(`SELECT * FROM bots WHERE token_hash = ?`).get(tokenHash),
+  const tokenRow = row<BotTokenRow>(
+    getDb()
+      .prepare(
+        `SELECT * FROM bot_tokens WHERE token_hash = ? AND revoked_at IS NULL`,
+      )
+      .get(tokenHash),
   );
+  if (!tokenRow) return undefined;
+  return getBotById(tokenRow.bot_id);
 }
 
 export function updateBotProfile(
@@ -121,4 +277,9 @@ export function botCapabilities(bot: BotRow): string[] {
   } catch {
     return [];
   }
+}
+
+/** True when the user owns the bot (created_by) — required for token admin. */
+export function userOwnsBot(bot: BotRow, userId: string): boolean {
+  return bot.created_by === userId;
 }

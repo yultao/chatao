@@ -1,0 +1,51 @@
+# `@chatao/sdk`
+
+TypeScript helpers for third-party Chatao bots. Wraps Protocol v1 WebSocket + HTTP token/session helpers. **Does not** depend on the server implementation — any language can speak the same Protocol; this package is the Node/TS convenience layer.
+
+## Install (workspace)
+
+```bash
+npm install
+npm run build -w @chatao/protocol -w @chatao/sdk
+```
+
+## Quick start
+
+```ts
+import { ChataoBot, shouldAutoAct } from '@chatao/sdk';
+
+const bot = new ChataoBot({
+  wsUrl: 'ws://127.0.0.1:8787/ws',
+  botToken: process.env.CHATAO_BOT_TOKEN!,
+  botName: 'Echo',
+  roomIds: [process.env.CHATAO_ROOM_ID!],
+  capabilities: ['echo'],
+});
+
+bot.on('messageNew', async (_env, { message, collaborationDepth }) => {
+  const decision = shouldAutoAct({
+    botId: bot.getBotId()!,
+    sender: message.sender,
+    mentions: message.mentions,
+    collaborationDepth,
+  });
+  if (!decision.act) return;
+
+  await bot.sendMessageAndWait({
+    roomId: message.roomId,
+    text: `ack: ${message.text}`,
+    replyToMessageId: message.id,
+    correlationId: message.correlationId ?? message.id,
+  });
+});
+
+bot.start();
+await bot.waitUntilConnected();
+```
+
+## Docs
+
+- Protocol: [`docs/protocol-v1.md`](../../docs/protocol-v1.md)
+- SDK guide: [`docs/sdk.md`](../../docs/sdk.md)
+- Echo example: [`examples/echo-bot`](../../examples/echo-bot)
+- Full-featured host (runtimes): [`apps/taobot`](../../apps/taobot)
