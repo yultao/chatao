@@ -1,5 +1,63 @@
 # @chatao/server
 
-Placeholder for the Node.js + TypeScript server (Auth, Room, Message, Bot Registry, WebSocket).
+Phase 1 Chatao server: Auth, Rooms, Messages, Bot registry, WebSocket realtime.
 
-Protocol v1 does not implement the server. See `docs/protocol-v1.md` and later MVP phases.
+## Stack
+
+- Node.js ≥ 22 + TypeScript
+- Express (HTTP API)
+- `ws` (Protocol v1 envelopes)
+- SQLite via built-in `node:sqlite`
+- `@chatao/protocol` for wire types
+
+## Run locally
+
+From the monorepo root:
+
+```bash
+npm install
+npm run build -w @chatao/protocol
+npm run dev -w @chatao/server
+```
+
+Server listens on `http://127.0.0.1:8787` (override with `PORT` / `HOST`).
+SQLite file defaults to `apps/server/data/chatao.sqlite` (`CHATAO_DB` to override).
+
+### Smoke test (two WS clients in one room)
+
+With the server running in another terminal:
+
+```bash
+npm run smoke -w @chatao/server
+```
+
+Expect: `SMOKE OK — Bob received Alice message in realtime`.
+
+## HTTP API (MVP)
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| POST | `/api/auth/register` | — | Create user + session cookie / token |
+| POST | `/api/auth/login` | — | Login |
+| POST | `/api/auth/logout` | session | Logout |
+| GET | `/api/auth/me` | session | Current user |
+| GET/POST | `/api/rooms` | session | List / create rooms |
+| GET | `/api/rooms/:id` | session | Room + members |
+| POST | `/api/rooms/:id/join` | session | Join room (durable membership) |
+| GET/POST | `/api/rooms/:id/messages` | session | Query / create durable messages |
+| GET/POST | `/api/bots` | session | List bots / create bot (returns token once) |
+
+Session: `chatao_session` httpOnly cookie, or `Authorization: Bearer <token>`, or WS `?token=`.
+
+## WebSocket
+
+- Endpoint: `ws://host:8787/ws`
+- **Humans:** authenticate via session cookie / `?token=` / Bearer on the upgrade — **no `user.connect` frame** (Protocol v1).
+- **Bots:** connect without a user session; first frame must be `bot.connect` with bot token → `bot.connected`. Profile updates use separate `bot.register` → `bot.registered`.
+- Soft reconnect: room subscriptions are **not** restored; re-`room.join` after reconnect.
+- `message.new` / `event.new`: delivered to **all current room subscribers** who have `room.join`'d (MVP).
+- Busy bot: `event.publish` while another task is in-flight returns `error` with code `in_flight_limit`.
+
+## Models
+
+`User`, `Session`, `Room`, `RoomMember`, `Bot`, `Message`, `MessageMention`.

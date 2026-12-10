@@ -1,0 +1,121 @@
+import type { ActorKind, ActorRef } from '@chatao/protocol';
+import { getDb } from '../db/index.js';
+import { row, rows } from '../db/sql.js';
+import { newId, nowIso } from '../util/ids.js';
+import { getBotById, botToActor } from './bots.js';
+import { getUserById, userToActor } from './users.js';
+
+export interface RoomRow {
+  id: string;
+  name: string;
+  created_by: string;
+  created_at: string;
+}
+
+export interface RoomMemberRow {
+  room_id: string;
+  actor_id: string;
+  actor_kind: 'user' | 'bot';
+  display_name: string | null;
+  joined_at: string;
+}
+
+export function createRoom(input: { name: string; createdBy: string }): RoomRow {
+  const id = newId('room');
+  const createdAt = nowIso();
+  const db = getDb();
+
+  db.prepare(
+    `INSERT INTO rooms (id, name, created_by, created_at) VALUES (?, ?, ?, ?)`,
+  ).run(id, input.name.trim(), input.createdBy, createdAt);
+
+  const user = getUserById(input.createdBy);
+  db.prepare(
+    `INSERT INTO room_members (room_id, actor_id, actor_kind, display_name, joined_at)
+     VALUES (?, ?, 'user', ?, ?)`,
+  ).run(id, input.createdBy, user?.display_name ?? null, createdAt);
+
+  return getRoomById(id)!;
+}
+
+export function getRoomById(id: string): RoomRow | undefined {
+  return row<RoomRow>(getDb().prepare(`SELECT * FROM rooms WHERE id = ?`).get(id));
+}
+
+export function listRooms(): RoomRow[] {
+  return rows<RoomRow>(
+    getDb().prepare(`SELECT * FROM rooms ORDER BY created_at DESC`).all(),
+  );
+}
+
+export function addRoomMember(input: {
+  roomId: string;
+  actorId: string;
+  actorKind: 'user' | 'bot';
+  displayName?: string;
+}): RoomMemberRow {
+  const joinedAt = nowIso();
+  getDb()
+    .prepare(
+      `INSERT INTO room_members (room_id, actor_id, actor_kind, display_name, joined_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(room_id, actor_id) DO UPDATE SET
+         display_name = COALESCE(excluded.display_name, room_members.display_name)`,
+    )
+    .run(
+      input.roomId,
+      input.actorId,
+      input.actorKind,
+      input.displayName ?? null,
+      joinedAt,
+    );
+  return getRoomMember(input.roomId, input.actorId)!;
+}
+
+export function removeRoomMember(roomId: string, actorId: string): void {
+  getDb()
+    .prepare(`DELETE FROM room_members WHERE room_id = ? AND actor_id = ?`)
+    .run(roomId, actorId);
+}
+
+export function getRoomMember(roomId: string, actorId: string): RoomMemberRow | undefined {
+  return row<RoomMemberRow>(
+    getDb()
+      .prepare(`SELECT * FROM room_members WHERE room_id = ? AND actor_id = ?`)
+      .get(roomId, actorId),
+  );
+}
+
+export function listRoomMembers(roomId: string): RoomMemberRow[] {
+  return rows<RoomMemberRow>(
+    getDb()
+      .prepare(`SELECT * FROM room_members WHERE room_id = ? ORDER BY joined_at ASC`)
+      .all(roomId),
+  );
+}
+
+export function isRoomMember(roomId: string, actorId: string): boolean {
+  return Boolean(getRoomMember(roomId, actorId));
+}
+
+export function resolveActorRef(actorId: string, actorKind: ActorKind): ActorRef {
+  if (actorKind === 'bot') {
+    const bot = getBotById(actorId);
+    if (bot) return botToActor(bot);
+  }
+  if (actorKind === 'user') {
+    const user = getUserById(actorId);
+    if (user) return userToActor(user);
+  }
+  return { id: actorId, kind: actorKind };
+}
+
+export function membersToActors(roomId: string): ActorRef[] {
+  return listRoomMembers(roomId).map((m) => {
+    const resolved = resolveActorRef(m.actor_id, m.actor_kind);
+    if (m.display_name && !resolved.displayName) {
+      return { ...resolved, displayName: m.display_name };
+    }
+    return resolved;
+  });
+}

@@ -1,0 +1,185 @@
+import type { ActorRef, ProtocolMessage } from '@chatao/protocol';
+import { ProtocolLimits } from '@chatao/protocol';
+import type { WebSocket } from 'ws';
+import { newId, nowIso } from '../util/ids.js';
+import { errorEnvelope, makeEnvelope, MessageTypes } from './envelopes.js';
+
+export type ConnectionKind = 'user' | 'bot';
+
+export interface ConnectionState {
+  id: string;
+  socket: WebSocket;
+  kind: ConnectionKind;
+  actor: ActorRef;
+  /** Bot session id after bot.connected; undefined for users. */
+  sessionId?: string;
+  /** Rooms this socket has room.join'd (soft reconnect requires re-join). */
+  rooms: Set<string>;
+  /** Last frame activity for heartbeat timeout. */
+  lastSeenAt: number;
+  /** In-flight task tracking: roomId → correlation/task ids (bots only). */
+  inFlightByRoom: Map<string, string>;
+}
+
+/**
+ * In-memory WS hub.
+ *
+ * Soft reconnect policy (Phase 1): membership is socket-local. After reconnect,
+ * clients/bots must re-send `room.join`. Durable DB membership is separate and
+ * may already exist from a prior join.
+ */
+class Hub {
+  private readonly byId = new Map<string, ConnectionState>();
+  private readonly roomSubs = new Map<string, Set<string>>();
+  private heartbeatTimer: ReturnType<typeof setInterval> | undefined;
+
+  attach(socket: WebSocket, kind: ConnectionKind, actor: ActorRef, sessionId?: string): ConnectionState {
+    const state: ConnectionState = {
+      id: newId('conn'),
+      socket,
+      kind,
+      actor,
+      rooms: new Set(),
+      lastSeenAt: Date.now(),
+      inFlightByRoom: new Map(),
+    };
+    if (sessionId) state.sessionId = sessionId;
+    this.byId.set(state.id, state);
+
+    socket.on('close', () => this.detach(state.id));
+    socket.on('error', () => this.detach(state.id));
+
+    return state;
+  }
+
+  detach(connectionId: string): void {
+    const state = this.byId.get(connectionId);
+    if (!state) return;
+    for (const roomId of state.rooms) {
+      this.unsubscribe(connectionId, roomId);
+    }
+    this.byId.delete(connectionId);
+  }
+
+  get(connectionId: string): ConnectionState | undefined {
+    return this.byId.get(connectionId);
+  }
+
+  touch(connectionId: string): void {
+    const state = this.byId.get(connectionId);
+    if (state) state.lastSeenAt = Date.now();
+  }
+
+  subscribe(connectionId: string, roomId: string): void {
+    const state = this.byId.get(connectionId);
+    if (!state) return;
+    state.rooms.add(roomId);
+    let set = this.roomSubs.get(roomId);
+    if (!set) {
+      set = new Set();
+      this.roomSubs.set(roomId, set);
+    }
+    set.add(connectionId);
+  }
+
+  unsubscribe(connectionId: string, roomId: string): void {
+    const state = this.byId.get(connectionId);
+    state?.rooms.delete(roomId);
+    const set = this.roomSubs.get(roomId);
+    if (!set) return;
+    set.delete(connectionId);
+    if (set.size === 0) this.roomSubs.delete(roomId);
+  }
+
+  send(connectionId: string, message: ProtocolMessage): void {
+    const state = this.byId.get(connectionId);
+    if (!state || state.socket.readyState !== state.socket.OPEN) return;
+    state.socket.send(JSON.stringify(message));
+  }
+
+  sendError(
+    connectionId: string,
+    code: Parameters<typeof errorEnvelope>[0],
+    message: string,
+    opts?: { failedMessageId?: string; details?: Record<string, unknown>; roomId?: string },
+  ): void {
+    this.send(connectionId, errorEnvelope(code, message, opts));
+  }
+
+  /**
+   * Fan-out to all sockets currently subscribed via room.join.
+   * MVP: all room subscribers receive message.new and event.new.
+   */
+  broadcastToRoom(roomId: string, message: ProtocolMessage, exceptConnectionId?: string): void {
+    const set = this.roomSubs.get(roomId);
+    if (!set) return;
+    const raw = JSON.stringify(message);
+    for (const connectionId of set) {
+      if (exceptConnectionId && connectionId === exceptConnectionId) continue;
+      const state = this.byId.get(connectionId);
+      if (!state || state.socket.readyState !== state.socket.OPEN) continue;
+      state.socket.send(raw);
+    }
+  }
+
+  /** Include sender — everyone in the room who opted in via room.join. */
+  broadcastToRoomIncludingSender(roomId: string, message: ProtocolMessage): void {
+    this.broadcastToRoom(roomId, message);
+  }
+
+  setInFlight(connectionId: string, roomId: string, taskId: string): boolean {
+    const state = this.byId.get(connectionId);
+    if (!state) return false;
+    if (state.inFlightByRoom.has(roomId)) return false;
+    state.inFlightByRoom.set(roomId, taskId);
+    return true;
+  }
+
+  clearInFlight(connectionId: string, roomId: string): void {
+    this.byId.get(connectionId)?.inFlightByRoom.delete(roomId);
+  }
+
+  hasInFlight(connectionId: string, roomId: string): boolean {
+    return this.byId.get(connectionId)?.inFlightByRoom.has(roomId) ?? false;
+  }
+
+  startHeartbeatWatch(): void {
+    if (this.heartbeatTimer) return;
+    this.heartbeatTimer = setInterval(() => {
+      const now = Date.now();
+      for (const state of this.byId.values()) {
+        if (now - state.lastSeenAt > ProtocolLimits.heartbeatTimeoutMs) {
+          try {
+            state.socket.close(4000, 'heartbeat_timeout');
+          } catch {
+            // ignore
+          }
+          this.detach(state.id);
+        }
+      }
+    }, Math.min(ProtocolLimits.heartbeatIntervalMs, 15_000));
+    this.heartbeatTimer.unref?.();
+  }
+
+  stopHeartbeatWatch(): void {
+    if (this.heartbeatTimer) {
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = undefined;
+    }
+  }
+
+  /** Presence fan-out helper. */
+  broadcastPresence(roomId: string, actor: ActorRef, status: 'online' | 'offline' | 'away'): void {
+    this.broadcastToRoom(
+      roomId,
+      makeEnvelope(MessageTypes.PresenceChanged, {
+        actor,
+        status,
+        roomId,
+        at: nowIso(),
+      }, { roomId, senderId: actor.id }),
+    );
+  }
+}
+
+export const hub = new Hub();

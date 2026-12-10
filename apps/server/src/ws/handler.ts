@@ -1,0 +1,521 @@
+import {
+  MessageTypes,
+  PROTOCOL_VERSION,
+  ProtocolLimits,
+  messageIdempotencyKey,
+  type ActorRef,
+  type BotConnectPayload,
+  type BotRegisterPayload,
+  type EventPublishPayload,
+  type MessageSendPayload,
+  type PresenceUpdatePayload,
+  type ProtocolMessage,
+  type RoomJoinPayload,
+  type RoomLeavePayload,
+} from '@chatao/protocol';
+import type { WebSocket } from 'ws';
+import {
+  authenticateBotToken,
+  botCapabilities,
+  botToActor,
+  getBotById,
+  updateBotProfile,
+} from '../repos/bots.js';
+import {
+  IdempotencyConflictError,
+  insertMessage,
+  listRoomMessages,
+} from '../repos/messages.js';
+import {
+  addRoomMember,
+  getRoomById,
+  isRoomMember,
+  membersToActors,
+  removeRoomMember,
+} from '../repos/rooms.js';
+import { newId, nowIso } from '../util/ids.js';
+import { errorEnvelope, makeEnvelope, parseEnvelope } from './envelopes.js';
+import { hub, type ConnectionState } from './hub.js';
+
+type PendingBotSocket = {
+  socket: WebSocket;
+  /** Set once bot.connect succeeds and hub connection is created. */
+  connectionId?: string;
+};
+
+/**
+ * Wire a raw socket that is not yet authenticated as a bot.
+ * Human sockets are attached to the hub before this is called.
+ */
+export function wireBotPendingSocket(socket: WebSocket): void {
+  const pending: PendingBotSocket = { socket };
+
+  socket.on('message', (data) => {
+    const raw = typeof data === 'string' ? data : data.toString('utf8');
+    const envelope = parseEnvelope(raw);
+    if (!envelope) {
+      socket.send(
+        JSON.stringify(
+          errorEnvelope('invalid_payload', 'Frame must be a JSON Envelope'),
+        ),
+      );
+      return;
+    }
+
+    if (pending.connectionId) {
+      const state = hub.get(pending.connectionId);
+      if (state) {
+        void handleAuthenticatedMessage(state, envelope);
+      }
+      return;
+    }
+
+    void handleUnauthenticatedBotFrame(pending, envelope);
+  });
+}
+
+export function wireHumanSocket(state: ConnectionState): void {
+  state.socket.on('message', (data) => {
+    const raw = typeof data === 'string' ? data : data.toString('utf8');
+    const envelope = parseEnvelope(raw);
+    if (!envelope) {
+      hub.sendError(state.id, 'invalid_payload', 'Frame must be a JSON Envelope');
+      return;
+    }
+    void handleAuthenticatedMessage(state, envelope);
+  });
+}
+
+async function handleUnauthenticatedBotFrame(
+  pending: PendingBotSocket,
+  envelope: ProtocolMessage,
+): Promise<void> {
+  if (envelope.type === MessageTypes.Heartbeat) {
+    pending.socket.send(
+      JSON.stringify(makeEnvelope(MessageTypes.Heartbeat, envelope.payload ?? {})),
+    );
+    return;
+  }
+
+  if (envelope.type !== MessageTypes.BotConnect) {
+    pending.socket.send(
+      JSON.stringify(
+        errorEnvelope('unauthorized', 'First protocol message must be bot.connect', {
+          failedMessageId: envelope.id,
+        }),
+      ),
+    );
+    return;
+  }
+
+  const payload = envelope.payload as BotConnectPayload;
+  if (!payload?.token || typeof payload.token !== 'string') {
+    pending.socket.send(
+      JSON.stringify(
+        errorEnvelope('invalid_payload', 'bot.connect requires token', {
+          failedMessageId: envelope.id,
+        }),
+      ),
+    );
+    return;
+  }
+
+  if (payload.protocolVersion && payload.protocolVersion !== PROTOCOL_VERSION) {
+    pending.socket.send(
+      JSON.stringify(
+        errorEnvelope(
+          'unsupported_protocol',
+          `Server supports protocol ${PROTOCOL_VERSION}`,
+          { failedMessageId: envelope.id },
+        ),
+      ),
+    );
+    return;
+  }
+
+  const bot = authenticateBotToken(payload.token);
+  if (!bot) {
+    pending.socket.send(
+      JSON.stringify(
+        errorEnvelope('unauthorized', 'Invalid bot token', {
+          failedMessageId: envelope.id,
+        }),
+      ),
+    );
+    return;
+  }
+
+  if (payload.botId && payload.botId !== bot.id) {
+    pending.socket.send(
+      JSON.stringify(
+        errorEnvelope('forbidden', 'Claimed botId does not match token', {
+          failedMessageId: envelope.id,
+        }),
+      ),
+    );
+    return;
+  }
+
+  const sessionId = newId('sess');
+  const resumed = Boolean(payload.resumeSessionId);
+  const actor = botToActor(bot);
+  const state = hub.attach(pending.socket, 'bot', actor, sessionId);
+  pending.connectionId = state.id;
+
+  // Soft reconnect: resumeSessionId is acknowledged but room membership is NOT restored.
+  // Bots must re-room.join after reconnect.
+  pending.socket.send(
+    JSON.stringify(
+      makeEnvelope(MessageTypes.BotConnected, {
+        botId: bot.id,
+        sessionId,
+        protocolVersion: PROTOCOL_VERSION,
+        serverTime: nowIso(),
+        resumed,
+      }),
+    ),
+  );
+}
+
+async function handleAuthenticatedMessage(
+  state: ConnectionState,
+  envelope: ProtocolMessage,
+): Promise<void> {
+  hub.touch(state.id);
+
+  switch (envelope.type) {
+    case MessageTypes.Heartbeat:
+      hub.send(
+        state.id,
+        makeEnvelope(MessageTypes.Heartbeat, envelope.payload ?? {}),
+      );
+      return;
+
+    case MessageTypes.BotConnect:
+      hub.sendError(state.id, 'invalid_payload', 'Already connected', {
+        failedMessageId: envelope.id,
+      });
+      return;
+
+    case MessageTypes.BotRegister:
+      if (state.kind !== 'bot') {
+        hub.sendError(state.id, 'forbidden', 'Only bots can bot.register', {
+          failedMessageId: envelope.id,
+        });
+        return;
+      }
+      handleBotRegister(state, envelope);
+      return;
+
+    case MessageTypes.RoomJoin:
+      handleRoomJoin(state, envelope);
+      return;
+
+    case MessageTypes.RoomLeave:
+      handleRoomLeave(state, envelope);
+      return;
+
+    case MessageTypes.MessageSend:
+      handleMessageSend(state, envelope);
+      return;
+
+    case MessageTypes.EventPublish:
+      handleEventPublish(state, envelope);
+      return;
+
+    case MessageTypes.PresenceUpdate:
+      handlePresenceUpdate(state, envelope);
+      return;
+
+    default:
+      hub.sendError(state.id, 'invalid_payload', `Unsupported client type: ${envelope.type}`, {
+        failedMessageId: envelope.id,
+      });
+  }
+}
+
+function handleBotRegister(state: ConnectionState, envelope: ProtocolMessage): void {
+  const payload = envelope.payload as BotRegisterPayload;
+  if (!payload?.name || typeof payload.name !== 'string') {
+    hub.sendError(state.id, 'invalid_payload', 'bot.register requires name', {
+      failedMessageId: envelope.id,
+    });
+    return;
+  }
+
+  const updated = updateBotProfile(state.actor.id, {
+    name: payload.name,
+    ...(payload.avatarUrl !== undefined ? { avatarUrl: payload.avatarUrl } : {}),
+    ...(payload.description !== undefined ? { description: payload.description } : {}),
+    ...(payload.capabilities !== undefined ? { capabilities: payload.capabilities } : {}),
+  });
+
+  state.actor = botToActor(updated);
+  const registeredPayload: {
+    bot: ActorRef & { kind: 'bot' };
+    capabilities?: string[];
+  } = {
+    bot: botToActor(updated),
+  };
+  const caps = botCapabilities(updated);
+  if (caps.length) registeredPayload.capabilities = caps;
+
+  hub.send(
+    state.id,
+    makeEnvelope(MessageTypes.BotRegistered, registeredPayload),
+  );
+}
+
+function handleRoomJoin(state: ConnectionState, envelope: ProtocolMessage): void {
+  const payload = envelope.payload as RoomJoinPayload;
+  const roomId = payload?.roomId ?? envelope.roomId;
+  if (!roomId || typeof roomId !== 'string') {
+    hub.sendError(state.id, 'invalid_payload', 'room.join requires roomId', {
+      failedMessageId: envelope.id,
+    });
+    return;
+  }
+
+  const room = getRoomById(roomId);
+  if (!room) {
+    hub.sendError(state.id, 'not_found', `Room not found: ${roomId}`, {
+      failedMessageId: envelope.id,
+      roomId,
+    });
+    return;
+  }
+
+  // Ensure durable membership (create-on-join for MVP).
+  addRoomMember({
+    roomId,
+    actorId: state.actor.id,
+    actorKind: state.kind,
+    ...(state.actor.displayName ? { displayName: state.actor.displayName } : {}),
+  });
+
+  hub.subscribe(state.id, roomId);
+
+  const historyLimit = Math.min(
+    payload.historyLimit ?? ProtocolLimits.defaultHistoryLimit,
+    200,
+  );
+  const history = listRoomMessages(roomId, historyLimit);
+  const members = membersToActors(roomId);
+
+  hub.send(
+    state.id,
+    makeEnvelope(
+      MessageTypes.RoomJoined,
+      { roomId, members, history },
+      { roomId, senderId: state.actor.id },
+    ),
+  );
+
+  hub.broadcastPresence(roomId, state.actor, 'online');
+}
+
+function handleRoomLeave(state: ConnectionState, envelope: ProtocolMessage): void {
+  const payload = envelope.payload as RoomLeavePayload;
+  const roomId = payload?.roomId ?? envelope.roomId;
+  if (!roomId) {
+    hub.sendError(state.id, 'invalid_payload', 'room.leave requires roomId', {
+      failedMessageId: envelope.id,
+    });
+    return;
+  }
+
+  hub.unsubscribe(state.id, roomId);
+  // Keep durable membership; leave only unsubscribes the socket for Phase 1
+  // unless explicitly removing — protocol leave = unsubscribe + ack.
+  // For MVP we also remove durable membership so member lists stay accurate.
+  removeRoomMember(roomId, state.actor.id);
+
+  hub.send(
+    state.id,
+    makeEnvelope(
+      MessageTypes.RoomLeft,
+      {
+        roomId,
+        ...(payload?.reason ? { reason: payload.reason } : {}),
+      },
+      { roomId, senderId: state.actor.id },
+    ),
+  );
+  hub.broadcastPresence(roomId, state.actor, 'offline');
+}
+
+function handleMessageSend(state: ConnectionState, envelope: ProtocolMessage): void {
+  const payload = envelope.payload as MessageSendPayload;
+  const roomId = payload?.roomId ?? envelope.roomId;
+  if (!roomId || typeof payload?.text !== 'string') {
+    hub.sendError(state.id, 'invalid_payload', 'message.send requires roomId and text', {
+      failedMessageId: envelope.id,
+    });
+    return;
+  }
+
+  if (!getRoomById(roomId)) {
+    hub.sendError(state.id, 'not_found', `Room not found: ${roomId}`, {
+      failedMessageId: envelope.id,
+      roomId,
+    });
+    return;
+  }
+
+  if (!isRoomMember(roomId, state.actor.id) && !state.rooms.has(roomId)) {
+    hub.sendError(state.id, 'forbidden', 'Join the room before sending messages', {
+      failedMessageId: envelope.id,
+      roomId,
+    });
+    return;
+  }
+
+  // Ensure membership if they subscribed but DB row was missing.
+  if (!isRoomMember(roomId, state.actor.id)) {
+    addRoomMember({
+      roomId,
+      actorId: state.actor.id,
+      actorKind: state.kind,
+      ...(state.actor.displayName ? { displayName: state.actor.displayName } : {}),
+    });
+  }
+
+  const idempotencyKey = messageIdempotencyKey({
+    envelopeId: envelope.id,
+    ...(payload.clientMessageId ? { clientMessageId: payload.clientMessageId } : {}),
+  });
+
+  try {
+    const message = insertMessage({
+      roomId,
+      sender: state.actor,
+      text: payload.text,
+      ...(payload.mentions ? { mentions: payload.mentions } : {}),
+      ...(payload.replyToMessageId ? { replyToMessageId: payload.replyToMessageId } : {}),
+      ...(envelope.correlationId ? { correlationId: envelope.correlationId } : {}),
+      clientMessageId: idempotencyKey,
+    });
+
+    const out = makeEnvelope(
+      MessageTypes.MessageNew,
+      { message },
+      {
+        roomId,
+        senderId: state.actor.id,
+        ...(envelope.correlationId ? { correlationId: envelope.correlationId } : {}),
+      },
+    );
+    hub.broadcastToRoomIncludingSender(roomId, out);
+  } catch (err) {
+    if (err instanceof IdempotencyConflictError) {
+      // Replay original message.new (silent idempotent success per protocol).
+      const out = makeEnvelope(
+        MessageTypes.MessageNew,
+        { message: err.existing },
+        { roomId, senderId: err.existing.sender.id },
+      );
+      hub.send(state.id, out);
+      return;
+    }
+    console.error('message.send failed', err);
+    hub.sendError(state.id, 'internal', 'Failed to persist message', {
+      failedMessageId: envelope.id,
+      roomId,
+    });
+  }
+}
+
+function handleEventPublish(state: ConnectionState, envelope: ProtocolMessage): void {
+  if (state.kind !== 'bot') {
+    hub.sendError(state.id, 'forbidden', 'Only bots can event.publish', {
+      failedMessageId: envelope.id,
+    });
+    return;
+  }
+
+  const payload = envelope.payload as EventPublishPayload;
+  const roomId = payload?.roomId ?? envelope.roomId;
+  if (!roomId || !payload?.kind) {
+    hub.sendError(state.id, 'invalid_payload', 'event.publish requires roomId and kind', {
+      failedMessageId: envelope.id,
+    });
+    return;
+  }
+
+  if (!state.rooms.has(roomId) && !isRoomMember(roomId, state.actor.id)) {
+    hub.sendError(state.id, 'forbidden', 'Join the room before publishing events', {
+      failedMessageId: envelope.id,
+      roomId,
+    });
+    return;
+  }
+
+  const taskId = payload.taskId ?? envelope.correlationId ?? envelope.id;
+
+  // In-flight busy: when starting a new task while one is open, return explicit error.
+  if (payload.kind === 'thinking' || payload.kind === 'status') {
+    if (hub.hasInFlight(state.id, roomId) && hub.get(state.id)?.inFlightByRoom.get(roomId) !== taskId) {
+      hub.sendError(state.id, 'in_flight_limit', 'Bot already has an in-flight task in this room', {
+        failedMessageId: envelope.id,
+        roomId,
+        details: { maxInFlightTasksPerBotPerRoom: ProtocolLimits.maxInFlightTasksPerBotPerRoom },
+      });
+      return;
+    }
+    hub.setInFlight(state.id, roomId, taskId);
+  }
+  if (payload.kind === 'completed' || payload.kind === 'failed') {
+    hub.clearInFlight(state.id, roomId);
+  }
+
+  // MVP: deliver event.new to all current room subscribers (same as message.new).
+  const eventPayload = {
+    eventId: newId('evt'),
+    roomId,
+    actor: state.actor,
+    kind: payload.kind,
+    createdAt: nowIso(),
+    ...(payload.summary !== undefined ? { summary: payload.summary } : {}),
+    ...(payload.data !== undefined ? { data: payload.data } : {}),
+    ...(payload.taskId !== undefined ? { taskId: payload.taskId } : { taskId }),
+    ...(envelope.correlationId !== undefined
+      ? { correlationId: envelope.correlationId }
+      : {}),
+  };
+
+  hub.broadcastToRoomIncludingSender(
+    roomId,
+    makeEnvelope(MessageTypes.EventNew, eventPayload, {
+      roomId,
+      senderId: state.actor.id,
+      ...(envelope.correlationId ? { correlationId: envelope.correlationId } : {}),
+    }),
+  );
+}
+
+function handlePresenceUpdate(state: ConnectionState, envelope: ProtocolMessage): void {
+  const payload = envelope.payload as PresenceUpdatePayload;
+  if (!payload?.status) {
+    hub.sendError(state.id, 'invalid_payload', 'presence.update requires status', {
+      failedMessageId: envelope.id,
+    });
+    return;
+  }
+
+  const roomId = payload.roomId ?? envelope.roomId;
+  if (roomId) {
+    hub.broadcastPresence(roomId, state.actor, payload.status);
+    return;
+  }
+
+  // Broadcast to all rooms this socket is subscribed to.
+  for (const rid of state.rooms) {
+    hub.broadcastPresence(rid, state.actor, payload.status);
+  }
+}
+
+/** Used by HTTP bot create to ensure token maps to a real bot before WS. */
+export function ensureBotExists(botId: string): ActorRef | undefined {
+  const bot = getBotById(botId);
+  return bot ? botToActor(bot) : undefined;
+}

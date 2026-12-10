@@ -1,0 +1,84 @@
+/** SQL DDL for Phase 1 models. */
+export const SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  display_name TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  avatar_url TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+
+CREATE TABLE IF NOT EXISTS rooms (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  created_by TEXT NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS room_members (
+  room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+  actor_id TEXT NOT NULL,
+  actor_kind TEXT NOT NULL CHECK (actor_kind IN ('user', 'bot')),
+  display_name TEXT,
+  joined_at TEXT NOT NULL,
+  PRIMARY KEY (room_id, actor_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_room_members_actor ON room_members(actor_id);
+
+CREATE TABLE IF NOT EXISTS bots (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  token_hash TEXT NOT NULL,
+  token_prefix TEXT NOT NULL,
+  avatar_url TEXT,
+  description TEXT,
+  capabilities_json TEXT NOT NULL DEFAULT '[]',
+  created_by TEXT REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS messages (
+  id TEXT PRIMARY KEY,
+  room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+  sender_id TEXT NOT NULL,
+  sender_kind TEXT NOT NULL CHECK (sender_kind IN ('user', 'bot', 'system')),
+  sender_display_name TEXT,
+  text TEXT NOT NULL,
+  reply_to_message_id TEXT,
+  correlation_id TEXT,
+  client_message_id TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_idempotency
+  ON messages(room_id, client_message_id)
+  WHERE client_message_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_messages_room_created
+  ON messages(room_id, created_at);
+
+CREATE TABLE IF NOT EXISTS message_mentions (
+  message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+  mention_id TEXT NOT NULL,
+  mention_kind TEXT NOT NULL CHECK (mention_kind IN ('bot', 'user', 'room')),
+  display_name TEXT,
+  range_start INTEGER,
+  range_end INTEGER,
+  PRIMARY KEY (message_id, mention_id, mention_kind)
+);
+
+CREATE INDEX IF NOT EXISTS idx_message_mentions_target
+  ON message_mentions(mention_id, mention_kind);
+`;

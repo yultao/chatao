@@ -8,8 +8,10 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "npm run build -w @chatao/protocol",
-    "typecheck": "npm run typecheck -w @chatao/protocol"
+    "build": "npm run build -w @chatao/protocol && npm run build -w @chatao/server",
+    "typecheck": "npm run typecheck -w @chatao/protocol && npm run typecheck -w @chatao/server",
+    "dev:server": "npm run dev -w @chatao/server",
+    "smoke": "npm run smoke -w @chatao/server"
   },
   "engines": {
     "node": ">=20"

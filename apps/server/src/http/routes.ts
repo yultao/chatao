@@ -1,0 +1,274 @@
+import { Router } from 'express';
+import { MessageTypes, ProtocolLimits } from '@chatao/protocol';
+import { createBot, listBots, botToActor, botCapabilities } from '../repos/bots.js';
+import {
+  insertMessage,
+  IdempotencyConflictError,
+  listRoomMessages,
+  getMessageById,
+} from '../repos/messages.js';
+import {
+  addRoomMember,
+  createRoom,
+  getRoomById,
+  isRoomMember,
+  listRoomMembers,
+  listRooms,
+  membersToActors,
+} from '../repos/rooms.js';
+import {
+  authenticateUser,
+  createSession,
+  createUser,
+  deleteSession,
+  getUserByUsername,
+  userToActor,
+} from '../repos/users.js';
+import { makeEnvelope } from '../ws/envelopes.js';
+import { hub } from '../ws/hub.js';
+import {
+  clearSessionCookie,
+  readSessionToken,
+  requireUser,
+  setSessionCookie,
+  type AuthedRequest,
+} from './middleware.js';
+
+export function buildApiRouter(): Router {
+  const api = Router();
+
+  api.get('/health', (_req, res) => {
+    res.json({ ok: true, service: 'chatao-server', protocol: '1.0' });
+  });
+
+  // --- Auth ------------------------------------------------------------------
+
+  api.post('/auth/register', (req, res) => {
+    const { username, password, displayName } = req.body ?? {};
+    if (typeof username !== 'string' || typeof password !== 'string') {
+      res.status(400).json({ error: 'invalid_payload', message: 'username and password required' });
+      return;
+    }
+    if (username.trim().length < 2 || password.length < 4) {
+      res.status(400).json({
+        error: 'invalid_payload',
+        message: 'username min 2 chars, password min 4 chars',
+      });
+      return;
+    }
+    if (getUserByUsername(username)) {
+      res.status(409).json({ error: 'conflict', message: 'Username already taken' });
+      return;
+    }
+
+    const user = createUser({
+      username,
+      password,
+      ...(typeof displayName === 'string' ? { displayName } : {}),
+    });
+    const session = createSession(user.id);
+    setSessionCookie(res, session.token);
+    res.status(201).json({
+      user: publicUser(user),
+      sessionToken: session.token,
+    });
+  });
+
+  api.post('/auth/login', (req, res) => {
+    const { username, password } = req.body ?? {};
+    if (typeof username !== 'string' || typeof password !== 'string') {
+      res.status(400).json({ error: 'invalid_payload', message: 'username and password required' });
+      return;
+    }
+    const user = authenticateUser(username, password);
+    if (!user) {
+      res.status(401).json({ error: 'unauthorized', message: 'Invalid credentials' });
+      return;
+    }
+    const session = createSession(user.id);
+    setSessionCookie(res, session.token);
+    res.json({
+      user: publicUser(user),
+      sessionToken: session.token,
+    });
+  });
+
+  api.post('/auth/logout', (req, res) => {
+    const token = readSessionToken(req);
+    if (token) deleteSession(token);
+    clearSessionCookie(res);
+    res.json({ ok: true });
+  });
+
+  api.get('/auth/me', requireUser, (req: AuthedRequest, res) => {
+    res.json({ user: publicUser(req.user!) });
+  });
+
+  // --- Rooms -----------------------------------------------------------------
+
+  api.get('/rooms', requireUser, (_req, res) => {
+    res.json({ rooms: listRooms() });
+  });
+
+  api.post('/rooms', requireUser, (req: AuthedRequest, res) => {
+    const { name } = req.body ?? {};
+    if (typeof name !== 'string' || !name.trim()) {
+      res.status(400).json({ error: 'invalid_payload', message: 'name required' });
+      return;
+    }
+    const room = createRoom({ name, createdBy: req.user!.id });
+    res.status(201).json({ room });
+  });
+
+  api.get('/rooms/:roomId', requireUser, (req, res) => {
+    const room = getRoomById(req.params.roomId!);
+    if (!room) {
+      res.status(404).json({ error: 'not_found', message: 'Room not found' });
+      return;
+    }
+    res.json({
+      room,
+      members: membersToActors(room.id),
+    });
+  });
+
+  api.post('/rooms/:roomId/join', requireUser, (req: AuthedRequest, res) => {
+    const room = getRoomById(req.params.roomId!);
+    if (!room) {
+      res.status(404).json({ error: 'not_found', message: 'Room not found' });
+      return;
+    }
+    const member = addRoomMember({
+      roomId: room.id,
+      actorId: req.user!.id,
+      actorKind: 'user',
+      displayName: req.user!.display_name,
+    });
+    res.json({ member, members: listRoomMembers(room.id) });
+  });
+
+  // --- Messages --------------------------------------------------------------
+
+  api.get('/rooms/:roomId/messages', requireUser, (req: AuthedRequest, res) => {
+    const roomId = req.params.roomId!;
+    const room = getRoomById(roomId);
+    if (!room) {
+      res.status(404).json({ error: 'not_found', message: 'Room not found' });
+      return;
+    }
+    if (!isRoomMember(roomId, req.user!.id)) {
+      res.status(403).json({ error: 'forbidden', message: 'Not a room member' });
+      return;
+    }
+    const limit = Number(req.query.limit ?? ProtocolLimits.defaultHistoryLimit);
+    const before = typeof req.query.before === 'string' ? req.query.before : undefined;
+    const messages = listRoomMessages(roomId, Number.isFinite(limit) ? limit : 50, before);
+    res.json({ messages });
+  });
+
+  api.post('/rooms/:roomId/messages', requireUser, (req: AuthedRequest, res) => {
+    const roomId = req.params.roomId!;
+    const room = getRoomById(roomId);
+    if (!room) {
+      res.status(404).json({ error: 'not_found', message: 'Room not found' });
+      return;
+    }
+    if (!isRoomMember(roomId, req.user!.id)) {
+      res.status(403).json({ error: 'forbidden', message: 'Not a room member' });
+      return;
+    }
+
+    const { text, mentions, replyToMessageId, clientMessageId, correlationId } = req.body ?? {};
+    if (typeof text !== 'string' || !text.length) {
+      res.status(400).json({ error: 'invalid_payload', message: 'text required' });
+      return;
+    }
+
+    try {
+      const message = insertMessage({
+        roomId,
+        sender: userToActor(req.user!),
+        text,
+        ...(Array.isArray(mentions) ? { mentions } : {}),
+        ...(typeof replyToMessageId === 'string' ? { replyToMessageId } : {}),
+        ...(typeof clientMessageId === 'string' ? { clientMessageId } : {}),
+        ...(typeof correlationId === 'string' ? { correlationId } : {}),
+      });
+      hub.broadcastToRoomIncludingSender(
+        roomId,
+        makeEnvelope(
+          MessageTypes.MessageNew,
+          { message },
+          {
+            roomId,
+            senderId: message.sender.id,
+            ...(typeof correlationId === 'string' ? { correlationId } : {}),
+          },
+        ),
+      );
+      res.status(201).json({ message });
+    } catch (err) {
+      if (err instanceof IdempotencyConflictError) {
+        res.status(200).json({ message: err.existing, replayed: true });
+        return;
+      }
+      console.error(err);
+      res.status(500).json({ error: 'internal', message: 'Failed to create message' });
+    }
+  });
+
+  api.get('/messages/:messageId', requireUser, (req, res) => {
+    const message = getMessageById(req.params.messageId!);
+    if (!message) {
+      res.status(404).json({ error: 'not_found', message: 'Message not found' });
+      return;
+    }
+    res.json({ message });
+  });
+
+  // --- Bots ------------------------------------------------------------------
+
+  api.get('/bots', requireUser, (_req, res) => {
+    res.json({
+      bots: listBots().map((b) => ({
+        ...botToActor(b),
+        capabilities: botCapabilities(b),
+        description: b.description,
+        createdAt: b.created_at,
+      })),
+    });
+  });
+
+  api.post('/bots', requireUser, (req: AuthedRequest, res) => {
+    const { name, avatarUrl, description, capabilities } = req.body ?? {};
+    if (typeof name !== 'string' || !name.trim()) {
+      res.status(400).json({ error: 'invalid_payload', message: 'name required' });
+      return;
+    }
+    const { bot, token } = createBot({
+      name,
+      createdBy: req.user!.id,
+      ...(typeof avatarUrl === 'string' ? { avatarUrl } : {}),
+      ...(typeof description === 'string' ? { description } : {}),
+      ...(Array.isArray(capabilities) ? { capabilities: capabilities.map(String) } : {}),
+    });
+    res.status(201).json({
+      bot: botToActor(bot),
+      capabilities: botCapabilities(bot),
+      token,
+      warning: 'Store the token now; it cannot be retrieved again.',
+    });
+  });
+
+  return api;
+}
+
+function publicUser(user: { id: string; username: string; display_name: string; avatar_url: string | null; created_at: string }) {
+  return {
+    id: user.id,
+    username: user.username,
+    displayName: user.display_name,
+    avatarUrl: user.avatar_url,
+    createdAt: user.created_at,
+  };
+}

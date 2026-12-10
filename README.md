@@ -22,11 +22,18 @@ Client and server deploy independently later (e.g. two Render services). `packag
 
 See [`docs/protocol-v1.md`](docs/protocol-v1.md) and [`packages/protocol`](packages/protocol).
 
+## Server (Phase 1)
+
+See [`apps/server`](apps/server).
+
 ```bash
 npm install
-npm run build -w @chatao/protocol
+npm run build
+npm run dev:server
+# other terminal:
+npm run smoke
 ```
 
 ## Status
 
-MVP phase 1: Protocol v1 (envelope, types, auth, routing). Server / Taobot / UI come next.
+MVP: Protocol v1 + Server foundation (rooms, messages, WS realtime, bot registry). Next: Taobot / Echo.
