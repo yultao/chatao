@@ -12,6 +12,7 @@
 #   TAOBOT_HOME   workdirs + logs root (default: $HOME/taobot)
 #   CHATAO_URL    HTTP origin (default: http://127.0.0.1:8787)
 #   CHATAO_WS_URL WS origin  (default: ws://127.0.0.1:8787/ws)
+#   OPENAI_API_KEY  optional; Glass openai-stream bots mock when unset
 #   SKIP_INSTALL=1  skip npm install
 #   SKIP_BUILD=1    skip npm run build
 set -euo pipefail
@@ -77,13 +78,16 @@ wait_health() {
 }
 
 # Each bot gets ~/taobot/<bot-id>/ with its own duty note. Never share workdirs.
+# Optional 4th arg: note filename (default CLAUDE.md for Claude CLI bots;
+# Glass openai-stream bots use NOTES.md so the note does not imply Claude CLI).
 prepare_bot_workdir() {
   local bot_id="$1"
   local title="$2"
   local duty="$3"
+  local note_file="${4:-CLAUDE.md}"
   local dir="$TAOBOT_HOME/$bot_id"
   mkdir -p "$dir"
-  cat >"$dir/CLAUDE.md" <<EOF
+  cat >"$dir/$note_file" <<EOF
 # ${title}
 
 Bot id: \`${bot_id}\`
@@ -130,15 +134,16 @@ prepare_bot_workdir bot_seed_needle "Needle" "Critic: challenge weak arguments a
 prepare_bot_workdir bot_seed_interrogator "Interrogator" "Questioner: pose clarifying / stress-test questions"
 prepare_bot_workdir bot_seed_verifier "Verifier" "Fact-check: verify citations and factual claims"
 
-prepare_bot_workdir bot_seed_proof "Proof" "Corrector: fix English errors and explain where the original was wrong"
-prepare_bot_workdir bot_seed_alias "Alias" "Paraphrase: reword / word-swap while keeping meaning"
-prepare_bot_workdir bot_seed_starch "Starch" "Formal: rewrite in a formal tone"
-prepare_bot_workdir bot_seed_soft "Soft" "Casual: rewrite in a casual tone"
-prepare_bot_workdir bot_seed_bloom "Bloom" "Enrich: expand / elaborate with more detail"
-prepare_bot_workdir bot_seed_clip "Clip" "Condense: shorten while keeping the core meaning"
+prepare_bot_workdir bot_seed_proof "Proof" "Corrector: fix English errors and explain where the original was wrong" NOTES.md
+prepare_bot_workdir bot_seed_alias "Alias" "Paraphrase: reword / word-swap while keeping meaning" NOTES.md
+prepare_bot_workdir bot_seed_starch "Starch" "Formal: rewrite in a formal tone" NOTES.md
+prepare_bot_workdir bot_seed_soft "Soft" "Casual: rewrite in a casual tone" NOTES.md
+prepare_bot_workdir bot_seed_bloom "Bloom" "Enrich: expand / elaborate with more detail" NOTES.md
+prepare_bot_workdir bot_seed_clip "Clip" "Condense: shorten while keeping the core meaning" NOTES.md
+prepare_bot_workdir bot_seed_prism "Prism" "All variants: in one reply return corrected+explain, paraphrase, formal, casual, enrich, and condense" NOTES.md
 
 log "per-bot workdirs under $TAOBOT_HOME/<bot-id>/"
-find "$TAOBOT_HOME" -mindepth 2 -maxdepth 2 -type f -name 'CLAUDE.md' | sort | sed 's/^/  /'
+find "$TAOBOT_HOME" -mindepth 2 -maxdepth 2 -type f \( -name 'CLAUDE.md' -o -name 'NOTES.md' \) | sort | sed 's/^/  /'
 log "logs → $LOG_DIR"
 
 start_bg server "$ROOT" npm run dev:server
@@ -196,6 +201,24 @@ start_claude() {
     CLAUDE_WORKDIR="$workdir" \
     CLAUDE_STREAM=1 \
     npm --prefix "$ROOT" start -w @chatao/claude-code-bot-example
+}
+
+# Glass: openai-stream (inherits OPENAI_API_KEY when set; otherwise mock stream).
+start_openai() {
+  local bot_id="$1" token="$2" name="$3" role="$4" description="$5" room_id="$6"
+  local workdir="$TAOBOT_HOME/$bot_id"
+  start_bg "$bot_id" "$workdir" \
+    env \
+    CHATAO_BOT_TOKEN="$token" \
+    CHATAO_BOT_NAME="$name" \
+    CHATAO_BOT_ROLE="$role" \
+    CHATAO_BOT_DESCRIPTION="$description" \
+    CHATAO_BOT_CAPABILITIES=openai,stream \
+    CHATAO_ROOM_ID="$room_id" \
+    CHATAO_URL="$CHATAO_URL" \
+    CHATAO_WS_URL="$CHATAO_WS_URL" \
+    CHATAO_WORKDIR="$workdir" \
+    npm --prefix "$ROOT" start -w @chatao/openai-stream-bot-example
 }
 
 # Lobby
@@ -292,41 +315,47 @@ start_claude bot_seed_verifier \
   'Fact-check: verify citations and factual claims' \
   room_seed_redink
 
-# Glass
-start_claude bot_seed_proof \
+# Glass (openai-stream; mock if OPENAI_API_KEY unset)
+start_openai bot_seed_proof \
   chtb_local_dev_proof_do_not_use_in_prod \
   Proof corrector \
   'Corrector: fix English errors and explain where the original was wrong' \
   room_seed_glass
 
-start_claude bot_seed_alias \
+start_openai bot_seed_alias \
   chtb_local_dev_alias_do_not_use_in_prod \
   Alias paraphrase \
   'Paraphrase: reword / word-swap while keeping meaning' \
   room_seed_glass
 
-start_claude bot_seed_starch \
+start_openai bot_seed_starch \
   chtb_local_dev_starch_do_not_use_in_prod \
   Starch formal \
   'Formal: rewrite in a formal tone' \
   room_seed_glass
 
-start_claude bot_seed_soft \
+start_openai bot_seed_soft \
   chtb_local_dev_soft_do_not_use_in_prod \
   Soft casual \
   'Casual: rewrite in a casual tone' \
   room_seed_glass
 
-start_claude bot_seed_bloom \
+start_openai bot_seed_bloom \
   chtb_local_dev_bloom_do_not_use_in_prod \
   Bloom enrich \
   'Enrich: expand / elaborate with more detail' \
   room_seed_glass
 
-start_claude bot_seed_clip \
+start_openai bot_seed_clip \
   chtb_local_dev_clip_do_not_use_in_prod \
   Clip condense \
   'Condense: shorten while keeping the core meaning' \
+  room_seed_glass
+
+start_openai bot_seed_prism \
+  chtb_local_dev_prism_do_not_use_in_prod \
+  Prism all-variants \
+  'All variants: in one reply return corrected+explain, paraphrase, formal, casual, enrich, and condense' \
   room_seed_glass
 
 cat <<EOF
@@ -334,9 +363,10 @@ cat <<EOF
 [bootstrap] ready
   UI:       http://127.0.0.1:5173  (login admin|guest / 1234)
   API:      $CHATAO_URL
-  Workdirs: $TAOBOT_HOME/<bot-id>/CLAUDE.md  (one directory per bot — never shared)
+  Workdirs: $TAOBOT_HOME/<bot-id>/  (CLAUDE.md or NOTES.md; one directory per bot — never shared)
   Logs:     $LOG_DIR/<bot-id|server|client>.log
   Rooms:    Lobby | Signal Desk | Forge | Red Ink | Glass
+  Glass:    openai-stream (set OPENAI_API_KEY for live; otherwise mock)
 
 Each bot process runs with cwd + CHATAO_WORKDIR = \$HOME/taobot/<bot-id>.
 Ctrl-C stops server, client, and all bots.

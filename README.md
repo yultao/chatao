@@ -43,7 +43,8 @@ npm run bootstrap:local
 - UI: http://127.0.0.1:5173 — login `admin` or `guest` / `1234`
 - Logs: `~/taobot/logs/`
 - Each bot: `cwd` + `CHATAO_WORKDIR=$HOME/taobot/<bot-id>` (never shared)
-- Claude role bots use `examples/claude-code-bot` (mock if `claude` missing); Lobby echo/cursor keep their examples
+- Claude role bots (Lobby Claude + Signal Desk / Forge / Red Ink) use `examples/claude-code-bot` (mock if `claude` missing)
+- Glass bots use `examples/openai-stream-bot` (mock if `OPENAI_API_KEY` missing); Lobby echo/cursor keep their examples
 - Ctrl-C stops everything
 
 Skip steps with `SKIP_INSTALL=1` / `SKIP_BUILD=1`. Override home with `TAOBOT_HOME=…`.
@@ -65,12 +66,12 @@ On first boot the server seeds local-dev data (idempotent):
   - `Signal Desk` (`room_seed_signal`) — intake / translate-CN / reply drafts / risk
   - `Forge` (`room_seed_forge`) — architect / implement / review / test
   - `Red Ink` (`room_seed_redink`) — reader / critic / questioner / fact-check
-  - `Glass` (`room_seed_glass`) — English rewrite (correct / paraphrase / formal / casual / enrich / condense)
+  - `Glass` (`room_seed_glass`) — English rewrite (correct / paraphrase / formal / casual / enrich / condense / all-variants)
 - Lobby bots: `taobot-echo`, `taobot-claude-1`, `taobot-cursor-1`
 - Signal Desk: `Scout`, `Polyglot`, `Quill`, `Sentinel`
 - Forge: `Compass`, `Anvil`, `Lens`, `Probe`
 - Red Ink: `Atlas`, `Needle`, `Interrogator`, `Verifier`
-- Glass: `Proof`, `Alias`, `Starch`, `Soft`, `Bloom`, `Clip`
+- Glass (openai-stream): `Proof`, `Alias`, `Starch`, `Soft`, `Bloom`, `Clip`, `Prism`
 
 ```bash
 npm run dev:server       # :8787
@@ -90,7 +91,7 @@ Log in as `admin` or `guest` / `1234`, open **Lobby**, **Signal Desk**, **Forge*
 
 ### Bot terminals (copy-paste)
 
-Tokens are fixed for local clone→run (no UI bot create required). Bots are already invited into their room; pin `CHATAO_ROOM_ID` when you want that room only. **Every bot must use its own workdir** — `$HOME/taobot/<bot-id>` (set `CHATAO_WORKDIR`; Claude/Cursor examples also honor it / `CLAUDE_WORKDIR` / `CURSOR_WORKDIR`).
+Tokens are fixed for local clone→run (no UI bot create required). Bots are already invited into their room; pin `CHATAO_ROOM_ID` when you want that room only. **Every bot must use its own workdir** — `$HOME/taobot/<bot-id>` (set `CHATAO_WORKDIR`; Claude/Cursor examples also honor it / `CLAUDE_WORKDIR` / `CURSOR_WORKDIR`). Glass openai-stream bots need `OPENAI_API_KEY` for live Completions; without it they use the example’s offline mock stream.
 
 #### Lobby
 
@@ -353,9 +354,9 @@ CLAUDE_STREAM=1 \
 npm start -w @chatao/claude-code-bot-example
 ```
 
-#### Glass (`room_seed_glass`)
+#### Glass (`room_seed_glass`) — openai-stream
 
-Purpose: paste English → get rewrite variants (correct, paraphrase, formal, casual, enrich, condense). One terminal + workdir per bot.
+Purpose: paste English → get rewrite variants (correct, paraphrase, formal, casual, enrich, condense, or all via Prism). One terminal + workdir per bot. Set `OPENAI_API_KEY` for live Completions; omit it (or set `OPENAI_MOCK=1`) to use the offline mock stream.
 
 **Proof** (`bot_seed_proof`, corrector):
 
@@ -369,8 +370,8 @@ CHATAO_ROOM_ID=room_seed_glass \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 CHATAO_WORKDIR="$HOME/taobot/bot_seed_proof" \
-CLAUDE_STREAM=1 \
-npm start -w @chatao/claude-code-bot-example
+OPENAI_API_KEY="${OPENAI_API_KEY:-}" \
+npm start -w @chatao/openai-stream-bot-example
 ```
 
 **Alias** (`bot_seed_alias`, paraphrase):
@@ -385,8 +386,8 @@ CHATAO_ROOM_ID=room_seed_glass \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 CHATAO_WORKDIR="$HOME/taobot/bot_seed_alias" \
-CLAUDE_STREAM=1 \
-npm start -w @chatao/claude-code-bot-example
+OPENAI_API_KEY="${OPENAI_API_KEY:-}" \
+npm start -w @chatao/openai-stream-bot-example
 ```
 
 **Starch** (`bot_seed_starch`, formal):
@@ -401,8 +402,8 @@ CHATAO_ROOM_ID=room_seed_glass \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 CHATAO_WORKDIR="$HOME/taobot/bot_seed_starch" \
-CLAUDE_STREAM=1 \
-npm start -w @chatao/claude-code-bot-example
+OPENAI_API_KEY="${OPENAI_API_KEY:-}" \
+npm start -w @chatao/openai-stream-bot-example
 ```
 
 **Soft** (`bot_seed_soft`, casual):
@@ -417,8 +418,8 @@ CHATAO_ROOM_ID=room_seed_glass \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 CHATAO_WORKDIR="$HOME/taobot/bot_seed_soft" \
-CLAUDE_STREAM=1 \
-npm start -w @chatao/claude-code-bot-example
+OPENAI_API_KEY="${OPENAI_API_KEY:-}" \
+npm start -w @chatao/openai-stream-bot-example
 ```
 
 **Bloom** (`bot_seed_bloom`, enrich):
@@ -433,8 +434,8 @@ CHATAO_ROOM_ID=room_seed_glass \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 CHATAO_WORKDIR="$HOME/taobot/bot_seed_bloom" \
-CLAUDE_STREAM=1 \
-npm start -w @chatao/claude-code-bot-example
+OPENAI_API_KEY="${OPENAI_API_KEY:-}" \
+npm start -w @chatao/openai-stream-bot-example
 ```
 
 **Clip** (`bot_seed_clip`, condense):
@@ -449,8 +450,24 @@ CHATAO_ROOM_ID=room_seed_glass \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 CHATAO_WORKDIR="$HOME/taobot/bot_seed_clip" \
-CLAUDE_STREAM=1 \
-npm start -w @chatao/claude-code-bot-example
+OPENAI_API_KEY="${OPENAI_API_KEY:-}" \
+npm start -w @chatao/openai-stream-bot-example
+```
+
+**Prism** (`bot_seed_prism`, all-variants):
+
+```bash
+mkdir -p "$HOME/taobot/bot_seed_prism"
+CHATAO_BOT_TOKEN=chtb_local_dev_prism_do_not_use_in_prod \
+CHATAO_BOT_NAME=Prism \
+CHATAO_BOT_ROLE=all-variants \
+CHATAO_BOT_DESCRIPTION='All variants: in one reply return corrected+explain, paraphrase, formal, casual, enrich, and condense' \
+CHATAO_ROOM_ID=room_seed_glass \
+CHATAO_URL=http://127.0.0.1:8787 \
+CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
+CHATAO_WORKDIR="$HOME/taobot/bot_seed_prism" \
+OPENAI_API_KEY="${OPENAI_API_KEY:-}" \
+npm start -w @chatao/openai-stream-bot-example
 ```
 
 ## Deploy (Render)

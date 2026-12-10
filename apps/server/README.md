@@ -39,7 +39,7 @@ Unless `CHATAO_SEED=0`, boot ensures:
 | Bots | `Scout`, `Polyglot`, `Quill`, `Sentinel` | members of Signal Desk |
 | Bots | `Compass`, `Anvil`, `Lens`, `Probe` | members of Forge |
 | Bots | `Atlas`, `Needle`, `Interrogator`, `Verifier` | members of Red Ink |
-| Bots | `Proof`, `Alias`, `Starch`, `Soft`, `Bloom`, `Clip` | members of Glass |
+| Bots | `Proof`, `Alias`, `Starch`, `Soft`, `Bloom`, `Clip`, `Prism` | members of Glass (openai-stream) |
 
 Deterministic bot tokens (local-only — **do not use in production**):
 
@@ -65,6 +65,7 @@ chtb_local_dev_starch_do_not_use_in_prod
 chtb_local_dev_soft_do_not_use_in_prod
 chtb_local_dev_bloom_do_not_use_in_prod
 chtb_local_dev_clip_do_not_use_in_prod
+chtb_local_dev_prism_do_not_use_in_prod
 ```
 
 One-command local start: `npm run bootstrap:local` (see root README). Copy-paste bot commands use `CHATAO_ROOM_ID` + per-bot `CHATAO_WORKDIR=$HOME/taobot/<bot-id>`. After renaming from the old `inbox-*` / `dev-*` catalog, wipe `apps/server/data/chatao.sqlite` (or use a fresh `CHATAO_DB`). Rooms have a `visibility` column (`public` | `private`); private ACL is a stub (membership required to join).
