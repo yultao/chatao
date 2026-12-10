@@ -12,11 +12,7 @@
 #   TAOBOT_HOME   workdirs + logs root (default: $HOME/Taobots)
 #   CHATAO_URL    HTTP origin (default: http://127.0.0.1:8787)
 #   CHATAO_WS_URL WS origin  (default: ws://127.0.0.1:8787/ws)
-#   OPENAI_BASE_URL / OPENAI_MODEL / OPENAI_API_KEY
-#                   optional; Glass openai-stream defaults to Ollama
-#                   (http://127.0.0.1:11434/v1, qwen3); OPENAI_MOCK=1 for offline mock
-#                   Also loaded from (first found, does not override existing env):
-#                     $TAOBOT_HOME/.env , $TAOBOT_HOME/openai.env , repo .env.local
+#   OPENAI_*      Glass openai-stream — edit the block below (not .env files)
 #   CLAUDE_STREAM / CLAUDE_VERBOSE — Claude Code bots (stream-json needs --verbose)
 #   CHATAO_BOT_AUTO_ACT / CHATAO_AUTO_ACT — mention|always|never (bot profile; default mention + continuity)
 #   SKIP_INSTALL=1  skip npm install
@@ -26,6 +22,16 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
+# —— OpenAI / Glass (edit these; exported to openai-stream bots) ——
+# Defaults target local Ollama. Do not use ~/Taobots/.env, openai.env, or .env.local.
+# Set OPENAI_MOCK=1 for an offline mock stream (no model call).
+OPENAI_BASE_URL="${OPENAI_BASE_URL:-http://127.0.0.1:11434/v1}"
+OPENAI_MODEL="${OPENAI_MODEL:-qwen3}"
+OPENAI_API_KEY="${OPENAI_API_KEY:-ollama}"
+OPENAI_MOCK="${OPENAI_MOCK:-}"
+export OPENAI_BASE_URL OPENAI_MODEL OPENAI_API_KEY
+[[ -n "$OPENAI_MOCK" ]] && export OPENAI_MOCK
+
 TAOBOT_HOME="${TAOBOT_HOME:-$HOME/Taobots}"
 CHATAO_URL="${CHATAO_URL:-http://127.0.0.1:8787}"
 CHATAO_WS_URL="${CHATAO_WS_URL:-ws://127.0.0.1:8787/ws}"
@@ -34,38 +40,7 @@ PIDS=()
 
 log() { printf '[bootstrap] %s\n' "$*"; }
 
-# Source KEY=VALUE lines from a small config file without clobbering the environment.
-# Supports OPENAI_* / CLAUDE_* / CHATAO_AUTO_ACT and similar bootstrap knobs.
-source_env_file() {
-  local file="$1"
-  [[ -f "$file" ]] || return 0
-  log "loading env from $file"
-  local line key val
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    line="${line#"${line%%[![:space:]]*}"}"
-    [[ -z "$line" || "$line" == \#* ]] && continue
-    [[ "$line" == export\ * ]] && line="${line#export }"
-    key="${line%%=*}"
-    val="${line#*=}"
-    key="${key%"${key##*[![:space:]]}"}"
-    [[ "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
-    # Strip optional surrounding quotes.
-    if [[ "$val" =~ ^\".*\"$ ]]; then
-      val="${val:1:${#val}-2}"
-    elif [[ "$val" =~ ^\'.*\'$ ]]; then
-      val="${val:1:${#val}-2}"
-    fi
-    if [[ -z "${!key+x}" ]]; then
-      export "$key=$val"
-    fi
-  done <"$file"
-}
-
-# Prefer ~/Taobots config, then repo .env.local (existing shell env wins).
 mkdir -p "$TAOBOT_HOME"
-source_env_file "$TAOBOT_HOME/.env"
-source_env_file "$TAOBOT_HOME/openai.env"
-source_env_file "$ROOT/.env.local"
 
 # Map seed bot id → workdir folder under $TAOBOT_HOME.
 # Strip bot_seed_, then ensure the name starts with taobot_ (e.g. bot_seed_scout → taobot_scout,
@@ -272,7 +247,7 @@ start_claude() {
     npm --prefix "$ROOT" start -w @chatao/claude-code-bot-example
 }
 
-# Glass: openai-stream (Ollama defaults; OPENAI_* env / ~/Taobots/.env overrides).
+# Glass: openai-stream (OPENAI_* from editable vars at top of this script).
 start_openai() {
   local bot_id="$1" token="$2" name="$3" role="$4" description="$5" room_id="$6"
   local slug workdir
@@ -290,9 +265,9 @@ start_openai() {
     CHATAO_WS_URL="$CHATAO_WS_URL" \
     CHATAO_WORKDIR="$workdir" \
     ${CHATAO_AUTO_ACT:+CHATAO_AUTO_ACT="$CHATAO_AUTO_ACT"} \
-    ${OPENAI_BASE_URL:+OPENAI_BASE_URL="$OPENAI_BASE_URL"} \
-    ${OPENAI_MODEL:+OPENAI_MODEL="$OPENAI_MODEL"} \
-    ${OPENAI_API_KEY:+OPENAI_API_KEY="$OPENAI_API_KEY"} \
+    OPENAI_BASE_URL="$OPENAI_BASE_URL" \
+    OPENAI_MODEL="$OPENAI_MODEL" \
+    OPENAI_API_KEY="$OPENAI_API_KEY" \
     ${OPENAI_MOCK:+OPENAI_MOCK="$OPENAI_MOCK"} \
     npm --prefix "$ROOT" start -w @chatao/openai-stream-bot-example
 }
@@ -442,8 +417,8 @@ cat <<EOF
   Workdirs: $TAOBOT_HOME/taobot_<slug>/  (CLAUDE.md or NOTES.md; one directory per bot — never shared)
   Logs:     $LOG_DIR/<taobot_<slug>|server|client>.log
   Rooms:    Lobby | Signal Desk | Forge | Red Ink | Glass
-  Glass:    openai-stream → \${OPENAI_BASE_URL:-http://127.0.0.1:11434/v1} model \${OPENAI_MODEL:-qwen3}
-            (set OPENAI_* in the environment, ~/Taobots/.env, or repo .env.local; OPENAI_MOCK=1 offline)
+  Glass:    openai-stream → ${OPENAI_BASE_URL} model ${OPENAI_MODEL}
+            (edit OPENAI_* at top of scripts/dev-up.sh; OPENAI_MOCK=1 offline)
   Claude:   CLAUDE_STREAM=1 + CLAUDE_VERBOSE=1 (--verbose required for stream-json)
   Auto-act: mention + continuity (follow-ups without re-@); CHATAO_AUTO_ACT=always|never to override
 

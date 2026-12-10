@@ -49,7 +49,7 @@ npm run bootstrap:local
 
 Skip steps with `SKIP_INSTALL=1` / `SKIP_BUILD=1`. Override home with `TAOBOT_HOME=…`.
 
-**OpenAI / Glass config (optional):** set `OPENAI_BASE_URL`, `OPENAI_MODEL`, `OPENAI_API_KEY` in the environment, or in `~/Taobots/.env` / `~/Taobots/openai.env` / repo `.env.local` (sourced by `dev-up.sh`; existing shell env wins). Defaults stay Ollama `http://127.0.0.1:11434/v1` + `qwen3`. Use `OPENAI_MOCK=1` for the offline mock stream.
+**OpenAI / Glass config:** edit `OPENAI_BASE_URL`, `OPENAI_MODEL`, and `OPENAI_API_KEY` at the top of `scripts/dev-up.sh` (exported to Glass openai-stream bots). Defaults stay Ollama `http://127.0.0.1:11434/v1` + `qwen3` (placeholder key `ollama`). Do **not** use `.env` / `openai.env` / `.env.local` for this. Set `OPENAI_MOCK=1` in the script (or the environment) for the offline mock stream.
 
 **Claude Code:** bootstrap sets `CLAUDE_STREAM=1` and `CLAUDE_VERBOSE=1` (`--verbose` is required for `--output-format stream-json` under `--print`).
 
@@ -100,7 +100,7 @@ Log in as `admin` or `guest` / `1234`, open **Lobby**, **Signal Desk**, **Forge*
 
 ### Bot terminals (copy-paste)
 
-Tokens are fixed for local clone→run (no UI bot create required). Bots are already invited into their room; pin `CHATAO_ROOM_ID` when you want that room only. **Every bot must use its own workdir** — `$HOME/Taobots/taobot_<slug>` (set `CHATAO_WORKDIR`; Claude/Cursor examples also honor it / `CLAUDE_WORKDIR` / `CURSOR_WORKDIR`). Glass openai-stream bots default to local Ollama (`OPENAI_BASE_URL=http://127.0.0.1:11434/v1`, `OPENAI_MODEL=qwen3`; placeholder key `ollama` when unset). Override with `OPENAI_*`, or set `OPENAI_MOCK=1` for the offline mock stream.
+Tokens are fixed for local clone→run (no UI bot create required). Bots are already invited into their room; pin `CHATAO_ROOM_ID` when you want that room only. **Every bot must use its own workdir** — `$HOME/Taobots/taobot_<slug>` (set `CHATAO_WORKDIR`; Claude/Cursor examples also honor it / `CLAUDE_WORKDIR` / `CURSOR_WORKDIR`). Glass openai-stream bots use `OPENAI_*` from the top of `scripts/dev-up.sh` (defaults: Ollama `http://127.0.0.1:11434/v1`, model `qwen3`, key `ollama`). For manual terminals, pass the same env vars (or set `OPENAI_MOCK=1` for the offline mock stream).
 
 #### Lobby
 
@@ -365,7 +365,7 @@ npm start -w @chatao/claude-code-bot-example
 
 #### Glass (`room_seed_glass`) — openai-stream
 
-Purpose: paste English → get rewrite variants (correct, paraphrase, formal, casual, enrich, condense, or all via Prism). One terminal + workdir per bot. Defaults: Ollama at `http://127.0.0.1:11434/v1`, model `qwen3` (no `OPENAI_API_KEY` required). Override with `OPENAI_*`, or set `OPENAI_MOCK=1` for the offline mock stream.
+Purpose: paste English → get rewrite variants (correct, paraphrase, formal, casual, enrich, condense, or all via Prism). One terminal + workdir per bot. Bootstrap reads `OPENAI_BASE_URL` / `OPENAI_MODEL` / `OPENAI_API_KEY` from the editable block at the top of `scripts/dev-up.sh` (Ollama defaults). For copy-paste terminals below, pass those vars yourself, or set `OPENAI_MOCK=1` for the offline mock stream.
 
 **Proof** (`bot_seed_proof`, corrector):
 
