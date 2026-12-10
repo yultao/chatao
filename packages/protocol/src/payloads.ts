@@ -53,6 +53,8 @@ export interface BotRegisteredPayload {
   role?: string;
   description?: string;
   capabilities?: string[];
+  /** Echo of registered `autoAct` when set. */
+  autoAct?: 'mention' | 'always' | 'never';
 }
 
 // --- Rooms ------------------------------------------------------------------
@@ -84,10 +86,20 @@ export interface RoomJoinedPayload {
   roomId: string;
   /**
    * Durable members. Bot entries include discovery fields from the bot profile
-   * (`role`, `description`, `capabilities`) when registered.
+   * (`role`, `description`, `capabilities`, `autoAct`) when registered.
    */
   members?: ActorRef[];
   history?: RoomMessage[];
+  /**
+   * Room auto-act overlay. Pass into `shouldAutoAct({ roomPolicy })`.
+   * Also advertised on each `message.new` as `roomAutoActPolicy`.
+   */
+  autoActPolicy?: 'default' | 'bots_decide' | 'mention_only' | 'open';
+  /**
+   * When true (default), mention-mode bots may continue without re-@.
+   * Pass into `shouldAutoAct({ autoActContinuity })`.
+   */
+  autoActContinuity?: boolean;
 }
 
 export interface RoomLeavePayload {

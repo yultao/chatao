@@ -8,6 +8,7 @@ import type {
   PublicBotToken,
   PublicUser,
   Room,
+  RoomAutoActPolicy,
 } from './types';
 
 const TOKEN_KEY = 'chatao_session_token';
@@ -104,9 +105,20 @@ export const api = {
   },
 
   renameRoom(roomId: string, name: string): Promise<{ room: Room }> {
+    return this.updateRoom(roomId, { name });
+  },
+
+  updateRoom(
+    roomId: string,
+    input: {
+      name?: string;
+      autoActPolicy?: RoomAutoActPolicy;
+      autoActContinuity?: boolean;
+    },
+  ): Promise<{ room: Room }> {
     return request(`/api/rooms/${encodeURIComponent(roomId)}`, {
       method: 'PATCH',
-      body: JSON.stringify({ name }),
+      body: JSON.stringify(input),
     });
   },
 

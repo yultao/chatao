@@ -8,6 +8,7 @@ import { rows } from './sql.js';
 export function migrateSchema(): void {
   migrateRoomVisibilityColumn();
   migrateRoomAutoActColumns();
+  migrateBotAutoActColumn();
   migrateActiveInterlocutorsTable();
 }
 
@@ -32,6 +33,14 @@ function migrateRoomAutoActColumns(): void {
       `ALTER TABLE rooms ADD COLUMN auto_act_continuity INTEGER NOT NULL DEFAULT 1`,
     );
   }
+}
+
+function migrateBotAutoActColumn(): void {
+  const cols = rows<{ name: string }>(getDb().prepare(`PRAGMA table_info(bots)`).all());
+  if (cols.some((c) => c.name === 'auto_act')) return;
+  getDb().exec(
+    `ALTER TABLE bots ADD COLUMN auto_act TEXT NOT NULL DEFAULT 'mention'`,
+  );
 }
 
 function migrateActiveInterlocutorsTable(): void {

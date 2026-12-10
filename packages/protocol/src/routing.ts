@@ -188,7 +188,7 @@ export function shouldAutoAct(input: ShouldAutoActInput): AutoActDecision {
 }
 
 /**
- * Parse `CHATAO_AUTO_ACT` / profile strings into an AutoActMode.
+ * Parse `CHATAO_AUTO_ACT` / `CHATAO_BOT_AUTO_ACT` / profile strings into an AutoActMode.
  * Unknown values fall back to `mention`.
  */
 export function parseAutoActMode(raw: string | undefined | null): AutoActMode {
@@ -196,6 +196,17 @@ export function parseAutoActMode(raw: string | undefined | null): AutoActMode {
   if (v === 'always' || v === 'all' || v === 'any') return 'always';
   if (v === 'never' || v === 'off' || v === 'none') return 'never';
   return 'mention';
+}
+
+/**
+ * Resolve bot auto-act from env-like records: `CHATAO_BOT_AUTO_ACT` wins over
+ * `CHATAO_AUTO_ACT`. Defaults to `mention` when neither is set.
+ * Callers typically pass `process.env`.
+ */
+export function resolveBotAutoActFromEnv(
+  env: Record<string, string | undefined> = {},
+): AutoActMode {
+  return parseAutoActMode(env.CHATAO_BOT_AUTO_ACT ?? env.CHATAO_AUTO_ACT);
 }
 
 /** Parse room `autoActPolicy` strings; unknown → `default`. */

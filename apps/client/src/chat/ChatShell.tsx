@@ -5,6 +5,7 @@ import type {
   EventNewPayload,
   MessageMention,
   PresenceStatus,
+  RoomAutoActPolicy,
   RoomMessage,
 } from '@chatao/protocol';
 import { api } from '../api/http';
@@ -18,6 +19,7 @@ import { InviteBotDialog } from './InviteBotDialog';
 import { MemberList } from './MemberList';
 import { MessageTimeline } from './MessageTimeline';
 import { RoomList } from './RoomList';
+import { RoomSettingsDialog } from './RoomSettingsDialog';
 
 function mergeMessages(existing: RoomMessage[], incoming: RoomMessage[]): RoomMessage[] {
   const map = new Map<string, RoomMessage>();
@@ -39,11 +41,13 @@ function mergeActor(prev: ActorRef | undefined, next: ActorRef): ActorRef {
     next.capabilities && next.capabilities.length > 0
       ? next.capabilities
       : prev.capabilities;
+  const autoAct = next.autoAct ?? prev.autoAct;
   if (displayName !== undefined) merged.displayName = displayName;
   if (avatarUrl !== undefined) merged.avatarUrl = avatarUrl;
   if (role !== undefined) merged.role = role;
   if (description !== undefined) merged.description = description;
   if (capabilities !== undefined) merged.capabilities = capabilities;
+  if (autoAct !== undefined) merged.autoAct = autoAct;
   return merged;
 }
 
@@ -72,6 +76,7 @@ export function ChatShell() {
   const [mobilePane, setMobilePane] = useState<'rooms' | 'chat' | 'members'>('rooms');
   const [botsOpen, setBotsOpen] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const socketRef = useRef<RoomSocket | null>(null);
   const completedClearTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
@@ -115,6 +120,7 @@ export function ChatShell() {
     setPresence({});
     setBotStatus({});
     setLiveEvents([]);
+    setSettingsOpen(false);
     setError(null);
 
     let cancelled = false;
@@ -124,6 +130,9 @@ export function ChatShell() {
         await api.joinRoom(roomId);
         const detail = await api.getRoom(roomId);
         if (cancelled) return;
+        setRooms((prev) =>
+          prev.map((r) => (r.id === roomId ? { ...r, ...detail.room } : r)),
+        );
         setMembers(detail.members);
         const history = await api.listMessages(roomId, { limit: 50 });
         if (cancelled) return;
@@ -212,13 +221,20 @@ export function ChatShell() {
     if (isNarrow) setMobilePane('chat');
   }
 
-  async function handleRenameRoom(roomId: string, name: string) {
+  async function handleUpdateRoom(
+    roomId: string,
+    input: {
+      name?: string;
+      autoActPolicy?: RoomAutoActPolicy;
+      autoActContinuity?: boolean;
+    },
+  ) {
     try {
-      const { room } = await api.renameRoom(roomId, name);
+      const { room } = await api.updateRoom(roomId, input);
       setRooms((prev) => prev.map((r) => (r.id === roomId ? room : r)));
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to rename room');
+      setError(err instanceof Error ? err.message : 'Failed to update room');
       throw err;
     }
   }
@@ -226,6 +242,7 @@ export function ChatShell() {
   async function handleDeleteRoom(roomId: string) {
     try {
       await api.deleteRoom(roomId);
+      setSettingsOpen(false);
       const list = await refreshRooms();
       if (activeRoomId === roomId) {
         setActiveRoomId(list[0]?.id ?? null);
@@ -309,11 +326,8 @@ export function ChatShell() {
     <RoomList
       rooms={rooms}
       activeRoomId={activeRoomId}
-      currentUserId={user?.id ?? null}
       onSelect={selectRoom}
       onCreate={handleCreateRoom}
-      onRename={handleRenameRoom}
-      onDelete={handleDeleteRoom}
       onJoinById={handleJoinById}
       onOpenBots={() => setBotsOpen(true)}
       userLabel={user?.displayName ?? user?.username ?? ''}
@@ -344,6 +358,7 @@ export function ChatShell() {
           messages={messages}
           liveEvents={liveEvents}
           wsLabel={wsLabel}
+          onOpenSettings={() => setSettingsOpen(true)}
         />
       </Box>
       <Composer members={members} disabled={!activeRoomId} onSend={handleSend} />
@@ -381,6 +396,16 @@ export function ChatShell() {
           onInvited={(next) => {
             setMembers(next);
           }}
+        />
+      ) : null}
+      {activeRoom ? (
+        <RoomSettingsDialog
+          open={settingsOpen}
+          room={activeRoom}
+          canEdit={Boolean(user && activeRoom.created_by === user.id)}
+          onClose={() => setSettingsOpen(false)}
+          onSave={(input) => handleUpdateRoom(activeRoom.id, input)}
+          onDelete={() => handleDeleteRoom(activeRoom.id)}
         />
       ) : null}
     </>

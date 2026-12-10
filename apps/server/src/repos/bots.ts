@@ -1,4 +1,5 @@
-import type { ActorRef } from '@chatao/protocol';
+import type { ActorAutoAct, ActorRef } from '@chatao/protocol';
+import { parseAutoActMode } from '@chatao/protocol';
 import { createHash } from 'node:crypto';
 import { getDb } from '../db/index.js';
 import { row, rows } from '../db/sql.js';
@@ -13,6 +14,8 @@ export interface BotRow {
   role: string | null;
   description: string | null;
   capabilities_json: string;
+  /** Bot auto-act preference (mention|always|never). */
+  auto_act: string;
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -248,9 +251,12 @@ export function updateBotProfile(
     role?: string;
     description?: string;
     capabilities?: string[];
+    autoAct?: ActorAutoAct;
   },
 ): BotRow {
   const now = nowIso();
+  const autoAct =
+    input.autoAct !== undefined ? parseAutoActMode(input.autoAct) : undefined;
   getDb()
     .prepare(
       `UPDATE bots
@@ -259,6 +265,7 @@ export function updateBotProfile(
            role = COALESCE(?, role),
            description = COALESCE(?, description),
            capabilities_json = COALESCE(?, capabilities_json),
+           auto_act = COALESCE(?, auto_act),
            updated_at = ?
        WHERE id = ?`,
     )
@@ -268,6 +275,7 @@ export function updateBotProfile(
       input.role !== undefined ? input.role.trim() || null : null,
       input.description ?? null,
       input.capabilities ? JSON.stringify(input.capabilities) : null,
+      autoAct ?? null,
       now,
       botId,
     );
@@ -324,11 +332,16 @@ export function listBots(): BotRow[] {
   return rows<BotRow>(getDb().prepare(`SELECT * FROM bots ORDER BY created_at ASC`).all());
 }
 
+export function botAutoAct(bot: BotRow): ActorAutoAct {
+  return parseAutoActMode(bot.auto_act);
+}
+
 export function botToActor(bot: BotRow): ActorRef & { kind: 'bot' } {
   const actor: ActorRef & { kind: 'bot' } = {
     id: bot.id,
     kind: 'bot',
     displayName: bot.name,
+    autoAct: botAutoAct(bot),
   };
   if (bot.avatar_url) actor.avatarUrl = bot.avatar_url;
   if (bot.role) actor.role = bot.role;

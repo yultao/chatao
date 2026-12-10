@@ -80,6 +80,7 @@ export {
   shouldAutoAct,
   parseAutoActMode,
   parseRoomAutoActPolicy,
+  resolveBotAutoActFromEnv,
   resolveEffectiveAutoAct,
   isContinuationAddressed,
   messageIdempotencyKey,

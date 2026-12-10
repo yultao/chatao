@@ -111,11 +111,47 @@ export function canJoinRoom(room: RoomRow, actorId: string): boolean {
 }
 
 export function renameRoom(roomId: string, name: string): RoomRow | undefined {
-  const trimmed = name.trim();
-  if (!trimmed) return undefined;
+  return updateRoom(roomId, { name });
+}
+
+/**
+ * Update room name and/or auto-act settings. Creator-only at the HTTP layer.
+ * Omitting a field leaves it unchanged. Empty name is rejected.
+ */
+export function updateRoom(
+  roomId: string,
+  input: {
+    name?: string;
+    autoActPolicy?: RoomAutoActPolicy;
+    autoActContinuity?: boolean;
+  },
+): RoomRow | undefined {
   const existing = getRoomById(roomId);
   if (!existing) return undefined;
-  getDb().prepare(`UPDATE rooms SET name = ? WHERE id = ?`).run(trimmed, roomId);
+
+  let name = existing.name;
+  if (input.name !== undefined) {
+    const trimmed = input.name.trim();
+    if (!trimmed) return undefined;
+    name = trimmed;
+  }
+
+  const autoActPolicy = input.autoActPolicy ?? existing.autoActPolicy;
+  const autoActContinuity =
+    input.autoActContinuity !== undefined
+      ? input.autoActContinuity
+      : existing.autoActContinuity;
+
+  getDb()
+    .prepare(
+      `UPDATE rooms
+       SET name = ?,
+           auto_act_policy = ?,
+           auto_act_continuity = ?
+       WHERE id = ?`,
+    )
+    .run(name, autoActPolicy, autoActContinuity ? 1 : 0, roomId);
+
   return getRoomById(roomId)!;
 }
 
@@ -183,7 +219,8 @@ export function listRoomsForActor(actorId: string): Array<RoomRow & { joined_at:
   return rows<Record<string, unknown>>(
     getDb()
       .prepare(
-        `SELECT r.id, r.name, r.visibility, r.created_by, r.created_at, rm.joined_at
+        `SELECT r.id, r.name, r.visibility, r.created_by, r.created_at,
+                r.auto_act_policy, r.auto_act_continuity, rm.joined_at
          FROM rooms r
          INNER JOIN room_members rm ON rm.room_id = r.id
          WHERE rm.actor_id = ?

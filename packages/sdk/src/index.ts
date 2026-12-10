@@ -30,6 +30,7 @@ export {
   RoomContext,
   mergeActorRef,
   type RoomParticipant,
+  type RoomAutoActSettings,
 } from './room-context.js';
 
 export {
@@ -47,6 +48,7 @@ export {
   shouldAutoAct,
   parseAutoActMode,
   parseRoomAutoActPolicy,
+  resolveBotAutoActFromEnv,
   resolveEffectiveAutoAct,
   isContinuationAddressed,
   messageIdempotencyKey,

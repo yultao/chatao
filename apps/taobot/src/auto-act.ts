@@ -1,6 +1,6 @@
 import {
-  parseAutoActMode,
   parseRoomAutoActPolicy,
+  resolveBotAutoActFromEnv,
   shouldAutoAct,
   type AutoActContext,
   type AutoActDecision,
@@ -30,8 +30,7 @@ export function decideAutoAct(opts: {
   autoActContext?: AutoActContext;
 }): AutoActDecision & { viaTextFallback?: boolean } {
   const { botId, message } = opts;
-  const botAutoAct =
-    opts.botAutoAct ?? parseAutoActMode(process.env.CHATAO_AUTO_ACT);
+  const botAutoAct = opts.botAutoAct ?? resolveBotAutoActFromEnv(process.env);
   const roomPolicy =
     opts.roomPolicy ??
     parseRoomAutoActPolicy(process.env.CHATAO_ROOM_AUTO_ACT_POLICY);
@@ -86,7 +85,7 @@ export function autoActInputFromPayload(
     ...(extra?.hasInFlightTaskInRoom !== undefined
       ? { hasInFlightTaskInRoom: extra.hasInFlightTaskInRoom }
       : {}),
-    botAutoAct: extra?.botAutoAct ?? parseAutoActMode(process.env.CHATAO_AUTO_ACT),
+    botAutoAct: extra?.botAutoAct ?? resolveBotAutoActFromEnv(process.env),
     ...(payload.roomAutoActPolicy
       ? { roomPolicy: payload.roomAutoActPolicy }
       : { roomPolicy: parseRoomAutoActPolicy(process.env.CHATAO_ROOM_AUTO_ACT_POLICY) }),

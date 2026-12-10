@@ -253,6 +253,7 @@ function handleBotRegister(state: ConnectionState, envelope: ProtocolMessage): v
     ...(payload.role !== undefined ? { role: payload.role } : {}),
     ...(payload.description !== undefined ? { description: payload.description } : {}),
     ...(payload.capabilities !== undefined ? { capabilities: payload.capabilities } : {}),
+    ...(payload.autoAct !== undefined ? { autoAct: payload.autoAct } : {}),
   });
 
   const actor = botToActor(updated);
@@ -262,6 +263,7 @@ function handleBotRegister(state: ConnectionState, envelope: ProtocolMessage): v
     role?: string;
     description?: string;
     capabilities?: string[];
+    autoAct?: 'mention' | 'always' | 'never';
   } = {
     bot: actor,
   };
@@ -269,6 +271,7 @@ function handleBotRegister(state: ConnectionState, envelope: ProtocolMessage): v
   if (updated.description) registeredPayload.description = updated.description;
   const caps = botCapabilities(updated);
   if (caps.length) registeredPayload.capabilities = caps;
+  if (actor.autoAct) registeredPayload.autoAct = actor.autoAct;
 
   hub.send(
     state.id,
@@ -330,7 +333,13 @@ function handleRoomJoin(state: ConnectionState, envelope: ProtocolMessage): void
     state.id,
     makeEnvelope(
       MessageTypes.RoomJoined,
-      { roomId, members, history },
+      {
+        roomId,
+        members,
+        history,
+        autoActPolicy: room.autoActPolicy,
+        autoActContinuity: room.autoActContinuity,
+      },
       { roomId, senderId: state.actor.id },
     ),
   );

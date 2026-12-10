@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { Avatar, Box, Stack, Typography } from '@mui/material';
+import { Avatar, Box, Button, Stack, Typography } from '@mui/material';
 import type { EventNewPayload, RoomMessage } from '@chatao/protocol';
 import { ink } from '../theme';
 import { isActiveKind, isStreamDeltaEvent, statusLabel, streamTextFromEvent } from './botStatus';
@@ -10,6 +10,7 @@ type Props = {
   messages: RoomMessage[];
   liveEvents: EventNewPayload[];
   wsLabel: string;
+  onOpenSettings?: () => void;
 };
 
 function initials(name: string): string {
@@ -80,7 +81,14 @@ function MessageBody({ message }: { message: RoomMessage }) {
   );
 }
 
-export function MessageTimeline({ roomName, roomId, messages, liveEvents, wsLabel }: Props) {
+export function MessageTimeline({
+  roomName,
+  roomId,
+  messages,
+  liveEvents,
+  wsLabel,
+  onOpenSettings,
+}: Props) {
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -102,7 +110,7 @@ export function MessageTimeline({ roomName, roomId, messages, liveEvents, wsLabe
     >
       <Stack
         direction="row"
-        alignItems="baseline"
+        alignItems="center"
         justifyContent="space-between"
         spacing={1}
         sx={{
@@ -128,9 +136,16 @@ export function MessageTimeline({ roomName, roomId, messages, liveEvents, wsLabe
             </Typography>
           ) : null}
         </Box>
-        <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0 }}>
-          {wsLabel}
-        </Typography>
+        <Stack direction="row" alignItems="center" spacing={1} sx={{ flexShrink: 0 }}>
+          <Typography variant="caption" color="text.secondary">
+            {wsLabel}
+          </Typography>
+          {onOpenSettings ? (
+            <Button size="small" onClick={onOpenSettings} sx={{ minWidth: 0, px: 1 }}>
+              Settings
+            </Button>
+          ) : null}
+        </Stack>
       </Stack>
 
       <Box

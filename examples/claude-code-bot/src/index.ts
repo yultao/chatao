@@ -17,14 +17,14 @@
  *   CLAUDE_BIN / CLAUDE_CODE_BIN, CLAUDE_WORKDIR / CHATAO_WORKDIR, CLAUDE_STREAM=1,
  *   CLAUDE_TIMEOUT_MS, CLAUDE_ALLOWED_TOOLS, CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS,
  *   CLAUDE_MOCK=1, ANTHROPIC_* — see ./cli.ts and README
- *   CHATAO_AUTO_ACT — mention|always|never (default mention + continuity)
+ *   CHATAO_BOT_AUTO_ACT / CHATAO_AUTO_ACT — mention|always|never (default mention + continuity)
  */
 import type { MessageNewPayload } from '@chatao/protocol';
 import {
   ChataoBot,
   getBotSession,
-  parseAutoActMode,
   parseRoomAutoActPolicy,
+  resolveBotAutoActFromEnv,
   shouldAutoAct,
   upsertBotSession,
 } from '@chatao/sdk';
@@ -61,6 +61,8 @@ const capabilities = parseCapabilities(process.env.CHATAO_BOT_CAPABILITIES, [
 
 const runner = createClaudeRunner();
 
+const botAutoAct = resolveBotAutoActFromEnv(process.env);
+
 const bot = new ChataoBot({
   wsUrl,
   ...(httpUrl ? { httpUrl } : {}),
@@ -69,6 +71,7 @@ const bot = new ChataoBot({
   botRole,
   botDescription,
   capabilities,
+  autoAct: botAutoAct,
   ...(roomId ? { roomIds: [roomId] } : {}),
 });
 
@@ -115,13 +118,13 @@ async function persistTurn(opts: {
   }
 }
 
-const botAutoAct = parseAutoActMode(process.env.CHATAO_AUTO_ACT);
-
 bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
   const botId = bot.getBotId();
   if (!botId) return;
 
   const { message, collaborationDepth, autoActContext } = payload;
+  const roomSettings = bot.roomContext.getRoomAutoAct(message.roomId);
+  const continuity = payload.autoActContinuity ?? roomSettings?.autoActContinuity;
   const decision = shouldAutoAct({
     botId,
     sender: message.sender,
@@ -130,10 +133,9 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     botAutoAct,
     roomPolicy:
       payload.roomAutoActPolicy ??
+      roomSettings?.autoActPolicy ??
       parseRoomAutoActPolicy(process.env.CHATAO_ROOM_AUTO_ACT_POLICY),
-    ...(payload.autoActContinuity !== undefined
-      ? { autoActContinuity: payload.autoActContinuity }
-      : {}),
+    ...(continuity !== undefined ? { autoActContinuity: continuity } : {}),
     ...(autoActContext ? { autoActContext } : {}),
   });
   if (!decision.act) {

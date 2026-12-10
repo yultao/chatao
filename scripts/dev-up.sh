@@ -18,7 +18,7 @@
 #                   Also loaded from (first found, does not override existing env):
 #                     $TAOBOT_HOME/.env , $TAOBOT_HOME/openai.env , repo .env.local
 #   CLAUDE_STREAM / CLAUDE_VERBOSE — Claude Code bots (stream-json needs --verbose)
-#   CHATAO_AUTO_ACT — mention|always|never (default mention + conversation continuity)
+#   CHATAO_BOT_AUTO_ACT / CHATAO_AUTO_ACT — mention|always|never (bot profile; default mention + continuity)
 #   SKIP_INSTALL=1  skip npm install
 #   SKIP_BUILD=1    skip npm run build
 set -euo pipefail

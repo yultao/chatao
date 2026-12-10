@@ -354,6 +354,7 @@ export class TaobotClient {
         role: this.config.botDuty,
         description: this.config.botDescription,
         capabilities: this.config.capabilities,
+        autoAct: this.config.autoAct,
       }),
     );
 

@@ -10,13 +10,13 @@
  *   CHATAO_BOT_ROLE   (optional, default echo) — discovery duty label
  *   CHATAO_BOT_DESCRIPTION (optional)
  *   CHATAO_BOT_CAPABILITIES (optional, comma-separated)
- *   CHATAO_AUTO_ACT (optional: mention|always|never — default mention + continuity)
+ *   CHATAO_BOT_AUTO_ACT / CHATAO_AUTO_ACT (optional: mention|always|never — default mention + continuity)
  */
 import type { MessageNewPayload } from '@chatao/protocol';
 import {
   ChataoBot,
-  parseAutoActMode,
   parseRoomAutoActPolicy,
+  resolveBotAutoActFromEnv,
   shouldAutoAct,
 } from '@chatao/sdk';
 
@@ -46,6 +46,8 @@ const botDescription =
   'Echo — repeats @mentioned messages for protocol / discovery tests';
 const capabilities = parseCapabilities(process.env.CHATAO_BOT_CAPABILITIES, ['echo']);
 
+const botAutoAct = resolveBotAutoActFromEnv(process.env);
+
 const bot = new ChataoBot({
   wsUrl,
   ...(httpUrl ? { httpUrl } : {}),
@@ -54,16 +56,17 @@ const bot = new ChataoBot({
   botRole,
   botDescription,
   capabilities,
+  autoAct: botAutoAct,
   ...(roomId ? { roomIds: [roomId] } : {}),
 });
-
-const botAutoAct = parseAutoActMode(process.env.CHATAO_AUTO_ACT);
 
 bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
   const botId = bot.getBotId();
   if (!botId) return;
 
   const { message, collaborationDepth, autoActContext } = payload;
+  const roomSettings = bot.roomContext.getRoomAutoAct(message.roomId);
+  const continuity = payload.autoActContinuity ?? roomSettings?.autoActContinuity;
   const decision = shouldAutoAct({
     botId,
     sender: message.sender,
@@ -72,10 +75,9 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     botAutoAct,
     roomPolicy:
       payload.roomAutoActPolicy ??
+      roomSettings?.autoActPolicy ??
       parseRoomAutoActPolicy(process.env.CHATAO_ROOM_AUTO_ACT_POLICY),
-    ...(payload.autoActContinuity !== undefined
-      ? { autoActContinuity: payload.autoActContinuity }
-      : {}),
+    ...(continuity !== undefined ? { autoActContinuity: continuity } : {}),
     ...(autoActContext ? { autoActContext } : {}),
   });
   if (!decision.act) {

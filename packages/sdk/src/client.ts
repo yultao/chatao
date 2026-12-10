@@ -58,6 +58,13 @@ export interface ChataoBotConfig {
   botDescription?: string;
   capabilities?: string[];
   /**
+   * Bot auto-act preference announced on `bot.register` / member roster.
+   * `mention` (default) | `always` | `never`. Typically from
+   * `CHATAO_BOT_AUTO_ACT` / `CHATAO_AUTO_ACT` via `resolveBotAutoActFromEnv`.
+   * Room-level overlays stay on the room — do not put bot editors on the room UI.
+   */
+  autoAct?: 'mention' | 'always' | 'never';
+  /**
    * Extra rooms to join (and re-join after reconnect).
    * Durable memberships from GET /api/bots/me/rooms are also auto-joined unless
    * `autoJoinMemberships` is false. `CHATAO_ROOM_ID` maps here and is optional.
@@ -101,7 +108,7 @@ export class ChataoBot {
       | 'maxReconnectDelayMs'
       | 'sendAckTimeoutMs'
     >
-  > & { roomIds: string[] };
+  > & { roomIds: string[]; autoAct?: 'mention' | 'always' | 'never' };
 
   /** Local room rosters (discovery). Updated from room.joined / presence.changed. */
   readonly roomContext = new RoomContext();
@@ -152,6 +159,7 @@ export class ChataoBot {
       reconnectDelayMs: config.reconnectDelayMs ?? 1_000,
       maxReconnectDelayMs: config.maxReconnectDelayMs ?? 30_000,
       sendAckTimeoutMs: config.sendAckTimeoutMs ?? ProtocolLimits.sendAckTimeoutMs,
+      ...(config.autoAct ? { autoAct: config.autoAct } : {}),
     };
     this.displayName = config.botName;
     for (const roomId of this.config.roomIds) {
@@ -489,11 +497,9 @@ export class ChataoBot {
 
       case MessageTypes.RoomJoined: {
         const payload = envelope.payload as RoomJoinedPayload;
-        if (payload.members) {
-          this.roomContext.setMembers(payload.roomId, payload.members);
-        }
+        this.roomContext.applyRoomJoined(payload);
         this.log(
-          `room.joined roomId=${payload.roomId} members=${payload.members?.length ?? 0} history=${payload.history?.length ?? 0}`,
+          `room.joined roomId=${payload.roomId} members=${payload.members?.length ?? 0} history=${payload.history?.length ?? 0} policy=${payload.autoActPolicy ?? 'default'} continuity=${payload.autoActContinuity !== false}`,
         );
         this.emit('roomJoined', payload);
         const waiters = this.roomJoinWaiters.get(payload.roomId);
@@ -589,6 +595,7 @@ export class ChataoBot {
         ...(this.config.botRole ? { role: this.config.botRole } : {}),
         description: this.config.botDescription,
         capabilities: this.config.capabilities,
+        ...(this.config.autoAct ? { autoAct: this.config.autoAct } : {}),
       }),
     );
 
@@ -614,6 +621,12 @@ export class ChataoBot {
       const rooms = await listBotRooms(this.config.httpUrl, this.config.botToken);
       for (const room of rooms) {
         this.desiredRooms.add(room.id);
+        if (room.autoActPolicy !== undefined || room.autoActContinuity !== undefined) {
+          this.roomContext.setRoomAutoAct(room.id, {
+            autoActPolicy: room.autoActPolicy ?? 'default',
+            autoActContinuity: room.autoActContinuity !== false,
+          });
+        }
       }
       this.log(
         `memberships discovered=${rooms.length} desiredRooms=${[...this.desiredRooms].join(',') || '(none)'}`,

@@ -166,6 +166,10 @@ export interface BotRoomMembership {
   id: string;
   name: string;
   joinedAt: string;
+  /** Room auto-act overlay when returned by the server. */
+  autoActPolicy?: 'default' | 'bots_decide' | 'mention_only' | 'open';
+  /** Room continuity flag when returned by the server (default true). */
+  autoActContinuity?: boolean;
 }
 
 /** List durable room memberships for the authenticated bot. */

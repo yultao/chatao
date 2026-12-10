@@ -102,7 +102,7 @@ Manual UI path: room list **Ren** / **Del** (creator only, confirm on delete); *
 | GET | `/api/auth/me` | session | Current user |
 | GET/POST | `/api/rooms` | session | List / create rooms |
 | GET | `/api/rooms/:id` | session | Room + members |
-| PATCH/PUT | `/api/rooms/:id` | session (creator) | Rename room `{ name }` |
+| PATCH/PUT | `/api/rooms/:id` | session (creator) | Update room `{ name?, autoActPolicy?, autoActContinuity? }` |
 | DELETE | `/api/rooms/:id` | session (creator) | Delete room (cascades members/messages/bot_sessions) |
 | POST | `/api/rooms/:id/join` | session | Join room (durable membership) |
 | GET/POST | `/api/rooms/:id/messages` | session | Query / create durable messages |
@@ -122,11 +122,12 @@ Bot HTTP: `Authorization: Bearer chtb_…`.
 
 - Endpoint: `ws://host:8787/ws`
 - **Humans:** authenticate via session cookie / `?token=` / Bearer on the upgrade — **no `user.connect` frame** (Protocol v1).
-- **Bots:** connect without a user session; first frame must be `bot.connect` with bot token → `bot.connected`. Profile updates use separate `bot.register` → `bot.registered` (name, role, description, capabilities).
+- **Bots:** connect without a user session; first frame must be `bot.connect` with bot token → `bot.connected`. Profile updates use separate `bot.register` → `bot.registered` (name, role, description, capabilities, autoAct).
 - Soft reconnect: room subscriptions are **not** restored; re-`room.join` after reconnect.
-- `message.new` / `event.new`: delivered to **all current room subscribers** who have `room.join`'d (MVP).
+- `room.joined` includes room `autoActPolicy` / `autoActContinuity` so bots can feed `shouldAutoAct` before the next `message.new`.
+- `message.new` / `event.new`: delivered to **all current room subscribers** who have `room.join`'d (MVP). `message.new` also carries room auto-act policy flags + `autoActContext`.
 - Busy bot: `event.publish` while another task is in-flight returns `error` with code `in_flight_limit`.
-- **Agent discovery:** bot profile fields are stored on the bot row and returned on `room.joined.members` / HTTP member lists. After `bot.register`, the server re-broadcasts `presence.changed` (with the updated `ActorRef`) into rooms the bot belongs to so peers refresh their roster. No directed mention routing.
+- **Agent discovery:** bot profile fields (including `autoAct`) are stored on the bot row and returned on `room.joined.members` / HTTP member lists. After `bot.register`, the server re-broadcasts `presence.changed` (with the updated `ActorRef`) into rooms the bot belongs to so peers refresh their roster. No directed mention routing.
 
 ## Models
 

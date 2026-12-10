@@ -18,13 +18,13 @@
  *   OPENAI_BASE_URL   (optional, default http://127.0.0.1:11434/v1)
  *   OPENAI_MODEL      (optional, default qwen3)
  *   OPENAI_MOCK=1     (force offline mock; overrides live Ollama/OpenAI)
- *   CHATAO_AUTO_ACT   (optional: mention|always|never — default mention + continuity)
+ *   CHATAO_BOT_AUTO_ACT / CHATAO_AUTO_ACT (optional: mention|always|never — default mention + continuity)
  */
 import type { MessageNewPayload } from '@chatao/protocol';
 import {
   ChataoBot,
-  parseAutoActMode,
   parseRoomAutoActPolicy,
+  resolveBotAutoActFromEnv,
   shouldAutoAct,
 } from '@chatao/sdk';
 import { createOpenAiStreamer } from './stream.js';
@@ -60,6 +60,8 @@ const capabilities = parseCapabilities(process.env.CHATAO_BOT_CAPABILITIES, [
 
 const { stream: completionStream, mode, model } = createOpenAiStreamer();
 
+const botAutoAct = resolveBotAutoActFromEnv(process.env);
+
 const bot = new ChataoBot({
   wsUrl,
   ...(httpUrl ? { httpUrl } : {}),
@@ -68,6 +70,7 @@ const bot = new ChataoBot({
   botRole,
   botDescription,
   capabilities,
+  autoAct: botAutoAct,
   ...(roomId ? { roomIds: [roomId] } : {}),
 });
 
@@ -75,13 +78,13 @@ const bot = new ChataoBot({
 const STATUS_MIN_INTERVAL_MS = 80;
 const STATUS_MIN_CHARS = 12;
 
-const botAutoAct = parseAutoActMode(process.env.CHATAO_AUTO_ACT);
-
 bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
   const botId = bot.getBotId();
   if (!botId) return;
 
   const { message, collaborationDepth, autoActContext } = payload;
+  const roomSettings = bot.roomContext.getRoomAutoAct(message.roomId);
+  const continuity = payload.autoActContinuity ?? roomSettings?.autoActContinuity;
   const decision = shouldAutoAct({
     botId,
     sender: message.sender,
@@ -90,10 +93,9 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     botAutoAct,
     roomPolicy:
       payload.roomAutoActPolicy ??
+      roomSettings?.autoActPolicy ??
       parseRoomAutoActPolicy(process.env.CHATAO_ROOM_AUTO_ACT_POLICY),
-    ...(payload.autoActContinuity !== undefined
-      ? { autoActContinuity: payload.autoActContinuity }
-      : {}),
+    ...(continuity !== undefined ? { autoActContinuity: continuity } : {}),
     ...(autoActContext ? { autoActContext } : {}),
   });
   if (!decision.act) {

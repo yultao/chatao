@@ -29,15 +29,15 @@
  *   CURSOR_STREAM_PARTIAL (default 1 with stream-json) → --stream-partial-output
  *   CURSOR_TIMEOUT_MS (default 600000)
  *   CURSOR_EXTRA_ARGS space-separated extra CLI args
- *   CHATAO_AUTO_ACT — mention|always|never (default mention + continuity)
+ *   CHATAO_BOT_AUTO_ACT / CHATAO_AUTO_ACT — mention|always|never (default mention + continuity)
  */
 import type { MessageNewPayload } from '@chatao/protocol';
 import {
   ChataoBot,
   getBotSession,
   httpUrlFromWsUrl,
-  parseAutoActMode,
   parseRoomAutoActPolicy,
+  resolveBotAutoActFromEnv,
   shouldAutoAct,
   upsertBotSession,
 } from '@chatao/sdk';
@@ -88,6 +88,8 @@ if (!isCursorCliAvailable(cli.bin)) {
   );
 }
 
+const botAutoAct = resolveBotAutoActFromEnv(process.env);
+
 const bot = new ChataoBot({
   wsUrl,
   httpUrl,
@@ -96,19 +98,20 @@ const bot = new ChataoBot({
   botRole,
   botDescription,
   capabilities,
+  autoAct: botAutoAct,
   ...(roomId ? { roomIds: [roomId] } : {}),
 });
 
 const STATUS_MIN_INTERVAL_MS = 80;
 const STATUS_MIN_CHARS = 12;
 
-const botAutoAct = parseAutoActMode(process.env.CHATAO_AUTO_ACT);
-
 bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
   const botId = bot.getBotId();
   if (!botId) return;
 
   const { message, collaborationDepth, autoActContext } = payload;
+  const roomSettings = bot.roomContext.getRoomAutoAct(message.roomId);
+  const continuity = payload.autoActContinuity ?? roomSettings?.autoActContinuity;
   const decision = shouldAutoAct({
     botId,
     sender: message.sender,
@@ -117,10 +120,9 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     botAutoAct,
     roomPolicy:
       payload.roomAutoActPolicy ??
+      roomSettings?.autoActPolicy ??
       parseRoomAutoActPolicy(process.env.CHATAO_ROOM_AUTO_ACT_POLICY),
-    ...(payload.autoActContinuity !== undefined
-      ? { autoActContinuity: payload.autoActContinuity }
-      : {}),
+    ...(continuity !== undefined ? { autoActContinuity: continuity } : {}),
     ...(autoActContext ? { autoActContext } : {}),
   });
   if (!decision.act) {

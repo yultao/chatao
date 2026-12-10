@@ -97,7 +97,7 @@ Discovery fields (`role`, `description`, `capabilities`) are stored on the bot p
 | Type | Direction | Purpose |
 | --- | --- | --- |
 | `room.join` | Client\|Bot → Server | Join / subscribe; may request history bootstrap. |
-| `room.joined` | Server → Client\|Bot | Confirmed; may include `members` and recent `history`. |
+| `room.joined` | Server → Client\|Bot | Confirmed; may include `members`, recent `history`, and room `autoActPolicy` / `autoActContinuity`. |
 | `room.leave` | Client\|Bot → Server | Leave the room. |
 | `room.left` | Server → Client\|Bot | Leave confirmed or forced. |
 
@@ -237,11 +237,11 @@ Mentions are **structured**, not string-only:
 | `always` | Every durable room message (still subject to anti-noise) |
 | `never` | Never auto-act |
 
-Set via `ActorRef.autoAct` / `bot.register.autoAct` / env `CHATAO_AUTO_ACT`.
+Set via `ActorRef.autoAct` / `bot.register.autoAct` / env `CHATAO_BOT_AUTO_ACT` (preferred) or `CHATAO_AUTO_ACT`. Persisted on the bot profile and returned on room member lists. **Not** a room-page setting.
 
 ### 7.2 Room policy `autoActPolicy` (optional overlay)
 
-Stored on the room (`rooms.auto_act_policy`); advertised on `message.new.roomAutoActPolicy`.
+Stored on the room (`rooms.auto_act_policy`); advertised on `room.joined.autoActPolicy` and `message.new.roomAutoActPolicy`. Creators edit via HTTP `PATCH /api/rooms/:id` / client room Settings.
 
 | Value | Behavior |
 | --- | --- |

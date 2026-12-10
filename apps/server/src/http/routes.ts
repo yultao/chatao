@@ -1,5 +1,10 @@
 import { Router } from 'express';
-import { MessageTypes, ProtocolLimits } from '@chatao/protocol';
+import {
+  MessageTypes,
+  parseRoomAutoActPolicy,
+  ProtocolLimits,
+  type RoomAutoActPolicy,
+} from '@chatao/protocol';
 import {
   botSessionToPublic,
   getBotSession,
@@ -39,7 +44,7 @@ import {
   listRooms,
   listRoomsForActor,
   membersToActors,
-  renameRoom,
+  updateRoom,
   userOwnsRoom,
 } from '../repos/rooms.js';
 import {
@@ -160,7 +165,7 @@ export function buildApiRouter(): Router {
     });
   });
 
-  const renameRoomHandler = (req: AuthedRequest, res: import('express').Response) => {
+  const updateRoomHandler = (req: AuthedRequest, res: import('express').Response) => {
     const room = getRoomById(req.params.roomId!);
     if (!room) {
       res.status(404).json({ error: 'not_found', message: 'Room not found' });
@@ -169,25 +174,66 @@ export function buildApiRouter(): Router {
     if (!userOwnsRoom(room, req.user!.id)) {
       res.status(403).json({
         error: 'forbidden',
-        message: 'Only the room creator can rename this room',
+        message: 'Only the room creator can update this room',
       });
       return;
     }
-    const name = typeof req.body?.name === 'string' ? req.body.name : '';
-    if (!name.trim()) {
-      res.status(400).json({ error: 'invalid_payload', message: 'name required' });
+
+    const body = req.body ?? {};
+    const hasName = typeof body.name === 'string';
+    const hasPolicy =
+      typeof body.autoActPolicy === 'string' || typeof body.auto_act_policy === 'string';
+    const hasContinuity =
+      typeof body.autoActContinuity === 'boolean' ||
+      typeof body.auto_act_continuity === 'boolean' ||
+      body.autoActContinuity === 0 ||
+      body.autoActContinuity === 1 ||
+      body.auto_act_continuity === 0 ||
+      body.auto_act_continuity === 1;
+
+    if (!hasName && !hasPolicy && !hasContinuity) {
+      res.status(400).json({
+        error: 'invalid_payload',
+        message: 'Provide name, autoActPolicy, and/or autoActContinuity',
+      });
       return;
     }
-    const updated = renameRoom(room.id, name);
+
+    let autoActPolicy: RoomAutoActPolicy | undefined;
+    if (hasPolicy) {
+      const raw =
+        typeof body.autoActPolicy === 'string'
+          ? body.autoActPolicy
+          : String(body.auto_act_policy);
+      autoActPolicy = parseRoomAutoActPolicy(raw);
+    }
+
+    let autoActContinuity: boolean | undefined;
+    if (hasContinuity) {
+      const raw =
+        body.autoActContinuity !== undefined
+          ? body.autoActContinuity
+          : body.auto_act_continuity;
+      autoActContinuity = !(raw === false || raw === 0 || raw === '0' || raw === 'false');
+    }
+
+    const updated = updateRoom(room.id, {
+      ...(hasName ? { name: body.name as string } : {}),
+      ...(autoActPolicy !== undefined ? { autoActPolicy } : {}),
+      ...(autoActContinuity !== undefined ? { autoActContinuity } : {}),
+    });
     if (!updated) {
-      res.status(400).json({ error: 'invalid_payload', message: 'name required' });
+      res.status(400).json({
+        error: 'invalid_payload',
+        message: hasName ? 'name required' : 'invalid room update',
+      });
       return;
     }
     res.json({ room: updated });
   };
 
-  api.patch('/rooms/:roomId', requireUser, renameRoomHandler);
-  api.put('/rooms/:roomId', requireUser, renameRoomHandler);
+  api.patch('/rooms/:roomId', requireUser, updateRoomHandler);
+  api.put('/rooms/:roomId', requireUser, updateRoomHandler);
 
   api.delete('/rooms/:roomId', requireUser, (req: AuthedRequest, res) => {
     const room = getRoomById(req.params.roomId!);
@@ -581,6 +627,8 @@ export function buildApiRouter(): Router {
       id: r.id,
       name: r.name,
       joinedAt: r.joined_at,
+      autoActPolicy: r.autoActPolicy,
+      autoActContinuity: r.autoActContinuity,
     }));
     res.json({ rooms });
   });

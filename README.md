@@ -53,7 +53,10 @@ Skip steps with `SKIP_INSTALL=1` / `SKIP_BUILD=1`. Override home with `TAOBOT_HO
 
 **Claude Code:** bootstrap sets `CLAUDE_STREAM=1` and `CLAUDE_VERBOSE=1` (`--verbose` is required for `--output-format stream-json` under `--print`).
 
-**Auto-act / follow-ups:** unified in `shouldAutoAct` — bot `autoAct` (`mention` default \| `always` \| `never`) + room `autoActPolicy` (`default` \| `mention_only` \| `open`) + continuity (reply-to / active interlocutor; room flag `autoActContinuity` default on). After you `@` a bot and it replies, follow-ups in that room reach it without re-@. See `docs/protocol-v1.md` §7. Env: `CHATAO_AUTO_ACT`, optional `CHATAO_ROOM_AUTO_ACT_POLICY`.
+**Auto-act / follow-ups:** unified in `shouldAutoAct` — bot `autoAct` (`mention` default \| `always` \| `never`) + room `autoActPolicy` (`default`/`bots_decide` \| `mention_only` \| `open`) + continuity (reply-to / active interlocutor; room flag `autoActContinuity` default on). After you `@` a bot and it replies, follow-ups in that room reach it without re-@. See `docs/protocol-v1.md` §7.
+
+- **Bot `autoAct`** is configured on the bot (env `CHATAO_BOT_AUTO_ACT` or `CHATAO_AUTO_ACT`, seed/register/profile) and announced on `bot.register` / room members — not edited on the room page.
+- **Room policy** (`autoActPolicy`, `autoActContinuity`) is edited in the client room **Settings** dialog (rename/delete live there too) and persists via `PATCH /api/rooms/:id`. Bots receive it on `room.joined` and each `message.new`.
 
 ### Manual terminals (optional)
 
