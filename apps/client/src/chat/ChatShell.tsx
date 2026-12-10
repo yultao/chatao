@@ -1,0 +1,329 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Box, CircularProgress, Typography, useMediaQuery, useTheme } from '@mui/material';
+import type {
+  ActorRef,
+  EventNewPayload,
+  MessageMention,
+  PresenceStatus,
+  RoomMessage,
+} from '@chatao/protocol';
+import { api } from '../api/http';
+import type { Room } from '../api/types';
+import { RoomSocket, type WsStatus } from '../api/ws';
+import { useAuth } from '../auth/AuthContext';
+import { applyBotEvent, type BotRuntimeStatus } from './botStatus';
+import { Composer } from './Composer';
+import { MemberList } from './MemberList';
+import { MessageTimeline } from './MessageTimeline';
+import { RoomList } from './RoomList';
+
+function mergeMessages(existing: RoomMessage[], incoming: RoomMessage[]): RoomMessage[] {
+  const map = new Map<string, RoomMessage>();
+  for (const m of existing) map.set(m.id, m);
+  for (const m of incoming) map.set(m.id, m);
+  return [...map.values()].sort(
+    (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+  );
+}
+
+function mergeMembers(existing: ActorRef[], incoming: ActorRef[]): ActorRef[] {
+  const map = new Map<string, ActorRef>();
+  for (const m of existing) map.set(m.id, m);
+  for (const m of incoming) map.set(m.id, m);
+  return [...map.values()];
+}
+
+export function ChatShell() {
+  const { user, logout } = useAuth();
+  const theme = useTheme();
+  const isNarrow = useMediaQuery(theme.breakpoints.down('md'));
+
+  const [rooms, setRooms] = useState<Room[]>([]);
+  const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
+  const [members, setMembers] = useState<ActorRef[]>([]);
+  const [messages, setMessages] = useState<RoomMessage[]>([]);
+  const [presence, setPresence] = useState<Record<string, PresenceStatus>>({});
+  const [botStatus, setBotStatus] = useState<Record<string, BotRuntimeStatus>>({});
+  const [liveEvents, setLiveEvents] = useState<EventNewPayload[]>([]);
+  const [wsStatus, setWsStatus] = useState<WsStatus>('idle');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [mobilePane, setMobilePane] = useState<'rooms' | 'chat' | 'members'>('rooms');
+
+  const socketRef = useRef<RoomSocket | null>(null);
+  const completedClearTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+
+  const activeRoom = useMemo(
+    () => rooms.find((r) => r.id === activeRoomId) ?? null,
+    [rooms, activeRoomId],
+  );
+
+  const refreshRooms = useCallback(async () => {
+    const { rooms: list } = await api.listRooms();
+    setRooms(list);
+    return list;
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function boot() {
+      try {
+        const list = await refreshRooms();
+        if (!cancelled && list.length && !activeRoomId) {
+          setActiveRoomId(list[0]!.id);
+        }
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to load rooms');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    void boot();
+    return () => {
+      cancelled = true;
+    };
+  }, [refreshRooms]);
+
+  useEffect(() => {
+    if (!activeRoomId) return;
+
+    setMessages([]);
+    setMembers([]);
+    setPresence({});
+    setBotStatus({});
+    setLiveEvents([]);
+    setError(null);
+
+    let cancelled = false;
+
+    async function openRoom(roomId: string) {
+      try {
+        await api.joinRoom(roomId);
+        const detail = await api.getRoom(roomId);
+        if (cancelled) return;
+        setMembers(detail.members);
+        const history = await api.listMessages(roomId, { limit: 50 });
+        if (cancelled) return;
+        // Server returns chronological (oldest → newest).
+        setMessages(history.messages);
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to open room');
+      }
+    }
+
+    void openRoom(activeRoomId);
+
+    const socket = new RoomSocket();
+    socketRef.current = socket;
+    socket.setHandlers({
+      onStatus: setWsStatus,
+      onRoomJoined: (payload) => {
+        if (payload.members) setMembers((prev) => mergeMembers(prev, payload.members!));
+        if (payload.history?.length) {
+          setMessages((prev) => mergeMessages(prev, payload.history!));
+        }
+        // Mark self online locally; presence.changed will update others.
+        if (user) {
+          setPresence((prev) => ({ ...prev, [user.id]: 'online' }));
+        }
+      },
+      onMessageNew: (payload) => {
+        setMessages((prev) => mergeMessages(prev, [payload.message]));
+        setMembers((prev) => mergeMembers(prev, [payload.message.sender]));
+      },
+      onEventNew: (payload) => {
+        setLiveEvents((prev) => {
+          const next = [...prev.filter((e) => e.actor.id !== payload.actor.id), payload];
+          return next.slice(-12);
+        });
+        setBotStatus((prev) => applyBotEvent(prev, payload));
+        setMembers((prev) => mergeMembers(prev, [payload.actor]));
+
+        if (payload.kind === 'completed' || payload.kind === 'failed') {
+          const existing = completedClearTimers.current.get(payload.actor.id);
+          if (existing) clearTimeout(existing);
+          const timer = setTimeout(() => {
+            setBotStatus((prev) => {
+              const copy = { ...prev };
+              const cur = copy[payload.actor.id];
+              if (cur && (cur.kind === 'completed' || cur.kind === 'failed')) {
+                delete copy[payload.actor.id];
+              }
+              return copy;
+            });
+            setLiveEvents((prev) =>
+              prev.filter(
+                (e) =>
+                  !(
+                    e.actor.id === payload.actor.id &&
+                    (e.kind === 'completed' || e.kind === 'failed')
+                  ),
+              ),
+            );
+            completedClearTimers.current.delete(payload.actor.id);
+          }, 4000);
+          completedClearTimers.current.set(payload.actor.id, timer);
+        }
+      },
+      onPresenceChanged: (payload) => {
+        setPresence((prev) => ({ ...prev, [payload.actor.id]: payload.status }));
+        setMembers((prev) => mergeMembers(prev, [payload.actor]));
+      },
+      onError: (message) => setError(message),
+    });
+    socket.connect(activeRoomId);
+
+    return () => {
+      cancelled = true;
+      socket.disconnect();
+      if (socketRef.current === socket) socketRef.current = null;
+      for (const t of completedClearTimers.current.values()) clearTimeout(t);
+      completedClearTimers.current.clear();
+    };
+  }, [activeRoomId, user]);
+
+  async function handleCreateRoom(name: string) {
+    const { room } = await api.createRoom(name);
+    await refreshRooms();
+    setActiveRoomId(room.id);
+    if (isNarrow) setMobilePane('chat');
+  }
+
+  async function handleSend(input: { text: string; mentions: MessageMention[] }) {
+    if (!activeRoomId) return;
+    // Prefer HTTP so history is durable even if WS hiccups; WS still delivers realtime.
+    const { message } = await api.sendMessage(activeRoomId, {
+      text: input.text,
+      ...(input.mentions.length ? { mentions: input.mentions } : {}),
+      clientMessageId: crypto.randomUUID(),
+    });
+    setMessages((prev) => mergeMessages(prev, [message]));
+  }
+
+  function selectRoom(roomId: string) {
+    setActiveRoomId(roomId);
+    if (isNarrow) setMobilePane('chat');
+  }
+
+  const wsLabel =
+    wsStatus === 'open'
+      ? 'Live'
+      : wsStatus === 'connecting'
+        ? 'Connecting…'
+        : wsStatus === 'error'
+          ? 'Connection error'
+          : 'Offline';
+
+  if (loading) {
+    return (
+      <Box sx={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>
+        <CircularProgress size={28} />
+      </Box>
+    );
+  }
+
+  const roomPane = (
+    <RoomList
+      rooms={rooms}
+      activeRoomId={activeRoomId}
+      onSelect={selectRoom}
+      onCreate={handleCreateRoom}
+      userLabel={user?.displayName ?? user?.username ?? ''}
+      onLogout={() => void logout()}
+    />
+  );
+
+  const chatPane = activeRoom ? (
+    <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+      {error ? (
+        <Alert severity="warning" onClose={() => setError(null)} sx={{ borderRadius: 0 }}>
+          {error}
+        </Alert>
+      ) : null}
+      <Box sx={{ flex: 1, minHeight: 0 }}>
+        <MessageTimeline
+          roomName={activeRoom.name}
+          messages={messages}
+          liveEvents={liveEvents}
+          wsLabel={wsLabel}
+        />
+      </Box>
+      <Composer members={members} disabled={!activeRoomId} onSend={handleSend} />
+    </Box>
+  ) : (
+    <Box sx={{ height: '100%', display: 'grid', placeItems: 'center', p: 3 }}>
+      <Typography color="text.secondary">Select or create a room to start chatting.</Typography>
+    </Box>
+  );
+
+  const memberPane = (
+    <MemberList members={members} presence={presence} botStatus={botStatus} />
+  );
+
+  if (isNarrow) {
+    return (
+      <Box sx={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
+        <Box
+          sx={{
+            display: 'flex',
+            borderBottom: '1px solid',
+            borderColor: 'divider',
+            bgcolor: 'background.paper',
+          }}
+        >
+          {(
+            [
+              ['rooms', 'Rooms'],
+              ['chat', 'Chat'],
+              ['members', 'Members'],
+            ] as const
+          ).map(([id, label]) => (
+            <Box
+              key={id}
+              component="button"
+              onClick={() => setMobilePane(id)}
+              sx={{
+                flex: 1,
+                py: 1.25,
+                border: 0,
+                bgcolor: mobilePane === id ? 'rgba(15,118,110,0.1)' : 'transparent',
+                color: mobilePane === id ? 'primary.dark' : 'text.secondary',
+                fontWeight: 600,
+                fontFamily: 'inherit',
+                cursor: 'pointer',
+              }}
+            >
+              {label}
+            </Box>
+          ))}
+        </Box>
+        <Box sx={{ flex: 1, minHeight: 0 }}>
+          {mobilePane === 'rooms' ? roomPane : null}
+          {mobilePane === 'chat' ? chatPane : null}
+          {mobilePane === 'members' ? memberPane : null}
+        </Box>
+      </Box>
+    );
+  }
+
+  return (
+    <Box
+      sx={{
+        height: '100vh',
+        display: 'grid',
+        gridTemplateColumns: '260px minmax(0, 1fr) 260px',
+        maxWidth: 1400,
+        mx: 'auto',
+        borderLeft: '1px solid',
+        borderRight: '1px solid',
+        borderColor: 'divider',
+        bgcolor: 'background.paper',
+        boxShadow: '0 18px 50px rgba(12,18,25,0.12)',
+      }}
+    >
+      {roomPane}
+      {chatPane}
+      {memberPane}
+    </Box>
+  );
+}

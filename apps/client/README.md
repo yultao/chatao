@@ -1,5 +1,30 @@
 # @chatao/client
 
-Placeholder for the React + Vite (+ MUI) chat UI.
+React + Vite + MUI chat UI for Chatao.
 
-Protocol v1 does not implement the client. See `docs/protocol-v1.md` and later MVP phases.
+Three-pane messenger: **rooms** · **timeline** · **members**, with structured `@mention` autocomplete and light bot status chrome from the runtime event stream (`thinking` / `running` / `completed`).
+
+## Run locally
+
+From the monorepo root (server must be up):
+
+```bash
+npm install
+npm run build -w @chatao/protocol
+npm run dev:server          # terminal 1 — http://127.0.0.1:8787
+npm run dev:client          # terminal 2 — http://127.0.0.1:5173
+```
+
+Vite proxies `/api` and `/ws` to the server (`CHATAO_SERVER_URL` overrides the default `http://127.0.0.1:8787`).
+
+Optional: start Echo in a third terminal after creating a bot token + room (see `apps/taobot`).
+
+## Auth
+
+Register / login against `/api/auth/*`. Session token is stored for Bearer + `?token=` WebSocket auth (cookie also set by the server).
+
+## Build
+
+```bash
+npm run build -w @chatao/client
+```

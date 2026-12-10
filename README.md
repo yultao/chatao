@@ -68,6 +68,16 @@ npm run smoke:sessions   # Echo lastSeen resume after restart
 npm run smoke:claude     # live if CLI present; else SKIP
 ```
 
+## Web UI (Phase 5)
+
+See [`apps/client`](apps/client). Rooms · message timeline · members · `@mention` autocomplete · bot status chrome from the event stream.
+
+```bash
+npm run build -w @chatao/protocol
+npm run dev:server       # terminal 1 — API + WS on :8787
+npm run dev:client       # terminal 2 — UI on :5173 (proxies /api and /ws)
+```
+
 ## Status
 
-MVP: Protocol v1 + Server + Taobot + Mention/collaboration + Runtime adapters/sessions. Next: client UI polish.
+MVP: Protocol v1 + Server + Taobot + Mention/collaboration + Runtime adapters/sessions + Web UI. Next: stability, tokens, SDK docs, Docker.

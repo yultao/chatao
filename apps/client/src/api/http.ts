@@ -1,0 +1,140 @@
+import type { ActorRef, MessageMention, RoomMessage } from '@chatao/protocol';
+import type { AuthResponse, BotListItem, PublicUser, Room } from './types';
+
+const TOKEN_KEY = 'chatao_session_token';
+
+export function getStoredToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+export function setStoredToken(token: string | null): void {
+  if (token) localStorage.setItem(TOKEN_KEY, token);
+  else localStorage.removeItem(TOKEN_KEY);
+}
+
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (!headers.has('Content-Type') && init.body) {
+    headers.set('Content-Type', 'application/json');
+  }
+  const token = getStoredToken();
+  if (token && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+
+  const res = await fetch(path, {
+    ...init,
+    headers,
+    credentials: 'include',
+  });
+
+  if (!res.ok) {
+    let code = 'error';
+    let message = res.statusText || 'Request failed';
+    try {
+      const body = (await res.json()) as { error?: string; message?: string };
+      if (body.error) code = body.error;
+      if (body.message) message = body.message;
+    } catch {
+      /* ignore */
+    }
+    throw new ApiError(res.status, code, message);
+  }
+
+  if (res.status === 204) return undefined as T;
+  return (await res.json()) as T;
+}
+
+export const api = {
+  register(input: {
+    username: string;
+    password: string;
+    displayName?: string;
+  }): Promise<AuthResponse> {
+    return request('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  login(input: { username: string; password: string }): Promise<AuthResponse> {
+    return request('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  logout(): Promise<{ ok: boolean }> {
+    return request('/api/auth/logout', { method: 'POST' });
+  },
+
+  me(): Promise<{ user: PublicUser }> {
+    return request('/api/auth/me');
+  },
+
+  listRooms(): Promise<{ rooms: Room[] }> {
+    return request('/api/rooms');
+  },
+
+  createRoom(name: string): Promise<{ room: Room }> {
+    return request('/api/rooms', {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    });
+  },
+
+  getRoom(roomId: string): Promise<{ room: Room; members: ActorRef[] }> {
+    return request(`/api/rooms/${encodeURIComponent(roomId)}`);
+  },
+
+  joinRoom(roomId: string): Promise<{ member: unknown; members: unknown }> {
+    return request(`/api/rooms/${encodeURIComponent(roomId)}/join`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  },
+
+  listMessages(
+    roomId: string,
+    opts?: { limit?: number; before?: string },
+  ): Promise<{ messages: RoomMessage[] }> {
+    const q = new URLSearchParams();
+    if (opts?.limit) q.set('limit', String(opts.limit));
+    if (opts?.before) q.set('before', opts.before);
+    const qs = q.toString();
+    return request(
+      `/api/rooms/${encodeURIComponent(roomId)}/messages${qs ? `?${qs}` : ''}`,
+    );
+  },
+
+  sendMessage(
+    roomId: string,
+    input: {
+      text: string;
+      mentions?: MessageMention[];
+      clientMessageId?: string;
+      correlationId?: string;
+      replyToMessageId?: string;
+    },
+  ): Promise<{ message: RoomMessage; replayed?: boolean }> {
+    return request(`/api/rooms/${encodeURIComponent(roomId)}/messages`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  listBots(): Promise<{ bots: BotListItem[] }> {
+    return request('/api/bots');
+  },
+};

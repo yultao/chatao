@@ -1,13 +1,33 @@
 {
   "name": "@chatao/client",
   "private": true,
-  "version": "0.0.0",
-  "description": "Chatao React + Vite chat UI (placeholder — not implemented in Protocol v1)",
+  "version": "0.1.0",
+  "description": "Chatao React + Vite + MUI chat UI",
+  "type": "module",
   "scripts": {
-    "dev": "echo \"@chatao/client is a placeholder; UI lands in a later phase\"",
-    "build": "echo \"@chatao/client placeholder — no build yet\""
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "typecheck": "tsc -b --pretty false",
+    "preview": "vite preview"
   },
   "dependencies": {
-    "@chatao/protocol": "*"
-  }
+    "@chatao/protocol": "*",
+    "@emotion/react": "^11.14.0",
+    "@emotion/styled": "^11.14.1",
+    "@mui/material": "^7.3.7",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.5",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "typescript": "~5.7.3",
+    "vite": "^8.4.0"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "UNLICENSED"
 }
