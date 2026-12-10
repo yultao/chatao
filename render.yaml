@@ -1,0 +1,54 @@
+# Chatao — Render Blueprint (Web Service + Static Site)
+# Docs: docs/deploy-render.md
+#
+# After first deploy, set sync:false env vars in the dashboard:
+#   server: CHATAO_CORS_ORIGINS = https://<client>.onrender.com
+#   client: VITE_CHATAO_API_URL = https://<server>.onrender.com  (then Rebuild)
+#
+# Free web services cannot attach a persistent disk — SQLite is ephemeral
+# (lost on spin-down / redeploy). Attach a disk on Starter+ (see deploy doc).
+
+services:
+  - type: web
+    name: chatao-server
+    runtime: node
+    plan: free
+    region: oregon
+    branch: main
+    buildCommand: npm ci && npm run build -w @chatao/protocol && npm run build -w @chatao/server
+    startCommand: npm run start -w @chatao/server
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: HOST
+        value: "0.0.0.0"
+      # PORT is injected by Render
+      - key: CHATAO_DB
+        value: /opt/render/project/src/apps/server/data/chatao.sqlite
+      - key: COOKIE_SECURE
+        value: "1"
+      - key: COOKIE_SAMESITE
+        value: none
+      - key: CHATAO_CORS_ORIGINS
+        sync: false
+
+  - type: web
+    name: chatao-web
+    runtime: static
+    region: oregon
+    branch: main
+    buildCommand: npm ci && npm run build -w @chatao/protocol && npm run build -w @chatao/client
+    staticPublishPath: apps/client/dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: VITE_CHATAO_API_URL
+        sync: false
+      # Optional override; if unset, client derives wss:// from VITE_CHATAO_API_URL
+      - key: VITE_CHATAO_WS_URL
+        sync: false

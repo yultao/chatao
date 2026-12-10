@@ -35,6 +35,12 @@ npm run dev:server       # :8787
 npm run dev:client       # :5173 (proxies /api + /ws)
 ```
 
+## Deploy (Render)
+
+Two services from `main`: **Web Service** (`apps/server`) + **Static Site** (`apps/client`).
+
+See [`docs/deploy-render.md`](docs/deploy-render.md) and [`render.yaml`](render.yaml).
+
 ## Docker
 
 ```bash

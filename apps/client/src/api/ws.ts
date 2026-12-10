@@ -8,6 +8,7 @@ import {
   type ProtocolMessage,
   type RoomJoinedPayload,
 } from '@chatao/protocol';
+import { wsOrigin } from '../config';
 import { getStoredToken } from './http';
 
 export type WsStatus = 'idle' | 'connecting' | 'open' | 'closed' | 'error';
@@ -22,8 +23,7 @@ export type RoomSocketHandlers = {
 };
 
 function wsUrl(token: string): string {
-  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${proto}//${window.location.host}/ws?token=${encodeURIComponent(token)}`;
+  return `${wsOrigin()}/ws?token=${encodeURIComponent(token)}`;
 }
 
 function makeClientEnvelope(

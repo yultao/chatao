@@ -1,4 +1,5 @@
 import type { ActorRef, MessageMention, RoomMessage } from '@chatao/protocol';
+import { apiUrl } from '../config';
 import type {
   AuthResponse,
   BotListItem,
@@ -41,7 +42,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers.set('Authorization', `Bearer ${token}`);
   }
 
-  const res = await fetch(path, {
+  const res = await fetch(apiUrl(path), {
     ...init,
     headers,
     credentials: 'include',

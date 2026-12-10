@@ -23,7 +23,16 @@ Optional: start Echo in a third terminal after creating a bot token + room (see 
 
 ## Auth
 
-Register / login against `/api/auth/*`. Session token is stored for Bearer + `?token=` WebSocket auth (cookie also set by the server).
+Register / login against `/api/auth/*`. Session token is stored for Bearer + `?token=` WebSocket auth (cookie also set by the server). Bearer is the production/cross-origin path (Render Static Site → API).
+
+## Production env (Static Site)
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `VITE_CHATAO_API_URL` | yes (hosted) | Absolute API origin, e.g. `https://chatao-server.onrender.com` |
+| `VITE_CHATAO_WS_URL` | no | Absolute WS origin, e.g. `wss://chatao-server.onrender.com` (derived from API URL if unset) |
+
+Baked in at `vite build` time. See [`docs/deploy-render.md`](../../docs/deploy-render.md).
 
 ## Build
 

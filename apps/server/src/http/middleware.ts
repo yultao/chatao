@@ -65,10 +65,14 @@ export function readSessionToken(req: Request): string | undefined {
 }
 
 export function setSessionCookie(res: Response, token: string): void {
+  // SameSite=None requires Secure. Cross-site Static Site → API cookies need both;
+  // the web client primarily uses Authorization: Bearer + WS ?token= (Render-safe).
+  const sameSite = config.cookieSameSite;
+  const secure = sameSite === 'none' ? true : config.cookieSecure;
   res.cookie(config.sessionCookie, token, {
     httpOnly: true,
-    sameSite: 'lax',
-    secure: config.cookieSecure,
+    sameSite,
+    secure,
     maxAge: config.sessionTtlMs,
     path: '/',
   });

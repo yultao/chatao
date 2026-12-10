@@ -1,13 +1,14 @@
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express from 'express';
+import { config } from '../config.js';
 import { buildApiRouter } from './routes.js';
 
 export function createApp() {
   const app = express();
   app.use(
     cors({
-      origin: true,
+      origin: config.corsOrigins,
       credentials: true,
     }),
   );
