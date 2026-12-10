@@ -33,7 +33,7 @@ See [`docs/protocol-v1.md`](docs/protocol-v1.md) and [`packages/protocol`](packa
 
 ## Quick start (one command)
 
-Install, build, create per-bot workdirs under `~/Taobots/taobot_<slug>/`, then start **server + client + the 3 English openai-stream bots**:
+Install, build, then start **server + client + the 3 English openai-stream bots**:
 
 ```bash
 npm run bootstrap:local
@@ -42,11 +42,11 @@ npm run bootstrap:local
 
 - UI: http://127.0.0.1:5173 — login `admin` / `1234`
 - Logs: `~/Taobots/logs/`
-- Each bot: `cwd` + `CHATAO_WORKDIR=$HOME/Taobots/taobot_<slug>` + `NOTES.md` standing duty (never shared)
+- Standing duty: `CHATAO_BOT_DESCRIPTION` only (no `NOTES.md` / workdir duty files)
 - English bots use `examples/openai-stream-bot` (defaults: Ollama `http://127.0.0.1:11434/v1` + `qwen3`; `OPENAI_MOCK=1` offline)
 - Ctrl-C stops everything
 
-Skip steps with `SKIP_INSTALL=1` / `SKIP_BUILD=1`. Override home with `TAOBOT_HOME=…`.
+Skip steps with `SKIP_INSTALL=1` / `SKIP_BUILD=1`. Override log home with `TAOBOT_HOME=…`.
 
 **OpenAI config:** edit `OPENAI_BASE_URL`, `OPENAI_MODEL`, and `OPENAI_API_KEY` at the top of `scripts/dev-up.sh` (exported to the openai-stream bots). Defaults stay Ollama `http://127.0.0.1:11434/v1` + `qwen3` (placeholder key `ollama`). Do **not** use `.env` / `openai.env` / `.env.local` for this. Set `OPENAI_MOCK=1` in the script (or the environment) for the offline mock stream.
 
@@ -99,15 +99,13 @@ Log in as `admin` / `1234`, open **English** (or rename it in Settings).
 
 ### Bot terminals (copy-paste)
 
-Tokens are fixed for local clone→run (no UI bot create required). Bots are already invited into `room_seed_english`; pin `CHATAO_ROOM_ID` when you want that room only. **Every bot must use its own workdir** — `$HOME/Taobots/taobot_<slug>` with a detailed `NOTES.md` (openai-stream loads it into the system prompt). Pass `OPENAI_*` from the top of `scripts/dev-up.sh` (or set `OPENAI_MOCK=1`).
+Tokens are fixed for local clone→run (no UI bot create required). Bots are already invited into `room_seed_english`; pin `CHATAO_ROOM_ID` when you want that room only. Standing duty is **`CHATAO_BOT_DESCRIPTION` only** (openai-stream does not read duty files). Pass `OPENAI_*` from the top of `scripts/dev-up.sh` (or set `OPENAI_MOCK=1`).
 
 #### English (`room_seed_english`) — openai-stream
 
 **Proof** (`bot_seed_proof`, corrector):
 
 ```bash
-mkdir -p "$HOME/Taobots/taobot_proof"
-# write a detailed NOTES.md standing duty (bootstrap does this for you)
 CHATAO_BOT_TOKEN=chtb_local_dev_proof_do_not_use_in_prod \
 CHATAO_BOT_NAME=Proof \
 CHATAO_BOT_ROLE=corrector \
@@ -115,14 +113,12 @@ CHATAO_BOT_DESCRIPTION='Direct edit / correct English: fix errors, explain mista
 CHATAO_ROOM_ID=room_seed_english \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
-CHATAO_WORKDIR="$HOME/Taobots/taobot_proof" \
 npm start -w @chatao/openai-stream-bot-example
 ```
 
 **Clip** (`bot_seed_clip`, condense):
 
 ```bash
-mkdir -p "$HOME/Taobots/taobot_clip"
 CHATAO_BOT_TOKEN=chtb_local_dev_clip_do_not_use_in_prod \
 CHATAO_BOT_NAME=Clip \
 CHATAO_BOT_ROLE=condense \
@@ -130,14 +126,12 @@ CHATAO_BOT_DESCRIPTION='Condense / shorten English while keeping the core meanin
 CHATAO_ROOM_ID=room_seed_english \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
-CHATAO_WORKDIR="$HOME/Taobots/taobot_clip" \
 npm start -w @chatao/openai-stream-bot-example
 ```
 
 **Bloom** (`bot_seed_bloom`, enrich):
 
 ```bash
-mkdir -p "$HOME/Taobots/taobot_bloom"
 CHATAO_BOT_TOKEN=chtb_local_dev_bloom_do_not_use_in_prod \
 CHATAO_BOT_NAME=Bloom \
 CHATAO_BOT_ROLE=enrich \
@@ -145,7 +139,6 @@ CHATAO_BOT_DESCRIPTION='Enrich / expand English with clearer detail while keepin
 CHATAO_ROOM_ID=room_seed_english \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
-CHATAO_WORKDIR="$HOME/Taobots/taobot_bloom" \
 npm start -w @chatao/openai-stream-bot-example
 ```
 
@@ -156,7 +149,6 @@ Other example bots (echo / Claude / Cursor) are not seeded; start them manually 
 CHATAO_BOT_TOKEN=chtb_… \
 CHATAO_BOT_NAME=echo \
 CHATAO_ROOM_ID=room_… \
-CHATAO_WORKDIR="$HOME/Taobots/taobot_echo" \
 npm start -w @chatao/echo-bot-example
 ```
 

@@ -18,7 +18,7 @@ type Props = {
   onClose: () => void;
 };
 
-/** Read-only bot detail — full duty/description (NOTES-level), matching room settings dialog shape. */
+/** Read-only bot detail — full duty/description, matching room settings dialog shape. */
 export function BotDetailDialog({ open, bot, onClose }: Props) {
   const name = bot?.displayName ?? bot?.id ?? 'Bot';
   const duty = bot?.description?.trim() || null;

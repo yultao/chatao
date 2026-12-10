@@ -92,8 +92,8 @@ npm run dev:server
 
 CHATAO_BOT_TOKEN=chtb_local_dev_proof_do_not_use_in_prod \
 CHATAO_BOT_NAME=Proof CHATAO_BOT_ROLE=corrector \
+CHATAO_BOT_DESCRIPTION='Direct edit / correct English: fix errors, explain mistakes, return corrected English' \
 CHATAO_ROOM_ID=room_seed_english \
-CHATAO_WORKDIR="$HOME/Taobots/taobot_proof" \
 npm start -w @chatao/openai-stream-bot-example
 
 # Echo / Claude / Cursor examples: mint a token in the UI (not seeded), then:

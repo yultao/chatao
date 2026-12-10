@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Local bootstrap: install, build, create per-bot workdirs under ~/Taobots/taobot_<slug>/,
-# then start server + client + the 3 English openai-stream bots (each with its own cwd + CHATAO_WORKDIR).
+# Local bootstrap: install, build, then start server + client + the 3 English
+# openai-stream bots. Duty comes from CHATAO_BOT_DESCRIPTION only (no NOTES.md).
 # Ctrl-C stops the whole process group.
 #
 # Usage (from repo root):
@@ -9,7 +9,7 @@
 #   ./scripts/dev-up.sh
 #
 # Env overrides:
-#   TAOBOT_HOME   workdirs + logs root (default: $HOME/Taobots)
+#   TAOBOT_HOME   logs root (default: $HOME/Taobots)
 #   CHATAO_URL    HTTP origin (default: http://127.0.0.1:8787)
 #   CHATAO_WS_URL WS origin  (default: ws://127.0.0.1:8787/ws)
 #   OPENAI_*      English openai-stream — edit the block below (not .env files)
@@ -46,7 +46,7 @@ PIDS=()
 # Seed room (English rewrite; rename in UI anytime)
 ROOM_ENGLISH=room_seed_english
 
-# Standing duties — also written into each bot’s NOTES.md and passed as CHATAO_BOT_DESCRIPTION.
+# Standing duties — passed as CHATAO_BOT_DESCRIPTION (openai-stream system prompt).
 PROOF_ROLE=corrector
 PROOF_DESC='Direct edit / correct English. On every human (non-bot) room message that contains English text (or English mixed with errors), treat that text as the draft to fix. Fix grammar, spelling, punctuation, articles, verb tense/agreement, word choice, and awkward phrasing. Preserve the author’s meaning, facts, names, numbers, and intended tone unless a wording change is required for correctness. Reply in this exact shape: (1) Corrected — the full corrected English only; (2) Mistakes — a short bullet list of what was wrong in the original (quote the bad bit → say the fix); (3) Notes — only if something was ambiguous. Do not paraphrase for style, do not shorten, do not expand, and do not ask what to do — always correct. Runtime skips peer bot messages unless you are @mentioned or continuity addresses you.'
 
@@ -83,21 +83,14 @@ maybe_fallback_openai_mock() {
   log "      Start Ollama (or set OPENAI_BASE_URL / OPENAI_API_KEY for real OpenAI) to use a live model."
 }
 
-mkdir -p "$TAOBOT_HOME"
-
-# Map seed bot id → workdir folder under $TAOBOT_HOME.
-# Strip bot_seed_, then ensure the name starts with taobot_ (e.g. bot_seed_proof → taobot_proof).
-bot_workdir_slug() {
+# Log name for a seed bot id (bot_seed_proof → taobot_proof).
+bot_log_slug() {
   local bot_id="$1"
   local slug="${bot_id#bot_seed_}"
   if [[ "$slug" != taobot_* ]]; then
     slug="taobot_${slug}"
   fi
   printf '%s' "$slug"
-}
-
-bot_workdir() {
-  printf '%s/%s' "$TAOBOT_HOME" "$(bot_workdir_slug "$1")"
 }
 
 cleanup() {
@@ -119,16 +112,15 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-# Run a command with an explicit cwd. Logs to ~/Taobots/logs/<name>.log
+# Run a command from repo root. Logs to ~/Taobots/logs/<name>.log
 start_bg() {
   local name="$1"
-  local cwd="$2"
-  shift 2
+  shift
   local logfile="$LOG_DIR/${name}.log"
-  mkdir -p "$cwd"
-  log "start $name (cwd=$cwd) → $logfile"
+  mkdir -p "$LOG_DIR"
+  log "start $name → $logfile"
   (
-    cd "$cwd"
+    cd "$ROOT"
     "$@" >"$logfile" 2>&1
   ) &
   PIDS+=("$!")
@@ -149,44 +141,6 @@ wait_health() {
   log "server healthy"
 }
 
-# Each bot gets ~/Taobots/taobot_<slug>/NOTES.md with its standing duty.
-# openai-stream bots load NOTES.md (or CLAUDE.md) from CHATAO_WORKDIR into the system prompt.
-prepare_bot_workdir() {
-  local bot_id="$1"
-  local title="$2"
-  local role="$3"
-  local duty="$4"
-  local slug
-  slug="$(bot_workdir_slug "$bot_id")"
-  local dir
-  dir="$(bot_workdir "$bot_id")"
-  mkdir -p "$dir"
-  cat >"$dir/NOTES.md" <<EOF
-# ${title}
-
-Bot id: \`${bot_id}\`
-Role: \`${role}\`
-Workdir: \`\$HOME/Taobots/${slug}/\`
-Room: \`${ROOM_ENGLISH}\` (English rewrite; \`autoActPolicy=open\`, \`autoActContinuity=true\`)
-
-## Standing duty
-
-You already know your job. Do **not** ask the user to explain it.
-
-${duty}
-
-## Operating rules
-
-- Only human (non-bot) messages are the English draft to transform.
-- Perform **only** your duty (${role}); do not impersonate peer bots.
-- Room policy is \`open\`: reply to humans without an @mention. Peer bot messages are skipped unless you are @mentioned or continuity addresses you.
-- Prefer a direct public reply in the shape your duty specifies.
-- Do not invent collaborators. Only @mention a peer if the user explicitly asks.
-
-Local Chatao seed workdir for this bot only. Do not reuse across bots.
-EOF
-}
-
 if [[ "${SKIP_INSTALL:-0}" != "1" ]]; then
   log "npm install"
   npm install
@@ -205,27 +159,20 @@ mkdir -p "$LOG_DIR"
 
 maybe_fallback_openai_mock
 
-# —— Prepare one workdir per seeded bot id ——
-prepare_bot_workdir bot_seed_proof "Proof" "$PROOF_ROLE" "$PROOF_DESC"
-prepare_bot_workdir bot_seed_clip "Clip" "$CLIP_ROLE" "$CLIP_DESC"
-prepare_bot_workdir bot_seed_bloom "Bloom" "$BLOOM_ROLE" "$BLOOM_DESC"
-
-log "per-bot workdirs under $TAOBOT_HOME/taobot_<slug>/"
-find "$TAOBOT_HOME" -mindepth 2 -maxdepth 2 -type f -name 'NOTES.md' | sort | sed 's/^/  /'
 log "logs → $LOG_DIR"
 log "OpenAI → base=$OPENAI_BASE_URL model=$OPENAI_MODEL mock=${OPENAI_MOCK:-0}"
 
-start_bg server "$ROOT" npm run dev:server
+start_bg server npm run dev:server
 wait_health
-start_bg client "$ROOT" npm run dev:client
+start_bg client npm run dev:client
 
 # English rewrite: openai-stream (OPENAI_* from editable vars at top of this script).
+# Duty = CHATAO_BOT_DESCRIPTION only (no workdir / NOTES.md).
 start_openai() {
   local bot_id="$1" token="$2" name="$3" role="$4" description="$5" room_id="$6"
-  local slug workdir
-  slug="$(bot_workdir_slug "$bot_id")"
-  workdir="$(bot_workdir "$bot_id")"
-  start_bg "$slug" "$workdir" \
+  local slug
+  slug="$(bot_log_slug "$bot_id")"
+  start_bg "$slug" \
     env \
     CHATAO_BOT_TOKEN="$token" \
     CHATAO_BOT_NAME="$name" \
@@ -235,7 +182,6 @@ start_openai() {
     CHATAO_ROOM_ID="$room_id" \
     CHATAO_URL="$CHATAO_URL" \
     CHATAO_WS_URL="$CHATAO_WS_URL" \
-    CHATAO_WORKDIR="$workdir" \
     ${CHATAO_AUTO_ACT:+CHATAO_AUTO_ACT="$CHATAO_AUTO_ACT"} \
     OPENAI_BASE_URL="$OPENAI_BASE_URL" \
     OPENAI_MODEL="$OPENAI_MODEL" \
@@ -269,13 +215,12 @@ cat <<EOF
   API:      $CHATAO_URL
   Room:     English ($ROOM_ENGLISH) — autoActPolicy=open, autoActContinuity=true
   Bots:     Proof (correct) | Clip (condense) | Bloom (enrich)
-  Workdirs: $TAOBOT_HOME/taobot_{proof,clip,bloom}/NOTES.md
+  Duty:     CHATAO_BOT_DESCRIPTION only (no NOTES.md / workdir duty files)
   Logs:     $LOG_DIR/<taobot_<slug>|server|client>.log
   OpenAI:   ${OPENAI_BASE_URL} model ${OPENAI_MODEL} mock=${OPENAI_MOCK:-0}
             (edit OPENAI_* at top of scripts/dev-up.sh; unreachable local Ollama → OPENAI_MOCK=1)
   Reset:    rm -f apps/server/data/chatao.sqlite   # then re-run bootstrap
 
-Each bot process runs with cwd + CHATAO_WORKDIR = \$HOME/Taobots/taobot_<slug>.
 Ctrl-C stops server, client, and all bots.
 
 EOF

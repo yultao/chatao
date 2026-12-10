@@ -43,7 +43,7 @@ chtb_local_dev_clip_do_not_use_in_prod
 chtb_local_dev_bloom_do_not_use_in_prod
 ```
 
-One-command local start: `npm run bootstrap:local` (see root README). Copy-paste bot commands use `CHATAO_ROOM_ID=room_seed_english` + per-bot `CHATAO_WORKDIR=$HOME/Taobots/taobot_<slug>` with a detailed `NOTES.md`.
+One-command local start: `npm run bootstrap:local` (see root README). Copy-paste bot commands use `CHATAO_ROOM_ID=room_seed_english` + `CHATAO_BOT_DESCRIPTION` for standing duty (no `NOTES.md` / workdir duty files).
 
 **Reset after catalog changes:** wipe the SQLite file so guest + old rooms/bots disappear:
 
