@@ -2,6 +2,7 @@
  * Idempotent local-dev seed: users, public rooms, TaoBots + tokens.
  * Disabled with CHATAO_SEED=0 (Render sets this). See seed/defaults.ts.
  */
+import type { RoomAutoActPolicy } from '@chatao/protocol';
 import { createHash } from 'node:crypto';
 import { getDb } from '../db/index.js';
 import { deleteBot, getBotById, getBotTokenById } from '../repos/bots.js';
@@ -118,21 +119,44 @@ function ensureBot(spec: {
 }
 
 function ensurePublicRoom(
-  room: { id: string; name: string; visibility: 'public' | 'private' },
+  room: {
+    id: string;
+    name: string;
+    visibility: 'public' | 'private';
+    autoActPolicy: RoomAutoActPolicy;
+    autoActContinuity: boolean;
+  },
   createdBy: string,
 ): void {
   const existing = getRoomById(room.id);
+  const continuity = room.autoActContinuity ? 1 : 0;
   if (!existing) {
     getDb()
       .prepare(
-        `INSERT INTO rooms (id, name, visibility, created_by, created_at)
-         VALUES (?, ?, ?, ?, ?)`,
+        `INSERT INTO rooms (
+           id, name, visibility, auto_act_policy, auto_act_continuity, created_by, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(room.id, room.name, room.visibility, createdBy, nowIso());
+      .run(
+        room.id,
+        room.name,
+        room.visibility,
+        room.autoActPolicy,
+        continuity,
+        createdBy,
+        nowIso(),
+      );
   } else {
     getDb()
-      .prepare(`UPDATE rooms SET name = ?, visibility = ? WHERE id = ?`)
-      .run(room.name, room.visibility, room.id);
+      .prepare(
+        `UPDATE rooms
+         SET name = ?,
+             visibility = ?,
+             auto_act_policy = ?,
+             auto_act_continuity = ?
+         WHERE id = ?`,
+      )
+      .run(room.name, room.visibility, room.autoActPolicy, continuity, room.id);
   }
 }
 
@@ -145,7 +169,7 @@ function ensureMember(
   addRoomMember({ roomId, actorId, actorKind, displayName });
 }
 
-/** Drop prior inbox-* / Dev Team seed rows when upgrading an existing local DB. */
+/** Drop prior seed rooms/bots when upgrading an existing local DB. */
 function retireLegacySeedCatalog(): void {
   for (const botId of RETIRED_SEED_BOT_IDS) {
     if (getBotById(botId)) {
@@ -167,7 +191,6 @@ export function seedLocalDev(): void {
   }
 
   ensureUser(SEED_USERS.admin);
-  ensureUser(SEED_USERS.guest);
 
   const admin = getUserById(SEED_USERS.admin.id) ?? getUserByUsername(SEED_USERS.admin.username);
   if (!admin) {
@@ -176,7 +199,6 @@ export function seedLocalDev(): void {
 
   retireLegacySeedCatalog();
 
-  const guest = getUserById(SEED_USERS.guest.id) ?? getUserByUsername(SEED_USERS.guest.username);
   const rooms = Object.values(SEED_PUBLIC_ROOMS);
   const bots = Object.values(SEED_BOTS);
 
@@ -190,9 +212,6 @@ export function seedLocalDev(): void {
 
   for (const room of rooms) {
     ensureMember(room.id, admin.id, 'user', admin.display_name);
-    if (guest) {
-      ensureMember(room.id, guest.id, 'user', guest.display_name);
-    }
   }
 
   for (const bot of bots) {
@@ -203,8 +222,8 @@ export function seedLocalDev(): void {
   }
 
   console.log(
-    `[chatao-server] local-dev seed ready: users admin/guest (pw ${SEED_USERS.admin.password}), ` +
-      `rooms ${rooms.map((r) => `${r.name}=${r.id}`).join(', ')}, bots ${bots.map((b) => b.name).join(', ')} ` +
-      `— tokens in README (not for production)`,
+    `[chatao-server] local-dev seed ready: user admin (pw ${SEED_USERS.admin.password}), ` +
+      `rooms ${rooms.map((r) => `${r.name}=${r.id} policy=${r.autoActPolicy}`).join(', ')}, ` +
+      `bots ${bots.map((b) => b.name).join(', ')} — tokens in README (not for production)`,
   );
 }

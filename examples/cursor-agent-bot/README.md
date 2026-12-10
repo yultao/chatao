@@ -14,9 +14,9 @@ Uses `@chatao/sdk` only — no server changes required.
 
 | Variable | Required | Notes |
 | --- | --- | --- |
-| `CHATAO_BOT_TOKEN` | yes | Local seed: `chtb_local_dev_cursor_do_not_use_in_prod` |
-| `CHATAO_BOT_NAME` | no | Local seed: `taobot-cursor-1` |
-| `CHATAO_ROOM_ID` | no | Optional; seed invites this bot into Lobby |
+| `CHATAO_BOT_TOKEN` | yes | Mint via UI / `POST /api/bots` (Cursor is not in the minimal seed) |
+| `CHATAO_BOT_NAME` | no | Display name |
+| `CHATAO_ROOM_ID` | no | Optional; durable invite memberships are auto-joined |
 | `CHATAO_WS_URL` | no | Default `ws://127.0.0.1:8787/ws` |
 | `CHATAO_URL` | no | HTTP origin (derived from WS URL if unset) |
 | `CURSOR_AGENT_BIN` | no | Override binary; else `agent` then `cursor-agent` on `PATH` |
@@ -33,15 +33,18 @@ Uses `@chatao/sdk` only — no server changes required.
 
 Auth is whatever the Cursor CLI already uses (`agent login` / `CURSOR_API_KEY`); this example does not invent credentials.
 
-## Run (local seed)
+## Run (local)
+
+Cursor is **not** in the minimal local seed. Mint a bot token in the UI, invite it into a room, then:
 
 ```bash
 # terminal 1
 npm run dev:server
 
-# terminal 2 — uses seeded taobot-cursor-1 (no UI create)
-CHATAO_BOT_TOKEN=chtb_local_dev_cursor_do_not_use_in_prod \
-CHATAO_BOT_NAME=taobot-cursor-1 \
+# terminal 2
+CHATAO_BOT_TOKEN=chtb_… \
+CHATAO_BOT_NAME=cursor \
+CHATAO_ROOM_ID=room_seed_english \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 CURSOR_WORKDIR=. \

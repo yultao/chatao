@@ -29,46 +29,30 @@ Unless `CHATAO_SEED=0`, boot ensures:
 
 | Kind | Id / name | Notes |
 | --- | --- | --- |
-| Users | `admin`, `guest` | password `1234`; members of all seed rooms |
-| Room | `room_seed_public_lobby` (`Lobby`) | `visibility=public` |
-| Room | `room_seed_signal` (`Signal Desk`) | intake / translate-CN / reply / risk |
-| Room | `room_seed_forge` (`Forge`) | architect / implement / review / test |
-| Room | `room_seed_redink` (`Red Ink`) | reader / critic / questioner / fact-check |
-| Room | `room_seed_glass` (`Glass`) | English rewrite variants |
-| Bots | `taobot-echo`, `taobot-claude-1`, `taobot-cursor-1` | members of Lobby |
-| Bots | `Scout`, `Polyglot`, `Quill`, `Sentinel` | members of Signal Desk |
-| Bots | `Compass`, `Anvil`, `Lens`, `Probe` | members of Forge |
-| Bots | `Atlas`, `Needle`, `Interrogator`, `Verifier` | members of Red Ink |
-| Bots | `Proof`, `Alias`, `Starch`, `Soft`, `Bloom`, `Clip`, `Prism` | members of Glass (openai-stream) |
+| User | `admin` | password `1234` |
+| Room | `room_seed_english` (`English`) | `visibility=public`, `autoActPolicy=open`, `autoActContinuity=true` |
+| Bot | `Proof` (`bot_seed_proof`) | corrector — direct edit / fix + explain |
+| Bot | `Clip` (`bot_seed_clip`) | condense — shorten |
+| Bot | `Bloom` (`bot_seed_bloom`) | enrich — expand |
 
 Deterministic bot tokens (local-only — **do not use in production**):
 
 ```text
-chtb_local_dev_echo_do_not_use_in_prod
-chtb_local_dev_claude_do_not_use_in_prod
-chtb_local_dev_cursor_do_not_use_in_prod
-chtb_local_dev_scout_do_not_use_in_prod
-chtb_local_dev_polyglot_do_not_use_in_prod
-chtb_local_dev_quill_do_not_use_in_prod
-chtb_local_dev_sentinel_do_not_use_in_prod
-chtb_local_dev_compass_do_not_use_in_prod
-chtb_local_dev_anvil_do_not_use_in_prod
-chtb_local_dev_lens_do_not_use_in_prod
-chtb_local_dev_probe_do_not_use_in_prod
-chtb_local_dev_atlas_do_not_use_in_prod
-chtb_local_dev_needle_do_not_use_in_prod
-chtb_local_dev_interrogator_do_not_use_in_prod
-chtb_local_dev_verifier_do_not_use_in_prod
 chtb_local_dev_proof_do_not_use_in_prod
-chtb_local_dev_alias_do_not_use_in_prod
-chtb_local_dev_starch_do_not_use_in_prod
-chtb_local_dev_soft_do_not_use_in_prod
-chtb_local_dev_bloom_do_not_use_in_prod
 chtb_local_dev_clip_do_not_use_in_prod
-chtb_local_dev_prism_do_not_use_in_prod
+chtb_local_dev_bloom_do_not_use_in_prod
 ```
 
-One-command local start: `npm run bootstrap:local` (see root README). Copy-paste bot commands use `CHATAO_ROOM_ID` + per-bot `CHATAO_WORKDIR=$HOME/Taobots/taobot_<slug>`. After renaming from the old `inbox-*` / `dev-*` catalog, wipe `apps/server/data/chatao.sqlite` (or use a fresh `CHATAO_DB`). Rooms have a `visibility` column (`public` | `private`); private ACL is a stub (membership required to join).
+One-command local start: `npm run bootstrap:local` (see root README). Copy-paste bot commands use `CHATAO_ROOM_ID=room_seed_english` + per-bot `CHATAO_WORKDIR=$HOME/Taobots/taobot_<slug>` with a detailed `NOTES.md`.
+
+**Reset after catalog changes:** wipe the SQLite file so guest + old rooms/bots disappear:
+
+```bash
+rm -f apps/server/data/chatao.sqlite
+# or: CHATAO_DB=/tmp/chatao-fresh.sqlite npm run dev:server
+```
+
+Boot also deletes retired seed room/bot ids when present, but a clean wipe is the reliable reset path. Rooms have a `visibility` column (`public` | `private`); private ACL is a stub (membership required to join).
 
 Production (Render): set `CHATAO_SEED=0`, `CHATAO_CORS_ORIGINS` to the Static Site origin, `COOKIE_SECURE=1`, and preferably `COOKIE_SAMESITE=none`. Clients should use Bearer `sessionToken` cross-origin. Deploy guide: [`docs/deploy-render.md`](../../docs/deploy-render.md).
 

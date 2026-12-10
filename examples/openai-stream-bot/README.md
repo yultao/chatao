@@ -2,23 +2,29 @@
 
 Third-party bot that streams an OpenAI-compatible Chat Completions response into Chatao:
 
-1. `@mention` → auto-act
+1. Auto-act (structured `@mention`, room `autoActPolicy=open`, or continuity) → start a turn
 2. `event.publish` `thinking`, then incremental `status` frames with `data.stream` / `data.text` (Runtime Event stream — not chat history)
 3. One durable `message.send` with the full reply
+
+Standing duty: prefers `NOTES.md` / `CLAUDE.md` under `CHATAO_WORKDIR`, else `CHATAO_BOT_DESCRIPTION`, as the primary system instruction.
 
 Uses `@chatao/sdk` only — no server changes required.
 
 Defaults target **local Ollama** (`http://127.0.0.1:11434/v1`, model `qwen3`). Set `OPENAI_MOCK=1` for an offline mock stream.
 
+Local seed bots: `Proof` / `Clip` / `Bloom` in `room_seed_english` (see root README + `scripts/dev-up.sh`).
+
 ## Env
 
 | Variable | Required | Notes |
 | --- | --- | --- |
-| `CHATAO_BOT_TOKEN` | yes | `chtb_…` |
+| `CHATAO_BOT_TOKEN` | yes | Local seed e.g. `chtb_local_dev_proof_do_not_use_in_prod` |
 | `CHATAO_ROOM_ID` | no | Optional; durable invite memberships are auto-joined via `GET /api/bots/me/rooms` |
 | `CHATAO_WS_URL` | no | Default `ws://127.0.0.1:8787/ws` |
 | `CHATAO_URL` | no | HTTP origin (derived from WS URL if unset) |
+| `CHATAO_WORKDIR` | no | Load `NOTES.md` / `CLAUDE.md` duty text into the system prompt |
 | `CHATAO_BOT_NAME` | no | Default `OpenAiStream` |
+| `CHATAO_BOT_ROLE` / `CHATAO_BOT_DESCRIPTION` | no | Profile + duty fallback |
 | `OPENAI_API_KEY` | no | Env overrides. With default Ollama base, absent key → placeholder `ollama` (live). Non-Ollama bases need a real key or mock. |
 | `OPENAI_BASE_URL` | no | Default `http://127.0.0.1:11434/v1` (Ollama OpenAI-compatible) |
 | `OPENAI_MODEL` | no | Default `qwen3` |
@@ -27,15 +33,20 @@ Defaults target **local Ollama** (`http://127.0.0.1:11434/v1`, model `qwen3`). S
 ## Run (local)
 
 ```bash
-# terminal 1
-npm run dev:server
+# easiest: npm run bootstrap:local  (server + client + Proof/Clip/Bloom)
 
-# terminal 2 — provision a bot (UI or POST /api/bots), invite it into a room, then:
-# (Ollama defaults: base http://127.0.0.1:11434/v1, model qwen3)
-CHATAO_BOT_TOKEN=chtb_… npm start -w @chatao/openai-stream-bot-example
+# or manual:
+npm run dev:server   # terminal 1 — wipe apps/server/data/chatao.sqlite first after seed changes
+CHATAO_BOT_TOKEN=chtb_local_dev_proof_do_not_use_in_prod \
+CHATAO_BOT_NAME=Proof \
+CHATAO_BOT_ROLE=corrector \
+CHATAO_ROOM_ID=room_seed_english \
+CHATAO_WORKDIR="$HOME/Taobots/taobot_proof" \
+npm start -w @chatao/openai-stream-bot-example
 
 # offline mock instead of Ollama:
-CHATAO_BOT_TOKEN=chtb_… OPENAI_MOCK=1 npm start -w @chatao/openai-stream-bot-example
+OPENAI_MOCK=1 CHATAO_BOT_TOKEN=chtb_local_dev_proof_do_not_use_in_prod \
+  npm start -w @chatao/openai-stream-bot-example
 ```
 
 Against a Render deployment (or any remote OpenAI-compatible API):

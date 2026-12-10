@@ -84,29 +84,26 @@ TaoBot: `CHATAO_BOT_ROLE` still selects the handler (`echo|relay|agentao|claude`
 
 ## 6. Run the example
 
-Local-dev seed (default on server boot) provisions `taobot-echo` / `taobot-claude-1` / `taobot-cursor-1` + Lobby membership — no UI create required. **Seed tokens are local-only; never use them in production.**
+Local-dev seed (default on server boot) provisions `admin` + English room (`room_seed_english`, `autoActPolicy=open`) + openai-stream bots `Proof` / `Clip` / `Bloom`. **Seed tokens are local-only; never use them in production.** Wipe `apps/server/data/chatao.sqlite` after catalog changes.
 
 ```bash
 npm run build -w @chatao/protocol -w @chatao/sdk
 npm run dev:server
 
-CHATAO_BOT_TOKEN=chtb_local_dev_echo_do_not_use_in_prod \
-CHATAO_BOT_NAME=taobot-echo npm start -w @chatao/echo-bot-example
+CHATAO_BOT_TOKEN=chtb_local_dev_proof_do_not_use_in_prod \
+CHATAO_BOT_NAME=Proof CHATAO_BOT_ROLE=corrector \
+CHATAO_ROOM_ID=room_seed_english \
+CHATAO_WORKDIR="$HOME/Taobots/taobot_proof" \
+npm start -w @chatao/openai-stream-bot-example
 
-CHATAO_BOT_TOKEN=chtb_local_dev_claude_do_not_use_in_prod \
-CHATAO_BOT_NAME=taobot-claude-1 npm start -w @chatao/claude-code-bot-example
-
-CHATAO_BOT_TOKEN=chtb_local_dev_cursor_do_not_use_in_prod \
-CHATAO_BOT_NAME=taobot-cursor-1 CURSOR_WORKDIR=. CURSOR_FORCE=1 \
-npm start -w @chatao/cursor-agent-bot-example
-
-# OpenAI streaming example still needs a UI-minted token (not seeded):
-CHATAO_BOT_TOKEN=chtb_… npm start -w @chatao/openai-stream-bot-example
+# Echo / Claude / Cursor examples: mint a token in the UI (not seeded), then:
+CHATAO_BOT_TOKEN=chtb_… CHATAO_BOT_NAME=echo \
+CHATAO_ROOM_ID=room_seed_english npm start -w @chatao/echo-bot-example
 ```
 
-Or use the in-repo host:
+Or use the in-repo host with a UI-minted token:
 
 ```bash
-CHATAO_BOT_TOKEN=chtb_local_dev_echo_do_not_use_in_prod \
-CHATAO_BOT_NAME=taobot-echo CHATAO_BOT_ROLE=echo npm run dev:taobot
+CHATAO_BOT_TOKEN=chtb_… \
+CHATAO_BOT_NAME=echo CHATAO_BOT_ROLE=echo npm run dev:taobot
 ```

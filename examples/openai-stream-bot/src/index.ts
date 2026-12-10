@@ -1,15 +1,22 @@
 /**
  * OpenAI streaming bot — Protocol via @chatao/sdk only.
  *
- * On @mention: stream Chat Completions (stream: true), publish incremental
- * Runtime Events (`thinking` / `status` with stream data), then one durable
- * `message.send` of the full reply.
+ * On auto-act (mention / room open / continuity): stream Chat Completions
+ * (stream: true), publish incremental Runtime Events (`thinking` / `status`
+ * with stream data), then one durable `message.send` of the full reply.
+ *
+ * Standing duty comes from (first match wins):
+ *   1. NOTES.md or CLAUDE.md under CHATAO_WORKDIR
+ *   2. CHATAO_BOT_DESCRIPTION
+ * That text is the primary system instruction so the model does not need the
+ * user to re-explain the job each turn.
  *
  * Env:
  *   CHATAO_BOT_TOKEN  (required)
  *   CHATAO_ROOM_ID    (optional — durable invite memberships are auto-joined)
  *   CHATAO_WS_URL     (optional, default ws://127.0.0.1:8787/ws)
  *   CHATAO_URL        (optional — HTTP origin; derived from WS URL if unset)
+ *   CHATAO_WORKDIR    (optional — load NOTES.md / CLAUDE.md duty text)
  *   CHATAO_BOT_NAME   (optional, default OpenAiStream)
  *   CHATAO_BOT_ROLE   (optional, default openai-stream)
  *   CHATAO_BOT_DESCRIPTION (optional)
@@ -20,6 +27,8 @@
  *   OPENAI_MOCK=1     (force offline mock; overrides live Ollama/OpenAI)
  *   CHATAO_BOT_AUTO_ACT / CHATAO_AUTO_ACT (optional: mention|always|never — default mention + continuity)
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { MessageNewPayload } from '@chatao/protocol';
 import {
   ChataoBot,
@@ -43,9 +52,24 @@ function parseCapabilities(raw: string | undefined, fallback: string[]): string[
     .filter(Boolean);
 }
 
+/** Prefer workdir NOTES.md / CLAUDE.md so seed bots carry a standing duty. */
+function loadDutyFromWorkdir(workdir: string | undefined): string | undefined {
+  if (!workdir?.trim()) return undefined;
+  for (const name of ['NOTES.md', 'CLAUDE.md'] as const) {
+    try {
+      const text = readFileSync(join(workdir, name), 'utf8').trim();
+      if (text) return text;
+    } catch {
+      // missing file — try next
+    }
+  }
+  return undefined;
+}
+
 const wsUrl =
   process.env.CHATAO_WS_URL?.replace(/\/$/, '') ?? 'ws://127.0.0.1:8787/ws';
 const httpUrl = process.env.CHATAO_URL?.replace(/\/$/, '');
+const workdir = process.env.CHATAO_WORKDIR?.trim() || undefined;
 const botToken = requireEnv('CHATAO_BOT_TOKEN');
 const roomId = process.env.CHATAO_ROOM_ID?.trim() || undefined;
 const botName = process.env.CHATAO_BOT_NAME?.trim() || 'OpenAiStream';
@@ -53,6 +77,7 @@ const botRole = process.env.CHATAO_BOT_ROLE?.trim() || 'openai-stream';
 const botDescription =
   process.env.CHATAO_BOT_DESCRIPTION?.trim() ||
   'OpenAI streaming bot — answers with Chat Completions; may @mention peer bots from the room roster';
+const dutyText = loadDutyFromWorkdir(workdir) ?? botDescription;
 const capabilities = parseCapabilities(process.env.CHATAO_BOT_CAPABILITIES, [
   'openai',
   'stream',
@@ -122,7 +147,14 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     let lastPublishAt = 0;
     let lastPublishedLen = 0;
 
-    const systemPrompt = bot.buildRoomCollaborationPrompt(message.roomId);
+    const systemPrompt = bot.buildRoomCollaborationPrompt(message.roomId, {
+      instruction: [
+        `You are ${botName} (role: ${botRole}) in a Chatao room.`,
+        dutyText,
+        'Apply your standing duty to the latest message text.',
+        'Do not ask the user to explain your job — perform it and reply with the result.',
+      ].join('\n\n'),
+    });
 
     for await (const chunk of completionStream({
       userText: message.text,
@@ -205,5 +237,5 @@ if (rooms.length === 0) {
   );
 }
 console.log(
-  `[openai-stream-bot] online as ${bot.getDisplayName()} (${bot.getBotId()}) role=${bot.getBotRole()} mode=${mode} model=${model} rooms=${rooms.join(',') || '(none)'}`,
+  `[openai-stream-bot] online as ${bot.getDisplayName()} (${bot.getBotId()}) role=${bot.getBotRole()} mode=${mode} model=${model} rooms=${rooms.join(',') || '(none)'} dutyChars=${dutyText.length} workdir=${workdir ?? '(none)'}`,
 );
