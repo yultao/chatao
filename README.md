@@ -14,7 +14,8 @@ chatao/
 │   ├── protocol/        # @chatao/protocol — language-agnostic wire contract
 │   └── sdk/             # @chatao/sdk — third-party bot helpers
 ├── examples/
-│   └── echo-bot/        # Minimal SDK-only Echo
+│   ├── echo-bot/             # Minimal SDK-only Echo
+│   └── openai-stream-bot/    # OpenAI streaming Completions via SDK
 ├── docs/
 ├── docker-compose.yml
 └── package.json
@@ -57,11 +58,13 @@ Details: [`docs/stability-phase6.md`](docs/stability-phase6.md).
 
 - SDK guide: [`docs/sdk.md`](docs/sdk.md)
 - Minimal example: [`examples/echo-bot`](examples/echo-bot)
+- OpenAI stream example: [`examples/openai-stream-bot`](examples/openai-stream-bot)
 - Full host: [`apps/taobot`](apps/taobot)
 
 ```bash
-# after provisioning CHATAO_BOT_TOKEN + CHATAO_ROOM_ID
+# after provisioning CHATAO_BOT_TOKEN (invite bot into a room; ROOM_ID optional)
 npm start -w @chatao/echo-bot-example
+CHATAO_BOT_TOKEN=chtb_… npm start -w @chatao/openai-stream-bot-example
 # or
 CHATAO_BOT_ROLE=echo npm run dev:taobot
 ```
@@ -72,6 +75,7 @@ CHATAO_BOT_ROLE=echo npm run dev:taobot
 npm run smoke            # realtime two-client
 npm run smoke:phase6     # tokens, permissions, idempotency ACK
 npm run smoke:echo
+npm run smoke:openai-stream
 npm run smoke:collab
 npm run smoke:sessions
 ```

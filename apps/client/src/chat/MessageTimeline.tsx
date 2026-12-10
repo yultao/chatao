@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { Avatar, Box, Stack, Typography } from '@mui/material';
 import type { EventNewPayload, RoomMessage } from '@chatao/protocol';
 import { ink } from '../theme';
-import { isActiveKind, statusLabel } from './botStatus';
+import { isActiveKind, isStreamDeltaEvent, statusLabel, streamTextFromEvent } from './botStatus';
 
 type Props = {
   roomName: string;
@@ -193,40 +193,80 @@ export function MessageTimeline({ roomName, roomId, messages, liveEvents, wsLabe
 
         {activeEvents.length > 0 ? (
           <Stack spacing={1} sx={{ mt: 2.5 }}>
-            {activeEvents.map((ev) => (
-              <Box
-                key={ev.eventId}
-                sx={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 1,
-                  px: 1.25,
-                  py: 0.75,
-                  borderRadius: 1,
-                  bgcolor: 'rgba(15,118,110,0.08)',
-                  border: '1px solid rgba(15,118,110,0.18)',
-                  maxWidth: '100%',
-                }}
-              >
+            {activeEvents.map((ev) => {
+              const streaming = isStreamDeltaEvent(ev);
+              const streamBody = streaming ? streamTextFromEvent(ev) : undefined;
+              return (
                 <Box
+                  key={ev.eventId}
                   sx={{
-                    width: 7,
-                    height: 7,
-                    borderRadius: '50%',
-                    bgcolor: 'primary.main',
-                    animation: 'chataoPulse 1.2s ease-in-out infinite',
-                    '@keyframes chataoPulse': {
-                      '0%, 100%': { opacity: 0.35, transform: 'scale(0.85)' },
-                      '50%': { opacity: 1, transform: 'scale(1)' },
-                    },
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 0.5,
+                    px: 1.25,
+                    py: 0.75,
+                    borderRadius: 1,
+                    bgcolor: 'rgba(15,118,110,0.08)',
+                    border: '1px solid rgba(15,118,110,0.18)',
+                    maxWidth: '100%',
                   }}
-                />
-                <Typography variant="caption" fontWeight={600} color="primary.dark">
-                  {ev.actor.displayName ?? ev.actor.id} · {statusLabel(ev.kind)}
-                  {ev.summary ? ` — ${ev.summary}` : ''}
-                </Typography>
-              </Box>
-            ))}
+                >
+                  <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 1 }}>
+                    <Box
+                      sx={{
+                        width: 7,
+                        height: 7,
+                        borderRadius: '50%',
+                        bgcolor: 'primary.main',
+                        animation: 'chataoPulse 1.2s ease-in-out infinite',
+                        '@keyframes chataoPulse': {
+                          '0%, 100%': { opacity: 0.35, transform: 'scale(0.85)' },
+                          '50%': { opacity: 1, transform: 'scale(1)' },
+                        },
+                      }}
+                    />
+                    <Typography variant="caption" fontWeight={600} color="primary.dark">
+                      {ev.actor.displayName ?? ev.actor.id} · {statusLabel(ev.kind, streaming)}
+                      {!streaming && ev.summary ? ` — ${ev.summary}` : ''}
+                    </Typography>
+                  </Box>
+                  {streamBody ? (
+                    <Typography
+                      variant="body2"
+                      sx={{
+                        whiteSpace: 'pre-wrap',
+                        wordBreak: 'break-word',
+                        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                        fontSize: 12,
+                        lineHeight: 1.45,
+                        color: 'text.primary',
+                        maxHeight: 140,
+                        overflow: 'auto',
+                        pl: 2,
+                      }}
+                    >
+                      {streamBody}
+                      <Box
+                        component="span"
+                        sx={{
+                          display: 'inline-block',
+                          width: '0.55em',
+                          height: '1em',
+                          ml: 0.25,
+                          bgcolor: 'primary.main',
+                          verticalAlign: 'text-bottom',
+                          animation: 'chataoCaret 1s steps(1) infinite',
+                          '@keyframes chataoCaret': {
+                            '0%, 50%': { opacity: 1 },
+                            '50.01%, 100%': { opacity: 0 },
+                          },
+                        }}
+                      />
+                    </Typography>
+                  ) : null}
+                </Box>
+              );
+            })}
           </Stack>
         ) : null}
         <div ref={bottomRef} />

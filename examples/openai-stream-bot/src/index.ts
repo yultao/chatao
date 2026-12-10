@@ -1,0 +1,161 @@
+/**
+ * OpenAI streaming bot — Protocol via @chatao/sdk only.
+ *
+ * On @mention: stream Chat Completions (stream: true), publish incremental
+ * Runtime Events (`thinking` / `status` with stream data), then one durable
+ * `message.send` of the full reply.
+ *
+ * Env:
+ *   CHATAO_BOT_TOKEN  (required)
+ *   CHATAO_ROOM_ID    (optional — durable invite memberships are auto-joined)
+ *   CHATAO_WS_URL     (optional, default ws://127.0.0.1:8787/ws)
+ *   CHATAO_URL        (optional — HTTP origin; derived from WS URL if unset)
+ *   CHATAO_BOT_NAME   (optional, default OpenAiStream)
+ *   OPENAI_API_KEY    (live OpenAI; absent → mock stream)
+ *   OPENAI_BASE_URL   (optional OpenAI-compatible base)
+ *   OPENAI_MODEL      (optional, default gpt-4o-mini)
+ *   OPENAI_MOCK=1     (force mock even with a key)
+ */
+import type { MessageNewPayload } from '@chatao/protocol';
+import { ChataoBot, shouldAutoAct } from '@chatao/sdk';
+import { createOpenAiStreamer } from './stream.js';
+
+function requireEnv(name: string): string {
+  const v = process.env[name]?.trim();
+  if (!v) throw new Error(`${name} is required`);
+  return v;
+}
+
+const wsUrl =
+  process.env.CHATAO_WS_URL?.replace(/\/$/, '') ?? 'ws://127.0.0.1:8787/ws';
+const httpUrl = process.env.CHATAO_URL?.replace(/\/$/, '');
+const botToken = requireEnv('CHATAO_BOT_TOKEN');
+const roomId = process.env.CHATAO_ROOM_ID?.trim() || undefined;
+const botName = process.env.CHATAO_BOT_NAME?.trim() || 'OpenAiStream';
+
+const { stream: completionStream, mode, model } = createOpenAiStreamer();
+
+const bot = new ChataoBot({
+  wsUrl,
+  ...(httpUrl ? { httpUrl } : {}),
+  botToken,
+  botName,
+  botDescription: 'examples/openai-stream-bot — streaming OpenAI via @chatao/sdk',
+  capabilities: ['openai', 'stream'],
+  ...(roomId ? { roomIds: [roomId] } : {}),
+});
+
+/** Throttle status publishes so we do not flood the event stream. */
+const STATUS_MIN_INTERVAL_MS = 80;
+const STATUS_MIN_CHARS = 12;
+
+bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
+  const botId = bot.getBotId();
+  if (!botId) return;
+
+  const { message, collaborationDepth } = payload;
+  const decision = shouldAutoAct({
+    botId,
+    sender: message.sender,
+    ...(message.mentions ? { mentions: message.mentions } : {}),
+    ...(collaborationDepth !== undefined ? { collaborationDepth } : {}),
+  });
+  if (!decision.act) return;
+
+  const taskId = message.correlationId ?? message.id;
+  const correlationId = taskId;
+
+  try {
+    bot.publishEvent({
+      roomId: message.roomId,
+      kind: 'thinking',
+      summary: mode === 'mock' ? 'Mock streaming…' : `Streaming (${model})…`,
+      taskId,
+      correlationId,
+      data: { stream: true, mode, model },
+    });
+
+    let finalText = '';
+    let lastPublishAt = 0;
+    let lastPublishedLen = 0;
+
+    for await (const chunk of completionStream({ userText: message.text })) {
+      finalText = chunk.text;
+      if (chunk.done) break;
+
+      const now = Date.now();
+      const grew = finalText.length - lastPublishedLen;
+      if (grew < STATUS_MIN_CHARS && now - lastPublishAt < STATUS_MIN_INTERVAL_MS) {
+        continue;
+      }
+      lastPublishAt = now;
+      lastPublishedLen = finalText.length;
+
+      // MVP stream channel: status events with accumulating text (same taskId).
+      // Clients can show live chrome from summary / data.text.
+      bot.publishEvent({
+        roomId: message.roomId,
+        kind: 'status',
+        summary: finalText.length > 160 ? `…${finalText.slice(-160)}` : finalText,
+        taskId,
+        correlationId,
+        data: {
+          stream: true,
+          stream_delta: chunk.delta,
+          text: finalText,
+          mode,
+        },
+      });
+    }
+
+    const reply =
+      finalText.trim() ||
+      `${bot.getDisplayName()}: (empty model response)`;
+
+    const acked = await bot.sendMessageAndWait({
+      roomId: message.roomId,
+      text: reply,
+      replyToMessageId: message.id,
+      correlationId,
+    });
+
+    bot.publishEvent({
+      roomId: message.roomId,
+      kind: 'completed',
+      summary: `Replied ${acked.id}`,
+      taskId,
+      correlationId,
+      data: { chars: reply.length, mode, model },
+    });
+  } catch (err) {
+    console.error('[openai-stream-bot] turn failed', err);
+    try {
+      bot.publishEvent({
+        roomId: message.roomId,
+        kind: 'failed',
+        summary: err instanceof Error ? err.message : String(err),
+        data: { code: 'stream_failed' },
+        taskId,
+        correlationId,
+      });
+    } catch {
+      // ignore
+    }
+  }
+});
+
+bot.on('error', (payload) => {
+  console.error('[openai-stream-bot] protocol error', payload.code, payload.message);
+});
+
+bot.start();
+await bot.waitUntilConnected();
+const rooms = bot.getDesiredRooms();
+if (rooms.length === 0) {
+  console.warn(
+    '[openai-stream-bot] No durable memberships and no CHATAO_ROOM_ID — invite the bot into a room or set CHATAO_ROOM_ID',
+  );
+}
+console.log(
+  `[openai-stream-bot] online as ${bot.getDisplayName()} (${bot.getBotId()}) mode=${mode} model=${model} rooms=${rooms.join(',') || '(none)'}`,
+);

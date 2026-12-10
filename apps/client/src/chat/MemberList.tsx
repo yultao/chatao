@@ -201,8 +201,12 @@ function MemberRow({
                 fontWeight: 600,
               }}
             >
-              {statusLabel(runtime.kind)}
-              {runtime.summary ? ` · ${runtime.summary}` : ''}
+              {statusLabel(runtime.kind, Boolean(runtime.streamText))}
+              {runtime.streamText
+                ? ` · ${runtime.streamText.length > 48 ? `…${runtime.streamText.slice(-48)}` : runtime.streamText}`
+                : runtime.summary
+                  ? ` · ${runtime.summary}`
+                  : ''}
             </Typography>
           ) : (
             <Typography component="span" variant="caption" color="text.secondary">
