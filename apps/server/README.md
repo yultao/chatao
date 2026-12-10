@@ -34,10 +34,12 @@ Unless `CHATAO_SEED=0`, boot ensures:
 | Room | `room_seed_signal` (`Signal Desk`) | intake / translate-CN / reply / risk |
 | Room | `room_seed_forge` (`Forge`) | architect / implement / review / test |
 | Room | `room_seed_redink` (`Red Ink`) | reader / critic / questioner / fact-check |
+| Room | `room_seed_glass` (`Glass`) | English rewrite variants |
 | Bots | `taobot-echo`, `taobot-claude-1`, `taobot-cursor-1` | members of Lobby |
 | Bots | `Scout`, `Polyglot`, `Quill`, `Sentinel` | members of Signal Desk |
 | Bots | `Compass`, `Anvil`, `Lens`, `Probe` | members of Forge |
 | Bots | `Atlas`, `Needle`, `Interrogator`, `Verifier` | members of Red Ink |
+| Bots | `Proof`, `Alias`, `Starch`, `Soft`, `Bloom`, `Clip` | members of Glass |
 
 Deterministic bot tokens (local-only — **do not use in production**):
 
@@ -57,6 +59,12 @@ chtb_local_dev_atlas_do_not_use_in_prod
 chtb_local_dev_needle_do_not_use_in_prod
 chtb_local_dev_interrogator_do_not_use_in_prod
 chtb_local_dev_verifier_do_not_use_in_prod
+chtb_local_dev_proof_do_not_use_in_prod
+chtb_local_dev_alias_do_not_use_in_prod
+chtb_local_dev_starch_do_not_use_in_prod
+chtb_local_dev_soft_do_not_use_in_prod
+chtb_local_dev_bloom_do_not_use_in_prod
+chtb_local_dev_clip_do_not_use_in_prod
 ```
 
 One-command local start: `npm run bootstrap:local` (see root README). Copy-paste bot commands use `CHATAO_ROOM_ID` + per-bot `CHATAO_WORKDIR=$HOME/taobot/<bot-id>`. After renaming from the old `inbox-*` / `dev-*` catalog, wipe `apps/server/data/chatao.sqlite` (or use a fresh `CHATAO_DB`). Rooms have a `visibility` column (`public` | `private`); private ACL is a stub (membership required to join).

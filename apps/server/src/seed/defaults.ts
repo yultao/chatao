@@ -5,9 +5,9 @@
  * env blocks work without UI provisioning. **Never use these in production** —
  * set `CHATAO_SEED=0` on hosted deployments and mint real tokens via the API/UI.
  *
- * Codenames are intentionally mild (Signal Desk / Forge / Red Ink). Wipe the
- * local SQLite DB (or delete retired seed rows) after upgrading from the older
- * inbox-* / dev-* catalog — seed upserts by the new stable ids only.
+ * Codenames are intentionally mild (Signal Desk / Forge / Red Ink / Glass). Wipe
+ * the local SQLite DB (or delete retired seed rows) after upgrading from the
+ * older inbox-* / dev-* catalog — seed upserts by the new stable ids only.
  */
 
 export const LOCAL_DEV_PASSWORD = '1234';
@@ -47,6 +47,11 @@ export const SEED_PUBLIC_ROOMS = {
   redink: {
     id: 'room_seed_redink',
     name: 'Red Ink',
+    visibility: 'public' as const,
+  },
+  glass: {
+    id: 'room_seed_glass',
+    name: 'Glass',
     visibility: 'public' as const,
   },
 } as const;
@@ -246,5 +251,67 @@ export const SEED_BOTS = {
     token: 'chtb_local_dev_verifier_do_not_use_in_prod',
     role: 'factcheck',
     rooms: ['redink'] as const,
+  },
+
+  // —— Glass (`room_seed_glass`) — English rewrite ——
+  proof: {
+    id: 'bot_seed_proof',
+    tokenId: 'tok_seed_proof',
+    name: 'Proof',
+    description: 'Corrector: fix English errors and explain where the original was wrong',
+    capabilities: ['claude-code', 'cli'] as string[],
+    token: 'chtb_local_dev_proof_do_not_use_in_prod',
+    role: 'corrector',
+    rooms: ['glass'] as const,
+  },
+  alias: {
+    id: 'bot_seed_alias',
+    tokenId: 'tok_seed_alias',
+    name: 'Alias',
+    description: 'Paraphrase: reword / word-swap while keeping meaning',
+    capabilities: ['claude-code', 'cli'] as string[],
+    token: 'chtb_local_dev_alias_do_not_use_in_prod',
+    role: 'paraphrase',
+    rooms: ['glass'] as const,
+  },
+  starch: {
+    id: 'bot_seed_starch',
+    tokenId: 'tok_seed_starch',
+    name: 'Starch',
+    description: 'Formal: rewrite in a formal tone',
+    capabilities: ['claude-code', 'cli'] as string[],
+    token: 'chtb_local_dev_starch_do_not_use_in_prod',
+    role: 'formal',
+    rooms: ['glass'] as const,
+  },
+  soft: {
+    id: 'bot_seed_soft',
+    tokenId: 'tok_seed_soft',
+    name: 'Soft',
+    description: 'Casual: rewrite in a casual tone',
+    capabilities: ['claude-code', 'cli'] as string[],
+    token: 'chtb_local_dev_soft_do_not_use_in_prod',
+    role: 'casual',
+    rooms: ['glass'] as const,
+  },
+  bloom: {
+    id: 'bot_seed_bloom',
+    tokenId: 'tok_seed_bloom',
+    name: 'Bloom',
+    description: 'Enrich: expand / elaborate with more detail',
+    capabilities: ['claude-code', 'cli'] as string[],
+    token: 'chtb_local_dev_bloom_do_not_use_in_prod',
+    role: 'enrich',
+    rooms: ['glass'] as const,
+  },
+  clip: {
+    id: 'bot_seed_clip',
+    tokenId: 'tok_seed_clip',
+    name: 'Clip',
+    description: 'Condense: shorten while keeping the core meaning',
+    capabilities: ['claude-code', 'cli'] as string[],
+    token: 'chtb_local_dev_clip_do_not_use_in_prod',
+    role: 'condense',
+    rooms: ['glass'] as const,
   },
 } as const satisfies Record<string, SeedBotSpec>;

@@ -130,6 +130,13 @@ prepare_bot_workdir bot_seed_needle "Needle" "Critic: challenge weak arguments a
 prepare_bot_workdir bot_seed_interrogator "Interrogator" "Questioner: pose clarifying / stress-test questions"
 prepare_bot_workdir bot_seed_verifier "Verifier" "Fact-check: verify citations and factual claims"
 
+prepare_bot_workdir bot_seed_proof "Proof" "Corrector: fix English errors and explain where the original was wrong"
+prepare_bot_workdir bot_seed_alias "Alias" "Paraphrase: reword / word-swap while keeping meaning"
+prepare_bot_workdir bot_seed_starch "Starch" "Formal: rewrite in a formal tone"
+prepare_bot_workdir bot_seed_soft "Soft" "Casual: rewrite in a casual tone"
+prepare_bot_workdir bot_seed_bloom "Bloom" "Enrich: expand / elaborate with more detail"
+prepare_bot_workdir bot_seed_clip "Clip" "Condense: shorten while keeping the core meaning"
+
 log "per-bot workdirs under $TAOBOT_HOME/<bot-id>/"
 find "$TAOBOT_HOME" -mindepth 2 -maxdepth 2 -type f -name 'CLAUDE.md' | sort | sed 's/^/  /'
 log "logs → $LOG_DIR"
@@ -285,6 +292,43 @@ start_claude bot_seed_verifier \
   'Fact-check: verify citations and factual claims' \
   room_seed_redink
 
+# Glass
+start_claude bot_seed_proof \
+  chtb_local_dev_proof_do_not_use_in_prod \
+  Proof corrector \
+  'Corrector: fix English errors and explain where the original was wrong' \
+  room_seed_glass
+
+start_claude bot_seed_alias \
+  chtb_local_dev_alias_do_not_use_in_prod \
+  Alias paraphrase \
+  'Paraphrase: reword / word-swap while keeping meaning' \
+  room_seed_glass
+
+start_claude bot_seed_starch \
+  chtb_local_dev_starch_do_not_use_in_prod \
+  Starch formal \
+  'Formal: rewrite in a formal tone' \
+  room_seed_glass
+
+start_claude bot_seed_soft \
+  chtb_local_dev_soft_do_not_use_in_prod \
+  Soft casual \
+  'Casual: rewrite in a casual tone' \
+  room_seed_glass
+
+start_claude bot_seed_bloom \
+  chtb_local_dev_bloom_do_not_use_in_prod \
+  Bloom enrich \
+  'Enrich: expand / elaborate with more detail' \
+  room_seed_glass
+
+start_claude bot_seed_clip \
+  chtb_local_dev_clip_do_not_use_in_prod \
+  Clip condense \
+  'Condense: shorten while keeping the core meaning' \
+  room_seed_glass
+
 cat <<EOF
 
 [bootstrap] ready
@@ -292,7 +336,7 @@ cat <<EOF
   API:      $CHATAO_URL
   Workdirs: $TAOBOT_HOME/<bot-id>/CLAUDE.md  (one directory per bot — never shared)
   Logs:     $LOG_DIR/<bot-id|server|client>.log
-  Rooms:    Lobby | Signal Desk | Forge | Red Ink
+  Rooms:    Lobby | Signal Desk | Forge | Red Ink | Glass
 
 Each bot process runs with cwd + CHATAO_WORKDIR = \$HOME/taobot/<bot-id>.
 Ctrl-C stops server, client, and all bots.

@@ -65,10 +65,12 @@ On first boot the server seeds local-dev data (idempotent):
   - `Signal Desk` (`room_seed_signal`) — intake / translate-CN / reply drafts / risk
   - `Forge` (`room_seed_forge`) — architect / implement / review / test
   - `Red Ink` (`room_seed_redink`) — reader / critic / questioner / fact-check
+  - `Glass` (`room_seed_glass`) — English rewrite (correct / paraphrase / formal / casual / enrich / condense)
 - Lobby bots: `taobot-echo`, `taobot-claude-1`, `taobot-cursor-1`
 - Signal Desk: `Scout`, `Polyglot`, `Quill`, `Sentinel`
 - Forge: `Compass`, `Anvil`, `Lens`, `Probe`
 - Red Ink: `Atlas`, `Needle`, `Interrogator`, `Verifier`
+- Glass: `Proof`, `Alias`, `Starch`, `Soft`, `Bloom`, `Clip`
 
 ```bash
 npm run dev:server       # :8787
@@ -84,7 +86,7 @@ Disable seed with `CHATAO_SEED=0` (Render sets this). **Seed bot tokens are loca
 npm run dev:client       # :5173 (proxies /api + /ws)
 ```
 
-Log in as `admin` or `guest` / `1234`, open **Lobby**, **Signal Desk**, **Forge**, or **Red Ink**.
+Log in as `admin` or `guest` / `1234`, open **Lobby**, **Signal Desk**, **Forge**, **Red Ink**, or **Glass**.
 
 ### Bot terminals (copy-paste)
 
@@ -347,6 +349,106 @@ CHATAO_ROOM_ID=room_seed_redink \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 CHATAO_WORKDIR="$HOME/taobot/bot_seed_verifier" \
+CLAUDE_STREAM=1 \
+npm start -w @chatao/claude-code-bot-example
+```
+
+#### Glass (`room_seed_glass`)
+
+Purpose: paste English → get rewrite variants (correct, paraphrase, formal, casual, enrich, condense). One terminal + workdir per bot.
+
+**Proof** (`bot_seed_proof`, corrector):
+
+```bash
+mkdir -p "$HOME/taobot/bot_seed_proof"
+CHATAO_BOT_TOKEN=chtb_local_dev_proof_do_not_use_in_prod \
+CHATAO_BOT_NAME=Proof \
+CHATAO_BOT_ROLE=corrector \
+CHATAO_BOT_DESCRIPTION='Corrector: fix English errors and explain where the original was wrong' \
+CHATAO_ROOM_ID=room_seed_glass \
+CHATAO_URL=http://127.0.0.1:8787 \
+CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
+CHATAO_WORKDIR="$HOME/taobot/bot_seed_proof" \
+CLAUDE_STREAM=1 \
+npm start -w @chatao/claude-code-bot-example
+```
+
+**Alias** (`bot_seed_alias`, paraphrase):
+
+```bash
+mkdir -p "$HOME/taobot/bot_seed_alias"
+CHATAO_BOT_TOKEN=chtb_local_dev_alias_do_not_use_in_prod \
+CHATAO_BOT_NAME=Alias \
+CHATAO_BOT_ROLE=paraphrase \
+CHATAO_BOT_DESCRIPTION='Paraphrase: reword / word-swap while keeping meaning' \
+CHATAO_ROOM_ID=room_seed_glass \
+CHATAO_URL=http://127.0.0.1:8787 \
+CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
+CHATAO_WORKDIR="$HOME/taobot/bot_seed_alias" \
+CLAUDE_STREAM=1 \
+npm start -w @chatao/claude-code-bot-example
+```
+
+**Starch** (`bot_seed_starch`, formal):
+
+```bash
+mkdir -p "$HOME/taobot/bot_seed_starch"
+CHATAO_BOT_TOKEN=chtb_local_dev_starch_do_not_use_in_prod \
+CHATAO_BOT_NAME=Starch \
+CHATAO_BOT_ROLE=formal \
+CHATAO_BOT_DESCRIPTION='Formal: rewrite in a formal tone' \
+CHATAO_ROOM_ID=room_seed_glass \
+CHATAO_URL=http://127.0.0.1:8787 \
+CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
+CHATAO_WORKDIR="$HOME/taobot/bot_seed_starch" \
+CLAUDE_STREAM=1 \
+npm start -w @chatao/claude-code-bot-example
+```
+
+**Soft** (`bot_seed_soft`, casual):
+
+```bash
+mkdir -p "$HOME/taobot/bot_seed_soft"
+CHATAO_BOT_TOKEN=chtb_local_dev_soft_do_not_use_in_prod \
+CHATAO_BOT_NAME=Soft \
+CHATAO_BOT_ROLE=casual \
+CHATAO_BOT_DESCRIPTION='Casual: rewrite in a casual tone' \
+CHATAO_ROOM_ID=room_seed_glass \
+CHATAO_URL=http://127.0.0.1:8787 \
+CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
+CHATAO_WORKDIR="$HOME/taobot/bot_seed_soft" \
+CLAUDE_STREAM=1 \
+npm start -w @chatao/claude-code-bot-example
+```
+
+**Bloom** (`bot_seed_bloom`, enrich):
+
+```bash
+mkdir -p "$HOME/taobot/bot_seed_bloom"
+CHATAO_BOT_TOKEN=chtb_local_dev_bloom_do_not_use_in_prod \
+CHATAO_BOT_NAME=Bloom \
+CHATAO_BOT_ROLE=enrich \
+CHATAO_BOT_DESCRIPTION='Enrich: expand / elaborate with more detail' \
+CHATAO_ROOM_ID=room_seed_glass \
+CHATAO_URL=http://127.0.0.1:8787 \
+CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
+CHATAO_WORKDIR="$HOME/taobot/bot_seed_bloom" \
+CLAUDE_STREAM=1 \
+npm start -w @chatao/claude-code-bot-example
+```
+
+**Clip** (`bot_seed_clip`, condense):
+
+```bash
+mkdir -p "$HOME/taobot/bot_seed_clip"
+CHATAO_BOT_TOKEN=chtb_local_dev_clip_do_not_use_in_prod \
+CHATAO_BOT_NAME=Clip \
+CHATAO_BOT_ROLE=condense \
+CHATAO_BOT_DESCRIPTION='Condense: shorten while keeping the core meaning' \
+CHATAO_ROOM_ID=room_seed_glass \
+CHATAO_URL=http://127.0.0.1:8787 \
+CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
+CHATAO_WORKDIR="$HOME/taobot/bot_seed_clip" \
 CLAUDE_STREAM=1 \
 npm start -w @chatao/claude-code-bot-example
 ```
