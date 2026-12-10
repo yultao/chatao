@@ -14,7 +14,9 @@
     "dev:taobot": "npm run dev -w @chatao/taobot",
     "smoke": "npm run smoke -w @chatao/server",
     "smoke:echo": "npm run smoke -w @chatao/taobot",
-    "smoke:collab": "npm run smoke:collab -w @chatao/taobot"
+    "smoke:collab": "npm run smoke:collab -w @chatao/taobot",
+    "smoke:sessions": "npm run smoke:sessions -w @chatao/taobot",
+    "smoke:claude": "npm run smoke:claude -w @chatao/taobot"
   },
   "engines": {
     "node": ">=20"

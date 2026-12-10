@@ -1,12 +1,18 @@
 import type { NextFunction, Request, Response } from 'express';
 import { config } from '../config.js';
+import { authenticateBotToken, type BotRow } from '../repos/bots.js';
 import { getUserForSession, type UserRow } from '../repos/users.js';
 
-export type AuthedRequest = Request & { user?: UserRow };
+export type AuthedRequest = Request & { user?: UserRow; bot?: BotRow };
 
 export function requireUser(req: AuthedRequest, res: Response, next: NextFunction): void {
   const token = readSessionToken(req);
   if (!token) {
+    res.status(401).json({ error: 'unauthorized', message: 'Login required' });
+    return;
+  }
+  // Bot tokens must not authenticate as users.
+  if (token.startsWith('chtb_')) {
     res.status(401).json({ error: 'unauthorized', message: 'Login required' });
     return;
   }
@@ -19,6 +25,22 @@ export function requireUser(req: AuthedRequest, res: Response, next: NextFunctio
   next();
 }
 
+/** Authenticate with a bot token (`chtb_…`) via Authorization: Bearer. */
+export function requireBot(req: AuthedRequest, res: Response, next: NextFunction): void {
+  const token = readBearerToken(req);
+  if (!token || !token.startsWith('chtb_')) {
+    res.status(401).json({ error: 'unauthorized', message: 'Bot token required' });
+    return;
+  }
+  const bot = authenticateBotToken(token);
+  if (!bot) {
+    res.status(401).json({ error: 'unauthorized', message: 'Invalid bot token' });
+    return;
+  }
+  req.bot = bot;
+  next();
+}
+
 export function optionalUser(req: AuthedRequest, _res: Response, next: NextFunction): void {
   const token = readSessionToken(req);
   if (token) {
@@ -28,15 +50,18 @@ export function optionalUser(req: AuthedRequest, _res: Response, next: NextFunct
   next();
 }
 
-export function readSessionToken(req: Request): string | undefined {
-  const cookie = req.cookies?.[config.sessionCookie];
-  if (typeof cookie === 'string' && cookie.length > 0) return cookie;
-
+export function readBearerToken(req: Request): string | undefined {
   const auth = req.headers.authorization;
   if (typeof auth === 'string' && auth.toLowerCase().startsWith('bearer ')) {
     return auth.slice(7).trim();
   }
   return undefined;
+}
+
+export function readSessionToken(req: Request): string | undefined {
+  const cookie = req.cookies?.[config.sessionCookie];
+  if (typeof cookie === 'string' && cookie.length > 0) return cookie;
+  return readBearerToken(req);
 }
 
 export function setSessionCookie(res: Response, token: string): void {

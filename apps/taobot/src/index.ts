@@ -1,15 +1,17 @@
 /**
- * Taobot entrypoint — run Echo or Relay against a Chatao server.
+ * Taobot entrypoint — run Echo / Relay / Agentao / Claude Code against a Chatao server.
  *
  *   CHATAO_BOT_TOKEN=chtb_… CHATAO_ROOM_ID=room_… npm run start -w @chatao/taobot
- *   CHATAO_BOT_ROLE=relay CHATAO_PEER_BOT_ID=bot_… …
+ *   CHATAO_BOT_ROLE=relay|agentao|claude …
  *
  * Optional: ECHO_TEXT_MENTION=1 for Phase 2 text `@Name` fallback (Echo only).
  */
-import { loadConfig } from './config.js';
+import { loadConfig, roleToRuntimeId } from './config.js';
 import { TaobotClient } from './client.js';
 import { attachEchoBot } from './echo.js';
 import { attachRelayBot } from './relay.js';
+import { attachRuntime } from './runtime-host.js';
+import { createRuntime } from './runtimes/index.js';
 
 async function main(): Promise<void> {
   const config = loadConfig();
@@ -20,19 +22,30 @@ async function main(): Promise<void> {
   }
 
   const client = new TaobotClient(config);
+  const runtimeId = roleToRuntimeId(config.role);
+
   if (config.role === 'relay') {
     attachRelayBot(client, {
       ...(config.peerBotId ? { echoBotId: config.peerBotId } : {}),
       echoBotName: config.peerBotName,
     });
-  } else {
+  } else if (runtimeId === 'echo') {
     attachEchoBot(client, { textMentionFallback: config.echoTextMention });
+  } else if (runtimeId) {
+    const runtime = createRuntime(runtimeId);
+    console.log(
+      `[taobot] runtime=${runtime.id} available=${runtime.available}` +
+        (runtime.unavailableReason ? ` (${runtime.unavailableReason})` : ''),
+    );
+    attachRuntime(client, { runtime });
+  } else {
+    throw new Error(`Unsupported role: ${config.role}`);
   }
 
   client.start();
   const connected = await client.waitUntilConnected();
   console.log(
-    `[taobot] ${config.role === 'relay' ? 'Relay' : 'Echo'} online as ${config.botName} (${connected.botId}) rooms=${[...config.roomIds].join(',') || '(none)'}`,
+    `[taobot] ${config.role} online as ${config.botName} (${connected.botId}) rooms=${[...config.roomIds].join(',') || '(none)'}`,
   );
 
   const shutdown = () => {

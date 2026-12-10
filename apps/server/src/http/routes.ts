@@ -1,5 +1,11 @@
 import { Router } from 'express';
 import { MessageTypes, ProtocolLimits } from '@chatao/protocol';
+import {
+  botSessionToPublic,
+  getBotSession,
+  listBotSessions,
+  upsertBotSession,
+} from '../repos/bot-sessions.js';
 import { createBot, listBots, botToActor, botCapabilities } from '../repos/bots.js';
 import {
   insertMessage,
@@ -30,6 +36,7 @@ import { hub } from '../ws/hub.js';
 import {
   clearSessionCookie,
   readSessionToken,
+  requireBot,
   requireUser,
   setSessionCookie,
   type AuthedRequest,
@@ -265,6 +272,79 @@ export function buildApiRouter(): Router {
       token,
       warning: 'Store the token now; it cannot be retrieved again.',
     });
+  });
+
+  // --- Bot sessions (per botId + roomId) ------------------------------------
+  // Auth: bot Bearer token (chtb_…). Distinct from Room Message history and
+  // from the ephemeral Runtime Event stream (event.publish / event.new).
+
+  api.get('/bots/me/sessions', requireBot, (req: AuthedRequest, res) => {
+    const sessions = listBotSessions(req.bot!.id).map(botSessionToPublic);
+    res.json({ sessions });
+  });
+
+  api.get('/bots/me/sessions/:roomId', requireBot, (req: AuthedRequest, res) => {
+    const roomId = req.params.roomId!;
+    const room = getRoomById(roomId);
+    if (!room) {
+      res.status(404).json({ error: 'not_found', message: 'Room not found' });
+      return;
+    }
+    const session = getBotSession(req.bot!.id, roomId);
+    if (!session) {
+      res.status(404).json({ error: 'not_found', message: 'Bot session not found' });
+      return;
+    }
+    res.json({ session: botSessionToPublic(session) });
+  });
+
+  api.put('/bots/me/sessions/:roomId', requireBot, (req: AuthedRequest, res) => {
+    const roomId = req.params.roomId!;
+    const room = getRoomById(roomId);
+    if (!room) {
+      res.status(404).json({ error: 'not_found', message: 'Room not found' });
+      return;
+    }
+
+    const body = req.body ?? {};
+    const optionalStringOrNull = (
+      key: string,
+    ): { ok: true; value?: string | null } | { ok: false; message: string } => {
+      if (!(key in body)) return { ok: true };
+      const v = body[key];
+      if (v === null) return { ok: true, value: null };
+      if (typeof v === 'string') return { ok: true, value: v };
+      return { ok: false, message: `${key} must be string or null` };
+    };
+
+    const threadId = optionalStringOrNull('threadId');
+    if (!threadId.ok) {
+      res.status(400).json({ error: 'invalid_payload', message: threadId.message });
+      return;
+    }
+    const runtimeSessionId = optionalStringOrNull('runtimeSessionId');
+    if (!runtimeSessionId.ok) {
+      res.status(400).json({ error: 'invalid_payload', message: runtimeSessionId.message });
+      return;
+    }
+    const lastSeenMessageId = optionalStringOrNull('lastSeenMessageId');
+    if (!lastSeenMessageId.ok) {
+      res.status(400).json({ error: 'invalid_payload', message: lastSeenMessageId.message });
+      return;
+    }
+
+    const session = upsertBotSession({
+      botId: req.bot!.id,
+      roomId,
+      ...(threadId.value !== undefined ? { threadId: threadId.value } : {}),
+      ...(runtimeSessionId.value !== undefined
+        ? { runtimeSessionId: runtimeSessionId.value }
+        : {}),
+      ...(lastSeenMessageId.value !== undefined
+        ? { lastSeenMessageId: lastSeenMessageId.value }
+        : {}),
+    });
+    res.json({ session: botSessionToPublic(session) });
   });
 
   return api;

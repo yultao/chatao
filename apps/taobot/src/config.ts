@@ -8,11 +8,17 @@
  * Optional:
  *   CHATAO_URL / CHATAO_WS_URL
  *   CHATAO_BOT_NAME, CHATAO_BOT_DESCRIPTION, CHATAO_BOT_CAPABILITIES
- *   CHATAO_BOT_ROLE=echo|relay — which handler to attach (default echo)
+ *   CHATAO_BOT_ROLE=echo|relay|agentao|claude — which handler to attach (default echo)
  *   CHATAO_PEER_BOT_ID / CHATAO_PEER_BOT_NAME — Relay → Echo peer
  *   ECHO_TEXT_MENTION=1 — Phase 2 smoke: also reply when text contains @BotName
+ *
+ * Runtime credentials (never invent values):
+ *   AGENTAO_API_KEY / AGENTAO_API_BASE_URL / AGENTAO_AGENT_ID
+ *   CLAUDE_CODE_BIN / CLAUDE_CODE_ARGS / ANTHROPIC_API_KEY
  */
-export type TaobotRole = 'echo' | 'relay';
+import type { RuntimeId } from './runtimes/types.js';
+
+export type TaobotRole = 'echo' | 'relay' | 'agentao' | 'claude';
 
 export interface TaobotConfig {
   /** HTTP origin, e.g. http://127.0.0.1:8787 */
@@ -57,6 +63,32 @@ function parseCapabilities(raw: string | undefined): string[] {
     .filter(Boolean);
 }
 
+function parseRole(raw: string | undefined): TaobotRole {
+  const v = (raw ?? 'echo').trim().toLowerCase();
+  if (v === 'relay') return 'relay';
+  if (v === 'agentao') return 'agentao';
+  if (v === 'claude' || v === 'claude-code' || v === 'claudecode') return 'claude';
+  return 'echo';
+}
+
+/** Map taobot role → RuntimeAdapter id (Relay is not a RuntimeAdapter). */
+export function roleToRuntimeId(role: TaobotRole): RuntimeId | null {
+  switch (role) {
+    case 'echo':
+      return 'echo';
+    case 'agentao':
+      return 'agentao';
+    case 'claude':
+      return 'claude-code';
+    case 'relay':
+      return null;
+    default: {
+      const _exhaustive: never = role;
+      return _exhaustive;
+    }
+  }
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): TaobotConfig {
   const httpUrl = (env.CHATAO_URL ?? 'http://127.0.0.1:8787').replace(/\/$/, '');
   const wsUrl =
@@ -68,15 +100,33 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): TaobotConfig {
     throw new Error('CHATAO_BOT_TOKEN is required');
   }
 
-  const roleRaw = (env.CHATAO_BOT_ROLE ?? 'echo').trim().toLowerCase();
-  const role: TaobotRole = roleRaw === 'relay' ? 'relay' : 'echo';
-  const defaultName = role === 'relay' ? 'Relay' : 'Echo';
+  const role = parseRole(env.CHATAO_BOT_ROLE);
+  const defaultName =
+    role === 'relay'
+      ? 'Relay'
+      : role === 'agentao'
+        ? 'Agentao'
+        : role === 'claude'
+          ? 'Claude'
+          : 'Echo';
   const defaultDescription =
     role === 'relay'
       ? 'Phase 3 Relay bot — Claude-stub; @mentions Echo then continues when re-mentioned'
-      : 'Phase 3 Echo bot — replies publicly when mentioned; may @mention sender';
+      : role === 'agentao'
+        ? 'Phase 4 Agentao runtime adapter (live when AGENTAO_API_KEY is set)'
+        : role === 'claude'
+          ? 'Phase 4 Claude Code runtime adapter (live when `claude` CLI is available)'
+          : 'Phase 4 Echo runtime — protocol test; persists BotSession lastSeen';
 
   const peerBotId = env.CHATAO_PEER_BOT_ID?.trim() || undefined;
+  const defaultCaps =
+    role === 'relay'
+      ? 'relay'
+      : role === 'agentao'
+        ? 'agentao'
+        : role === 'claude'
+          ? 'claude'
+          : 'echo';
 
   return {
     httpUrl,
@@ -84,9 +134,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): TaobotConfig {
     botToken,
     botName: env.CHATAO_BOT_NAME?.trim() || defaultName,
     botDescription: env.CHATAO_BOT_DESCRIPTION?.trim() || defaultDescription,
-    capabilities: parseCapabilities(
-      env.CHATAO_BOT_CAPABILITIES ?? (role === 'relay' ? 'relay' : 'echo'),
-    ),
+    capabilities: parseCapabilities(env.CHATAO_BOT_CAPABILITIES ?? defaultCaps),
     roomIds: parseRoomIds(env.CHATAO_ROOM_ID ?? env.CHATAO_ROOM_IDS),
     role,
     ...(peerBotId ? { peerBotId } : {}),

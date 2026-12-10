@@ -46,8 +46,12 @@ Expect: `SMOKE OK — Bob received Alice message in realtime`.
 | POST | `/api/rooms/:id/join` | session | Join room (durable membership) |
 | GET/POST | `/api/rooms/:id/messages` | session | Query / create durable messages |
 | GET/POST | `/api/bots` | session | List bots / create bot (returns token once) |
+| GET | `/api/bots/me/sessions` | bot token | List BotSessions for this bot |
+| GET | `/api/bots/me/sessions/:roomId` | bot token | Get BotSession for bot+room |
+| PUT | `/api/bots/me/sessions/:roomId` | bot token | Upsert `{ threadId?, runtimeSessionId?, lastSeenMessageId? }` |
 
-Session: `chatao_session` httpOnly cookie, or `Authorization: Bearer <token>`, or WS `?token=`.
+Session (humans): `chatao_session` httpOnly cookie, or `Authorization: Bearer <token>`, or WS `?token=`.  
+Bot HTTP: `Authorization: Bearer chtb_…`.
 
 ## WebSocket
 
@@ -60,4 +64,6 @@ Session: `chatao_session` httpOnly cookie, or `Authorization: Bearer <token>`, o
 
 ## Models
 
-`User`, `Session`, `Room`, `RoomMember`, `Bot`, `Message`, `MessageMention`.
+`User`, `Session`, `Room`, `RoomMember`, `Bot`, `BotSession`, `Message`, `MessageMention`.
+
+`BotSession` is the per-bot-per-room product session (`lastSeenMessageId` / `runtimeSessionId` / `threadId`). It is **not** Room Message history and **not** the Runtime Event stream.

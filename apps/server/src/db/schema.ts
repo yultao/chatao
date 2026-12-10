@@ -81,4 +81,20 @@ CREATE TABLE IF NOT EXISTS message_mentions (
 
 CREATE INDEX IF NOT EXISTS idx_message_mentions_target
   ON message_mentions(mention_id, mention_kind);
+
+-- Per-bot-per-room product session (distinct from WS connection sessionId).
+-- Room Message history stays in messages; runtime events stay on the event stream.
+CREATE TABLE IF NOT EXISTS bot_sessions (
+  bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+  room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+  thread_id TEXT,
+  runtime_session_id TEXT,
+  last_seen_message_id TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (bot_id, room_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_bot_sessions_room
+  ON bot_sessions(room_id);
 `;

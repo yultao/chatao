@@ -6,6 +6,7 @@ import {
   type BotRegisteredPayload,
   type Envelope,
   type ErrorPayload,
+  type EventPublishPayload,
   type MessageNewPayload,
   type MessageSendPayload,
   type RoomJoinedPayload,
@@ -176,6 +177,30 @@ export class TaobotClient {
     };
     this.send(
       makeEnvelope(MessageTypes.MessageSend, payload, {
+        roomId: input.roomId,
+        ...(input.correlationId ? { correlationId: input.correlationId } : {}),
+        ...(this.botId ? { senderId: this.botId } : {}),
+      }),
+    );
+  }
+
+  /**
+   * Publish a Runtime Event (`event.publish`).
+   * These fan out as `event.new` and MUST NOT be written into Room Message history.
+   */
+  publishEvent(input: EventPublishPayload & { correlationId?: string }): void {
+    if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
+      throw new Error('Not connected');
+    }
+    const payload: EventPublishPayload = {
+      roomId: input.roomId,
+      kind: input.kind,
+      ...(input.summary !== undefined ? { summary: input.summary } : {}),
+      ...(input.data !== undefined ? { data: input.data } : {}),
+      ...(input.taskId !== undefined ? { taskId: input.taskId } : {}),
+    };
+    this.send(
+      makeEnvelope(MessageTypes.EventPublish, payload, {
         roomId: input.roomId,
         ...(input.correlationId ? { correlationId: input.correlationId } : {}),
         ...(this.botId ? { senderId: this.botId } : {}),

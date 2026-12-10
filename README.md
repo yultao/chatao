@@ -57,6 +57,17 @@ npm run dev:server
 npm run smoke:collab
 ```
 
+## Runtimes + sessions (Phase 4)
+
+See [`docs/runtimes-phase4.md`](docs/runtimes-phase4.md). Echo / Agentao / Claude Code adapters, `BotSession` persistence, Room Messages ≠ Runtime Events.
+
+```bash
+npm run dev:server
+# other terminal:
+npm run smoke:sessions   # Echo lastSeen resume after restart
+npm run smoke:claude     # live if CLI present; else SKIP
+```
+
 ## Status
 
-MVP: Protocol v1 + Server + Taobot/Echo + Mention/collaboration rules. Next: real runtimes (Claude / Agentao) + sessions vs event stream.
+MVP: Protocol v1 + Server + Taobot + Mention/collaboration + Runtime adapters/sessions. Next: client UI polish.

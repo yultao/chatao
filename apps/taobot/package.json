@@ -12,6 +12,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "smoke": "tsx scripts/smoke-echo.ts",
     "smoke:collab": "tsx scripts/smoke-collab.ts",
+    "smoke:sessions": "tsx scripts/smoke-sessions.ts",
+    "smoke:claude": "tsx scripts/smoke-claude.ts",
     "clean": "rm -rf dist"
   },
   "dependencies": {

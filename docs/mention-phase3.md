@@ -45,10 +45,11 @@ CHATAO_BOT_TOKEN=… CHATAO_ROOM_ID=… CHATAO_BOT_ROLE=relay \
   CHATAO_PEER_BOT_ID=bot_… CHATAO_BOT_NAME=Relay npm run dev:taobot
 ```
 
-## Gaps deferred to Phase 4 (runtimes)
+## Follow-ups (Phase 4+)
 
-- Real Claude Code / Agentao adapters (replace Relay stub)
-- Session product vs event stream UX beyond basic `event.publish`
+Phase 4 lands runtime adapters + `BotSession` — see [`runtimes-phase4.md`](runtimes-phase4.md). Still open:
+
+- Replace Relay with live Claude in the Architecture Review smoke when CLI is present
 - `@chatao/sdk` packaging
 - Durable collaboration depth across server restarts (in-memory today)
 - Richer busy UX when a mention arrives while a bot is mid-task
