@@ -35,6 +35,16 @@ npm run smoke -w @chatao/server
 
 Expect: `SMOKE OK — Bob received Alice message in realtime`.
 
+Room/bot rename + delete (owner-only + cascades):
+
+```bash
+npm run smoke:rename-delete -w @chatao/server
+```
+
+Expect: `SMOKE OK — room/bot rename + delete (owner-only, cascades)`.
+
+Manual UI path: room list **Ren** / **Del** (creator only, confirm on delete); **My bots** → Rename / Delete (confirm dialog).
+
 ## HTTP API (MVP)
 
 | Method | Path | Auth | Purpose |
@@ -45,9 +55,13 @@ Expect: `SMOKE OK — Bob received Alice message in realtime`.
 | GET | `/api/auth/me` | session | Current user |
 | GET/POST | `/api/rooms` | session | List / create rooms |
 | GET | `/api/rooms/:id` | session | Room + members |
+| PATCH/PUT | `/api/rooms/:id` | session (creator) | Rename room `{ name }` |
+| DELETE | `/api/rooms/:id` | session (creator) | Delete room (cascades members/messages/bot_sessions) |
 | POST | `/api/rooms/:id/join` | session | Join room (durable membership) |
 | GET/POST | `/api/rooms/:id/messages` | session | Query / create durable messages |
 | GET/POST | `/api/bots` | session | List bots / create bot (returns token once) |
+| PATCH/PUT | `/api/bots/:id` | session (owner) | Rename bot `{ name\|displayName }` |
+| DELETE | `/api/bots/:id` | session (owner) | Delete bot (revokes tokens, drops memberships) |
 | POST | `/api/rooms/:id/bots` | session | Invite bot into room (durable membership) |
 | GET | `/api/bots/me/rooms` | bot token | List durable room memberships for this bot |
 | GET | `/api/bots/me/sessions` | bot token | List BotSessions for this bot |

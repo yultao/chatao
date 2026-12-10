@@ -1,0 +1,208 @@
+/**
+ * Smoke: room/bot rename + delete (owner-only), cascade memberships/messages/tokens.
+ *
+ * Requires a running server:
+ *   npm run dev:server
+ *   npm run smoke:rename-delete -w @chatao/server
+ */
+import { randomUUID } from 'node:crypto';
+
+const BASE = process.env.CHATAO_URL ?? 'http://127.0.0.1:8787';
+
+async function api<T>(
+  path: string,
+  opts: { method?: string; body?: unknown; token?: string } = {},
+): Promise<{ status: number; body: T }> {
+  const headers: Record<string, string> = { 'content-type': 'application/json' };
+  if (opts.token) headers.authorization = `Bearer ${opts.token}`;
+  const res = await fetch(`${BASE}${path}`, {
+    method: opts.method ?? (opts.body ? 'POST' : 'GET'),
+    headers,
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  const body = (await res.json().catch(() => ({}))) as T;
+  return { status: res.status, body };
+}
+
+function assert(cond: unknown, msg: string): asserts cond {
+  if (!cond) throw new Error(msg);
+}
+
+async function main() {
+  const suffix = randomUUID().slice(0, 8);
+
+  const { body: ownerReg } = await api<{ sessionToken: string; user: { id: string } }>(
+    '/api/auth/register',
+    {
+      method: 'POST',
+      body: {
+        username: `owner_${suffix}`,
+        password: 'pass1234',
+        displayName: 'Owner',
+      },
+    },
+  );
+  const ownerToken = ownerReg.sessionToken;
+  assert(ownerToken, 'owner session missing');
+
+  const { body: otherReg } = await api<{ sessionToken: string }>(
+    '/api/auth/register',
+    {
+      method: 'POST',
+      body: {
+        username: `other_${suffix}`,
+        password: 'pass1234',
+        displayName: 'Other',
+      },
+    },
+  );
+  const otherToken = otherReg.sessionToken;
+  assert(otherToken, 'other session missing');
+
+  // --- Room rename / delete -------------------------------------------------
+  const { status: createRoomStatus, body: createdRoom } = await api<{
+    room: { id: string; name: string; created_by: string };
+  }>('/api/rooms', {
+    method: 'POST',
+    token: ownerToken,
+    body: { name: `Room ${suffix}` },
+  });
+  assert(createRoomStatus === 201, `create room failed: ${createRoomStatus}`);
+  const roomId = createdRoom.room.id;
+
+  await api(`/api/rooms/${roomId}/join`, { method: 'POST', token: otherToken, body: {} });
+  await api(`/api/rooms/${roomId}/messages`, {
+    method: 'POST',
+    token: ownerToken,
+    body: { text: 'hello before delete' },
+  });
+
+  const { status: otherRenameStatus } = await api(`/api/rooms/${roomId}`, {
+    method: 'PATCH',
+    token: otherToken,
+    body: { name: 'Hijack' },
+  });
+  assert(otherRenameStatus === 403, `non-owner room rename expected 403, got ${otherRenameStatus}`);
+
+  const { status: renameRoomStatus, body: renamedRoom } = await api<{
+    room: { id: string; name: string };
+  }>(`/api/rooms/${roomId}`, {
+    method: 'PATCH',
+    token: ownerToken,
+    body: { name: `Renamed ${suffix}` },
+  });
+  assert(renameRoomStatus === 200, `room rename failed: ${renameRoomStatus}`);
+  assert(renamedRoom.room.name === `Renamed ${suffix}`, 'room name not updated');
+
+  const { status: putRenameStatus, body: putRoom } = await api<{
+    room: { name: string };
+  }>(`/api/rooms/${roomId}`, {
+    method: 'PUT',
+    token: ownerToken,
+    body: { name: `Put ${suffix}` },
+  });
+  assert(putRenameStatus === 200, `room PUT rename failed: ${putRenameStatus}`);
+  assert(putRoom.room.name === `Put ${suffix}`, 'room PUT name not updated');
+
+  // --- Bot rename / delete --------------------------------------------------
+  const { status: createBotStatus, body: createdBot } = await api<{
+    bot: { id: string; displayName?: string };
+    token: string;
+    tokenMeta: { id: string };
+  }>('/api/bots', {
+    method: 'POST',
+    token: ownerToken,
+    body: { name: `Bot ${suffix}`, tokenLabel: 'primary' },
+  });
+  assert(createBotStatus === 201, `create bot failed: ${createBotStatus}`);
+  const botId = createdBot.bot.id;
+  const botToken = createdBot.token;
+
+  await api(`/api/rooms/${roomId}/bots`, {
+    method: 'POST',
+    token: ownerToken,
+    body: { botId },
+  });
+
+  const { status: otherBotRenameStatus } = await api(`/api/bots/${botId}`, {
+    method: 'PATCH',
+    token: otherToken,
+    body: { name: 'Stolen' },
+  });
+  assert(
+    otherBotRenameStatus === 403,
+    `non-owner bot rename expected 403, got ${otherBotRenameStatus}`,
+  );
+
+  const { status: renameBotStatus, body: renamedBot } = await api<{
+    bot: { id: string; displayName?: string };
+  }>(`/api/bots/${botId}`, {
+    method: 'PATCH',
+    token: ownerToken,
+    body: { displayName: `RenamedBot ${suffix}` },
+  });
+  assert(renameBotStatus === 200, `bot rename failed: ${renameBotStatus}`);
+  assert(
+    renamedBot.bot.displayName === `RenamedBot ${suffix}`,
+    'bot displayName not updated',
+  );
+
+  const { body: roomDetail } = await api<{
+    members: Array<{ id: string; displayName?: string }>;
+  }>(`/api/rooms/${roomId}`, { token: ownerToken });
+  const botMember = roomDetail.members.find((m) => m.id === botId);
+  assert(botMember, 'bot membership missing after rename');
+  assert(
+    botMember.displayName === `RenamedBot ${suffix}`,
+    'room membership display name not synced',
+  );
+
+  const { status: deleteBotStatus } = await api(`/api/bots/${botId}`, {
+    method: 'DELETE',
+    token: ownerToken,
+  });
+  assert(deleteBotStatus === 200, `bot delete failed: ${deleteBotStatus}`);
+
+  const { status: botGoneStatus } = await api(`/api/bots/${botId}`, { token: ownerToken });
+  assert(botGoneStatus === 404, `deleted bot still visible: ${botGoneStatus}`);
+
+  const { status: tokenAuthStatus } = await api('/api/bots/me/sessions', {
+    token: botToken,
+  });
+  assert(tokenAuthStatus === 401, `revoked bot token still works: ${tokenAuthStatus}`);
+
+  const { body: roomAfterBotDelete } = await api<{
+    members: Array<{ id: string }>;
+  }>(`/api/rooms/${roomId}`, { token: ownerToken });
+  assert(
+    !roomAfterBotDelete.members.some((m) => m.id === botId),
+    'bot membership lingered after delete',
+  );
+
+  const { status: otherDeleteRoomStatus } = await api(`/api/rooms/${roomId}`, {
+    method: 'DELETE',
+    token: otherToken,
+  });
+  assert(
+    otherDeleteRoomStatus === 403,
+    `non-owner room delete expected 403, got ${otherDeleteRoomStatus}`,
+  );
+
+  const { status: deleteRoomStatus } = await api(`/api/rooms/${roomId}`, {
+    method: 'DELETE',
+    token: ownerToken,
+  });
+  assert(deleteRoomStatus === 200, `room delete failed: ${deleteRoomStatus}`);
+
+  const { status: roomGoneStatus } = await api(`/api/rooms/${roomId}`, {
+    token: ownerToken,
+  });
+  assert(roomGoneStatus === 404, `deleted room still visible: ${roomGoneStatus}`);
+
+  console.log('SMOKE OK — room/bot rename + delete (owner-only, cascades)');
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

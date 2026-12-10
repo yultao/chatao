@@ -32,6 +32,15 @@ DELETE /api/bots/:botId/tokens/:tokenId
 
 SDK helpers: `createBot`, `listBotTokens`, `createBotToken`, `revokeBotToken`.
 
+Rename / delete (owner only):
+
+```http
+PATCH  /api/bots/:botId                 { "name": "New name" }   # or displayName
+DELETE /api/bots/:botId                 # revokes tokens, drops room memberships
+PATCH  /api/rooms/:roomId               { "name": "New room" }   # creator only
+DELETE /api/rooms/:roomId               # cascades members/messages/bot_sessions
+```
+
 ## 2. Connect (WebSocket)
 
 1. Open `ws://host/ws` (no human session).

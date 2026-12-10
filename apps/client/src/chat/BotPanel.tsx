@@ -46,6 +46,10 @@ export function BotPanel({ open, onClose, activeRoomId }: Props) {
   const [tokenWarning, setTokenWarning] = useState<string | null>(null);
   const [newTokenLabel, setNewTokenLabel] = useState('');
 
+  const [renaming, setRenaming] = useState(false);
+  const [renameValue, setRenameValue] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
   const selected = bots.find((b) => b.id === selectedId) ?? null;
 
   const refreshBots = useCallback(async () => {
@@ -166,6 +170,59 @@ export function BotPanel({ open, onClose, activeRoomId }: Props) {
       await refreshTokens(selectedId);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to revoke token');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function startRename() {
+    if (!selected) return;
+    setRenameValue(selected.displayName ?? '');
+    setRenaming(true);
+  }
+
+  async function handleRename(e: FormEvent) {
+    e.preventDefault();
+    if (!selectedId || !renameValue.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api.renameBot(selectedId, { name: renameValue.trim() });
+      setBots((prev) =>
+        prev.map((b) =>
+          b.id === selectedId
+            ? {
+                ...b,
+                ...res.bot,
+                description: res.description,
+                capabilities: res.capabilities,
+              }
+            : b,
+        ),
+      );
+      setRenaming(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to rename bot');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteBot() {
+    if (!selectedId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const deletedId = selectedId;
+      await api.deleteBot(deletedId);
+      setConfirmDelete(false);
+      setRenaming(false);
+      setTokens([]);
+      setRevealedToken(null);
+      const list = await refreshBots();
+      setSelectedId(list[0]?.id ?? null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete bot');
     } finally {
       setBusy(false);
     }
@@ -354,21 +411,76 @@ export function BotPanel({ open, onClose, activeRoomId }: Props) {
             ) : (
               <Stack spacing={2}>
                 <Box>
-                  <Typography variant="h6" sx={{ fontFamily: '"Syne", sans-serif' }}>
-                    {selected.displayName ?? selected.id}
-                  </Typography>
-                  <Typography
-                    variant="caption"
-                    color="text.secondary"
-                    sx={{ fontFamily: 'ui-monospace, monospace' }}
-                  >
-                    {selected.id}
-                  </Typography>
-                  {selected.description ? (
-                    <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>
-                      {selected.description}
-                    </Typography>
-                  ) : null}
+                  {renaming ? (
+                    <Box component="form" onSubmit={handleRename}>
+                      <TextField
+                        size="small"
+                        fullWidth
+                        label="Display name"
+                        value={renameValue}
+                        onChange={(e) => setRenameValue(e.target.value)}
+                        autoFocus
+                        sx={{ mb: 1 }}
+                      />
+                      <Stack direction="row" spacing={1}>
+                        <Button
+                          type="submit"
+                          size="small"
+                          variant="contained"
+                          disabled={busy || !renameValue.trim()}
+                        >
+                          Save name
+                        </Button>
+                        <Button
+                          size="small"
+                          disabled={busy}
+                          onClick={() => setRenaming(false)}
+                        >
+                          Cancel
+                        </Button>
+                      </Stack>
+                    </Box>
+                  ) : (
+                    <>
+                      <Stack
+                        direction="row"
+                        alignItems="flex-start"
+                        justifyContent="space-between"
+                        spacing={1}
+                      >
+                        <Box sx={{ minWidth: 0 }}>
+                          <Typography variant="h6" sx={{ fontFamily: '"Syne", sans-serif' }}>
+                            {selected.displayName ?? selected.id}
+                          </Typography>
+                          <Typography
+                            variant="caption"
+                            color="text.secondary"
+                            sx={{ fontFamily: 'ui-monospace, monospace' }}
+                          >
+                            {selected.id}
+                          </Typography>
+                        </Box>
+                        <Stack direction="row" spacing={0.5} flexShrink={0}>
+                          <Button size="small" disabled={busy} onClick={startRename}>
+                            Rename
+                          </Button>
+                          <Button
+                            size="small"
+                            color="error"
+                            disabled={busy}
+                            onClick={() => setConfirmDelete(true)}
+                          >
+                            Delete
+                          </Button>
+                        </Stack>
+                      </Stack>
+                      {selected.description ? (
+                        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>
+                          {selected.description}
+                        </Typography>
+                      ) : null}
+                    </>
+                  )}
                 </Box>
 
                 <Divider />
@@ -475,6 +587,37 @@ export function BotPanel({ open, onClose, activeRoomId }: Props) {
       <DialogActions>
         <Button onClick={onClose}>Close</Button>
       </DialogActions>
+
+      <Dialog
+        open={confirmDelete}
+        onClose={() => (!busy ? setConfirmDelete(false) : undefined)}
+        maxWidth="xs"
+        fullWidth
+      >
+        <DialogTitle>Delete bot?</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2">
+            Delete{' '}
+            <Box component="span" fontWeight={700}>
+              {selected?.displayName ?? selected?.id ?? 'this bot'}
+            </Box>
+            ? Active tokens will be revoked and room memberships removed.
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={busy} onClick={() => setConfirmDelete(false)}>
+            Cancel
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            disabled={busy}
+            onClick={() => void handleDeleteBot()}
+          >
+            Delete
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Dialog>
   );
 }

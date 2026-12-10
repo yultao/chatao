@@ -48,6 +48,29 @@ export function listRooms(): RoomRow[] {
   );
 }
 
+/** True when the user created the room (sole owner today). */
+export function userOwnsRoom(room: RoomRow, userId: string): boolean {
+  return room.created_by === userId;
+}
+
+export function renameRoom(roomId: string, name: string): RoomRow | undefined {
+  const trimmed = name.trim();
+  if (!trimmed) return undefined;
+  const existing = getRoomById(roomId);
+  if (!existing) return undefined;
+  getDb().prepare(`UPDATE rooms SET name = ? WHERE id = ?`).run(trimmed, roomId);
+  return getRoomById(roomId)!;
+}
+
+/**
+ * Delete a room. FK cascades remove members, messages (+mentions), and bot_sessions.
+ * Callers should clear live WS room subscriptions separately.
+ */
+export function deleteRoom(roomId: string): boolean {
+  const result = getDb().prepare(`DELETE FROM rooms WHERE id = ?`).run(roomId);
+  return Number(result.changes ?? 0) > 0;
+}
+
 export function addRoomMember(input: {
   roomId: string;
   actorId: string;

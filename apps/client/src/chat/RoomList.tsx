@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type MouseEvent } from 'react';
 import {
   Box,
   Button,
@@ -16,8 +16,11 @@ import { ink } from '../theme';
 type Props = {
   rooms: Room[];
   activeRoomId: string | null;
+  currentUserId?: string | null;
   onSelect: (roomId: string) => void;
   onCreate: (name: string) => Promise<void>;
+  onRename?: (roomId: string, name: string) => Promise<void>;
+  onDelete?: (roomId: string) => Promise<void>;
   onJoinById?: (roomId: string) => Promise<void>;
   onOpenBots?: () => void;
   userLabel: string;
@@ -27,8 +30,11 @@ type Props = {
 export function RoomList({
   rooms,
   activeRoomId,
+  currentUserId,
   onSelect,
   onCreate,
+  onRename,
+  onDelete,
   onJoinById,
   onOpenBots,
   userLabel,
@@ -39,6 +45,8 @@ export function RoomList({
   const [name, setName] = useState('');
   const [joinId, setJoinId] = useState('');
   const [busy, setBusy] = useState(false);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState('');
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -61,6 +69,44 @@ export function RoomList({
       await onJoinById(joinId.trim());
       setJoinId('');
       setJoining(false);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function startRename(e: MouseEvent, room: Room) {
+    e.stopPropagation();
+    setRenamingId(room.id);
+    setRenameValue(room.name);
+  }
+
+  async function submitRename(e: FormEvent) {
+    e.preventDefault();
+    if (!onRename || !renamingId || !renameValue.trim()) return;
+    setBusy(true);
+    try {
+      await onRename(renamingId, renameValue.trim());
+      setRenamingId(null);
+      setRenameValue('');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDelete(e: MouseEvent, room: Room) {
+    e.stopPropagation();
+    if (!onDelete) return;
+    const ok = window.confirm(
+      `Delete room “${room.name}”? Messages and memberships will be removed.`,
+    );
+    if (!ok) return;
+    setBusy(true);
+    try {
+      await onDelete(room.id);
+      if (renamingId === room.id) {
+        setRenamingId(null);
+        setRenameValue('');
+      }
     } finally {
       setBusy(false);
     }
@@ -208,27 +254,108 @@ export function RoomList({
         ) : (
           rooms.map((room) => {
             const selected = room.id === activeRoomId;
+            const isOwner = Boolean(currentUserId && room.created_by === currentUserId);
+            const isRenaming = renamingId === room.id;
             return (
-              <ListItemButton
-                key={room.id}
-                selected={selected}
-                onClick={() => onSelect(room.id)}
-                sx={{
-                  borderRadius: 1.5,
-                  mb: 0.5,
-                  color: ink.sidebarBright,
-                  '&.Mui-selected': {
-                    bgcolor: ink.sidebarMuted,
-                    borderLeft: `3px solid ${ink.accent}`,
-                  },
-                  '&:hover': { bgcolor: 'rgba(45,212,191,0.08)' },
-                }}
-              >
-                <ListItemText
-                  primary={room.name}
-                  primaryTypographyProps={{ fontWeight: selected ? 600 : 500, noWrap: true }}
-                />
-              </ListItemButton>
+              <Box key={room.id} sx={{ mb: 0.5 }}>
+                {isRenaming && onRename ? (
+                  <Box
+                    component="form"
+                    onSubmit={submitRename}
+                    sx={{
+                      px: 1,
+                      py: 0.75,
+                      borderRadius: 1.5,
+                      bgcolor: ink.sidebarMuted,
+                      borderLeft: `3px solid ${ink.accent}`,
+                    }}
+                  >
+                    <TextField
+                      size="small"
+                      fullWidth
+                      value={renameValue}
+                      onChange={(e) => setRenameValue(e.target.value)}
+                      autoFocus
+                      sx={{
+                        mb: 0.75,
+                        '& .MuiInputBase-root': {
+                          bgcolor: 'rgba(15,23,32,0.35)',
+                          color: ink.sidebarBright,
+                        },
+                        '& .MuiOutlinedInput-notchedOutline': { borderColor: 'transparent' },
+                      }}
+                    />
+                    <Stack direction="row" spacing={0.5}>
+                      <Button
+                        type="submit"
+                        size="small"
+                        variant="contained"
+                        disabled={busy || !renameValue.trim()}
+                        sx={{ flex: 1 }}
+                      >
+                        Save
+                      </Button>
+                      <Button
+                        size="small"
+                        disabled={busy}
+                        onClick={() => {
+                          setRenamingId(null);
+                          setRenameValue('');
+                        }}
+                        sx={{ color: ink.sidebarText }}
+                      >
+                        Cancel
+                      </Button>
+                    </Stack>
+                  </Box>
+                ) : (
+                  <ListItemButton
+                    selected={selected}
+                    onClick={() => onSelect(room.id)}
+                    sx={{
+                      borderRadius: 1.5,
+                      color: ink.sidebarBright,
+                      '&.Mui-selected': {
+                        bgcolor: ink.sidebarMuted,
+                        borderLeft: `3px solid ${ink.accent}`,
+                      },
+                      '&:hover': { bgcolor: 'rgba(45,212,191,0.08)' },
+                      pr: isOwner && (onRename || onDelete) ? 0.5 : undefined,
+                    }}
+                  >
+                    <ListItemText
+                      primary={room.name}
+                      primaryTypographyProps={{ fontWeight: selected ? 600 : 500, noWrap: true }}
+                    />
+                    {isOwner && (onRename || onDelete) ? (
+                      <Stack direction="row" spacing={0} onClick={(e) => e.stopPropagation()}>
+                        {onRename ? (
+                          <IconButton
+                            size="small"
+                            title="Rename room"
+                            disabled={busy}
+                            onClick={(e) => startRename(e, room)}
+                            sx={{ color: ink.sidebarText, fontSize: 12, px: 0.75 }}
+                          >
+                            Ren
+                          </IconButton>
+                        ) : null}
+                        {onDelete ? (
+                          <IconButton
+                            size="small"
+                            title="Delete room"
+                            disabled={busy}
+                            onClick={(e) => void handleDelete(e, room)}
+                            sx={{ color: '#fca5a5', fontSize: 12, px: 0.75 }}
+                          >
+                            Del
+                          </IconButton>
+                        ) : null}
+                      </Stack>
+                    ) : null}
+                  </ListItemButton>
+                )}
+              </Box>
             );
           })
         )}

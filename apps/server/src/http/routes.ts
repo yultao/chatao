@@ -9,6 +9,7 @@ import {
 import {
   createBot,
   createBotToken,
+  deleteBot,
   listBots,
   listBotTokens,
   getBotById,
@@ -17,6 +18,7 @@ import {
   botToActor,
   botCapabilities,
   tokenToPublic,
+  updateBotProfile,
   userOwnsBot,
 } from '../repos/bots.js';
 import {
@@ -28,12 +30,15 @@ import {
 import {
   addRoomMember,
   createRoom,
+  deleteRoom,
   getRoomById,
   isRoomMember,
   listRoomMembers,
   listRooms,
   listRoomsForActor,
   membersToActors,
+  renameRoom,
+  userOwnsRoom,
 } from '../repos/rooms.js';
 import {
   authenticateUser,
@@ -151,6 +156,58 @@ export function buildApiRouter(): Router {
       room,
       members: membersToActors(room.id),
     });
+  });
+
+  const renameRoomHandler = (req: AuthedRequest, res: import('express').Response) => {
+    const room = getRoomById(req.params.roomId!);
+    if (!room) {
+      res.status(404).json({ error: 'not_found', message: 'Room not found' });
+      return;
+    }
+    if (!userOwnsRoom(room, req.user!.id)) {
+      res.status(403).json({
+        error: 'forbidden',
+        message: 'Only the room creator can rename this room',
+      });
+      return;
+    }
+    const name = typeof req.body?.name === 'string' ? req.body.name : '';
+    if (!name.trim()) {
+      res.status(400).json({ error: 'invalid_payload', message: 'name required' });
+      return;
+    }
+    const updated = renameRoom(room.id, name);
+    if (!updated) {
+      res.status(400).json({ error: 'invalid_payload', message: 'name required' });
+      return;
+    }
+    res.json({ room: updated });
+  };
+
+  api.patch('/rooms/:roomId', requireUser, renameRoomHandler);
+  api.put('/rooms/:roomId', requireUser, renameRoomHandler);
+
+  api.delete('/rooms/:roomId', requireUser, (req: AuthedRequest, res) => {
+    const room = getRoomById(req.params.roomId!);
+    if (!room) {
+      res.status(404).json({ error: 'not_found', message: 'Room not found' });
+      return;
+    }
+    if (!userOwnsRoom(room, req.user!.id)) {
+      res.status(403).json({
+        error: 'forbidden',
+        message: 'Only the room creator can delete this room',
+      });
+      return;
+    }
+    const roomId = room.id;
+    const ok = deleteRoom(roomId);
+    if (!ok) {
+      res.status(404).json({ error: 'not_found', message: 'Room not found' });
+      return;
+    }
+    hub.clearRoom(roomId);
+    res.json({ ok: true, roomId });
   });
 
   api.post('/rooms/:roomId/join', requireUser, (req: AuthedRequest, res) => {
@@ -354,6 +411,70 @@ export function buildApiRouter(): Router {
       createdAt: bot.created_at,
       createdBy: bot.created_by,
     });
+  });
+
+  const renameBotHandler = (req: AuthedRequest, res: import('express').Response) => {
+    const bot = getBotById(req.params.botId!);
+    if (!bot) {
+      res.status(404).json({ error: 'not_found', message: 'Bot not found' });
+      return;
+    }
+    if (!userOwnsBot(bot, req.user!.id)) {
+      res.status(403).json({ error: 'forbidden', message: 'Only the bot owner can rename this bot' });
+      return;
+    }
+    const rawName =
+      typeof req.body?.name === 'string'
+        ? req.body.name
+        : typeof req.body?.displayName === 'string'
+          ? req.body.displayName
+          : '';
+    if (!rawName.trim()) {
+      res.status(400).json({
+        error: 'invalid_payload',
+        message: 'name or displayName required',
+      });
+      return;
+    }
+    const description =
+      typeof req.body?.description === 'string' ? req.body.description : undefined;
+    const avatarUrl =
+      typeof req.body?.avatarUrl === 'string' ? req.body.avatarUrl : undefined;
+    const updated = updateBotProfile(bot.id, {
+      name: rawName,
+      ...(description !== undefined ? { description } : {}),
+      ...(avatarUrl !== undefined ? { avatarUrl } : {}),
+    });
+    res.json({
+      bot: { ...botToActor(updated), createdBy: updated.created_by, createdAt: updated.created_at },
+      capabilities: botCapabilities(updated),
+      description: updated.description,
+      createdAt: updated.created_at,
+      createdBy: updated.created_by,
+    });
+  };
+
+  api.patch('/bots/:botId', requireUser, renameBotHandler);
+  api.put('/bots/:botId', requireUser, renameBotHandler);
+
+  api.delete('/bots/:botId', requireUser, (req: AuthedRequest, res) => {
+    const bot = getBotById(req.params.botId!);
+    if (!bot) {
+      res.status(404).json({ error: 'not_found', message: 'Bot not found' });
+      return;
+    }
+    if (!userOwnsBot(bot, req.user!.id)) {
+      res.status(403).json({ error: 'forbidden', message: 'Only the bot owner can delete this bot' });
+      return;
+    }
+    const botId = bot.id;
+    const ok = deleteBot(botId);
+    if (!ok) {
+      res.status(404).json({ error: 'not_found', message: 'Bot not found' });
+      return;
+    }
+    hub.disconnectActor(botId, 'bot_deleted');
+    res.json({ ok: true, botId });
   });
 
   // --- Bot tokens (create / list / revoke) ---------------------------------

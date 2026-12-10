@@ -12,6 +12,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "smoke": "tsx scripts/smoke-realtime.ts",
     "smoke:phase6": "tsx scripts/smoke-phase6.ts",
+    "smoke:rename-delete": "tsx scripts/smoke-rename-delete.ts",
     "clean": "rm -rf dist data"
   },
   "dependencies": {

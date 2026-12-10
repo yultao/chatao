@@ -96,6 +96,28 @@ class Hub {
     if (set.size === 0) this.roomSubs.delete(roomId);
   }
 
+  /** Drop all live subscriptions for a room (after durable room delete). */
+  clearRoom(roomId: string): void {
+    const set = this.roomSubs.get(roomId);
+    if (!set) return;
+    for (const connectionId of [...set]) {
+      this.unsubscribe(connectionId, roomId);
+    }
+  }
+
+  /** Close sockets for an actor (e.g. after bot delete). */
+  disconnectActor(actorId: string, reason = 'actor_deleted'): void {
+    for (const state of [...this.byId.values()]) {
+      if (state.actor.id !== actorId) continue;
+      try {
+        state.socket.close(4001, reason);
+      } catch {
+        // ignore
+      }
+      this.detach(state.id);
+    }
+  }
+
   send(connectionId: string, message: ProtocolMessage): void {
     const state = this.byId.get(connectionId);
     if (!state || state.socket.readyState !== state.socket.OPEN) return;

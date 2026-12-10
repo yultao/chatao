@@ -193,6 +193,36 @@ export function ChatShell() {
     if (isNarrow) setMobilePane('chat');
   }
 
+  async function handleRenameRoom(roomId: string, name: string) {
+    try {
+      const { room } = await api.renameRoom(roomId, name);
+      setRooms((prev) => prev.map((r) => (r.id === roomId ? room : r)));
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to rename room');
+      throw err;
+    }
+  }
+
+  async function handleDeleteRoom(roomId: string) {
+    try {
+      await api.deleteRoom(roomId);
+      const list = await refreshRooms();
+      if (activeRoomId === roomId) {
+        setActiveRoomId(list[0]?.id ?? null);
+        setMembers([]);
+        setMessages([]);
+        setPresence({});
+        setBotStatus({});
+        setLiveEvents([]);
+      }
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete room');
+      throw err;
+    }
+  }
+
   async function handleJoinById(roomId: string) {
     try {
       await api.joinRoom(roomId);
@@ -251,8 +281,11 @@ export function ChatShell() {
     <RoomList
       rooms={rooms}
       activeRoomId={activeRoomId}
+      currentUserId={user?.id ?? null}
       onSelect={selectRoom}
       onCreate={handleCreateRoom}
+      onRename={handleRenameRoom}
+      onDelete={handleDeleteRoom}
       onJoinById={handleJoinById}
       onOpenBots={() => setBotsOpen(true)}
       userLabel={user?.displayName ?? user?.username ?? ''}

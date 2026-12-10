@@ -103,6 +103,19 @@ export const api = {
     });
   },
 
+  renameRoom(roomId: string, name: string): Promise<{ room: Room }> {
+    return request(`/api/rooms/${encodeURIComponent(roomId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ name }),
+    });
+  },
+
+  deleteRoom(roomId: string): Promise<{ ok: boolean; roomId: string }> {
+    return request(`/api/rooms/${encodeURIComponent(roomId)}`, {
+      method: 'DELETE',
+    });
+  },
+
   getRoom(roomId: string): Promise<{ room: Room; members: ActorRef[] }> {
     return request(`/api/rooms/${encodeURIComponent(roomId)}`);
   },
@@ -158,6 +171,26 @@ export const api = {
     return request('/api/bots', {
       method: 'POST',
       body: JSON.stringify(input),
+    });
+  },
+
+  renameBot(
+    botId: string,
+    input: { name?: string; displayName?: string; description?: string },
+  ): Promise<{
+    bot: ActorRef & { kind: 'bot' };
+    capabilities: string[];
+    description: string | null;
+  }> {
+    return request(`/api/bots/${encodeURIComponent(botId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  },
+
+  deleteBot(botId: string): Promise<{ ok: boolean; botId: string }> {
+    return request(`/api/bots/${encodeURIComponent(botId)}`, {
+      method: 'DELETE',
     });
   },
 

@@ -253,7 +253,53 @@ export function updateBotProfile(
       now,
       botId,
     );
+
+  // Keep durable membership display names in sync with the bot's public name.
+  getDb()
+    .prepare(
+      `UPDATE room_members SET display_name = ? WHERE actor_id = ? AND actor_kind = 'bot'`,
+    )
+    .run(input.name.trim(), botId);
+
   return getBotById(botId)!;
+}
+
+/** Revoke every active token for a bot (used before delete / emergency lockout). */
+export function revokeAllBotTokens(botId: string): number {
+  const now = nowIso();
+  const result = getDb()
+    .prepare(
+      `UPDATE bot_tokens SET revoked_at = ? WHERE bot_id = ? AND revoked_at IS NULL`,
+    )
+    .run(now, botId);
+  return Number(result.changes ?? 0);
+}
+
+/**
+ * Delete a bot: revoke tokens, drop room memberships, then delete the row.
+ * FK cascades remove bot_tokens and bot_sessions. Callers should disconnect live WS.
+ */
+export function deleteBot(botId: string): boolean {
+  const existing = getBotById(botId);
+  if (!existing) return false;
+  const db = getDb();
+  db.exec('BEGIN');
+  try {
+    revokeAllBotTokens(botId);
+    db.prepare(
+      `DELETE FROM room_members WHERE actor_id = ? AND actor_kind = 'bot'`,
+    ).run(botId);
+    db.prepare(`DELETE FROM bots WHERE id = ?`).run(botId);
+    db.exec('COMMIT');
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // ignore
+    }
+    throw err;
+  }
+  return true;
 }
 
 export function listBots(): BotRow[] {
