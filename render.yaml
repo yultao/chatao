@@ -36,7 +36,6 @@ services:
   - type: web
     name: chatao-web
     runtime: static
-    region: oregon
     branch: main
     buildCommand: npm ci && npm run build -w @chatao/protocol && npm run build -w @chatao/client
     staticPublishPath: apps/client/dist
