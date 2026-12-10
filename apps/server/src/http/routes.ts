@@ -24,6 +24,7 @@ import {
   getUserByUsername,
   userToActor,
 } from '../repos/users.js';
+import { collaboration } from '../ws/collaboration.js';
 import { makeEnvelope } from '../ws/envelopes.js';
 import { hub } from '../ws/hub.js';
 import {
@@ -185,28 +186,34 @@ export function buildApiRouter(): Router {
     }
 
     try {
+      const sender = userToActor(req.user!);
       const message = insertMessage({
         roomId,
-        sender: userToActor(req.user!),
+        sender,
         text,
         ...(Array.isArray(mentions) ? { mentions } : {}),
         ...(typeof replyToMessageId === 'string' ? { replyToMessageId } : {}),
         ...(typeof clientMessageId === 'string' ? { clientMessageId } : {}),
         ...(typeof correlationId === 'string' ? { correlationId } : {}),
       });
+      const chainId = message.correlationId ?? message.id;
+      const collaborationDepth = collaboration.recordAccepted({
+        correlationId: chainId,
+        sender,
+      });
       hub.broadcastToRoomIncludingSender(
         roomId,
         makeEnvelope(
           MessageTypes.MessageNew,
-          { message },
+          { message, collaborationDepth },
           {
             roomId,
             senderId: message.sender.id,
-            ...(typeof correlationId === 'string' ? { correlationId } : {}),
+            correlationId: chainId,
           },
         ),
       );
-      res.status(201).json({ message });
+      res.status(201).json({ message, collaborationDepth });
     } catch (err) {
       if (err instanceof IdempotencyConflictError) {
         res.status(200).json({ message: err.existing, replayed: true });

@@ -92,7 +92,7 @@ Human clients use a separate auth path (e.g. HTTP session / cookie then WS upgra
 | Type | Direction | Purpose |
 | --- | --- | --- |
 | `message.send` | Client\|Bot → Server | Publish a chat message into a room. |
-| `message.new` | Server → Room subscribers | Fan-out of an accepted, durable message. |
+| `message.new` | Server → Room subscribers | Fan-out of an accepted, durable message (includes optional `collaborationDepth`). |
 
 **`message.send` payload**
 

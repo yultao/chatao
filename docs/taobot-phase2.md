@@ -21,7 +21,7 @@ Echo connects to a running server, joins a room, receives a mentioned message, a
 1. **Primary:** `shouldAutoAct()` from `@chatao/protocol` (structured mention of this bot; no self-trigger).
 2. **Phase 2 smoke option:** `ECHO_TEXT_MENTION=1` also matches `@BotName` in text.
 
-Full mention auto-act chain depth / busy orchestration is deferred to Phase 3.
+Full mention auto-act chain depth / busy orchestration: see Phase 3 (`docs/mention-phase3.md`).
 
 ## Run
 

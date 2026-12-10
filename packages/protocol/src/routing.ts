@@ -76,3 +76,20 @@ export function messageIdempotencyKey(opts: {
 }): string {
   return opts.clientMessageId ?? opts.envelopeId;
 }
+
+/**
+ * Next collaboration depth for a durable message in a correlation chain.
+ * Non-bot senders reset the chain to `0`. Bot senders increment prior tip by 1.
+ */
+export function nextCollaborationDepth(opts: {
+  senderKind: ActorRef['kind'];
+  previousDepth?: number;
+}): number {
+  if (opts.senderKind !== 'bot') return 0;
+  return (opts.previousDepth ?? 0) + 1;
+}
+
+/** True when a receiver at this depth may still auto-act under ProtocolLimits. */
+export function collaborationDepthAllowsAutoAct(depth: number): boolean {
+  return depth < ProtocolLimits.maxCollaborationChainDepth;
+}

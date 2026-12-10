@@ -47,6 +47,16 @@ npm run dev:taobot
 npm run smoke:echo
 ```
 
+## Mention + multi-bot (Phase 3)
+
+See [`docs/mention-phase3.md`](docs/mention-phase3.md). Architecture Review scene with **Relay** (Claude-stub) + **Echo**:
+
+```bash
+npm run dev:server
+# other terminal:
+npm run smoke:collab
+```
+
 ## Status
 
-MVP: Protocol v1 + Server foundation + Taobot/Echo. Next: Mention + multi-bot collaboration rules.
+MVP: Protocol v1 + Server + Taobot/Echo + Mention/collaboration rules. Next: real runtimes (Claude / Agentao) + sessions vs event stream.

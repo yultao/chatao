@@ -73,6 +73,8 @@ export type {
 export {
   shouldAutoAct,
   messageIdempotencyKey,
+  nextCollaborationDepth,
+  collaborationDepthAllowsAutoAct,
   type ShouldAutoActInput,
   type AutoActDecision,
 } from './routing.js';

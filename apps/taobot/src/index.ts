@@ -1,13 +1,15 @@
 /**
- * Taobot entrypoint — run Echo (or a thin host) against a Chatao server.
+ * Taobot entrypoint — run Echo or Relay against a Chatao server.
  *
  *   CHATAO_BOT_TOKEN=chtb_… CHATAO_ROOM_ID=room_… npm run start -w @chatao/taobot
+ *   CHATAO_BOT_ROLE=relay CHATAO_PEER_BOT_ID=bot_… …
  *
- * Optional: ECHO_TEXT_MENTION=1 for Phase 2 text `@Name` fallback.
+ * Optional: ECHO_TEXT_MENTION=1 for Phase 2 text `@Name` fallback (Echo only).
  */
 import { loadConfig } from './config.js';
 import { TaobotClient } from './client.js';
 import { attachEchoBot } from './echo.js';
+import { attachRelayBot } from './relay.js';
 
 async function main(): Promise<void> {
   const config = loadConfig();
@@ -18,12 +20,19 @@ async function main(): Promise<void> {
   }
 
   const client = new TaobotClient(config);
-  attachEchoBot(client, { textMentionFallback: config.echoTextMention });
+  if (config.role === 'relay') {
+    attachRelayBot(client, {
+      ...(config.peerBotId ? { echoBotId: config.peerBotId } : {}),
+      echoBotName: config.peerBotName,
+    });
+  } else {
+    attachEchoBot(client, { textMentionFallback: config.echoTextMention });
+  }
 
   client.start();
   const connected = await client.waitUntilConnected();
   console.log(
-    `[taobot] Echo online as ${config.botName} (${connected.botId}) rooms=${[...config.roomIds].join(',') || '(none)'}`,
+    `[taobot] ${config.role === 'relay' ? 'Relay' : 'Echo'} online as ${config.botName} (${connected.botId}) rooms=${[...config.roomIds].join(',') || '(none)'}`,
   );
 
   const shutdown = () => {

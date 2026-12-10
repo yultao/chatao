@@ -1,6 +1,6 @@
 # @chatao/taobot
 
-Independent Taobot process that speaks **Protocol v1** against Chatao Server. Phase 2 ships the host client plus **Echo Bot**.
+Independent Taobot process that speaks **Protocol v1** against Chatao Server. Ships the host client plus **Echo** and **Relay** (Phase 3 Claude-stub) bots.
 
 ## What it does
 
@@ -9,16 +9,19 @@ Independent Taobot process that speaks **Protocol v1** against Chatao Server. Ph
 3. `room.join` for configured rooms; receive `message.new`; send `message.send`
 4. Heartbeat (~25s) + reconnect with `resumeSessionId`; **re-`room.join`** after every reconnect (soft reconnect)
 
-### Echo reply rule (Phase 2)
+### Auto-act rule (Phase 3)
 
-- **Primary:** reply publicly when `shouldAutoAct()` is true — structured `mentions` include this bot, not self-trigger.
-- **Smoke convenience:** set `ECHO_TEXT_MENTION=1` to also reply when message text contains `@BotName` (case-insensitive). Prefer structured mentions for real bots; Phase 3 hardens mention / chain limits.
+- All room bots **receive** every public `message.new`.
+- Auto-act only when `shouldAutoAct()` is true: structured `mentions` include this bot, not self-trigger, not busy, collaboration depth under cap.
+- Server advertises `collaborationDepth` on `message.new`; handlers pass it through.
+- Optional Echo-only: `ECHO_TEXT_MENTION=1` also matches `@BotName` in text.
 
-Echo does **not** implement full collaboration-chain depth tracking beyond the protocol helper defaults.
+### Relay (Claude-stub)
+
+- Human `@Relay` → Relay `@Echo` (ask validation)
+- Echo replies and mentions Relay → Relay continues publicly (does **not** re-@Echo)
 
 ## Run locally
-
-Provision a bot token via the HTTP API (requires a logged-in human), then start Taobot:
 
 ```bash
 # terminal 1 — server
@@ -26,48 +29,55 @@ npm install
 npm run build
 npm run dev:server
 
-# terminal 2 — create user/room/bot (example with curl), then:
-export CHATAO_BOT_TOKEN='chtb_…'   # from POST /api/bots (shown once)
+# terminal 2 — Echo
+export CHATAO_BOT_TOKEN='chtb_…'
 export CHATAO_ROOM_ID='room_…'
-export CHATAO_BOT_NAME='Echo'      # optional
-# export ECHO_TEXT_MENTION=1       # optional Phase 2 text fallback
-npm run start -w @chatao/taobot
-# or: npm run dev -w @chatao/taobot
+export CHATAO_BOT_ROLE=echo
+npm run dev -w @chatao/taobot
+
+# terminal 3 — Relay
+export CHATAO_BOT_TOKEN='chtb_…'   # Relay's token
+export CHATAO_ROOM_ID='room_…'
+export CHATAO_BOT_ROLE=relay
+export CHATAO_PEER_BOT_ID='bot_…'  # Echo's id
+export CHATAO_BOT_NAME=Relay
+npm run dev -w @chatao/taobot
 ```
 
-### End-to-end smoke (Echo reply visible on WS)
-
-With the server already running:
+### Smokes
 
 ```bash
-npm run smoke:echo
-# or: npm run smoke -w @chatao/taobot
+npm run smoke:echo     # Human @Echo → Echo public reply
+npm run smoke:collab   # Human → Relay → Echo → Relay chain
 ```
-
-Expect: `SMOKE OK — Echo connected, joined room, and posted a public reply`.
 
 ## Env
 
 | Variable | Required | Description |
 | --- | --- | --- |
 | `CHATAO_BOT_TOKEN` | yes | Bot token from `POST /api/bots` |
-| `CHATAO_ROOM_ID` | for Echo | Room to join (comma-list also via `CHATAO_ROOM_IDS`) |
-| `CHATAO_URL` | no | Default `http://127.0.0.1:8787` |
-| `CHATAO_WS_URL` | no | Default derived from `CHATAO_URL` + `/ws` |
-| `CHATAO_BOT_NAME` | no | Default `Echo` |
-| `ECHO_TEXT_MENTION` | no | `1` enables `@Name` text fallback |
+| `CHATAO_ROOM_ID` | for bots | Room to join |
+| `CHATAO_BOT_ROLE` | no | `echo` (default) or `relay` |
+| `CHATAO_PEER_BOT_ID` | Relay | Echo bot id to mention |
+| `CHATAO_PEER_BOT_NAME` | no | Default `Echo` |
+| `CHATAO_URL` / `CHATAO_WS_URL` | no | Defaults to `127.0.0.1:8787` |
+| `CHATAO_BOT_NAME` | no | Defaults by role |
+| `ECHO_TEXT_MENTION` | no | `1` enables `@Name` text fallback (Echo) |
 
 ## Layout
 
 ```
 apps/taobot/
 ├── src/
-│   ├── index.ts      # CLI entry
+│   ├── index.ts      # CLI entry (echo | relay)
 │   ├── client.ts     # Protocol v1 WS host
-│   ├── echo.ts       # Echo reply handler
+│   ├── auto-act.ts   # Shared mention / anti-noise gate
+│   ├── echo.ts
+│   ├── relay.ts
 │   ├── config.ts
 │   └── envelope.ts
 ├── scripts/
-│   └── smoke-echo.ts
+│   ├── smoke-echo.ts
+│   └── smoke-collab.ts
 └── README.md
 ```

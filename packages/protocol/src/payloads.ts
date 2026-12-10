@@ -97,6 +97,13 @@ export interface MessageSendPayload {
 
 export interface MessageNewPayload {
   message: RoomMessage;
+  /**
+   * Server-computed collaboration depth for this durable message.
+   * `0` = human/root (or non-auto) message. Each subsequent bot message in the
+   * same correlation chain increments by 1. Receivers pass this into
+   * `shouldAutoAct({ collaborationDepth })`.
+   */
+  collaborationDepth?: number;
 }
 
 // --- Runtime events (ephemeral / session stream) ----------------------------

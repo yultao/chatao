@@ -34,6 +34,7 @@ import {
   removeRoomMember,
 } from '../repos/rooms.js';
 import { newId, nowIso } from '../util/ids.js';
+import { collaboration } from './collaboration.js';
 import { errorEnvelope, makeEnvelope, parseEnvelope } from './envelopes.js';
 import { hub, type ConnectionState } from './hub.js';
 
@@ -385,6 +386,34 @@ function handleMessageSend(state: ConnectionState, envelope: ProtocolMessage): v
     ...(payload.clientMessageId ? { clientMessageId: payload.clientMessageId } : {}),
   });
 
+  // Prefer client correlation; fall back to envelope id so chains stay linkable.
+  const correlationId = envelope.correlationId ?? envelope.id;
+
+  // Soft warning before persist when this bot hop would leave @bots unable to auto-act.
+  if (state.kind === 'bot') {
+    const check = collaboration.wouldExceedChainForMentions({
+      correlationId,
+      sender: state.actor,
+      ...(payload.mentions ? { mentions: payload.mentions } : {}),
+    });
+    if (check.exceed) {
+      hub.sendError(
+        state.id,
+        'collaboration_chain_limit',
+        'Collaboration chain depth would prevent mentioned bots from auto-acting',
+        {
+          failedMessageId: envelope.id,
+          roomId,
+          details: {
+            collaborationDepth: check.depth,
+            maxCollaborationChainDepth: ProtocolLimits.maxCollaborationChainDepth,
+          },
+        },
+      );
+      // Still accept the public message — chat history stays public; auto-act stops.
+    }
+  }
+
   try {
     const message = insertMessage({
       roomId,
@@ -392,27 +421,39 @@ function handleMessageSend(state: ConnectionState, envelope: ProtocolMessage): v
       text: payload.text,
       ...(payload.mentions ? { mentions: payload.mentions } : {}),
       ...(payload.replyToMessageId ? { replyToMessageId: payload.replyToMessageId } : {}),
-      ...(envelope.correlationId ? { correlationId: envelope.correlationId } : {}),
+      correlationId,
       clientMessageId: idempotencyKey,
+    });
+
+    const collaborationDepth = collaboration.recordAccepted({
+      correlationId: message.correlationId ?? correlationId,
+      sender: state.actor,
     });
 
     const out = makeEnvelope(
       MessageTypes.MessageNew,
-      { message },
+      { message, collaborationDepth },
       {
         roomId,
         senderId: state.actor.id,
-        ...(envelope.correlationId ? { correlationId: envelope.correlationId } : {}),
+        correlationId: message.correlationId ?? correlationId,
       },
     );
     hub.broadcastToRoomIncludingSender(roomId, out);
   } catch (err) {
     if (err instanceof IdempotencyConflictError) {
-      // Replay original message.new (silent idempotent success per protocol).
+      // Replay original message.new (silent idempotent success). Do NOT bump depth.
+      const replayCorrelation =
+        err.existing.correlationId ?? envelope.correlationId ?? err.existing.id;
+      const replayDepth = collaboration.getDepth(replayCorrelation) ?? 0;
       const out = makeEnvelope(
         MessageTypes.MessageNew,
-        { message: err.existing },
-        { roomId, senderId: err.existing.sender.id },
+        { message: err.existing, collaborationDepth: replayDepth },
+        {
+          roomId,
+          senderId: err.existing.sender.id,
+          correlationId: replayCorrelation,
+        },
       );
       hub.send(state.id, out);
       return;
