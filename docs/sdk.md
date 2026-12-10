@@ -9,6 +9,7 @@ Build a bot against a running Chatao **Server** using Protocol v1 only. You do *
 | Reference host | `apps/taobot` | Full Echo / Relay / runtime adapters |
 | Minimal example | `examples/echo-bot` | SDK-only Echo |
 | Stream example | `examples/openai-stream-bot` | OpenAI Completions `stream: true` → event deltas + `message.send` |
+| Cursor example | `examples/cursor-agent-bot` | Cursor CLI (`agent`) → stream events + `message.send` + `BotSession.runtimeSessionId` |
 
 ## 1. Provision a bot token (HTTP)
 
@@ -81,6 +82,9 @@ CHATAO_BOT_TOKEN=chtb_… npm start -w @chatao/echo-bot-example
 
 # OpenAI streaming example (mock stream if OPENAI_API_KEY unset):
 CHATAO_BOT_TOKEN=chtb_… npm start -w @chatao/openai-stream-bot-example
+
+# Cursor CLI example (needs agent/cursor-agent on PATH):
+CHATAO_BOT_TOKEN=chtb_… CURSOR_WORKDIR=. CURSOR_FORCE=1 npm start -w @chatao/cursor-agent-bot-example
 ```
 
 Or use the in-repo host: `CHATAO_BOT_ROLE=echo npm run dev:taobot`.
