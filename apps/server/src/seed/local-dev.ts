@@ -1,5 +1,5 @@
 /**
- * Idempotent local-dev seed: users, one public lobby, three TaoBots + tokens.
+ * Idempotent local-dev seed: users, public rooms, TaoBots + tokens.
  * Disabled with CHATAO_SEED=0 (Render sets this). See seed/defaults.ts.
  */
 import { createHash } from 'node:crypto';
@@ -9,7 +9,7 @@ import { addRoomMember, getRoomById } from '../repos/rooms.js';
 import { getUserById, getUserByUsername } from '../repos/users.js';
 import { hashPassword } from '../util/passwords.js';
 import { nowIso } from '../util/ids.js';
-import { SEED_BOTS, SEED_PUBLIC_ROOM, SEED_USERS } from './defaults.js';
+import { SEED_BOTS, SEED_PUBLIC_ROOMS, SEED_USERS } from './defaults.js';
 
 function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
@@ -111,25 +111,22 @@ function ensureBot(spec: {
   }
 }
 
-function ensurePublicRoom(createdBy: string): void {
-  const existing = getRoomById(SEED_PUBLIC_ROOM.id);
+function ensurePublicRoom(
+  room: { id: string; name: string; visibility: 'public' | 'private' },
+  createdBy: string,
+): void {
+  const existing = getRoomById(room.id);
   if (!existing) {
     getDb()
       .prepare(
         `INSERT INTO rooms (id, name, visibility, created_by, created_at)
          VALUES (?, ?, ?, ?, ?)`,
       )
-      .run(
-        SEED_PUBLIC_ROOM.id,
-        SEED_PUBLIC_ROOM.name,
-        SEED_PUBLIC_ROOM.visibility,
-        createdBy,
-        nowIso(),
-      );
+      .run(room.id, room.name, room.visibility, createdBy, nowIso());
   } else {
     getDb()
-      .prepare(`UPDATE rooms SET visibility = ? WHERE id = ?`)
-      .run(SEED_PUBLIC_ROOM.visibility, SEED_PUBLIC_ROOM.id);
+      .prepare(`UPDATE rooms SET name = ?, visibility = ? WHERE id = ?`)
+      .run(room.name, room.visibility, room.id);
   }
 }
 
@@ -142,7 +139,7 @@ function ensureMember(
   addRoomMember({ roomId, actorId, actorKind, displayName });
 }
 
-/** Seed local-dev users, public lobby, and TaoBots when enabled. */
+/** Seed local-dev users, public rooms, and TaoBots when enabled. */
 export function seedLocalDev(): void {
   if (!shouldRunLocalDevSeed()) {
     console.log('[chatao-server] local-dev seed skipped (CHATAO_SEED=0)');
@@ -157,25 +154,35 @@ export function seedLocalDev(): void {
     throw new Error('local-dev seed: admin user missing after ensure');
   }
 
-  ensurePublicRoom(admin.id);
+  const guest = getUserById(SEED_USERS.guest.id) ?? getUserByUsername(SEED_USERS.guest.username);
+  const rooms = Object.values(SEED_PUBLIC_ROOMS);
+  const bots = Object.values(SEED_BOTS);
 
-  for (const bot of Object.values(SEED_BOTS)) {
+  for (const room of rooms) {
+    ensurePublicRoom(room, admin.id);
+  }
+
+  for (const bot of bots) {
     ensureBot({ ...bot, createdBy: admin.id });
   }
 
-  const guest = getUserById(SEED_USERS.guest.id) ?? getUserByUsername(SEED_USERS.guest.username);
-  ensureMember(SEED_PUBLIC_ROOM.id, admin.id, 'user', admin.display_name);
-  if (guest) {
-    ensureMember(SEED_PUBLIC_ROOM.id, guest.id, 'user', guest.display_name);
+  for (const room of rooms) {
+    ensureMember(room.id, admin.id, 'user', admin.display_name);
+    if (guest) {
+      ensureMember(room.id, guest.id, 'user', guest.display_name);
+    }
   }
-  for (const bot of Object.values(SEED_BOTS)) {
-    ensureMember(SEED_PUBLIC_ROOM.id, bot.id, 'bot', bot.name);
+
+  for (const bot of bots) {
+    for (const roomKey of bot.rooms) {
+      const room = SEED_PUBLIC_ROOMS[roomKey];
+      ensureMember(room.id, bot.id, 'bot', bot.name);
+    }
   }
 
   console.log(
     `[chatao-server] local-dev seed ready: users admin/guest (pw ${SEED_USERS.admin.password}), ` +
-      `room ${SEED_PUBLIC_ROOM.id}, bots ${Object.values(SEED_BOTS)
-        .map((b) => b.name)
-        .join(', ')} — tokens in README (not for production)`,
+      `rooms ${rooms.map((r) => r.id).join(', ')}, bots ${bots.map((b) => b.name).join(', ')} ` +
+      `— tokens in README (not for production)`,
   );
 }

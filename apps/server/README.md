@@ -29,9 +29,13 @@ Unless `CHATAO_SEED=0`, boot ensures:
 
 | Kind | Id / name | Notes |
 | --- | --- | --- |
-| Users | `admin`, `guest` | password `1234` |
+| Users | `admin`, `guest` | password `1234`; members of all seed rooms |
 | Room | `room_seed_public_lobby` (`Lobby`) | `visibility=public` |
+| Room | `room_seed_inbox` (`Inbox`) | inbound analysis bots |
+| Room | `room_seed_dev` (`Dev Team`) | architecture / implement / review / test |
 | Bots | `taobot-echo`, `taobot-claude-1`, `taobot-cursor-1` | members of Lobby |
+| Bots | `inbox-intake`, `inbox-translator`, `inbox-reply`, `inbox-risk` | members of Inbox |
+| Bots | `dev-architect`, `dev-implementer`, `dev-reviewer`, `dev-tester` | members of Dev Team |
 
 Deterministic bot tokens (local-only — **do not use in production**):
 
@@ -39,9 +43,17 @@ Deterministic bot tokens (local-only — **do not use in production**):
 chtb_local_dev_echo_do_not_use_in_prod
 chtb_local_dev_claude_do_not_use_in_prod
 chtb_local_dev_cursor_do_not_use_in_prod
+chtb_local_dev_inbox_intake_do_not_use_in_prod
+chtb_local_dev_inbox_translator_do_not_use_in_prod
+chtb_local_dev_inbox_reply_do_not_use_in_prod
+chtb_local_dev_inbox_risk_do_not_use_in_prod
+chtb_local_dev_dev_architect_do_not_use_in_prod
+chtb_local_dev_dev_implementer_do_not_use_in_prod
+chtb_local_dev_dev_reviewer_do_not_use_in_prod
+chtb_local_dev_dev_tester_do_not_use_in_prod
 ```
 
-Copy-paste bot commands: root [`README.md`](../../README.md). Rooms have a `visibility` column (`public` | `private`); private ACL is a stub (membership required to join).
+Copy-paste bot commands (incl. `CHATAO_ROOM_ID` + distinct workdirs): root [`README.md`](../../README.md). Rooms have a `visibility` column (`public` | `private`); private ACL is a stub (membership required to join).
 
 Production (Render): set `CHATAO_SEED=0`, `CHATAO_CORS_ORIGINS` to the Static Site origin, `COOKIE_SECURE=1`, and preferably `COOKIE_SAMESITE=none`. Clients should use Bearer `sessionToken` cross-origin. Deploy guide: [`docs/deploy-render.md`](../../docs/deploy-render.md).
 
