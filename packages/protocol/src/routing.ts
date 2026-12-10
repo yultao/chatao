@@ -24,7 +24,8 @@ export type AutoActMode = 'mention' | 'always' | 'never';
  *
  * - `default` / `bots_decide`: each bot’s own `autoAct` wins
  * - `mention_only`: force mention-gated (+ continuity if enabled); ignore bot `always`
- * - `open`: treat every bot as `always` unless that bot is `never`
+ * - `open`: treat every bot as `always` for **non-bot** senders unless that bot is `never`
+ *   (peer bot messages still need @mention / continuity — anti-cascade)
  */
 export type RoomAutoActPolicy = 'default' | 'bots_decide' | 'mention_only' | 'open';
 
@@ -139,6 +140,10 @@ function mergeAutoActContext(input: ShouldAutoActInput): AutoActContext | undefi
  *
  * Who *auto-acts*: resolved solely here from bot profile + room policy +
  * mentions + continuity. Callers must not reimplement Glass/Forge/etc. branches.
+ *
+ * Anti-cascade: `open` / bot `always` means reply to **humans** without `@`.
+ * Peer bot messages never take the `always` shortcut — they still need a
+ * structured @mention or continuity (reply-to / active interlocutor).
  */
 export function shouldAutoAct(input: ShouldAutoActInput): AutoActDecision {
   const { botId, sender, mentions } = input;
@@ -161,10 +166,13 @@ export function shouldAutoAct(input: ShouldAutoActInput): AutoActDecision {
 
   let via: 'mention' | 'continuation' | 'always' | undefined;
 
-  if (effective === 'always') {
+  // `always` / room `open` applies to non-bot senders only. Peer bots must be
+  // @mentioned or continuity-addressed so open rooms do not peer-cascade.
+  const peerBotSender = sender.kind === 'bot' && sender.id !== botId;
+  if (effective === 'always' && !peerBotSender) {
     via = 'always';
   } else {
-    // effective === 'mention'
+    // effective === 'mention', or peer bot under always/open
     const mentioned = mentionedBotIds(mentions);
     if (mentioned.includes(botId)) {
       via = 'mention';

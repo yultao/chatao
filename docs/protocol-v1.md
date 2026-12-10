@@ -247,11 +247,11 @@ Stored on the room (`rooms.auto_act_policy`); advertised on `room.joined.autoAct
 | --- | --- |
 | `default` / `bots_decide` | Each bot’s own `autoAct` wins |
 | `mention_only` | Force mention-gated (+ continuity if enabled); ignore bot `always` |
-| `open` | Treat all bots as `always` unless that bot is `never` |
+| `open` | Treat all bots as `always` for **non-bot** senders unless that bot is `never`. Peer bot messages still require `@` / continuity (anti-cascade). |
 
 `never` on a bot always wins over room `open`.
 
-Room flag `autoActContinuity` (default `true`, column `auto_act_continuity`): when false, mention-effective bots require a structured `@` (no reply-to / active-interlocutor shortcut). `always` is unaffected.
+Room flag `autoActContinuity` (default `true`, column `auto_act_continuity`): when false, mention-effective bots require a structured `@` (no reply-to / active-interlocutor shortcut). `always` for human senders is unaffected.
 
 ### 7.3 Continuity (room-scoped, explicit)
 
@@ -300,7 +300,7 @@ shouldAutoAct({
 })
 ```
 
-Anti-noise (always applied): no self-trigger; in-flight 1/bot/room; collaboration chain depth cap.
+Anti-noise (always applied): no self-trigger; peer bots never take the `always`/`open` shortcut (need `@` or continuity); in-flight 1/bot/room; collaboration chain depth cap.
 
 ```
 Human sends message with mentions: [Claude]

@@ -103,6 +103,9 @@ const bot = new ChataoBot({
 const STATUS_MIN_INTERVAL_MS = 80;
 const STATUS_MIN_CHARS = 12;
 
+/** Protocol: at most one in-flight auto-act task per bot per room. */
+const inFlightRooms = new Set<string>();
+
 bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
   const botId = bot.getBotId();
   if (!botId) return;
@@ -122,6 +125,7 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
       parseRoomAutoActPolicy(process.env.CHATAO_ROOM_AUTO_ACT_POLICY),
     ...(continuity !== undefined ? { autoActContinuity: continuity } : {}),
     ...(autoActContext ? { autoActContext } : {}),
+    hasInFlightTaskInRoom: inFlightRooms.has(message.roomId),
   });
   if (!decision.act) {
     if (process.env.CHATAO_DEBUG === '1') {
@@ -129,6 +133,15 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     }
     return;
   }
+
+  // Double-check: another turn may have claimed the room between decision and now.
+  if (inFlightRooms.has(message.roomId)) {
+    if (process.env.CHATAO_DEBUG === '1') {
+      console.log('[openai-stream-bot] skip auto-act reason=in_flight_limit');
+    }
+    return;
+  }
+  inFlightRooms.add(message.roomId);
 
   const taskId = message.correlationId ?? message.id;
   const correlationId = taskId;
@@ -151,7 +164,7 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
       instruction: [
         `You are ${botName} (role: ${botRole}) in a Chatao room.`,
         dutyText,
-        'Apply your standing duty to the latest message text.',
+        'Apply your standing duty to the latest human (non-bot) message text.',
         'Do not ask the user to explain your job — perform it and reply with the result.',
       ].join('\n\n'),
     });
@@ -221,6 +234,8 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     } catch {
       // ignore
     }
+  } finally {
+    inFlightRooms.delete(message.roomId);
   }
 });
 

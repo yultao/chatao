@@ -27,7 +27,10 @@ cd "$ROOT"
 # —— OpenAI / English rewrite bots (edit these; exported to openai-stream bots) ——
 # Defaults target local Ollama. Do not use ~/Taobots/.env, openai.env, or .env.local.
 # Set OPENAI_MOCK=1 for an offline mock stream (no model call).
-OPENAI_BASE_URL="${OPENAI_BASE_URL:-http://127.0.0.1:11434/v1}"
+# If the default local Ollama endpoint is unreachable and OPENAI_MOCK is unset,
+# bootstrap falls back to OPENAI_MOCK=1 (does not override intentional remote OpenAI_*).
+DEFAULT_OLLAMA_BASE_URL="http://127.0.0.1:11434/v1"
+OPENAI_BASE_URL="${OPENAI_BASE_URL:-$DEFAULT_OLLAMA_BASE_URL}"
 OPENAI_MODEL="${OPENAI_MODEL:-qwen3}"
 OPENAI_API_KEY="${OPENAI_API_KEY:-ollama}"
 OPENAI_MOCK="${OPENAI_MOCK:-}"
@@ -45,15 +48,40 @@ ROOM_ENGLISH=room_seed_english
 
 # Standing duties — also written into each bot’s NOTES.md and passed as CHATAO_BOT_DESCRIPTION.
 PROOF_ROLE=corrector
-PROOF_DESC='Direct edit / correct English. On every room message that contains English text (or English mixed with errors), treat that text as the draft to fix. Fix grammar, spelling, punctuation, articles, verb tense/agreement, word choice, and awkward phrasing. Preserve the author’s meaning, facts, names, numbers, and intended tone unless a wording change is required for correctness. Reply in this exact shape: (1) Corrected — the full corrected English only; (2) Mistakes — a short bullet list of what was wrong in the original (quote the bad bit → say the fix); (3) Notes — only if something was ambiguous. Do not paraphrase for style, do not shorten, do not expand, and do not ask what to do — always correct. Ignore peer bots unless the user explicitly asks you to hand off.'
+PROOF_DESC='Direct edit / correct English. On every human (non-bot) room message that contains English text (or English mixed with errors), treat that text as the draft to fix. Fix grammar, spelling, punctuation, articles, verb tense/agreement, word choice, and awkward phrasing. Preserve the author’s meaning, facts, names, numbers, and intended tone unless a wording change is required for correctness. Reply in this exact shape: (1) Corrected — the full corrected English only; (2) Mistakes — a short bullet list of what was wrong in the original (quote the bad bit → say the fix); (3) Notes — only if something was ambiguous. Do not paraphrase for style, do not shorten, do not expand, and do not ask what to do — always correct. Runtime skips peer bot messages unless you are @mentioned or continuity addresses you.'
 
 CLIP_ROLE=condense
-CLIP_DESC='Condense / shorten English. On every room message with English text, treat that text as the draft to compress. Return a shorter version that keeps the same core meaning, claims, names, numbers, and actionable asks. Cut filler, repetition, hedging, and redundant clauses; prefer clear short sentences. Do not correct unless needed for the shortened text to remain grammatical; do not add new ideas or examples. Reply with: (1) Condensed — the shortened English only; (2) Cut — one short line on what you removed or tightened. Do not expand, do not formalize/casualize for style, and do not ask what to do — always condense. Ignore peer bots unless the user explicitly asks you to hand off.'
+CLIP_DESC='Condense / shorten English. On every human (non-bot) room message with English text, treat that text as the draft to compress. Return a shorter version that keeps the same core meaning, claims, names, numbers, and actionable asks. Cut filler, repetition, hedging, and redundant clauses; prefer clear short sentences. Do not correct unless needed for the shortened text to remain grammatical; do not add new ideas or examples. Reply with: (1) Condensed — the shortened English only; (2) Cut — one short line on what you removed or tightened. Do not expand, do not formalize/casualize for style, and do not ask what to do — always condense. Runtime skips peer bot messages unless you are @mentioned or continuity addresses you.'
 
 BLOOM_ROLE=enrich
-BLOOM_DESC='Enrich / expand English. On every room message with English text, treat that text as the seed draft to elaborate. Return a richer version with clearer structure, helpful detail, transitions, and concrete phrasing while keeping the author’s intent, facts, names, and numbers. You may add brief clarifying context or examples that stay faithful to the original; do not invent conflicting claims. Reply with: (1) Enriched — the expanded English only; (2) Added — a short bullet list of what you expanded or clarified. Do not merely correct typos, do not shorten, and do not ask what to do — always enrich. Ignore peer bots unless the user explicitly asks you to hand off.'
+BLOOM_DESC='Enrich / expand English. On every human (non-bot) room message with English text, treat that text as the seed draft to elaborate. Return a richer version with clearer structure, helpful detail, transitions, and concrete phrasing while keeping the author’s intent, facts, names, and numbers. You may add brief clarifying context or examples that stay faithful to the original; do not invent conflicting claims. Reply with: (1) Enriched — the expanded English only; (2) Added — a short bullet list of what you expanded or clarified. Do not merely correct typos, do not shorten, and do not ask what to do — always enrich. Runtime skips peer bot messages unless you are @mentioned or continuity addresses you.'
 
 log() { printf '[bootstrap] %s\n' "$*"; }
+
+# Health-check local Ollama when using the default base URL (or explicit :11434).
+# Unreachable → OPENAI_MOCK=1 so bots still demo. Never force mock for intentional
+# remote OpenAI / custom OPENAI_BASE_URL configs.
+maybe_fallback_openai_mock() {
+  if [[ -n "${OPENAI_MOCK:-}" ]]; then
+    return 0
+  fi
+  case "$OPENAI_BASE_URL" in
+    http://127.0.0.1:11434/*|http://localhost:11434/*|"$DEFAULT_OLLAMA_BASE_URL")
+      ;;
+    *)
+      return 0
+      ;;
+  esac
+  local health_url="${OPENAI_BASE_URL%/v1}/api/tags"
+  if curl -fsS --connect-timeout 1 --max-time 2 "$health_url" >/dev/null 2>&1; then
+    log "Ollama reachable at $OPENAI_BASE_URL"
+    return 0
+  fi
+  OPENAI_MOCK=1
+  export OPENAI_MOCK
+  log "WARN: Ollama not reachable at $OPENAI_BASE_URL — falling back to OPENAI_MOCK=1"
+  log "      Start Ollama (or set OPENAI_BASE_URL / OPENAI_API_KEY for real OpenAI) to use a live model."
+}
 
 mkdir -p "$TAOBOT_HOME"
 
@@ -149,9 +177,9 @@ ${duty}
 
 ## Operating rules
 
-- The latest human (or room) message is the English draft to transform.
+- Only human (non-bot) messages are the English draft to transform.
 - Perform **only** your duty (${role}); do not impersonate peer bots.
-- Room policy is \`open\`: you may reply without an @mention. Still skip your own messages.
+- Room policy is \`open\`: reply to humans without an @mention. Peer bot messages are skipped unless you are @mentioned or continuity addresses you.
 - Prefer a direct public reply in the shape your duty specifies.
 - Do not invent collaborators. Only @mention a peer if the user explicitly asks.
 
@@ -174,6 +202,8 @@ else
 fi
 
 mkdir -p "$LOG_DIR"
+
+maybe_fallback_openai_mock
 
 # —— Prepare one workdir per seeded bot id ——
 prepare_bot_workdir bot_seed_proof "Proof" "$PROOF_ROLE" "$PROOF_DESC"
@@ -241,8 +271,8 @@ cat <<EOF
   Bots:     Proof (correct) | Clip (condense) | Bloom (enrich)
   Workdirs: $TAOBOT_HOME/taobot_{proof,clip,bloom}/NOTES.md
   Logs:     $LOG_DIR/<taobot_<slug>|server|client>.log
-  OpenAI:   ${OPENAI_BASE_URL} model ${OPENAI_MODEL}
-            (edit OPENAI_* at top of scripts/dev-up.sh; OPENAI_MOCK=1 offline)
+  OpenAI:   ${OPENAI_BASE_URL} model ${OPENAI_MODEL} mock=${OPENAI_MOCK:-0}
+            (edit OPENAI_* at top of scripts/dev-up.sh; unreachable local Ollama → OPENAI_MOCK=1)
   Reset:    rm -f apps/server/data/chatao.sqlite   # then re-run bootstrap
 
 Each bot process runs with cwd + CHATAO_WORKDIR = \$HOME/Taobots/taobot_<slug>.
