@@ -42,18 +42,26 @@ npm run bootstrap:local
 
 - UI: http://127.0.0.1:5173 — login `admin` / `1234`
 - Logs: `~/Taobots/logs/`
-- Standing duty: `CHATAO_BOT_DESCRIPTION` only (no `NOTES.md` / workdir duty files)
 - English bots use `examples/openai-stream-bot` (defaults: Ollama `http://127.0.0.1:11434/v1` + `qwen3`; `OPENAI_MOCK=1` offline)
 - Ctrl-C stops everything
 
 Skip steps with `SKIP_INSTALL=1` / `SKIP_BUILD=1`. Override log home with `TAOBOT_HOME=…`.
 
-**OpenAI config:** edit `OPENAI_BASE_URL`, `OPENAI_MODEL`, and `OPENAI_API_KEY` at the top of `scripts/dev-up.sh` (exported to the openai-stream bots). Defaults stay Ollama `http://127.0.0.1:11434/v1` + `qwen3` (placeholder key `ollama`). Do **not** use `.env` / `openai.env` / `.env.local` for this. Set `OPENAI_MOCK=1` in the script (or the environment) for the offline mock stream.
+### Config map (one knob → one place)
 
-**Auto-act / follow-ups:** unified in `shouldAutoAct` — bot `autoAct` (`mention` default \| `always` \| `never`) + room `autoActPolicy` (`default`/`bots_decide` \| `mention_only` \| `open`) + continuity (reply-to / active interlocutor; room flag `autoActContinuity` default on). The seeded English room uses `autoActPolicy=open` so bots reply without `@`. See `docs/protocol-v1.md` §7.
+No dotenv / `.env` / `openai.env` / `.env.local` for these. Local bots get process env from `scripts/dev-up.sh` only.
 
-- **Bot `autoAct`** is configured on the bot (env `CHATAO_BOT_AUTO_ACT` or `CHATAO_AUTO_ACT`, seed/register/profile) and announced on `bot.register` / room members — not edited on the room page.
-- **Room policy** (`autoActPolicy`, `autoActContinuity`) is edited in the client room **Settings** dialog (rename/delete live there too) and persists via `PATCH /api/rooms/:id`. Bots receive it on `room.joined` and each `message.new`.
+| Knob | Single place |
+| --- | --- |
+| Standing duty text (Proof/Clip/Bloom) | `apps/server/src/seed/english-bot-duties.ts` — seed UI mirrors it; `dev-up.sh` exports the same string as `CHATAO_BOT_DESCRIPTION` (openai-stream system prompt; no `NOTES.md`) |
+| `OPENAI_BASE_URL` / `OPENAI_MODEL` / `OPENAI_API_KEY` / `OPENAI_MOCK` | Editable block at top of `scripts/dev-up.sh` (exported to openai-stream bots) |
+| Bot `autoAct` (`mention` \| `always` \| `never`) | Env `CHATAO_BOT_AUTO_ACT` → `bot.register` / bot profile (not room Settings) |
+| Room `autoActPolicy` / `autoActContinuity` | Seed initial in `SEED_PUBLIC_ROOMS`; ongoing edits in client room **Settings** → `PATCH /api/rooms/:id` → `message.new` / `room.joined` (no env override) |
+| Bot room pin | Env `CHATAO_ROOM_ID` only |
+| Bot discovery role / taobot handler | Env `CHATAO_BOT_ROLE` only |
+| Capabilities | Env `CHATAO_BOT_CAPABILITIES` (bootstrap sets `openai,stream`) |
+
+Auto-act decisions use `shouldAutoAct` (bot profile + room policy from the wire + continuity). Seeded English room starts `autoActPolicy=open`. See `docs/protocol-v1.md` §7.
 
 ### Manual terminals (optional)
 
@@ -99,17 +107,18 @@ Log in as `admin` / `1234`, open **English** (or rename it in Settings).
 
 ### Bot terminals (copy-paste)
 
-Tokens are fixed for local clone→run (no UI bot create required). Bots are already invited into `room_seed_english`; pin `CHATAO_ROOM_ID` when you want that room only. Standing duty is **`CHATAO_BOT_DESCRIPTION` only** (openai-stream does not read duty files). Pass `OPENAI_*` from the top of `scripts/dev-up.sh` (or set `OPENAI_MOCK=1`).
+Tokens are fixed for local clone→run (no UI bot create required). Bots are already invited into `room_seed_english`; pin `CHATAO_ROOM_ID` when you want that room only. Prefer `npm run bootstrap:local` so duty/`OPENAI_*` come from one place. Manual starts must set `CHATAO_BOT_DESCRIPTION` to the matching string from `apps/server/src/seed/english-bot-duties.ts` (or `eval "$(npx tsx scripts/emit-english-bot-env.ts)"` then pass `"$PROOF_DESC"` / `"$CLIP_DESC"` / `"$BLOOM_DESC"`).
 
 #### English (`room_seed_english`) — openai-stream
 
 **Proof** (`bot_seed_proof`, corrector):
 
 ```bash
+eval "$(npx tsx scripts/emit-english-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_proof_do_not_use_in_prod \
 CHATAO_BOT_NAME=Proof \
-CHATAO_BOT_ROLE=corrector \
-CHATAO_BOT_DESCRIPTION='Direct edit / correct English: fix errors, explain mistakes, return corrected English' \
+CHATAO_BOT_ROLE="$PROOF_ROLE" \
+CHATAO_BOT_DESCRIPTION="$PROOF_DESC" \
 CHATAO_ROOM_ID=room_seed_english \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
@@ -119,10 +128,11 @@ npm start -w @chatao/openai-stream-bot-example
 **Clip** (`bot_seed_clip`, condense):
 
 ```bash
+eval "$(npx tsx scripts/emit-english-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_clip_do_not_use_in_prod \
 CHATAO_BOT_NAME=Clip \
-CHATAO_BOT_ROLE=condense \
-CHATAO_BOT_DESCRIPTION='Condense / shorten English while keeping the core meaning' \
+CHATAO_BOT_ROLE="$CLIP_ROLE" \
+CHATAO_BOT_DESCRIPTION="$CLIP_DESC" \
 CHATAO_ROOM_ID=room_seed_english \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
@@ -132,10 +142,11 @@ npm start -w @chatao/openai-stream-bot-example
 **Bloom** (`bot_seed_bloom`, enrich):
 
 ```bash
+eval "$(npx tsx scripts/emit-english-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_bloom_do_not_use_in_prod \
 CHATAO_BOT_NAME=Bloom \
-CHATAO_BOT_ROLE=enrich \
-CHATAO_BOT_DESCRIPTION='Enrich / expand English with clearer detail while keeping intent' \
+CHATAO_BOT_ROLE="$BLOOM_ROLE" \
+CHATAO_BOT_DESCRIPTION="$BLOOM_DESC" \
 CHATAO_ROOM_ID=room_seed_english \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \

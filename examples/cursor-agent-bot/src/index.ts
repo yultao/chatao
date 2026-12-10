@@ -29,14 +29,13 @@
  *   CURSOR_STREAM_PARTIAL (default 1 with stream-json) → --stream-partial-output
  *   CURSOR_TIMEOUT_MS (default 600000)
  *   CURSOR_EXTRA_ARGS space-separated extra CLI args
- *   CHATAO_BOT_AUTO_ACT / CHATAO_AUTO_ACT — mention|always|never (default mention + continuity)
+ *   CHATAO_BOT_AUTO_ACT — mention|always|never (default mention + continuity)
  */
 import type { MessageNewPayload } from '@chatao/protocol';
 import {
   ChataoBot,
   getBotSession,
   httpUrlFromWsUrl,
-  parseRoomAutoActPolicy,
   resolveBotAutoActFromEnv,
   shouldAutoAct,
   upsertBotSession,
@@ -118,10 +117,7 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     ...(message.mentions ? { mentions: message.mentions } : {}),
     ...(collaborationDepth !== undefined ? { collaborationDepth } : {}),
     botAutoAct,
-    roomPolicy:
-      payload.roomAutoActPolicy ??
-      roomSettings?.autoActPolicy ??
-      parseRoomAutoActPolicy(process.env.CHATAO_ROOM_AUTO_ACT_POLICY),
+    roomPolicy: payload.roomAutoActPolicy ?? roomSettings?.autoActPolicy ?? 'default',
     ...(continuity !== undefined ? { autoActContinuity: continuity } : {}),
     ...(autoActContext ? { autoActContext } : {}),
   });

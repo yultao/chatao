@@ -22,12 +22,11 @@
  *   OPENAI_BASE_URL   (optional, default http://127.0.0.1:11434/v1)
  *   OPENAI_MODEL      (optional, default qwen3)
  *   OPENAI_MOCK=1     (force offline mock; overrides live Ollama/OpenAI)
- *   CHATAO_BOT_AUTO_ACT / CHATAO_AUTO_ACT (optional: mention|always|never — default mention + continuity)
+ *   CHATAO_BOT_AUTO_ACT (optional: mention|always|never — default mention + continuity)
  */
 import type { MessageNewPayload } from '@chatao/protocol';
 import {
   ChataoBot,
-  parseRoomAutoActPolicy,
   resolveBotAutoActFromEnv,
   shouldAutoAct,
 } from '@chatao/sdk';
@@ -98,10 +97,7 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     ...(message.mentions ? { mentions: message.mentions } : {}),
     ...(collaborationDepth !== undefined ? { collaborationDepth } : {}),
     botAutoAct,
-    roomPolicy:
-      payload.roomAutoActPolicy ??
-      roomSettings?.autoActPolicy ??
-      parseRoomAutoActPolicy(process.env.CHATAO_ROOM_AUTO_ACT_POLICY),
+    roomPolicy: payload.roomAutoActPolicy ?? roomSettings?.autoActPolicy ?? 'default',
     ...(continuity !== undefined ? { autoActContinuity: continuity } : {}),
     ...(autoActContext ? { autoActContext } : {}),
     hasInFlightTaskInRoom: inFlightRooms.has(message.roomId),

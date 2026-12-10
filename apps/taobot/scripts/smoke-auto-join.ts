@@ -118,7 +118,6 @@ async function waitForHealth(retries = 40): Promise<void> {
 
 async function startEchoWithoutRoomId(botToken: string): Promise<TaobotClient> {
   delete process.env.CHATAO_ROOM_ID;
-  delete process.env.CHATAO_ROOM_IDS;
   process.env.CHATAO_BOT_TOKEN = botToken;
   process.env.CHATAO_BOT_NAME = 'Echo';
   process.env.CHATAO_BOT_ROLE = 'echo';

@@ -237,7 +237,7 @@ Mentions are **structured**, not string-only:
 | `always` | Every durable room message (still subject to anti-noise) |
 | `never` | Never auto-act |
 
-Set via `ActorRef.autoAct` / `bot.register.autoAct` / env `CHATAO_BOT_AUTO_ACT` (preferred) or `CHATAO_AUTO_ACT`. Persisted on the bot profile and returned on room member lists. **Not** a room-page setting.
+Set via `ActorRef.autoAct` / `bot.register.autoAct` / env `CHATAO_BOT_AUTO_ACT`. Persisted on the bot profile and returned on room member lists. **Not** a room-page setting.
 
 ### 7.2 Room policy `autoActPolicy` (optional overlay)
 

@@ -13,10 +13,11 @@
 #   CHATAO_URL    HTTP origin (default: http://127.0.0.1:8787)
 #   CHATAO_WS_URL WS origin  (default: ws://127.0.0.1:8787/ws)
 #   OPENAI_*      English openai-stream — edit the block below (not .env files)
-#   CHATAO_BOT_AUTO_ACT / CHATAO_AUTO_ACT — mention|always|never (bot profile; room policy is open)
+#   CHATAO_BOT_AUTO_ACT — mention|always|never (bot profile; room policy is open)
 #   SKIP_INSTALL=1  skip npm install
 #   SKIP_BUILD=1    skip npm run build
 #
+# Standing duty text: apps/server/src/seed/english-bot-duties.ts (shared with seed UI).
 # Reset seed DB (required after catalog changes / to drop guest + old rooms):
 #   rm -f apps/server/data/chatao.sqlite
 set -euo pipefail
@@ -46,15 +47,14 @@ PIDS=()
 # Seed room (English rewrite; rename in UI anytime)
 ROOM_ENGLISH=room_seed_english
 
-# Standing duties — passed as CHATAO_BOT_DESCRIPTION (openai-stream system prompt).
-PROOF_ROLE=corrector
-PROOF_DESC='Direct edit / correct English. On every human (non-bot) room message that contains English text (or English mixed with errors), treat that text as the draft to fix. Fix grammar, spelling, punctuation, articles, verb tense/agreement, word choice, and awkward phrasing. Preserve the author’s meaning, facts, names, numbers, and intended tone unless a wording change is required for correctness. Reply in this exact shape: (1) Corrected — the full corrected English only; (2) Mistakes — a short bullet list of what was wrong in the original (quote the bad bit → say the fix); (3) Notes — only if something was ambiguous. Do not paraphrase for style, do not shorten, do not expand, and do not ask what to do — always correct. Runtime skips peer bot messages unless you are @mentioned or continuity addresses you.'
-
-CLIP_ROLE=condense
-CLIP_DESC='Condense / shorten English. On every human (non-bot) room message with English text, treat that text as the draft to compress. Return a shorter version that keeps the same core meaning, claims, names, numbers, and actionable asks. Cut filler, repetition, hedging, and redundant clauses; prefer clear short sentences. Do not correct unless needed for the shortened text to remain grammatical; do not add new ideas or examples. Reply with: (1) Condensed — the shortened English only; (2) Cut — one short line on what you removed or tightened. Do not expand, do not formalize/casualize for style, and do not ask what to do — always condense. Runtime skips peer bot messages unless you are @mentioned or continuity addresses you.'
-
-BLOOM_ROLE=enrich
-BLOOM_DESC='Enrich / expand English. On every human (non-bot) room message with English text, treat that text as the seed draft to elaborate. Return a richer version with clearer structure, helpful detail, transitions, and concrete phrasing while keeping the author’s intent, facts, names, and numbers. You may add brief clarifying context or examples that stay faithful to the original; do not invent conflicting claims. Reply with: (1) Enriched — the expanded English only; (2) Added — a short bullet list of what you expanded or clarified. Do not merely correct typos, do not shorten, and do not ask what to do — always enrich. Runtime skips peer bot messages unless you are @mentioned or continuity addresses you.'
+# Standing duties + roles — single source: apps/server/src/seed/english-bot-duties.ts
+# (seed DB/UI mirrors the same module; exported here as CHATAO_BOT_DESCRIPTION).
+# Loaded after npm install so tsx is available.
+load_english_bot_duties() {
+  # shellcheck disable=SC1090
+  eval "$(npx --no-install tsx "$ROOT/scripts/emit-english-bot-env.ts")"
+  : "${PROOF_ROLE:?}" "${PROOF_DESC:?}" "${CLIP_ROLE:?}" "${CLIP_DESC:?}" "${BLOOM_ROLE:?}" "${BLOOM_DESC:?}"
+}
 
 log() { printf '[bootstrap] %s\n' "$*"; }
 
@@ -148,6 +148,9 @@ else
   log "skip npm install (SKIP_INSTALL=1)"
 fi
 
+load_english_bot_duties
+log "duties from apps/server/src/seed/english-bot-duties.ts"
+
 if [[ "${SKIP_BUILD:-0}" != "1" ]]; then
   log "npm run build"
   npm run build
@@ -182,7 +185,7 @@ start_openai() {
     CHATAO_ROOM_ID="$room_id" \
     CHATAO_URL="$CHATAO_URL" \
     CHATAO_WS_URL="$CHATAO_WS_URL" \
-    ${CHATAO_AUTO_ACT:+CHATAO_AUTO_ACT="$CHATAO_AUTO_ACT"} \
+    ${CHATAO_BOT_AUTO_ACT:+CHATAO_BOT_AUTO_ACT="$CHATAO_BOT_AUTO_ACT"} \
     OPENAI_BASE_URL="$OPENAI_BASE_URL" \
     OPENAI_MODEL="$OPENAI_MODEL" \
     OPENAI_API_KEY="$OPENAI_API_KEY" \

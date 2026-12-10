@@ -14,7 +14,7 @@ npm run build -w @chatao/protocol -w @chatao/sdk
 ```ts
 import { ChataoBot, resolveBotAutoActFromEnv, shouldAutoAct } from '@chatao/sdk';
 
-const botAutoAct = resolveBotAutoActFromEnv(process.env); // CHATAO_BOT_AUTO_ACT | CHATAO_AUTO_ACT
+const botAutoAct = resolveBotAutoActFromEnv(process.env); // CHATAO_BOT_AUTO_ACT
 
 const bot = new ChataoBot({
   wsUrl: 'ws://127.0.0.1:8787/ws',

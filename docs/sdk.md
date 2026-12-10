@@ -62,7 +62,7 @@ DELETE /api/rooms/:roomId               # cascades members/messages/bot_sessions
 
 ## 4. Mentions & auto-act
 
-Receiving `message.new` ≠ acting. Use `shouldAutoAct({ botId, sender, mentions, collaborationDepth, autoActContext, botAutoAct, roomPolicy, autoActContinuity })` before work. Default `mention` mode also continues the **active interlocutor** / reply-to without a fresh `@` (`message.new.autoActContext`). Room policy arrives on `room.joined` (cached in `bot.roomContext.getRoomAutoAct`) and on each `message.new`. Bot `autoAct` is env/`bot.register` only (`CHATAO_BOT_AUTO_ACT` / `CHATAO_AUTO_ACT`) — not a room UI field. Publish thinking on `event.publish`; put the public reply in `message.send`.
+Receiving `message.new` ≠ acting. Use `shouldAutoAct({ botId, sender, mentions, collaborationDepth, autoActContext, botAutoAct, roomPolicy, autoActContinuity })` before work. Default `mention` mode also continues the **active interlocutor** / reply-to without a fresh `@` (`message.new.autoActContext`). Room policy arrives on `room.joined` (cached in `bot.roomContext.getRoomAutoAct`) and on each `message.new` — not from env. Bot `autoAct` is env/`bot.register` only (`CHATAO_BOT_AUTO_ACT`) — not a room UI field. Publish thinking on `event.publish`; put the public reply in `message.send`.
 
 ## 4b. Agent discovery & collaboration prompts
 
@@ -73,7 +73,7 @@ ChatAo stores/broadcasts participant capability fields only. Collaboration strat
 - `bot.roomContext` / `getRoomBots(roomId)` keep a local Room Context.
 - AI bots: `buildRoomCollaborationPrompt(roomId)` (or `formatRoomRosterForPrompt` + `DEFAULT_COLLABORATION_INSTRUCTION`) injects the roster and instructs the model to `@mention` fitting peers without inventing bots.
 
-TaoBot: `CHATAO_BOT_ROLE` still selects the handler (`echo|relay|agentao|claude`); discovery duty defaults to that value, override with `CHATAO_BOT_DUTY`.
+TaoBot: `CHATAO_BOT_ROLE` selects the handler (`echo|relay|agentao|claude`) and is the discovery `role` (one source).
 
 ## 5. Room permissions
 

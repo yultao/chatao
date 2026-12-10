@@ -10,12 +10,11 @@
  *   CHATAO_BOT_ROLE   (optional, default echo) — discovery duty label
  *   CHATAO_BOT_DESCRIPTION (optional)
  *   CHATAO_BOT_CAPABILITIES (optional, comma-separated)
- *   CHATAO_BOT_AUTO_ACT / CHATAO_AUTO_ACT (optional: mention|always|never — default mention + continuity)
+ *   CHATAO_BOT_AUTO_ACT (optional: mention|always|never — default mention + continuity)
  */
 import type { MessageNewPayload } from '@chatao/protocol';
 import {
   ChataoBot,
-  parseRoomAutoActPolicy,
   resolveBotAutoActFromEnv,
   shouldAutoAct,
 } from '@chatao/sdk';
@@ -73,10 +72,7 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     ...(message.mentions ? { mentions: message.mentions } : {}),
     ...(collaborationDepth !== undefined ? { collaborationDepth } : {}),
     botAutoAct,
-    roomPolicy:
-      payload.roomAutoActPolicy ??
-      roomSettings?.autoActPolicy ??
-      parseRoomAutoActPolicy(process.env.CHATAO_ROOM_AUTO_ACT_POLICY),
+    roomPolicy: payload.roomAutoActPolicy ?? roomSettings?.autoActPolicy ?? 'default',
     ...(continuity !== undefined ? { autoActContinuity: continuity } : {}),
     ...(autoActContext ? { autoActContext } : {}),
   });

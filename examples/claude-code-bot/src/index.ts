@@ -17,13 +17,12 @@
  *   CLAUDE_BIN / CLAUDE_CODE_BIN, CLAUDE_WORKDIR / CHATAO_WORKDIR, CLAUDE_STREAM=1,
  *   CLAUDE_TIMEOUT_MS, CLAUDE_ALLOWED_TOOLS, CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS,
  *   CLAUDE_MOCK=1, ANTHROPIC_* — see ./cli.ts and README
- *   CHATAO_BOT_AUTO_ACT / CHATAO_AUTO_ACT — mention|always|never (default mention + continuity)
+ *   CHATAO_BOT_AUTO_ACT — mention|always|never (default mention + continuity)
  */
 import type { MessageNewPayload } from '@chatao/protocol';
 import {
   ChataoBot,
   getBotSession,
-  parseRoomAutoActPolicy,
   resolveBotAutoActFromEnv,
   shouldAutoAct,
   upsertBotSession,
@@ -131,10 +130,7 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     ...(message.mentions ? { mentions: message.mentions } : {}),
     ...(collaborationDepth !== undefined ? { collaborationDepth } : {}),
     botAutoAct,
-    roomPolicy:
-      payload.roomAutoActPolicy ??
-      roomSettings?.autoActPolicy ??
-      parseRoomAutoActPolicy(process.env.CHATAO_ROOM_AUTO_ACT_POLICY),
+    roomPolicy: payload.roomAutoActPolicy ?? roomSettings?.autoActPolicy ?? 'default',
     ...(continuity !== undefined ? { autoActContinuity: continuity } : {}),
     ...(autoActContext ? { autoActContext } : {}),
   });

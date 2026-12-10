@@ -1,5 +1,4 @@
 import {
-  parseRoomAutoActPolicy,
   resolveBotAutoActFromEnv,
   shouldAutoAct,
   type AutoActContext,
@@ -15,6 +14,7 @@ import {
  *
  * **Only** delegates to protocol `shouldAutoAct` (bot profile + room policy +
  * mentions + continuity). Optional text `@Name` fallback is Echo-smoke only.
+ * Room policy comes from `message.new` / `room.joined` — not from env.
  */
 export function decideAutoAct(opts: {
   botId: string;
@@ -31,9 +31,7 @@ export function decideAutoAct(opts: {
 }): AutoActDecision & { viaTextFallback?: boolean } {
   const { botId, message } = opts;
   const botAutoAct = opts.botAutoAct ?? resolveBotAutoActFromEnv(process.env);
-  const roomPolicy =
-    opts.roomPolicy ??
-    parseRoomAutoActPolicy(process.env.CHATAO_ROOM_AUTO_ACT_POLICY);
+  const roomPolicy = opts.roomPolicy ?? 'default';
 
   if (message.sender.id === botId) {
     return { act: false, reason: 'self_trigger' };
@@ -86,9 +84,7 @@ export function autoActInputFromPayload(
       ? { hasInFlightTaskInRoom: extra.hasInFlightTaskInRoom }
       : {}),
     botAutoAct: extra?.botAutoAct ?? resolveBotAutoActFromEnv(process.env),
-    ...(payload.roomAutoActPolicy
-      ? { roomPolicy: payload.roomAutoActPolicy }
-      : { roomPolicy: parseRoomAutoActPolicy(process.env.CHATAO_ROOM_AUTO_ACT_POLICY) }),
+    roomPolicy: payload.roomAutoActPolicy ?? 'default',
     ...(payload.autoActContinuity !== undefined
       ? { autoActContinuity: payload.autoActContinuity }
       : {}),

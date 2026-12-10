@@ -60,7 +60,7 @@ export interface ChataoBotConfig {
   /**
    * Bot auto-act preference announced on `bot.register` / member roster.
    * `mention` (default) | `always` | `never`. Typically from
-   * `CHATAO_BOT_AUTO_ACT` / `CHATAO_AUTO_ACT` via `resolveBotAutoActFromEnv`.
+   * `CHATAO_BOT_AUTO_ACT` via `resolveBotAutoActFromEnv`.
    * Room-level overlays stay on the room — do not put bot editors on the room UI.
    */
   autoAct?: 'mention' | 'always' | 'never';

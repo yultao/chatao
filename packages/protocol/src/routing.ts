@@ -16,7 +16,7 @@ import { ProtocolLimits } from './envelope.js';
  * Examples / SDK / taobot MUST call only `shouldAutoAct(...)` with these inputs.
  */
 
-/** Bot-level preference (`ActorRef.autoAct` / `CHATAO_AUTO_ACT`). */
+/** Bot-level preference (`ActorRef.autoAct` / `CHATAO_BOT_AUTO_ACT`). */
 export type AutoActMode = 'mention' | 'always' | 'never';
 
 /**
@@ -196,7 +196,7 @@ export function shouldAutoAct(input: ShouldAutoActInput): AutoActDecision {
 }
 
 /**
- * Parse `CHATAO_AUTO_ACT` / `CHATAO_BOT_AUTO_ACT` / profile strings into an AutoActMode.
+ * Parse `CHATAO_BOT_AUTO_ACT` / profile strings into an AutoActMode.
  * Unknown values fall back to `mention`.
  */
 export function parseAutoActMode(raw: string | undefined | null): AutoActMode {
@@ -207,14 +207,13 @@ export function parseAutoActMode(raw: string | undefined | null): AutoActMode {
 }
 
 /**
- * Resolve bot auto-act from env-like records: `CHATAO_BOT_AUTO_ACT` wins over
- * `CHATAO_AUTO_ACT`. Defaults to `mention` when neither is set.
- * Callers typically pass `process.env`.
+ * Resolve bot auto-act from env: `CHATAO_BOT_AUTO_ACT` only.
+ * Defaults to `mention` when unset. Callers typically pass `process.env`.
  */
 export function resolveBotAutoActFromEnv(
   env: Record<string, string | undefined> = {},
 ): AutoActMode {
-  return parseAutoActMode(env.CHATAO_BOT_AUTO_ACT ?? env.CHATAO_AUTO_ACT);
+  return parseAutoActMode(env.CHATAO_BOT_AUTO_ACT);
 }
 
 /** Parse room `autoActPolicy` strings; unknown → `default`. */
