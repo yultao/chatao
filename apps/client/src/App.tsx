@@ -7,7 +7,16 @@ function Gate() {
   const { user, loading } = useAuth();
   if (loading) {
     return (
-      <Box sx={{ height: '100%', display: 'grid', placeItems: 'center' }}>
+      <Box
+        sx={{
+          flex: 1,
+          minHeight: 0,
+          width: '100%',
+          height: '100%',
+          display: 'grid',
+          placeItems: 'center',
+        }}
+      >
         <CircularProgress size={28} />
       </Box>
     );
@@ -18,7 +27,18 @@ function Gate() {
 export default function App() {
   return (
     <AuthProvider>
-      <Box sx={{ height: '100%', width: '100%', overflow: 'hidden' }}>
+      <Box
+        sx={{
+          flex: 1,
+          minHeight: 0,
+          minWidth: 0,
+          width: '100%',
+          height: '100%',
+          display: 'flex',
+          flexDirection: 'column',
+          overflow: 'hidden',
+        }}
+      >
         <Gate />
       </Box>
     </AuthProvider>

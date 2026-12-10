@@ -50,12 +50,17 @@ export const theme = createTheme({
     MuiCssBaseline: {
       styleOverrides: {
         html: {
-          height: '100%',
+          width: '100%',
+          height: '100dvh',
+          margin: 0,
+          padding: 0,
           overflow: 'hidden',
         },
         body: {
+          width: '100%',
+          height: '100dvh',
           margin: 0,
-          height: '100%',
+          padding: 0,
           overflow: 'hidden',
           backgroundColor: '#dfe7ee',
           backgroundImage: `
@@ -65,8 +70,13 @@ export const theme = createTheme({
           `,
         },
         '#root': {
-          height: '100%',
+          width: '100%',
+          height: '100dvh',
+          margin: 0,
+          padding: 0,
           overflow: 'hidden',
+          display: 'flex',
+          flexDirection: 'column',
         },
       },
     },

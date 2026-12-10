@@ -290,7 +290,16 @@ export function ChatShell() {
 
   if (loading) {
     return (
-      <Box sx={{ height: '100%', display: 'grid', placeItems: 'center' }}>
+      <Box
+        sx={{
+          flex: 1,
+          minHeight: 0,
+          width: '100%',
+          height: '100%',
+          display: 'grid',
+          placeItems: 'center',
+        }}
+      >
         <CircularProgress size={28} />
       </Box>
     );
@@ -382,11 +391,14 @@ export function ChatShell() {
       <>
         <Box
           sx={{
+            flex: 1,
+            minHeight: 0,
+            width: '100%',
             height: '100%',
-            maxHeight: '100dvh',
             display: 'flex',
             flexDirection: 'column',
             overflow: 'hidden',
+            bgcolor: 'background.paper',
           }}
         >
           <Box
@@ -439,20 +451,15 @@ export function ChatShell() {
     <>
       <Box
         sx={{
-          height: '100%',
-          maxHeight: '100dvh',
+          flex: 1,
+          minHeight: 0,
           width: '100%',
+          height: '100%',
           display: 'grid',
           gridTemplateColumns: '260px minmax(0, 1fr) 260px',
           gridTemplateRows: 'minmax(0, 1fr)',
-          maxWidth: 1400,
-          mx: 'auto',
           overflow: 'hidden',
-          borderLeft: '1px solid',
-          borderRight: '1px solid',
-          borderColor: 'divider',
           bgcolor: 'background.paper',
-          boxShadow: '0 18px 50px rgba(12,18,25,0.12)',
           '& > *': { minHeight: 0, minWidth: 0, overflow: 'hidden' },
         }}
       >
