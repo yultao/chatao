@@ -18,9 +18,15 @@
  *   OPENAI_BASE_URL   (optional, default http://127.0.0.1:11434/v1)
  *   OPENAI_MODEL      (optional, default qwen3)
  *   OPENAI_MOCK=1     (force offline mock; overrides live Ollama/OpenAI)
+ *   CHATAO_AUTO_ACT   (optional: mention|always|never — default mention + continuity)
  */
 import type { MessageNewPayload } from '@chatao/protocol';
-import { ChataoBot, shouldAutoAct } from '@chatao/sdk';
+import {
+  ChataoBot,
+  parseAutoActMode,
+  parseRoomAutoActPolicy,
+  shouldAutoAct,
+} from '@chatao/sdk';
 import { createOpenAiStreamer } from './stream.js';
 
 function requireEnv(name: string): string {
@@ -69,18 +75,33 @@ const bot = new ChataoBot({
 const STATUS_MIN_INTERVAL_MS = 80;
 const STATUS_MIN_CHARS = 12;
 
+const botAutoAct = parseAutoActMode(process.env.CHATAO_AUTO_ACT);
+
 bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
   const botId = bot.getBotId();
   if (!botId) return;
 
-  const { message, collaborationDepth } = payload;
+  const { message, collaborationDepth, autoActContext } = payload;
   const decision = shouldAutoAct({
     botId,
     sender: message.sender,
     ...(message.mentions ? { mentions: message.mentions } : {}),
     ...(collaborationDepth !== undefined ? { collaborationDepth } : {}),
+    botAutoAct,
+    roomPolicy:
+      payload.roomAutoActPolicy ??
+      parseRoomAutoActPolicy(process.env.CHATAO_ROOM_AUTO_ACT_POLICY),
+    ...(payload.autoActContinuity !== undefined
+      ? { autoActContinuity: payload.autoActContinuity }
+      : {}),
+    ...(autoActContext ? { autoActContext } : {}),
   });
-  if (!decision.act) return;
+  if (!decision.act) {
+    if (process.env.CHATAO_DEBUG === '1') {
+      console.log(`[openai-stream-bot] skip auto-act reason=${decision.reason}`);
+    }
+    return;
+  }
 
   const taskId = message.correlationId ?? message.id;
   const correlationId = taskId;

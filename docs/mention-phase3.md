@@ -21,7 +21,10 @@ Chain: **Human → Relay → Echo → Relay** (all public room messages).
 | No self-trigger | `shouldAutoAct` + bot handlers |
 | One in-flight task per bot per room | Bot-local `inFlight` set (`ProtocolLimits.maxInFlightTasksPerBotPerRoom = 1`); server also errors on busy `event.publish` |
 | Collaboration chain cap (~10) | Server tracks depth per `correlationId`, advertises `message.new.collaborationDepth`; bots pass it into `shouldAutoAct` |
+| Continuity (no re-@) | Room `autoActContinuity` + `room_active_interlocutors` + `message.new.autoActContext` |
 | Idempotency | `clientMessageId` / envelope id unique per room; retries replay without bumping depth |
+
+**Unified policy:** bot `autoAct` (`mention`\|`always`\|`never`) + room `autoActPolicy` (`default`\|`bots_decide`\|`mention_only`\|`open`) + continuity — all resolved only in `shouldAutoAct`. See [`protocol-v1.md`](protocol-v1.md) §7.
 
 ## Run smoke
 

@@ -7,6 +7,8 @@ import { rows } from './sql.js';
  */
 export function migrateSchema(): void {
   migrateRoomVisibilityColumn();
+  migrateRoomAutoActColumns();
+  migrateActiveInterlocutorsTable();
 }
 
 function migrateRoomVisibilityColumn(): void {
@@ -15,4 +17,33 @@ function migrateRoomVisibilityColumn(): void {
   getDb().exec(
     `ALTER TABLE rooms ADD COLUMN visibility TEXT NOT NULL DEFAULT 'public'`,
   );
+}
+
+function migrateRoomAutoActColumns(): void {
+  const cols = rows<{ name: string }>(getDb().prepare(`PRAGMA table_info(rooms)`).all());
+  const names = new Set(cols.map((c) => c.name));
+  if (!names.has('auto_act_policy')) {
+    getDb().exec(
+      `ALTER TABLE rooms ADD COLUMN auto_act_policy TEXT NOT NULL DEFAULT 'default'`,
+    );
+  }
+  if (!names.has('auto_act_continuity')) {
+    getDb().exec(
+      `ALTER TABLE rooms ADD COLUMN auto_act_continuity INTEGER NOT NULL DEFAULT 1`,
+    );
+  }
+}
+
+function migrateActiveInterlocutorsTable(): void {
+  getDb().exec(`
+CREATE TABLE IF NOT EXISTS room_active_interlocutors (
+  room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (room_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_room_active_interlocutors_bot
+  ON room_active_interlocutors(bot_id);
+`);
 }

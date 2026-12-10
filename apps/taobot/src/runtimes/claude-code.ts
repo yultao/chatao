@@ -118,10 +118,12 @@ export function createClaudeCodeRuntime(
         ].join('\n');
 
         // Prefer non-interactive print mode. Flags may vary by CLI version;
-        // CLAUDE_CODE_ARGS can override/extend.
+        // CLAUDE_CODE_ARGS can override/extend. `--verbose` surfaces CLI errors
+        // (and is required when callers pass stream-json via CLAUDE_CODE_ARGS).
         const args = [
           ...extraArgs,
           '--print',
+          '--verbose',
           '--session-id',
           sessionId,
           prompt,

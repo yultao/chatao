@@ -4,9 +4,43 @@ import { mentionedBotIds } from './mentions.js';
 import { ProtocolLimits } from './envelope.js';
 
 /**
- * Routing & anti-noise helpers.
- * These encode Protocol v1 rules for implementers; the server is the enforcer.
+ * Unified auto-act policy (Protocol v1).
+ *
+ * Layers (resolved inside `shouldAutoAct` only — no special-case rooms/runtimes):
+ *
+ * 1. **Bot profile `autoAct`** (default `mention`): `mention` | `always` | `never`
+ * 2. **Room policy `autoActPolicy`** (optional): `default` | `bots_decide` | `mention_only` | `open`
+ * 3. **Continuity** when room `autoActContinuity` is true (default true):
+ *    reply-to that bot, or room active-interlocutor for this human
+ *
+ * Examples / SDK / taobot MUST call only `shouldAutoAct(...)` with these inputs.
  */
+
+/** Bot-level preference (`ActorRef.autoAct` / `CHATAO_AUTO_ACT`). */
+export type AutoActMode = 'mention' | 'always' | 'never';
+
+/**
+ * Room-level overlay (`Room.autoActPolicy` when persisted; pass as `roomPolicy`).
+ *
+ * - `default` / `bots_decide`: each bot’s own `autoAct` wins
+ * - `mention_only`: force mention-gated (+ continuity if enabled); ignore bot `always`
+ * - `open`: treat every bot as `always` unless that bot is `never`
+ */
+export type RoomAutoActPolicy = 'default' | 'bots_decide' | 'mention_only' | 'open';
+
+/**
+ * Continuity hints from the server (`message.new.autoActContext`).
+ * Prefer these over text parsing.
+ */
+export interface AutoActContext {
+  /** Bot id of the durable message this one replies to, when that sender is a bot. */
+  replyToBotId?: string;
+  /**
+   * Active interlocutor for this human sender in this room
+   * (last @mentioned by them, or last bot that replied to them).
+   */
+  activeBotId?: string;
+}
 
 export interface ShouldAutoActInput {
   /** Bot considering whether to start work. */
@@ -15,8 +49,37 @@ export interface ShouldAutoActInput {
   sender: ActorRef;
   mentions?: readonly MessageMention[];
   /**
+   * Bot profile mode (default `mention`).
+   * Alias of historical `autoAct` field name — prefer `botAutoAct`.
+   */
+  botAutoAct?: AutoActMode;
+  /** @deprecated Use `botAutoAct`. */
+  autoAct?: AutoActMode;
+  /**
+   * Room policy (default `default` ≡ `bots_decide`).
+   * Alias: `roomAutoActPolicy`.
+   */
+  roomPolicy?: RoomAutoActPolicy;
+  /** @deprecated Use `roomPolicy`. */
+  roomAutoActPolicy?: RoomAutoActPolicy;
+  /**
+   * When true (default), `mention`-effective bots may act via continuity
+   * (reply-to / active interlocutor) without a fresh @.
+   * Room flag `autoActContinuity`; set false to require structured mentions
+   * (unless effective mode is `always`).
+   */
+  autoActContinuity?: boolean;
+  /**
+   * Continuity addressing from the server.
+   * Equivalent fields may also be passed flat as `replyToBotId` / `activeInterlocutorBotId`.
+   */
+  autoActContext?: AutoActContext;
+  /** Flat: bot id of reply-to message sender when that sender is a bot. */
+  replyToBotId?: string;
+  /** Flat: room active interlocutor bot id for this human sender. */
+  activeInterlocutorBotId?: string;
+  /**
    * Current collaboration depth for this correlation chain (0 = human/root message).
-   * Increment when a bot reply @mentions another bot that will auto-act.
    */
   collaborationDepth?: number;
   /** Whether this bot already has an in-flight task in this room. */
@@ -24,35 +87,93 @@ export interface ShouldAutoActInput {
 }
 
 export type AutoActDecision =
-  | { act: true }
+  | { act: true; via: 'mention' | 'continuation' | 'always' }
   | {
       act: false;
       reason:
         | 'not_mentioned'
         | 'self_trigger'
         | 'in_flight_limit'
-        | 'collaboration_chain_limit';
+        | 'collaboration_chain_limit'
+        | 'auto_act_disabled';
     };
 
 /**
- * Who *receives* `message.new`: every subscriber currently joined to the room
- * (humans and bots). Delivery ≠ auto-act.
+ * Resolve effective bot mode after applying room policy.
+ * `never` always wins. `open` promotes others to `always`. `mention_only` demotes `always` → `mention`.
+ */
+export function resolveEffectiveAutoAct(
+  botAutoAct: AutoActMode,
+  roomPolicy: RoomAutoActPolicy,
+): AutoActMode {
+  if (botAutoAct === 'never') return 'never';
+  if (roomPolicy === 'open') return 'always';
+  if (roomPolicy === 'mention_only' && botAutoAct === 'always') return 'mention';
+  return botAutoAct;
+}
+
+/** True when continuity context addresses this bot. */
+export function isContinuationAddressed(
+  botId: string,
+  ctx: AutoActContext | undefined,
+): boolean {
+  if (!ctx) return false;
+  if (ctx.replyToBotId && ctx.replyToBotId === botId) return true;
+  if (ctx.activeBotId && ctx.activeBotId === botId) return true;
+  return false;
+}
+
+function mergeAutoActContext(input: ShouldAutoActInput): AutoActContext | undefined {
+  const replyToBotId = input.replyToBotId ?? input.autoActContext?.replyToBotId;
+  const activeBotId =
+    input.activeInterlocutorBotId ?? input.autoActContext?.activeBotId;
+  if (!replyToBotId && !activeBotId) return input.autoActContext;
+  return {
+    ...(replyToBotId ? { replyToBotId } : {}),
+    ...(activeBotId ? { activeBotId } : {}),
+  };
+}
+
+/**
+ * Who *receives* `message.new`: every room subscriber. Delivery ≠ auto-act.
  *
- * Who *auto-acts* by default: only bots listed in structured `mentions` with
- * `kind: 'bot'`, subject to anti-noise rules below.
+ * Who *auto-acts*: resolved solely here from bot profile + room policy +
+ * mentions + continuity. Callers must not reimplement Glass/Forge/etc. branches.
  */
 export function shouldAutoAct(input: ShouldAutoActInput): AutoActDecision {
   const { botId, sender, mentions } = input;
   const depth = input.collaborationDepth ?? 0;
-  const mentioned = mentionedBotIds(mentions);
+  const botAutoAct: AutoActMode = input.botAutoAct ?? input.autoAct ?? 'mention';
+  const roomPolicy: RoomAutoActPolicy =
+    input.roomPolicy ?? input.roomAutoActPolicy ?? 'default';
+  const continuityEnabled = input.autoActContinuity !== false;
+  const ctx = mergeAutoActContext(input);
 
-  if (!mentioned.includes(botId)) {
-    return { act: false, reason: 'not_mentioned' };
-  }
-
-  // No self-trigger: a bot must not auto-act on its own durable messages.
+  // Anti-noise: never self-trigger on own durable messages.
   if (sender.kind === 'bot' && sender.id === botId) {
     return { act: false, reason: 'self_trigger' };
+  }
+
+  const effective = resolveEffectiveAutoAct(botAutoAct, roomPolicy);
+  if (effective === 'never') {
+    return { act: false, reason: 'auto_act_disabled' };
+  }
+
+  let via: 'mention' | 'continuation' | 'always' | undefined;
+
+  if (effective === 'always') {
+    via = 'always';
+  } else {
+    // effective === 'mention'
+    const mentioned = mentionedBotIds(mentions);
+    if (mentioned.includes(botId)) {
+      via = 'mention';
+    } else if (continuityEnabled && isContinuationAddressed(botId, ctx)) {
+      via = 'continuation';
+    }
+    if (!via) {
+      return { act: false, reason: 'not_mentioned' };
+    }
   }
 
   if (input.hasInFlightTaskInRoom) {
@@ -63,7 +184,33 @@ export function shouldAutoAct(input: ShouldAutoActInput): AutoActDecision {
     return { act: false, reason: 'collaboration_chain_limit' };
   }
 
-  return { act: true };
+  return { act: true, via };
+}
+
+/**
+ * Parse `CHATAO_AUTO_ACT` / profile strings into an AutoActMode.
+ * Unknown values fall back to `mention`.
+ */
+export function parseAutoActMode(raw: string | undefined | null): AutoActMode {
+  const v = raw?.trim().toLowerCase();
+  if (v === 'always' || v === 'all' || v === 'any') return 'always';
+  if (v === 'never' || v === 'off' || v === 'none') return 'never';
+  return 'mention';
+}
+
+/** Parse room `autoActPolicy` strings; unknown → `default`. */
+export function parseRoomAutoActPolicy(
+  raw: string | undefined | null,
+): RoomAutoActPolicy {
+  const v = raw?.trim().toLowerCase();
+  if (v === 'mention_only' || v === 'mention-only' || v === 'strict') {
+    return 'mention_only';
+  }
+  if (v === 'open' || v === 'always') return 'open';
+  if (v === 'bots_decide' || v === 'bots-decide' || v === 'respect_bot') {
+    return 'bots_decide';
+  }
+  return 'default';
 }
 
 /**

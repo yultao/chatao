@@ -178,6 +178,15 @@ async function handleMessage(
     hasInFlightTaskInRoom: opts.inFlight.has(message.roomId),
     textMentionFallback: opts.textFallback,
     displayName: client.getDisplayName(),
+    ...(opts.payload.roomAutoActPolicy
+      ? { roomPolicy: opts.payload.roomAutoActPolicy }
+      : {}),
+    ...(opts.payload.autoActContinuity !== undefined
+      ? { autoActContinuity: opts.payload.autoActContinuity }
+      : {}),
+    ...(opts.payload.autoActContext
+      ? { autoActContext: opts.payload.autoActContext }
+      : {}),
   });
 
   if (!decision.act) {

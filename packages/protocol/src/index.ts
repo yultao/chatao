@@ -20,7 +20,13 @@ export {
   type MessageType,
 } from './message-types.js';
 
-export type { ActorKind, ActorRef, PresenceStatus, PresenceState } from './actors.js';
+export type {
+  ActorKind,
+  ActorRef,
+  ActorAutoAct,
+  PresenceStatus,
+  PresenceState,
+} from './actors.js';
 
 export {
   mentionedBotIds,
@@ -72,9 +78,16 @@ export type {
 
 export {
   shouldAutoAct,
+  parseAutoActMode,
+  parseRoomAutoActPolicy,
+  resolveEffectiveAutoAct,
+  isContinuationAddressed,
   messageIdempotencyKey,
   nextCollaborationDepth,
   collaborationDepthAllowsAutoAct,
   type ShouldAutoActInput,
   type AutoActDecision,
+  type AutoActMode,
+  type AutoActContext,
+  type RoomAutoActPolicy,
 } from './routing.js';

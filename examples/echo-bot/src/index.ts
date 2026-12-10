@@ -10,9 +10,15 @@
  *   CHATAO_BOT_ROLE   (optional, default echo) — discovery duty label
  *   CHATAO_BOT_DESCRIPTION (optional)
  *   CHATAO_BOT_CAPABILITIES (optional, comma-separated)
+ *   CHATAO_AUTO_ACT (optional: mention|always|never — default mention + continuity)
  */
 import type { MessageNewPayload } from '@chatao/protocol';
-import { ChataoBot, shouldAutoAct } from '@chatao/sdk';
+import {
+  ChataoBot,
+  parseAutoActMode,
+  parseRoomAutoActPolicy,
+  shouldAutoAct,
+} from '@chatao/sdk';
 
 function requireEnv(name: string): string {
   const v = process.env[name]?.trim();
@@ -51,18 +57,33 @@ const bot = new ChataoBot({
   ...(roomId ? { roomIds: [roomId] } : {}),
 });
 
+const botAutoAct = parseAutoActMode(process.env.CHATAO_AUTO_ACT);
+
 bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
   const botId = bot.getBotId();
   if (!botId) return;
 
-  const { message, collaborationDepth } = payload;
+  const { message, collaborationDepth, autoActContext } = payload;
   const decision = shouldAutoAct({
     botId,
     sender: message.sender,
     ...(message.mentions ? { mentions: message.mentions } : {}),
     ...(collaborationDepth !== undefined ? { collaborationDepth } : {}),
+    botAutoAct,
+    roomPolicy:
+      payload.roomAutoActPolicy ??
+      parseRoomAutoActPolicy(process.env.CHATAO_ROOM_AUTO_ACT_POLICY),
+    ...(payload.autoActContinuity !== undefined
+      ? { autoActContinuity: payload.autoActContinuity }
+      : {}),
+    ...(autoActContext ? { autoActContext } : {}),
   });
-  if (!decision.act) return;
+  if (!decision.act) {
+    if (process.env.CHATAO_DEBUG === '1') {
+      console.log(`[echo-bot] skip auto-act reason=${decision.reason}`);
+    }
+    return;
+  }
 
   const text = `Echo: ${message.text}`;
   try {

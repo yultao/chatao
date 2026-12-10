@@ -49,6 +49,12 @@ npm run bootstrap:local
 
 Skip steps with `SKIP_INSTALL=1` / `SKIP_BUILD=1`. Override home with `TAOBOT_HOME=…`.
 
+**OpenAI / Glass config (optional):** set `OPENAI_BASE_URL`, `OPENAI_MODEL`, `OPENAI_API_KEY` in the environment, or in `~/Taobots/.env` / `~/Taobots/openai.env` / repo `.env.local` (sourced by `dev-up.sh`; existing shell env wins). Defaults stay Ollama `http://127.0.0.1:11434/v1` + `qwen3`. Use `OPENAI_MOCK=1` for the offline mock stream.
+
+**Claude Code:** bootstrap sets `CLAUDE_STREAM=1` and `CLAUDE_VERBOSE=1` (`--verbose` is required for `--output-format stream-json` under `--print`).
+
+**Auto-act / follow-ups:** unified in `shouldAutoAct` — bot `autoAct` (`mention` default \| `always` \| `never`) + room `autoActPolicy` (`default` \| `mention_only` \| `open`) + continuity (reply-to / active interlocutor; room flag `autoActContinuity` default on). After you `@` a bot and it replies, follow-ups in that room reach it without re-@. See `docs/protocol-v1.md` §7. Env: `CHATAO_AUTO_ACT`, optional `CHATAO_ROOM_AUTO_ACT_POLICY`.
+
 ### Manual terminals (optional)
 
 ```bash

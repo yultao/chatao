@@ -182,11 +182,11 @@ Bots MUST NOT emit `message.new` or `event.new` directly; they send `message.sen
 | --- | --- |
 | Room subscription | Only actors that have successfully `room.join`'d receive room-scoped fan-out for that room. |
 | `message.new` delivery | **All** current room subscribers (humans and bots) receive public room messages. |
-| Auto-act | By default, **only mentioned bots** (`mentions[].kind === "bot"`) start work on a message. Receiving ≠ acting. |
-| Server authority | Server validates sender, room membership, payload shape, and anti-noise limits before accepting. |
+| Auto-act | Unified in `shouldAutoAct()` only (bot profile + room policy + continuity). Receiving ≠ acting. No runtime/room special cases. |
+| Server authority | Server validates sender, room membership, payload shape, tracks active interlocutor, advertises policy on `message.new`. |
 | Correlation | When a bot continues a chain, it SHOULD reuse the root `correlationId` on envelopes, durable replies, and events. |
 
-Helper: `shouldAutoAct()` in `@chatao/protocol` encodes the default auto-act policy for implementers; the **server** remains the enforcer for limits it can observe.
+See §7 for the full auto-act scheme.
 
 ---
 
@@ -226,6 +226,81 @@ Mentions are **structured**, not string-only:
 ---
 
 ## 7. Who receives vs who auto-acts
+
+**Single gate:** every bot implementation calls only `shouldAutoAct(...)` from `@chatao/protocol`. Do not special-case rooms or runtimes (Glass / Forge / etc.).
+
+### 7.1 Bot profile `autoAct` (default `mention`)
+
+| Value | Behavior |
+| --- | --- |
+| `mention` | Structured `@` **or** continuity (when room allows) |
+| `always` | Every durable room message (still subject to anti-noise) |
+| `never` | Never auto-act |
+
+Set via `ActorRef.autoAct` / `bot.register.autoAct` / env `CHATAO_AUTO_ACT`.
+
+### 7.2 Room policy `autoActPolicy` (optional overlay)
+
+Stored on the room (`rooms.auto_act_policy`); advertised on `message.new.roomAutoActPolicy`.
+
+| Value | Behavior |
+| --- | --- |
+| `default` / `bots_decide` | Each bot’s own `autoAct` wins |
+| `mention_only` | Force mention-gated (+ continuity if enabled); ignore bot `always` |
+| `open` | Treat all bots as `always` unless that bot is `never` |
+
+`never` on a bot always wins over room `open`.
+
+Room flag `autoActContinuity` (default `true`, column `auto_act_continuity`): when false, mention-effective bots require a structured `@` (no reply-to / active-interlocutor shortcut). `always` is unaffected.
+
+### 7.3 Continuity (room-scoped, explicit)
+
+When `autoActContinuity` is true and the effective bot mode is `mention`, a human message addresses a bot without `@` if:
+
+1. `replyToMessageId` points at that bot’s durable message → `autoActContext.replyToBotId`, or
+2. That bot is the **active interlocutor** for `(roomId, humanUserId)` → `autoActContext.activeBotId`
+
+**Active interlocutor store** (server table `room_active_interlocutors`): one bot per `(room, human)`.
+
+| Event | Update |
+| --- | --- |
+| Human @mentions bot(s) | Active ← first mentioned bot (switches away from any prior bot) |
+| Human replies to a bot message (no bot @) | Active ← that bot |
+| Bot replies to a human message | Active ← that bot for that human |
+| Human @mentions a different bot | Active switches (prior bot no longer continues) |
+
+Timeout: not enforced in MVP (document: operators may clear rows or set `autoActContinuity=0` on the room). Future: TTL on `updated_at`.
+
+`message.new` carries:
+
+```json
+{
+  "autoActContext": { "replyToBotId": "bot_…", "activeBotId": "bot_…" },
+  "roomAutoActPolicy": "default",
+  "autoActContinuity": true
+}
+```
+
+`activeBotId` is the prior active bot (snapshot **before** this message’s updates).
+
+### 7.4 `shouldAutoAct` inputs (canonical)
+
+```ts
+shouldAutoAct({
+  botId,
+  sender,
+  mentions,
+  botAutoAct,           // mention | always | never
+  roomPolicy,           // default | bots_decide | mention_only | open
+  autoActContinuity,    // default true
+  autoActContext,       // { replyToBotId?, activeBotId? }
+  // or flat: replyToBotId, activeInterlocutorBotId
+  collaborationDepth,
+  hasInFlightTaskInRoom,
+})
+```
+
+Anti-noise (always applied): no self-trigger; in-flight 1/bot/room; collaboration chain depth cap.
 
 ```
 Human sends message with mentions: [Claude]

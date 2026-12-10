@@ -17,11 +17,14 @@
  *   CLAUDE_BIN / CLAUDE_CODE_BIN, CLAUDE_WORKDIR / CHATAO_WORKDIR, CLAUDE_STREAM=1,
  *   CLAUDE_TIMEOUT_MS, CLAUDE_ALLOWED_TOOLS, CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS,
  *   CLAUDE_MOCK=1, ANTHROPIC_* — see ./cli.ts and README
+ *   CHATAO_AUTO_ACT — mention|always|never (default mention + continuity)
  */
 import type { MessageNewPayload } from '@chatao/protocol';
 import {
   ChataoBot,
   getBotSession,
+  parseAutoActMode,
+  parseRoomAutoActPolicy,
   shouldAutoAct,
   upsertBotSession,
 } from '@chatao/sdk';
@@ -112,18 +115,33 @@ async function persistTurn(opts: {
   }
 }
 
+const botAutoAct = parseAutoActMode(process.env.CHATAO_AUTO_ACT);
+
 bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
   const botId = bot.getBotId();
   if (!botId) return;
 
-  const { message, collaborationDepth } = payload;
+  const { message, collaborationDepth, autoActContext } = payload;
   const decision = shouldAutoAct({
     botId,
     sender: message.sender,
     ...(message.mentions ? { mentions: message.mentions } : {}),
     ...(collaborationDepth !== undefined ? { collaborationDepth } : {}),
+    botAutoAct,
+    roomPolicy:
+      payload.roomAutoActPolicy ??
+      parseRoomAutoActPolicy(process.env.CHATAO_ROOM_AUTO_ACT_POLICY),
+    ...(payload.autoActContinuity !== undefined
+      ? { autoActContinuity: payload.autoActContinuity }
+      : {}),
+    ...(autoActContext ? { autoActContext } : {}),
   });
-  if (!decision.act) return;
+  if (!decision.act) {
+    if (process.env.CHATAO_DEBUG === '1') {
+      console.log(`[claude-code-bot] skip auto-act reason=${decision.reason}`);
+    }
+    return;
+  }
 
   const taskId = message.correlationId ?? message.id;
   const correlationId = taskId;

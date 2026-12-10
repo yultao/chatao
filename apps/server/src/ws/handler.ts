@@ -39,6 +39,7 @@ import { newId, nowIso } from '../util/ids.js';
 import { collaboration } from './collaboration.js';
 import { errorEnvelope, makeEnvelope, parseEnvelope } from './envelopes.js';
 import { hub, type ConnectionState } from './hub.js';
+import { finalizeMessageNewPayload } from './message-new-payload.js';
 
 type PendingBotSocket = {
   socket: WebSocket;
@@ -452,15 +453,12 @@ function handleMessageSend(state: ConnectionState, envelope: ProtocolMessage): v
       sender: state.actor,
     });
 
-    const out = makeEnvelope(
-      MessageTypes.MessageNew,
-      { message, collaborationDepth },
-      {
-        roomId,
-        senderId: state.actor.id,
-        correlationId: message.correlationId ?? correlationId,
-      },
-    );
+    const newPayload = finalizeMessageNewPayload(message, collaborationDepth);
+    const out = makeEnvelope(MessageTypes.MessageNew, newPayload, {
+      roomId,
+      senderId: state.actor.id,
+      correlationId: message.correlationId ?? correlationId,
+    });
     hub.broadcastToRoomIncludingSender(roomId, out);
   } catch (err) {
     if (err instanceof IdempotencyConflictError) {
@@ -468,15 +466,23 @@ function handleMessageSend(state: ConnectionState, envelope: ProtocolMessage): v
       const replayCorrelation =
         err.existing.correlationId ?? envelope.correlationId ?? err.existing.id;
       const replayDepth = collaboration.getDepth(replayCorrelation) ?? 0;
-      const out = makeEnvelope(
-        MessageTypes.MessageNew,
-        { message: err.existing, collaborationDepth: replayDepth },
-        {
-          roomId,
-          senderId: err.existing.sender.id,
-          correlationId: replayCorrelation,
-        },
-      );
+      // Do not re-update interlocutor on idempotent replay.
+      const room = getRoomById(roomId);
+      const replayPayload = {
+        message: err.existing,
+        collaborationDepth: replayDepth,
+        ...(room
+          ? {
+              roomAutoActPolicy: room.autoActPolicy,
+              autoActContinuity: room.autoActContinuity,
+            }
+          : {}),
+      };
+      const out = makeEnvelope(MessageTypes.MessageNew, replayPayload, {
+        roomId,
+        senderId: err.existing.sender.id,
+        correlationId: replayCorrelation,
+      });
       hub.send(state.id, out);
       return;
     }

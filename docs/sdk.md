@@ -62,7 +62,7 @@ DELETE /api/rooms/:roomId               # cascades members/messages/bot_sessions
 
 ## 4. Mentions & auto-act
 
-Receiving `message.new` ≠ acting. Use `shouldAutoAct({ botId, sender, mentions, collaborationDepth })` before work. Publish thinking on `event.publish`; put the public reply in `message.send`.
+Receiving `message.new` ≠ acting. Use `shouldAutoAct({ botId, sender, mentions, collaborationDepth, autoActContext, autoAct })` before work. Default `mention` mode also continues the **active interlocutor** / reply-to without a fresh `@` (`message.new.autoActContext`). Publish thinking on `event.publish`; put the public reply in `message.send`.
 
 ## 4b. Agent discovery & collaboration prompts
 

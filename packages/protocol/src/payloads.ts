@@ -41,6 +41,11 @@ export interface BotRegisterPayload {
   description?: string;
   /** Free-form capability tags (e.g. "echo", "code", "claude"). */
   capabilities?: string[];
+  /**
+   * When this bot auto-acts on durable room messages.
+   * `mention` (default) | `always` | `never`. Peers may read it from ActorRef.
+   */
+  autoAct?: 'mention' | 'always' | 'never';
 }
 
 export interface BotRegisteredPayload {
@@ -118,6 +123,25 @@ export interface MessageNewPayload {
    * `shouldAutoAct({ collaborationDepth })`.
    */
   collaborationDepth?: number;
+  /**
+   * Addressing hints for auto-act / conversation continuity.
+   * Pass into `shouldAutoAct({ autoActContext })` so follow-ups can proceed
+   * without a fresh @mention (reply-to bot, or active interlocutor).
+   */
+  autoActContext?: {
+    replyToBotId?: string;
+    activeBotId?: string;
+  };
+  /**
+   * Room auto-act overlay from the durable room record.
+   * Pass as `shouldAutoAct({ roomPolicy })`.
+   * `default` | `bots_decide` | `mention_only` | `open`
+   */
+  roomAutoActPolicy?: 'default' | 'bots_decide' | 'mention_only' | 'open';
+  /**
+   * Room continuity flag (default true). Pass as `shouldAutoAct({ autoActContinuity })`.
+   */
+  autoActContinuity?: boolean;
 }
 
 // --- Runtime events (ephemeral / session stream) ----------------------------

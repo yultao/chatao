@@ -20,9 +20,18 @@ type Props = {
 
 type MentionCandidate = ActorRef & { label: string };
 
-function buildMentions(
+/**
+ * Build structured mentions for send.
+ *
+ * Prefer ids captured from autocomplete selection (`selectedById`) so the
+ * mention target matches the roster ActorRef.id (seed bot ids), not a fragile
+ * name-only guess. Fall back to scanning `@displayName` against current members
+ * for manually typed mentions.
+ */
+export function buildMentions(
   text: string,
   members: ActorRef[],
+  selectedById?: ReadonlyMap<string, MessageMention>,
 ): { text: string; mentions: MessageMention[] } {
   // Prefer longest display names so "@EchoBot" wins over "@Echo".
   const sorted = [...members]
@@ -34,8 +43,42 @@ function buildMentions(
     .sort((a, b) => b.label.length - a.label.length);
 
   const mentions: MessageMention[] = [];
-  const used = new Set<string>();
+  const usedRanges = new Set<string>();
 
+  const pushMention = (m: MessageMention) => {
+    const start = m.range?.start ?? -1;
+    const key = `${m.id}:${start}`;
+    if (usedRanges.has(key)) return;
+    usedRanges.add(key);
+    mentions.push(m);
+  };
+
+  // 1) Autocomplete-selected ids: keep only if `@label` still appears in text.
+  if (selectedById?.size) {
+    for (const sel of selectedById.values()) {
+      const label = sel.displayName ?? members.find((m) => m.id === sel.id)?.displayName ?? sel.id;
+      const needle = `@${label}`;
+      let from = 0;
+      while (from < text.length) {
+        const idx = text.indexOf(needle, from);
+        if (idx === -1) break;
+        const after = idx + needle.length;
+        const beforeOk = idx === 0 || /\s|[([{"']/.test(text[idx - 1] ?? '');
+        const afterOk = after >= text.length || /[\s,.!?;:)\]]/.test(text[after] ?? '');
+        if (beforeOk && afterOk) {
+          pushMention({
+            id: sel.id,
+            kind: sel.kind === 'bot' ? 'bot' : sel.kind === 'room' ? 'room' : 'user',
+            displayName: label,
+            range: { start: idx, end: after },
+          });
+        }
+        from = idx + 1;
+      }
+    }
+  }
+
+  // 2) Text scan against roster (manual @Name typing / any missed selection).
   for (const m of sorted) {
     const needle = `@${m.label}`;
     let from = 0;
@@ -46,16 +89,12 @@ function buildMentions(
       const beforeOk = idx === 0 || /\s|[([{"']/.test(text[idx - 1] ?? '');
       const afterOk = after >= text.length || /[\s,.!?;:)\]]/.test(text[after] ?? '');
       if (beforeOk && afterOk) {
-        const key = `${m.id}:${idx}`;
-        if (!used.has(key)) {
-          used.add(key);
-          mentions.push({
-            id: m.id,
-            kind: m.kind === 'bot' ? 'bot' : 'user',
-            displayName: m.label,
-            range: { start: idx, end: after },
-          });
-        }
+        pushMention({
+          id: m.id,
+          kind: m.kind === 'bot' ? 'bot' : 'user',
+          displayName: m.label,
+          range: { start: idx, end: after },
+        });
       }
       from = idx + 1;
     }
@@ -71,6 +110,8 @@ export function Composer({ members, disabled, onSend }: Props) {
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
   const [mentionStart, setMentionStart] = useState<number | null>(null);
   const [highlight, setHighlight] = useState(0);
+  /** Ids chosen via autocomplete — authoritative for structured mentions[].id. */
+  const selectedMentionsRef = useRef<Map<string, MessageMention>>(new Map());
   const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
 
   const candidates: MentionCandidate[] = useMemo(() => {
@@ -105,6 +146,12 @@ export function Composer({ members, disabled, onSend }: Props) {
     const after = text.slice(caret);
     const insertion = `@${candidate.label} `;
     const next = `${before}${insertion}${after}`;
+    // Record the roster id at selection time (seed bot ids, not display names).
+    selectedMentionsRef.current.set(candidate.id, {
+      id: candidate.id,
+      kind: candidate.kind === 'bot' ? 'bot' : 'user',
+      displayName: candidate.label,
+    });
     setText(next);
     setMentionQuery(null);
     setMentionStart(null);
@@ -120,9 +167,10 @@ export function Composer({ members, disabled, onSend }: Props) {
     if (!trimmed || busy || disabled) return;
     setBusy(true);
     try {
-      const payload = buildMentions(trimmed, members);
+      const payload = buildMentions(trimmed, members, selectedMentionsRef.current);
       await onSend(payload);
       setText('');
+      selectedMentionsRef.current.clear();
       setMentionQuery(null);
       setMentionStart(null);
     } finally {

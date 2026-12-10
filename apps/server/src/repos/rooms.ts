@@ -1,4 +1,5 @@
-import type { ActorKind, ActorRef } from '@chatao/protocol';
+import type { ActorKind, ActorRef, RoomAutoActPolicy } from '@chatao/protocol';
+import { parseRoomAutoActPolicy } from '@chatao/protocol';
 import { getDb } from '../db/index.js';
 import { row, rows } from '../db/sql.js';
 import { newId, nowIso } from '../util/ids.js';
@@ -14,6 +15,10 @@ export interface RoomRow {
   visibility: RoomVisibility;
   created_by: string;
   created_at: string;
+  /** Room auto-act overlay (default / bots_decide / mention_only / open). */
+  autoActPolicy: RoomAutoActPolicy;
+  /** When true, mention-mode bots may continue without re-@ (default true). */
+  autoActContinuity: boolean;
 }
 
 export interface RoomMemberRow {
@@ -30,12 +35,24 @@ function normalizeVisibility(raw: unknown): RoomVisibility {
 
 function mapRoom(raw: Record<string, unknown> | undefined): RoomRow | undefined {
   if (!raw) return undefined;
+  const continuityRaw = raw.auto_act_continuity;
+  const autoActContinuity =
+    continuityRaw === 0 ||
+    continuityRaw === false ||
+    continuityRaw === '0' ||
+    continuityRaw === 'false'
+      ? false
+      : true;
   return {
     id: String(raw.id),
     name: String(raw.name),
     visibility: normalizeVisibility(raw.visibility),
     created_by: String(raw.created_by),
     created_at: String(raw.created_at),
+    autoActPolicy: parseRoomAutoActPolicy(
+      typeof raw.auto_act_policy === 'string' ? raw.auto_act_policy : 'default',
+    ),
+    autoActContinuity,
   };
 }
 

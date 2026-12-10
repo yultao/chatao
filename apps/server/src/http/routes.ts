@@ -27,6 +27,7 @@ import {
   listRoomMessages,
   getMessageById,
 } from '../repos/messages.js';
+import { finalizeMessageNewPayload } from '../ws/message-new-payload.js';
 import {
   addRoomMember,
   canJoinRoom,
@@ -331,19 +332,16 @@ export function buildApiRouter(): Router {
         correlationId: chainId,
         sender,
       });
+      const newPayload = finalizeMessageNewPayload(message, collaborationDepth);
       hub.broadcastToRoomIncludingSender(
         roomId,
-        makeEnvelope(
-          MessageTypes.MessageNew,
-          { message, collaborationDepth },
-          {
-            roomId,
-            senderId: message.sender.id,
-            correlationId: chainId,
-          },
-        ),
+        makeEnvelope(MessageTypes.MessageNew, newPayload, {
+          roomId,
+          senderId: message.sender.id,
+          correlationId: chainId,
+        }),
       );
-      res.status(201).json({ message, collaborationDepth });
+      res.status(201).json(newPayload);
     } catch (err) {
       if (err instanceof IdempotencyConflictError) {
         res.status(200).json({ message: err.existing, replayed: true });

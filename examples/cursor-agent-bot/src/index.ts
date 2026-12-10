@@ -29,12 +29,15 @@
  *   CURSOR_STREAM_PARTIAL (default 1 with stream-json) → --stream-partial-output
  *   CURSOR_TIMEOUT_MS (default 600000)
  *   CURSOR_EXTRA_ARGS space-separated extra CLI args
+ *   CHATAO_AUTO_ACT — mention|always|never (default mention + continuity)
  */
 import type { MessageNewPayload } from '@chatao/protocol';
 import {
   ChataoBot,
   getBotSession,
   httpUrlFromWsUrl,
+  parseAutoActMode,
+  parseRoomAutoActPolicy,
   shouldAutoAct,
   upsertBotSession,
 } from '@chatao/sdk';
@@ -99,18 +102,33 @@ const bot = new ChataoBot({
 const STATUS_MIN_INTERVAL_MS = 80;
 const STATUS_MIN_CHARS = 12;
 
+const botAutoAct = parseAutoActMode(process.env.CHATAO_AUTO_ACT);
+
 bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
   const botId = bot.getBotId();
   if (!botId) return;
 
-  const { message, collaborationDepth } = payload;
+  const { message, collaborationDepth, autoActContext } = payload;
   const decision = shouldAutoAct({
     botId,
     sender: message.sender,
     ...(message.mentions ? { mentions: message.mentions } : {}),
     ...(collaborationDepth !== undefined ? { collaborationDepth } : {}),
+    botAutoAct,
+    roomPolicy:
+      payload.roomAutoActPolicy ??
+      parseRoomAutoActPolicy(process.env.CHATAO_ROOM_AUTO_ACT_POLICY),
+    ...(payload.autoActContinuity !== undefined
+      ? { autoActContinuity: payload.autoActContinuity }
+      : {}),
+    ...(autoActContext ? { autoActContext } : {}),
   });
-  if (!decision.act) return;
+  if (!decision.act) {
+    if (process.env.CHATAO_DEBUG === '1') {
+      console.log(`[cursor-agent-bot] skip auto-act reason=${decision.reason}`);
+    }
+    return;
+  }
 
   const taskId = message.correlationId ?? message.id;
   const correlationId = taskId;

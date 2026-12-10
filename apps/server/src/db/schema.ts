@@ -23,6 +23,10 @@ CREATE TABLE IF NOT EXISTS rooms (
   name TEXT NOT NULL,
   -- public: anyone may join; private: membership required (ACL stub for later).
   visibility TEXT NOT NULL DEFAULT 'public' CHECK (visibility IN ('public', 'private')),
+  -- Auto-act room overlay: default|bots_decide|mention_only|open
+  auto_act_policy TEXT NOT NULL DEFAULT 'default',
+  -- 1 = allow continuity (reply-to / active interlocutor) under mention mode
+  auto_act_continuity INTEGER NOT NULL DEFAULT 1,
   created_by TEXT NOT NULL REFERENCES users(id),
   created_at TEXT NOT NULL
 );
@@ -114,4 +118,16 @@ CREATE TABLE IF NOT EXISTS bot_sessions (
 
 CREATE INDEX IF NOT EXISTS idx_bot_sessions_room
   ON bot_sessions(room_id);
+
+-- Active human↔bot interlocutor per room (conversation continuity / auto-act).
+CREATE TABLE IF NOT EXISTS room_active_interlocutors (
+  room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (room_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_room_active_interlocutors_bot
+  ON room_active_interlocutors(bot_id);
 `;

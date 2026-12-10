@@ -5,6 +5,9 @@
  *   CLAUDE_BIN / CLAUDE_CODE_BIN  — path or command (default: `claude`)
  *   CLAUDE_WORKDIR / CHATAO_WORKDIR — child cwd (default: process.cwd())
  *   CLAUDE_STREAM=1               — `--output-format stream-json` (else `json`)
+ *   CLAUDE_VERBOSE=0              — omit `--verbose` (default: on for stream-json;
+ *                                   Claude Code requires `--verbose` with
+ *                                   `--print --output-format stream-json`)
  *   CLAUDE_TIMEOUT_MS             — kill hung child (default 120000)
  *   CLAUDE_ALLOWED_TOOLS          — space/comma list → `--allowedTools …`
  *   CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS=1
@@ -14,7 +17,7 @@
  *   ANTHROPIC_*                   — inherited via process.env
  *
  * Turns:
- *   First:  claude -p "<text>" --output-format json|stream-json [tool flags]
+ *   First:  claude -p "<text>" --output-format json|stream-json [--verbose] [tool flags]
  *   Later:  … -r <session_id> …
  *
  * Work is serialized per workdir (one in-flight Claude child at a time).
@@ -68,6 +71,22 @@ export function preferStreamJson(env: NodeJS.ProcessEnv = process.env): boolean 
   return env.CLAUDE_STREAM === '1' || env.CLAUDE_STREAM === 'true';
 }
 
+/**
+ * Claude Code `--print --output-format stream-json` fails without `--verbose`
+ * ("stream-json requires --verbose"). Default on for stream-json; set
+ * CLAUDE_VERBOSE=0 to opt out (json-only runs).
+ */
+export function preferClaudeVerbose(
+  env: NodeJS.ProcessEnv = process.env,
+  outputFormat?: ClaudeOutputFormat,
+): boolean {
+  const raw = env.CLAUDE_VERBOSE?.trim().toLowerCase();
+  if (raw === '0' || raw === 'false' || raw === 'no' || raw === 'off') return false;
+  if (raw === '1' || raw === 'true' || raw === 'yes' || raw === 'on') return true;
+  // Default: required for stream-json under --print; also helps surface errors.
+  return outputFormat === 'stream-json' || preferStreamJson(env);
+}
+
 export function forceMock(env: NodeJS.ProcessEnv = process.env): boolean {
   return env.CLAUDE_MOCK === '1' || env.CLAUDE_MOCK === 'true';
 }
@@ -118,9 +137,20 @@ export function buildClaudeArgs(
     outputFormat: ClaudeOutputFormat;
     allowedTools?: string[];
     dangerouslySkipPermissions?: boolean;
+    /**
+     * Pass `--verbose`. Required by current Claude Code CLI when using
+     * `--print --output-format stream-json`; also surfaces errors on stderr.
+     * Default: true for stream-json.
+     */
+    verbose?: boolean;
   },
 ): string[] {
   const args: string[] = ['-p', input.prompt, '--output-format', opts.outputFormat];
+  const verbose =
+    opts.verbose ?? (opts.outputFormat === 'stream-json');
+  if (verbose) {
+    args.push('--verbose');
+  }
   if (input.resumeSessionId) {
     args.push('-r', input.resumeSessionId);
   }
@@ -478,6 +508,8 @@ export function createClaudeRunner(
   const workdir = resolveClaudeWorkdir(env);
   const timeoutMs = resolveClaudeTimeoutMs(env);
   const stream = preferStreamJson(env);
+  const outputFormat: ClaudeOutputFormat = stream ? 'stream-json' : 'json';
+  const verbose = preferClaudeVerbose(env, outputFormat);
   const allowedTools = resolveAllowedTools(env);
   const dangerouslySkipPermissions = resolveDangerouslySkipPermissions(env);
   const mock = forceMock(env) || !isClaudeCliAvailable(bin);
@@ -501,8 +533,6 @@ export function createClaudeRunner(
     };
   }
 
-  const outputFormat: ClaudeOutputFormat = stream ? 'stream-json' : 'json';
-
   return {
     mode: 'live',
     stream,
@@ -513,6 +543,7 @@ export function createClaudeRunner(
         outputFormat,
         allowedTools,
         dangerouslySkipPermissions,
+        verbose,
       });
       const childEnv = { ...process.env, ...env };
 
