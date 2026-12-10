@@ -6,6 +6,7 @@ import { isActiveKind, statusLabel } from './botStatus';
 
 type Props = {
   roomName: string;
+  roomId?: string;
   messages: RoomMessage[];
   liveEvents: EventNewPayload[];
   wsLabel: string;
@@ -79,7 +80,7 @@ function MessageBody({ message }: { message: RoomMessage }) {
   );
 }
 
-export function MessageTimeline({ roomName, messages, liveEvents, wsLabel }: Props) {
+export function MessageTimeline({ roomName, roomId, messages, liveEvents, wsLabel }: Props) {
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -94,6 +95,7 @@ export function MessageTimeline({ roomName, messages, liveEvents, wsLabel }: Pro
         direction="row"
         alignItems="baseline"
         justifyContent="space-between"
+        spacing={1}
         sx={{
           px: 2.5,
           py: 1.75,
@@ -102,10 +104,22 @@ export function MessageTimeline({ roomName, messages, liveEvents, wsLabel }: Pro
           bgcolor: 'rgba(247,250,252,0.9)',
         }}
       >
-        <Typography variant="h6" sx={{ letterSpacing: '-0.02em' }}>
-          {roomName}
-        </Typography>
-        <Typography variant="caption" color="text.secondary">
+        <Box sx={{ minWidth: 0 }}>
+          <Typography variant="h6" sx={{ letterSpacing: '-0.02em' }} noWrap>
+            {roomName}
+          </Typography>
+          {roomId ? (
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              sx={{ fontFamily: 'ui-monospace, monospace' }}
+              title="Use as CHATAO_ROOM_ID for taobot"
+            >
+              {roomId}
+            </Typography>
+          ) : null}
+        </Box>
+        <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0 }}>
           {wsLabel}
         </Typography>
       </Stack>

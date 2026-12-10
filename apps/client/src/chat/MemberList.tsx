@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import {
   Avatar,
   Box,
+  Button,
   List,
   ListItem,
   ListItemAvatar,
@@ -21,6 +22,8 @@ type Props = {
   members: ActorRef[];
   presence: Record<string, PresenceStatus>;
   botStatus: Record<string, BotRuntimeStatus>;
+  onInviteBot?: () => void;
+  roomReady?: boolean;
 };
 
 function initials(name: string): string {
@@ -36,7 +39,13 @@ function presenceDot(status: PresenceStatus | undefined): string {
   return '#64748b';
 }
 
-export function MemberList({ members, presence, botStatus }: Props) {
+export function MemberList({
+  members,
+  presence,
+  botStatus,
+  onInviteBot,
+  roomReady = false,
+}: Props) {
   const humans = members.filter((m) => m.kind === 'user');
   const bots = members.filter((m) => m.kind === 'bot');
 
@@ -51,12 +60,24 @@ export function MemberList({ members, presence, botStatus }: Props) {
         bgcolor: 'rgba(247,250,252,0.85)',
       }}
     >
-      <Typography
-        variant="overline"
-        sx={{ px: 2, pt: 2.5, pb: 1, letterSpacing: '0.12em', color: 'text.secondary' }}
+      <Stack
+        direction="row"
+        alignItems="center"
+        justifyContent="space-between"
+        sx={{ px: 2, pt: 2.5, pb: 1 }}
       >
-        Members
-      </Typography>
+        <Typography
+          variant="overline"
+          sx={{ letterSpacing: '0.12em', color: 'text.secondary', lineHeight: 1 }}
+        >
+          Members
+        </Typography>
+        {onInviteBot ? (
+          <Button size="small" disabled={!roomReady} onClick={onInviteBot} sx={{ minWidth: 0 }}>
+            Invite bot
+          </Button>
+        ) : null}
+      </Stack>
 
       <Box sx={{ flex: 1, overflow: 'auto', px: 0.5 }}>
         <Section title={`People · ${humans.length}`}>

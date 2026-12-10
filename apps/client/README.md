@@ -4,6 +4,8 @@ React + Vite + MUI chat UI for Chatao.
 
 Three-pane messenger: **rooms** · **timeline** · **members**, with structured `@mention` autocomplete and light bot status chrome from the runtime event stream (`thinking` / `running` / `completed`).
 
+Also: **My bots** (create / list / one-time token / rotate+revoke) and **Invite bot** into a room (durable membership). Live WS still needs `npm run dev:taobot` with `CHATAO_BOT_TOKEN` + `CHATAO_ROOM_ID`.
+
 ## Run locally
 
 From the monorepo root (server must be up):

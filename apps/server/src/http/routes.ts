@@ -167,6 +167,50 @@ export function buildApiRouter(): Router {
     res.json({ member, members: listRoomMembers(room.id) });
   });
 
+  /**
+   * Invite an existing bot into a room as durable membership.
+   * Does not start the bot process — operator still runs taobot with token + room id
+   * (WS `room.join` for live subscription). Invite = member list / ACL membership.
+   */
+  api.post('/rooms/:roomId/bots', requireUser, (req: AuthedRequest, res) => {
+    const room = getRoomById(req.params.roomId!);
+    if (!room) {
+      res.status(404).json({ error: 'not_found', message: 'Room not found' });
+      return;
+    }
+    if (!isRoomMember(room.id, req.user!.id)) {
+      res.status(403).json({
+        error: 'forbidden',
+        message: 'Join the room before inviting bots',
+      });
+      return;
+    }
+
+    const botId = typeof req.body?.botId === 'string' ? req.body.botId.trim() : '';
+    if (!botId) {
+      res.status(400).json({ error: 'invalid_payload', message: 'botId required' });
+      return;
+    }
+    const bot = getBotById(botId);
+    if (!bot) {
+      res.status(404).json({ error: 'not_found', message: 'Bot not found' });
+      return;
+    }
+
+    const member = addRoomMember({
+      roomId: room.id,
+      actorId: bot.id,
+      actorKind: 'bot',
+      displayName: bot.name,
+    });
+    res.status(201).json({
+      member,
+      bot: botToActor(bot),
+      members: membersToActors(room.id),
+      note: 'Bot is a durable room member. Run taobot with CHATAO_BOT_TOKEN and CHATAO_ROOM_ID for live WS.',
+    });
+  });
+
   // --- Messages --------------------------------------------------------------
 
   api.get('/rooms/:roomId/messages', requireUser, (req: AuthedRequest, res) => {
@@ -254,15 +298,22 @@ export function buildApiRouter(): Router {
 
   // --- Bots ------------------------------------------------------------------
 
-  api.get('/bots', requireUser, (_req, res) => {
-    res.json({
-      bots: listBots().map((b) => ({
+  api.get('/bots', requireUser, (req: AuthedRequest, res) => {
+    const mine =
+      req.query.mine === '1' ||
+      req.query.mine === 'true' ||
+      req.query.owned === '1' ||
+      req.query.owned === 'true';
+    const bots = (mine ? listBots().filter((b) => b.created_by === req.user!.id) : listBots()).map(
+      (b) => ({
         ...botToActor(b),
         capabilities: botCapabilities(b),
         description: b.description,
         createdAt: b.created_at,
-      })),
-    });
+        createdBy: b.created_by,
+      }),
+    );
+    res.json({ bots });
   });
 
   api.post('/bots', requireUser, (req: AuthedRequest, res) => {
@@ -295,7 +346,7 @@ export function buildApiRouter(): Router {
       return;
     }
     res.json({
-      bot: botToActor(bot),
+      bot: { ...botToActor(bot), createdBy: bot.created_by, createdAt: bot.created_at },
       capabilities: botCapabilities(bot),
       description: bot.description,
       createdAt: bot.created_at,

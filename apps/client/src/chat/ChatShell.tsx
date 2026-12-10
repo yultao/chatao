@@ -12,7 +12,9 @@ import type { Room } from '../api/types';
 import { RoomSocket, type WsStatus } from '../api/ws';
 import { useAuth } from '../auth/AuthContext';
 import { applyBotEvent, type BotRuntimeStatus } from './botStatus';
+import { BotPanel } from './BotPanel';
 import { Composer } from './Composer';
+import { InviteBotDialog } from './InviteBotDialog';
 import { MemberList } from './MemberList';
 import { MessageTimeline } from './MessageTimeline';
 import { RoomList } from './RoomList';
@@ -49,6 +51,8 @@ export function ChatShell() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [mobilePane, setMobilePane] = useState<'rooms' | 'chat' | 'members'>('rooms');
+  const [botsOpen, setBotsOpen] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
 
   const socketRef = useRef<RoomSocket | null>(null);
   const completedClearTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
@@ -189,6 +193,19 @@ export function ChatShell() {
     if (isNarrow) setMobilePane('chat');
   }
 
+  async function handleJoinById(roomId: string) {
+    try {
+      await api.joinRoom(roomId);
+      await refreshRooms();
+      setActiveRoomId(roomId);
+      setError(null);
+      if (isNarrow) setMobilePane('chat');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to join room');
+      throw err;
+    }
+  }
+
   async function handleSend(input: { text: string; mentions: MessageMention[] }) {
     if (!activeRoomId) return;
     // Prefer HTTP so history is durable even if WS hiccups; WS still delivers realtime.
@@ -236,6 +253,8 @@ export function ChatShell() {
       activeRoomId={activeRoomId}
       onSelect={selectRoom}
       onCreate={handleCreateRoom}
+      onJoinById={handleJoinById}
+      onOpenBots={() => setBotsOpen(true)}
       userLabel={user?.displayName ?? user?.username ?? ''}
       onLogout={() => void logout()}
     />
@@ -251,6 +270,7 @@ export function ChatShell() {
       <Box sx={{ flex: 1, minHeight: 0 }}>
         <MessageTimeline
           roomName={activeRoom.name}
+          roomId={activeRoom.id}
           messages={messages}
           liveEvents={liveEvents}
           wsLabel={wsLabel}
@@ -265,73 +285,107 @@ export function ChatShell() {
   );
 
   const memberPane = (
-    <MemberList members={members} presence={presence} botStatus={botStatus} />
+    <MemberList
+      members={members}
+      presence={presence}
+      botStatus={botStatus}
+      roomReady={Boolean(activeRoomId)}
+      onInviteBot={() => setInviteOpen(true)}
+    />
+  );
+
+  const overlays = (
+    <>
+      <BotPanel
+        open={botsOpen}
+        onClose={() => setBotsOpen(false)}
+        activeRoomId={activeRoomId}
+      />
+      {activeRoomId && activeRoom ? (
+        <InviteBotDialog
+          open={inviteOpen}
+          roomId={activeRoomId}
+          roomName={activeRoom.name}
+          members={members}
+          onClose={() => setInviteOpen(false)}
+          onInvited={(next) => {
+            setMembers(next);
+          }}
+        />
+      ) : null}
+    </>
   );
 
   if (isNarrow) {
     return (
-      <Box sx={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
-        <Box
-          sx={{
-            display: 'flex',
-            borderBottom: '1px solid',
-            borderColor: 'divider',
-            bgcolor: 'background.paper',
-          }}
-        >
-          {(
-            [
-              ['rooms', 'Rooms'],
-              ['chat', 'Chat'],
-              ['members', 'Members'],
-            ] as const
-          ).map(([id, label]) => (
-            <Box
-              key={id}
-              component="button"
-              onClick={() => setMobilePane(id)}
-              sx={{
-                flex: 1,
-                py: 1.25,
-                border: 0,
-                bgcolor: mobilePane === id ? 'rgba(15,118,110,0.1)' : 'transparent',
-                color: mobilePane === id ? 'primary.dark' : 'text.secondary',
-                fontWeight: 600,
-                fontFamily: 'inherit',
-                cursor: 'pointer',
-              }}
-            >
-              {label}
-            </Box>
-          ))}
+      <>
+        <Box sx={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
+          <Box
+            sx={{
+              display: 'flex',
+              borderBottom: '1px solid',
+              borderColor: 'divider',
+              bgcolor: 'background.paper',
+            }}
+          >
+            {(
+              [
+                ['rooms', 'Rooms'],
+                ['chat', 'Chat'],
+                ['members', 'Members'],
+              ] as const
+            ).map(([id, label]) => (
+              <Box
+                key={id}
+                component="button"
+                onClick={() => setMobilePane(id)}
+                sx={{
+                  flex: 1,
+                  py: 1.25,
+                  border: 0,
+                  bgcolor: mobilePane === id ? 'rgba(15,118,110,0.1)' : 'transparent',
+                  color: mobilePane === id ? 'primary.dark' : 'text.secondary',
+                  fontWeight: 600,
+                  fontFamily: 'inherit',
+                  cursor: 'pointer',
+                }}
+              >
+                {label}
+              </Box>
+            ))}
+          </Box>
+          <Box sx={{ flex: 1, minHeight: 0 }}>
+            {mobilePane === 'rooms' ? roomPane : null}
+            {mobilePane === 'chat' ? chatPane : null}
+            {mobilePane === 'members' ? memberPane : null}
+          </Box>
         </Box>
-        <Box sx={{ flex: 1, minHeight: 0 }}>
-          {mobilePane === 'rooms' ? roomPane : null}
-          {mobilePane === 'chat' ? chatPane : null}
-          {mobilePane === 'members' ? memberPane : null}
-        </Box>
-      </Box>
+        {overlays}
+      </>
     );
   }
 
   return (
-    <Box
-      sx={{
-        height: '100vh',
-        display: 'grid',
-        gridTemplateColumns: '260px minmax(0, 1fr) 260px',
-        maxWidth: 1400,
-        mx: 'auto',
-        borderLeft: '1px solid',
-        borderRight: '1px solid',
-        borderColor: 'divider',
-        bgcolor: 'background.paper',
-        boxShadow: '0 18px 50px rgba(12,18,25,0.12)',
-      }}
-    >
-      {roomPane}
-      {chatPane}
-      {memberPane}
-    </Box>
+    <>
+      <Box
+        sx={{
+          height: '100vh',
+          display: 'grid',
+          gridTemplateColumns: '260px minmax(0, 1fr) 260px',
+          maxWidth: 1400,
+          mx: 'auto',
+          borderLeft: '1px solid',
+          borderRight: '1px solid',
+          borderColor: 'divider',
+          bgcolor: 'background.paper',
+          boxShadow: '0 18px 50px rgba(12,18,25,0.12)',
+        }}
+      >
+        {roomPane}
+        {chatPane}
+        {memberPane}
+      </Box>
+      {overlays}
+    </>
   );
 }

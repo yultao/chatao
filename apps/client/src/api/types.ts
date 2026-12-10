@@ -25,6 +25,31 @@ export interface BotListItem extends ActorRef {
   capabilities?: string[];
   description?: string | null;
   createdAt?: string;
+  createdBy?: string | null;
+}
+
+export interface PublicBotToken {
+  id: string;
+  botId: string;
+  tokenPrefix: string;
+  label: string | null;
+  createdAt: string;
+  revokedAt: string | null;
+  active: boolean;
+}
+
+export interface CreateBotResponse {
+  bot: ActorRef & { kind: 'bot' };
+  capabilities: string[];
+  token: string;
+  tokenMeta: PublicBotToken;
+  warning: string;
+}
+
+export interface CreateTokenResponse {
+  token: string;
+  tokenMeta: PublicBotToken;
+  warning: string;
 }
 
 export type { ActorRef, MessageMention, RoomMessage };

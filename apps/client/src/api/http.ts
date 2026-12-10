@@ -1,5 +1,13 @@
 import type { ActorRef, MessageMention, RoomMessage } from '@chatao/protocol';
-import type { AuthResponse, BotListItem, PublicUser, Room } from './types';
+import type {
+  AuthResponse,
+  BotListItem,
+  CreateBotResponse,
+  CreateTokenResponse,
+  PublicBotToken,
+  PublicUser,
+  Room,
+} from './types';
 
 const TOKEN_KEY = 'chatao_session_token';
 
@@ -134,7 +142,67 @@ export const api = {
     });
   },
 
-  listBots(): Promise<{ bots: BotListItem[] }> {
-    return request('/api/bots');
+  listBots(opts?: { mine?: boolean }): Promise<{ bots: BotListItem[] }> {
+    const qs = opts?.mine ? '?mine=1' : '';
+    return request(`/api/bots${qs}`);
+  },
+
+  createBot(input: {
+    name: string;
+    description?: string;
+    avatarUrl?: string;
+    capabilities?: string[];
+    tokenLabel?: string;
+  }): Promise<CreateBotResponse> {
+    return request('/api/bots', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  listBotTokens(
+    botId: string,
+    opts?: { includeRevoked?: boolean },
+  ): Promise<{ tokens: PublicBotToken[] }> {
+    const qs = opts?.includeRevoked ? '?includeRevoked=1' : '';
+    return request(`/api/bots/${encodeURIComponent(botId)}/tokens${qs}`);
+  },
+
+  createBotToken(
+    botId: string,
+    input?: { label?: string },
+  ): Promise<CreateTokenResponse> {
+    return request(`/api/bots/${encodeURIComponent(botId)}/tokens`, {
+      method: 'POST',
+      body: JSON.stringify(input ?? {}),
+    });
+  },
+
+  revokeBotToken(
+    botId: string,
+    tokenId: string,
+  ): Promise<{ token: PublicBotToken }> {
+    return request(
+      `/api/bots/${encodeURIComponent(botId)}/tokens/${encodeURIComponent(tokenId)}/revoke`,
+      {
+        method: 'POST',
+        body: JSON.stringify({}),
+      },
+    );
+  },
+
+  inviteBotToRoom(
+    roomId: string,
+    botId: string,
+  ): Promise<{
+    member: unknown;
+    bot: ActorRef & { kind: 'bot' };
+    members: ActorRef[];
+    note?: string;
+  }> {
+    return request(`/api/rooms/${encodeURIComponent(roomId)}/bots`, {
+      method: 'POST',
+      body: JSON.stringify({ botId }),
+    });
   },
 };

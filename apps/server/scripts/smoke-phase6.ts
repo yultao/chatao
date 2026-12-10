@@ -234,11 +234,37 @@ async function main() {
     throw new Error(`expected 403 for non-member send, got ${denied.status}`);
   }
 
+  // Invite bot into room (durable membership) without requiring WS yet.
+  await api(`/api/rooms/${roomId}/join`, { method: 'POST', token: session, body: {} });
+  const invited = await api<{
+    bot: { id: string };
+    members: Array<{ id: string; kind: string }>;
+  }>(`/api/rooms/${roomId}/bots`, {
+    method: 'POST',
+    token: session,
+    body: { botId },
+  });
+  if (invited.status !== 201) {
+    throw new Error(`invite bot failed: ${invited.status}`);
+  }
+  if (!invited.body.members.some((m) => m.id === botId && m.kind === 'bot')) {
+    throw new Error('invited bot missing from room members');
+  }
+  const nonMemberInvite = await api(`/api/rooms/${room2.room.id}/bots`, {
+    method: 'POST',
+    token: other.sessionToken,
+    body: { botId },
+  });
+  if (nonMemberInvite.status !== 403) {
+    throw new Error(`expected 403 invite for non-member, got ${nonMemberInvite.status}`);
+  }
+
   console.log('smoke-phase6 OK', {
     botId,
     roomId,
     revokedTokenPrefix: tokenMetaA.tokenPrefix,
     activeTokenId: rotated.tokenMeta.id,
+    invitedBot: true,
   });
 }
 

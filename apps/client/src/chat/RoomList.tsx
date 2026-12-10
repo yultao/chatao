@@ -18,6 +18,8 @@ type Props = {
   activeRoomId: string | null;
   onSelect: (roomId: string) => void;
   onCreate: (name: string) => Promise<void>;
+  onJoinById?: (roomId: string) => Promise<void>;
+  onOpenBots?: () => void;
   userLabel: string;
   onLogout: () => void;
 };
@@ -27,11 +29,15 @@ export function RoomList({
   activeRoomId,
   onSelect,
   onCreate,
+  onJoinById,
+  onOpenBots,
   userLabel,
   onLogout,
 }: Props) {
   const [creating, setCreating] = useState(false);
+  const [joining, setJoining] = useState(false);
   const [name, setName] = useState('');
+  const [joinId, setJoinId] = useState('');
   const [busy, setBusy] = useState(false);
 
   async function submit(e: FormEvent) {
@@ -42,6 +48,19 @@ export function RoomList({
       await onCreate(name.trim());
       setName('');
       setCreating(false);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitJoin(e: FormEvent) {
+    e.preventDefault();
+    if (!onJoinById || !joinId.trim()) return;
+    setBusy(true);
+    try {
+      await onJoinById(joinId.trim());
+      setJoinId('');
+      setJoining(false);
     } finally {
       setBusy(false);
     }
@@ -95,13 +114,30 @@ export function RoomList({
         >
           Rooms
         </Typography>
-        <Button
-          size="small"
-          onClick={() => setCreating((v) => !v)}
-          sx={{ color: ink.accent, minWidth: 0, px: 1 }}
-        >
-          {creating ? 'Cancel' : 'New'}
-        </Button>
+        <Stack direction="row" spacing={0.5}>
+          {onJoinById ? (
+            <Button
+              size="small"
+              onClick={() => {
+                setJoining((v) => !v);
+                setCreating(false);
+              }}
+              sx={{ color: ink.accent, minWidth: 0, px: 1 }}
+            >
+              {joining ? 'Cancel' : 'Join'}
+            </Button>
+          ) : null}
+          <Button
+            size="small"
+            onClick={() => {
+              setCreating((v) => !v);
+              setJoining(false);
+            }}
+            sx={{ color: ink.accent, minWidth: 0, px: 1 }}
+          >
+            {creating ? 'Cancel' : 'New'}
+          </Button>
+        </Stack>
       </Stack>
 
       {creating ? (
@@ -130,6 +166,36 @@ export function RoomList({
             size="small"
           >
             Create
+          </Button>
+        </Box>
+      ) : null}
+
+      {joining && onJoinById ? (
+        <Box component="form" onSubmit={submitJoin} sx={{ px: 2, pb: 1.5 }}>
+          <TextField
+            size="small"
+            fullWidth
+            placeholder="Room id (room_…)"
+            value={joinId}
+            onChange={(e) => setJoinId(e.target.value)}
+            autoFocus
+            sx={{
+              mb: 1,
+              '& .MuiInputBase-root': {
+                bgcolor: ink.sidebarMuted,
+                color: ink.sidebarBright,
+              },
+              '& .MuiOutlinedInput-notchedOutline': { borderColor: 'transparent' },
+            }}
+          />
+          <Button
+            type="submit"
+            fullWidth
+            variant="contained"
+            disabled={busy || !joinId.trim()}
+            size="small"
+          >
+            Join room
           </Button>
         </Box>
       ) : null}
@@ -167,6 +233,23 @@ export function RoomList({
           })
         )}
       </List>
+
+      {onOpenBots ? (
+        <Box sx={{ px: 2, py: 1.5, borderTop: '1px solid rgba(197,208,219,0.12)' }}>
+          <Button
+            fullWidth
+            size="small"
+            onClick={onOpenBots}
+            sx={{
+              color: ink.botAmber,
+              justifyContent: 'flex-start',
+              fontWeight: 700,
+            }}
+          >
+            My bots
+          </Button>
+        </Box>
+      ) : null}
     </Box>
   );
 }

@@ -1,0 +1,491 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Divider,
+  IconButton,
+  List,
+  ListItem,
+  ListItemButton,
+  ListItemText,
+  Stack,
+  TextField,
+  Typography,
+} from '@mui/material';
+import { api } from '../api/http';
+import type { BotListItem, PublicBotToken } from '../api/types';
+import { ink } from '../theme';
+
+type Props = {
+  open: boolean;
+  onClose: () => void;
+  /** Optional room id for taobot helper copy after create. */
+  activeRoomId?: string | null;
+};
+
+export function BotPanel({ open, onClose, activeRoomId }: Props) {
+  const [bots, setBots] = useState<BotListItem[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [tokens, setTokens] = useState<PublicBotToken[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const [creating, setCreating] = useState(false);
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const [revealedToken, setRevealedToken] = useState<string | null>(null);
+  const [tokenWarning, setTokenWarning] = useState<string | null>(null);
+  const [newTokenLabel, setNewTokenLabel] = useState('');
+
+  const selected = bots.find((b) => b.id === selectedId) ?? null;
+
+  const refreshBots = useCallback(async () => {
+    const { bots: list } = await api.listBots({ mine: true });
+    setBots(list);
+    return list;
+  }, []);
+
+  const refreshTokens = useCallback(async (botId: string) => {
+    const { tokens: list } = await api.listBotTokens(botId, { includeRevoked: true });
+    setTokens(list);
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    async function load() {
+      setLoading(true);
+      setError(null);
+      try {
+        const list = await refreshBots();
+        if (cancelled) return;
+        if (list.length && !selectedId) {
+          setSelectedId(list[0]!.id);
+        }
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to load bots');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, refreshBots]);
+
+  useEffect(() => {
+    if (!open || !selectedId) {
+      setTokens([]);
+      return;
+    }
+    let cancelled = false;
+    async function loadTokens() {
+      try {
+        await refreshTokens(selectedId!);
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to load tokens');
+      }
+    }
+    void loadTokens();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, selectedId, refreshTokens]);
+
+  async function handleCreate(e: FormEvent) {
+    e.preventDefault();
+    if (!name.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api.createBot({
+        name: name.trim(),
+        ...(description.trim() ? { description: description.trim() } : {}),
+        tokenLabel: 'primary',
+      });
+      setRevealedToken(res.token);
+      setTokenWarning(res.warning);
+      setName('');
+      setDescription('');
+      setCreating(false);
+      const list = await refreshBots();
+      setSelectedId(res.bot.id);
+      if (!list.some((b) => b.id === res.bot.id)) {
+        setBots((prev) => [
+          {
+            ...res.bot,
+            capabilities: res.capabilities,
+            description: description.trim() || null,
+          },
+          ...prev,
+        ]);
+      }
+      await refreshTokens(res.bot.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to create bot');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleCreateToken() {
+    if (!selectedId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api.createBotToken(selectedId, {
+        ...(newTokenLabel.trim() ? { label: newTokenLabel.trim() } : {}),
+      });
+      setRevealedToken(res.token);
+      setTokenWarning(res.warning);
+      setNewTokenLabel('');
+      await refreshTokens(selectedId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to create token');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRevoke(tokenId: string) {
+    if (!selectedId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.revokeBotToken(selectedId, tokenId);
+      await refreshTokens(selectedId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to revoke token');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copyText(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  return (
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth="md" scroll="paper">
+      <DialogTitle sx={{ fontFamily: '"Syne", sans-serif', pr: 6 }}>
+        My bots
+        <IconButton
+          onClick={onClose}
+          size="small"
+          sx={{ position: 'absolute', right: 12, top: 12 }}
+          aria-label="Close"
+        >
+          ✕
+        </IconButton>
+      </DialogTitle>
+      <DialogContent dividers sx={{ p: 0, minHeight: 360 }}>
+        {error ? (
+          <Alert severity="warning" onClose={() => setError(null)} sx={{ borderRadius: 0 }}>
+            {error}
+          </Alert>
+        ) : null}
+        {revealedToken ? (
+          <Alert
+            severity="success"
+            sx={{ borderRadius: 0 }}
+            onClose={() => {
+              setRevealedToken(null);
+              setTokenWarning(null);
+            }}
+          >
+            <Typography variant="subtitle2" fontWeight={700} gutterBottom>
+              Token (shown once)
+            </Typography>
+            <Box
+              component="code"
+              sx={{
+                display: 'block',
+                p: 1,
+                mb: 1,
+                bgcolor: 'rgba(15,23,32,0.06)',
+                borderRadius: 1,
+                fontSize: 12,
+                wordBreak: 'break-all',
+              }}
+            >
+              {revealedToken}
+            </Box>
+            {tokenWarning ? (
+              <Typography variant="caption" display="block" sx={{ mb: 1 }}>
+                {tokenWarning}
+              </Typography>
+            ) : null}
+            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+              <Button size="small" variant="outlined" onClick={() => void copyText(revealedToken)}>
+                Copy token
+              </Button>
+              {activeRoomId ? (
+                <Button
+                  size="small"
+                  variant="outlined"
+                  onClick={() =>
+                    void copyText(
+                      `CHATAO_BOT_TOKEN='${revealedToken}' CHATAO_ROOM_ID='${activeRoomId}' npm run dev:taobot`,
+                    )
+                  }
+                >
+                  Copy taobot env
+                </Button>
+              ) : null}
+            </Stack>
+            {activeRoomId ? (
+              <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>
+                Invite the bot into the room from Members, then run taobot with this token and room{' '}
+                <Box component="span" sx={{ fontFamily: 'ui-monospace, monospace' }}>
+                  {activeRoomId}
+                </Box>
+                .
+              </Typography>
+            ) : null}
+          </Alert>
+        ) : null}
+
+        <Box
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: { xs: '1fr', sm: '220px 1fr' },
+            minHeight: 320,
+          }}
+        >
+          <Box
+            sx={{
+              borderRight: { sm: '1px solid' },
+              borderColor: { sm: 'divider' },
+              bgcolor: 'rgba(247,250,252,0.9)',
+            }}
+          >
+            <Stack
+              direction="row"
+              alignItems="center"
+              justifyContent="space-between"
+              sx={{ px: 1.5, py: 1 }}
+            >
+              <Typography variant="overline" sx={{ letterSpacing: '0.1em', color: 'text.secondary' }}>
+                Bots
+              </Typography>
+              <Button size="small" onClick={() => setCreating((v) => !v)}>
+                {creating ? 'Cancel' : 'New'}
+              </Button>
+            </Stack>
+
+            {creating ? (
+              <Box component="form" onSubmit={handleCreate} sx={{ px: 1.5, pb: 1.5 }}>
+                <TextField
+                  size="small"
+                  fullWidth
+                  label="Name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  autoFocus
+                  sx={{ mb: 1 }}
+                />
+                <TextField
+                  size="small"
+                  fullWidth
+                  label="Description"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  sx={{ mb: 1 }}
+                />
+                <Button
+                  type="submit"
+                  fullWidth
+                  variant="contained"
+                  size="small"
+                  disabled={busy || !name.trim()}
+                >
+                  Create bot
+                </Button>
+              </Box>
+            ) : null}
+
+            {loading ? (
+              <Box sx={{ display: 'grid', placeItems: 'center', py: 4 }}>
+                <CircularProgress size={22} />
+              </Box>
+            ) : (
+              <List dense disablePadding>
+                {bots.length === 0 ? (
+                  <Typography variant="body2" color="text.secondary" sx={{ px: 2, py: 2 }}>
+                    No bots yet. Create one to get a token.
+                  </Typography>
+                ) : (
+                  bots.map((bot) => (
+                    <ListItemButton
+                      key={bot.id}
+                      selected={bot.id === selectedId}
+                      onClick={() => setSelectedId(bot.id)}
+                    >
+                      <ListItemText
+                        primary={bot.displayName ?? bot.id}
+                        secondary={bot.id}
+                        primaryTypographyProps={{ fontWeight: 600, noWrap: true }}
+                        secondaryTypographyProps={{ noWrap: true, fontSize: 11 }}
+                      />
+                    </ListItemButton>
+                  ))
+                )}
+              </List>
+            )}
+          </Box>
+
+          <Box sx={{ p: 2 }}>
+            {!selected ? (
+              <Typography color="text.secondary">Select or create a bot.</Typography>
+            ) : (
+              <Stack spacing={2}>
+                <Box>
+                  <Typography variant="h6" sx={{ fontFamily: '"Syne", sans-serif' }}>
+                    {selected.displayName ?? selected.id}
+                  </Typography>
+                  <Typography
+                    variant="caption"
+                    color="text.secondary"
+                    sx={{ fontFamily: 'ui-monospace, monospace' }}
+                  >
+                    {selected.id}
+                  </Typography>
+                  {selected.description ? (
+                    <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>
+                      {selected.description}
+                    </Typography>
+                  ) : null}
+                </Box>
+
+                <Divider />
+
+                <Stack
+                  direction="row"
+                  alignItems="center"
+                  justifyContent="space-between"
+                  flexWrap="wrap"
+                  useFlexGap
+                  spacing={1}
+                >
+                  <Typography variant="subtitle2" fontWeight={700}>
+                    Tokens
+                  </Typography>
+                  <Stack direction="row" spacing={1} alignItems="center">
+                    <TextField
+                      size="small"
+                      placeholder="Label (optional)"
+                      value={newTokenLabel}
+                      onChange={(e) => setNewTokenLabel(e.target.value)}
+                      sx={{ width: 140 }}
+                    />
+                    <Button
+                      size="small"
+                      variant="contained"
+                      disabled={busy}
+                      onClick={() => void handleCreateToken()}
+                    >
+                      New token
+                    </Button>
+                  </Stack>
+                </Stack>
+
+                <List dense disablePadding>
+                  {tokens.map((t) => (
+                    <ListItem
+                      key={t.id}
+                      secondaryAction={
+                        t.active ? (
+                          <Button
+                            size="small"
+                            color="error"
+                            disabled={busy}
+                            onClick={() => void handleRevoke(t.id)}
+                          >
+                            Revoke
+                          </Button>
+                        ) : null
+                      }
+                      sx={{
+                        border: '1px solid',
+                        borderColor: 'divider',
+                        borderRadius: 1,
+                        mb: 1,
+                        pr: 10,
+                      }}
+                    >
+                      <ListItemText
+                        primary={
+                          <Stack direction="row" spacing={1} alignItems="center">
+                            <Typography
+                              variant="body2"
+                              sx={{ fontFamily: 'ui-monospace, monospace' }}
+                            >
+                              {t.tokenPrefix}…
+                            </Typography>
+                            <Chip
+                              size="small"
+                              label={t.active ? 'active' : 'revoked'}
+                              color={t.active ? 'success' : 'default'}
+                              sx={{ height: 20, fontSize: 11 }}
+                            />
+                            {t.label ? (
+                              <Chip size="small" label={t.label} variant="outlined" sx={{ height: 20 }} />
+                            ) : null}
+                          </Stack>
+                        }
+                        secondary={`Created ${formatWhen(t.createdAt)}${
+                          t.revokedAt ? ` · revoked ${formatWhen(t.revokedAt)}` : ''
+                        }`}
+                      />
+                    </ListItem>
+                  ))}
+                  {tokens.length === 0 ? (
+                    <Typography variant="body2" color="text.secondary">
+                      No tokens yet.
+                    </Typography>
+                  ) : null}
+                </List>
+
+                <Alert severity="info" sx={{ bgcolor: 'rgba(15,118,110,0.06)' }}>
+                  Secrets are shown once. Invite the bot into a room from the Members pane, then run{' '}
+                  <Box component="span" sx={{ fontFamily: 'ui-monospace, monospace', color: ink.sidebar }}>
+                    npm run dev:taobot
+                  </Box>{' '}
+                  with <code>CHATAO_BOT_TOKEN</code> and <code>CHATAO_ROOM_ID</code>.
+                </Alert>
+              </Stack>
+            )}
+          </Box>
+        </Box>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Close</Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+function formatWhen(iso: string): string {
+  try {
+    return new Intl.DateTimeFormat(undefined, {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    }).format(new Date(iso));
+  } catch {
+    return iso;
+  }
+}
