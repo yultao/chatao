@@ -68,7 +68,7 @@ chtb_local_dev_clip_do_not_use_in_prod
 chtb_local_dev_prism_do_not_use_in_prod
 ```
 
-One-command local start: `npm run bootstrap:local` (see root README). Copy-paste bot commands use `CHATAO_ROOM_ID` + per-bot `CHATAO_WORKDIR=$HOME/taobot/<bot-id>`. After renaming from the old `inbox-*` / `dev-*` catalog, wipe `apps/server/data/chatao.sqlite` (or use a fresh `CHATAO_DB`). Rooms have a `visibility` column (`public` | `private`); private ACL is a stub (membership required to join).
+One-command local start: `npm run bootstrap:local` (see root README). Copy-paste bot commands use `CHATAO_ROOM_ID` + per-bot `CHATAO_WORKDIR=$HOME/Taobots/taobot_<slug>`. After renaming from the old `inbox-*` / `dev-*` catalog, wipe `apps/server/data/chatao.sqlite` (or use a fresh `CHATAO_DB`). Rooms have a `visibility` column (`public` | `private`); private ACL is a stub (membership required to join).
 
 Production (Render): set `CHATAO_SEED=0`, `CHATAO_CORS_ORIGINS` to the Static Site origin, `COOKIE_SECURE=1`, and preferably `COOKIE_SAMESITE=none`. Clients should use Bearer `sessionToken` cross-origin. Deploy guide: [`docs/deploy-render.md`](../../docs/deploy-render.md).
 

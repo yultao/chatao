@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Local bootstrap: install, build, create per-bot workdirs under ~/taobot/<bot-id>/,
+# Local bootstrap: install, build, create per-bot workdirs under ~/Taobots/taobot_<slug>/,
 # then start server + client + all seeded bots (each with its own cwd + CHATAO_WORKDIR).
 # Ctrl-C stops the whole process group.
 #
@@ -9,7 +9,7 @@
 #   ./scripts/dev-up.sh
 #
 # Env overrides:
-#   TAOBOT_HOME   workdirs + logs root (default: $HOME/taobot)
+#   TAOBOT_HOME   workdirs + logs root (default: $HOME/Taobots)
 #   CHATAO_URL    HTTP origin (default: http://127.0.0.1:8787)
 #   CHATAO_WS_URL WS origin  (default: ws://127.0.0.1:8787/ws)
 #   OPENAI_*        optional; Glass openai-stream defaults to Ollama
@@ -21,13 +21,29 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-TAOBOT_HOME="${TAOBOT_HOME:-$HOME/taobot}"
+TAOBOT_HOME="${TAOBOT_HOME:-$HOME/Taobots}"
 CHATAO_URL="${CHATAO_URL:-http://127.0.0.1:8787}"
 CHATAO_WS_URL="${CHATAO_WS_URL:-ws://127.0.0.1:8787/ws}"
 LOG_DIR="$TAOBOT_HOME/logs"
 PIDS=()
 
 log() { printf '[bootstrap] %s\n' "$*"; }
+
+# Map seed bot id → workdir folder under $TAOBOT_HOME.
+# Strip bot_seed_, then ensure the name starts with taobot_ (e.g. bot_seed_scout → taobot_scout,
+# bot_seed_taobot_echo → taobot_echo).
+bot_workdir_slug() {
+  local bot_id="$1"
+  local slug="${bot_id#bot_seed_}"
+  if [[ "$slug" != taobot_* ]]; then
+    slug="taobot_${slug}"
+  fi
+  printf '%s' "$slug"
+}
+
+bot_workdir() {
+  printf '%s/%s' "$TAOBOT_HOME" "$(bot_workdir_slug "$1")"
+}
 
 cleanup() {
   local code=$?
@@ -48,7 +64,7 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-# Run a command with an explicit cwd. Logs to ~/taobot/logs/<name>.log
+# Run a command with an explicit cwd. Logs to ~/Taobots/logs/<name>.log
 start_bg() {
   local name="$1"
   local cwd="$2"
@@ -78,7 +94,7 @@ wait_health() {
   log "server healthy"
 }
 
-# Each bot gets ~/taobot/<bot-id>/ with its own duty note. Never share workdirs.
+# Each bot gets ~/Taobots/taobot_<slug>/ with its own duty note. Never share workdirs.
 # Optional 4th arg: note filename (default CLAUDE.md for Claude CLI bots;
 # Glass openai-stream bots use NOTES.md so the note does not imply Claude CLI).
 prepare_bot_workdir() {
@@ -86,12 +102,16 @@ prepare_bot_workdir() {
   local title="$2"
   local duty="$3"
   local note_file="${4:-CLAUDE.md}"
-  local dir="$TAOBOT_HOME/$bot_id"
+  local slug
+  slug="$(bot_workdir_slug "$bot_id")"
+  local dir
+  dir="$(bot_workdir "$bot_id")"
   mkdir -p "$dir"
   cat >"$dir/$note_file" <<EOF
 # ${title}
 
 Bot id: \`${bot_id}\`
+Workdir: \`\$HOME/Taobots/${slug}/\`
 
 Duty: ${duty}
 
@@ -143,7 +163,7 @@ prepare_bot_workdir bot_seed_bloom "Bloom" "Enrich: expand / elaborate with more
 prepare_bot_workdir bot_seed_clip "Clip" "Condense: shorten while keeping the core meaning" NOTES.md
 prepare_bot_workdir bot_seed_prism "Prism" "All variants: in one reply return corrected+explain, paraphrase, formal, casual, enrich, and condense" NOTES.md
 
-log "per-bot workdirs under $TAOBOT_HOME/<bot-id>/"
+log "per-bot workdirs under $TAOBOT_HOME/taobot_<slug>/"
 find "$TAOBOT_HOME" -mindepth 2 -maxdepth 2 -type f \( -name 'CLAUDE.md' -o -name 'NOTES.md' \) | sort | sed 's/^/  /'
 log "logs → $LOG_DIR"
 
@@ -151,11 +171,13 @@ start_bg server "$ROOT" npm run dev:server
 wait_health
 start_bg client "$ROOT" npm run dev:client
 
-# Launch helpers: cwd + CHATAO_WORKDIR always = $TAOBOT_HOME/<bot-id>
+# Launch helpers: cwd + CHATAO_WORKDIR always = $TAOBOT_HOME/taobot_<slug>
 start_echo() {
   local bot_id="$1" token="$2" name="$3" role="$4" description="$5" room_id="$6"
-  local workdir="$TAOBOT_HOME/$bot_id"
-  start_bg "$bot_id" "$workdir" \
+  local slug workdir
+  slug="$(bot_workdir_slug "$bot_id")"
+  workdir="$(bot_workdir "$bot_id")"
+  start_bg "$slug" "$workdir" \
     env \
     CHATAO_BOT_TOKEN="$token" \
     CHATAO_BOT_NAME="$name" \
@@ -170,8 +192,10 @@ start_echo() {
 
 start_cursor() {
   local bot_id="$1" token="$2" name="$3" role="$4" description="$5" room_id="$6"
-  local workdir="$TAOBOT_HOME/$bot_id"
-  start_bg "$bot_id" "$workdir" \
+  local slug workdir
+  slug="$(bot_workdir_slug "$bot_id")"
+  workdir="$(bot_workdir "$bot_id")"
+  start_bg "$slug" "$workdir" \
     env \
     CHATAO_BOT_TOKEN="$token" \
     CHATAO_BOT_NAME="$name" \
@@ -188,8 +212,10 @@ start_cursor() {
 
 start_claude() {
   local bot_id="$1" token="$2" name="$3" role="$4" description="$5" room_id="$6"
-  local workdir="$TAOBOT_HOME/$bot_id"
-  start_bg "$bot_id" "$workdir" \
+  local slug workdir
+  slug="$(bot_workdir_slug "$bot_id")"
+  workdir="$(bot_workdir "$bot_id")"
+  start_bg "$slug" "$workdir" \
     env \
     CHATAO_BOT_TOKEN="$token" \
     CHATAO_BOT_NAME="$name" \
@@ -207,8 +233,10 @@ start_claude() {
 # Glass: openai-stream (Ollama defaults; OPENAI_* env overrides; OPENAI_MOCK=1 offline).
 start_openai() {
   local bot_id="$1" token="$2" name="$3" role="$4" description="$5" room_id="$6"
-  local workdir="$TAOBOT_HOME/$bot_id"
-  start_bg "$bot_id" "$workdir" \
+  local slug workdir
+  slug="$(bot_workdir_slug "$bot_id")"
+  workdir="$(bot_workdir "$bot_id")"
+  start_bg "$slug" "$workdir" \
     env \
     CHATAO_BOT_TOKEN="$token" \
     CHATAO_BOT_NAME="$name" \
@@ -364,12 +392,12 @@ cat <<EOF
 [bootstrap] ready
   UI:       http://127.0.0.1:5173  (login admin|guest / 1234)
   API:      $CHATAO_URL
-  Workdirs: $TAOBOT_HOME/<bot-id>/  (CLAUDE.md or NOTES.md; one directory per bot — never shared)
-  Logs:     $LOG_DIR/<bot-id|server|client>.log
+  Workdirs: $TAOBOT_HOME/taobot_<slug>/  (CLAUDE.md or NOTES.md; one directory per bot — never shared)
+  Logs:     $LOG_DIR/<taobot_<slug>|server|client>.log
   Rooms:    Lobby | Signal Desk | Forge | Red Ink | Glass
   Glass:    openai-stream → Ollama http://127.0.0.1:11434/v1 model qwen3 (OPENAI_MOCK=1 offline)
 
-Each bot process runs with cwd + CHATAO_WORKDIR = \$HOME/taobot/<bot-id>.
+Each bot process runs with cwd + CHATAO_WORKDIR = \$HOME/Taobots/taobot_<slug>.
 Ctrl-C stops server, client, and all bots.
 
 EOF

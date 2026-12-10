@@ -25,7 +25,7 @@ Without the binary, the process still starts in **mock** mode (`CLAUDE_MOCK` imp
 | `CHATAO_WS_URL` | no | Default `ws://127.0.0.1:8787/ws` |
 | `CHATAO_URL` | no | HTTP origin (derived from WS URL if unset) |
 | `CLAUDE_BIN` / `CLAUDE_CODE_BIN` | no | Default `claude` |
-| `CLAUDE_WORKDIR` / `CHATAO_WORKDIR` | no | Child `cwd` (default `process.cwd()`). Prefer a **per-bot** dir such as `$HOME/taobot/<bot-id>`. Work is **serialized per workdir** (one in-flight CLI). |
+| `CLAUDE_WORKDIR` / `CHATAO_WORKDIR` | no | Child `cwd` (default `process.cwd()`). Prefer a **per-bot** dir such as `$HOME/Taobots/taobot_<slug>`. Work is **serialized per workdir** (one in-flight CLI). |
 | `CLAUDE_STREAM=1` | no | Prefer `--output-format stream-json` + live `event.publish` deltas; else one-shot `json` |
 | `CLAUDE_TIMEOUT_MS` | no | Kill hung child (default `120000`) |
 | `CLAUDE_ALLOWED_TOOLS` | no | Space/comma list → `--allowedTools …` |
