@@ -1,0 +1,244 @@
+/**
+ * Claude Code bot — Protocol via @chatao/sdk only.
+ *
+ * Spawns the local `claude` CLI (non-interactive `-p`), maps stream-json
+ * deltas to `event.publish`, then posts the final answer with `message.send`.
+ * Claude `session_id` is persisted as BotSession.runtimeSessionId for `-r` resume.
+ *
+ * Env:
+ *   CHATAO_BOT_TOKEN  (required)
+ *   CHATAO_ROOM_ID    (optional — durable invite memberships are auto-joined)
+ *   CHATAO_WS_URL     (optional, default ws://127.0.0.1:8787/ws)
+ *   CHATAO_URL        (optional — HTTP origin; derived from WS URL if unset)
+ *   CHATAO_BOT_NAME   (optional, default ClaudeCode)
+ *   CLAUDE_BIN / CLAUDE_CODE_BIN, CLAUDE_WORKDIR, CLAUDE_STREAM=1,
+ *   CLAUDE_TIMEOUT_MS, CLAUDE_ALLOWED_TOOLS, CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS,
+ *   CLAUDE_MOCK=1, ANTHROPIC_* — see ./cli.ts and README
+ */
+import type { MessageNewPayload } from '@chatao/protocol';
+import {
+  ChataoBot,
+  getBotSession,
+  shouldAutoAct,
+  upsertBotSession,
+} from '@chatao/sdk';
+import { createClaudeRunner, resolveDangerouslySkipPermissions } from './cli.js';
+
+function requireEnv(name: string): string {
+  const v = process.env[name]?.trim();
+  if (!v) throw new Error(`${name} is required`);
+  return v;
+}
+
+const wsUrl =
+  process.env.CHATAO_WS_URL?.replace(/\/$/, '') ?? 'ws://127.0.0.1:8787/ws';
+const httpUrl = process.env.CHATAO_URL?.replace(/\/$/, '');
+const botToken = requireEnv('CHATAO_BOT_TOKEN');
+const roomId = process.env.CHATAO_ROOM_ID?.trim() || undefined;
+const botName = process.env.CHATAO_BOT_NAME?.trim() || 'ClaudeCode';
+
+const runner = createClaudeRunner();
+
+const bot = new ChataoBot({
+  wsUrl,
+  ...(httpUrl ? { httpUrl } : {}),
+  botToken,
+  botName,
+  botDescription: 'examples/claude-code-bot — Claude Code CLI via @chatao/sdk',
+  capabilities: ['claude-code', 'cli'],
+  ...(roomId ? { roomIds: [roomId] } : {}),
+});
+
+/** Throttle status publishes so we do not flood the event stream. */
+const STATUS_MIN_INTERVAL_MS = 80;
+const STATUS_MIN_CHARS = 12;
+
+/** In-memory cache of Claude session_id per room (seeded from BotSession). */
+const runtimeSessions = new Map<string, string>();
+
+async function loadRuntimeSession(room: string): Promise<string | undefined> {
+  const cached = runtimeSessions.get(room);
+  if (cached) return cached;
+  try {
+    const session = await getBotSession(bot.config.httpUrl, botToken, room);
+    const sid = session?.runtimeSessionId?.trim();
+    if (sid) {
+      runtimeSessions.set(room, sid);
+      return sid;
+    }
+  } catch (err) {
+    console.warn('[claude-code-bot] getBotSession failed', err);
+  }
+  return undefined;
+}
+
+async function persistTurn(opts: {
+  roomId: string;
+  messageId: string;
+  runtimeSessionId?: string;
+}): Promise<void> {
+  if (opts.runtimeSessionId) {
+    runtimeSessions.set(opts.roomId, opts.runtimeSessionId);
+  }
+  try {
+    await upsertBotSession(bot.config.httpUrl, botToken, opts.roomId, {
+      lastSeenMessageId: opts.messageId,
+      ...(opts.runtimeSessionId !== undefined
+        ? { runtimeSessionId: opts.runtimeSessionId }
+        : {}),
+    });
+  } catch (err) {
+    console.warn('[claude-code-bot] upsertBotSession failed', err);
+  }
+}
+
+bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
+  const botId = bot.getBotId();
+  if (!botId) return;
+
+  const { message, collaborationDepth } = payload;
+  const decision = shouldAutoAct({
+    botId,
+    sender: message.sender,
+    ...(message.mentions ? { mentions: message.mentions } : {}),
+    ...(collaborationDepth !== undefined ? { collaborationDepth } : {}),
+  });
+  if (!decision.act) return;
+
+  const taskId = message.correlationId ?? message.id;
+  const correlationId = taskId;
+  const priorSession = await loadRuntimeSession(message.roomId);
+
+  try {
+    bot.publishEvent({
+      roomId: message.roomId,
+      kind: 'thinking',
+      summary: priorSession
+        ? `Resuming Claude (${runner.mode}${runner.stream ? ', stream' : ''})…`
+        : `Starting Claude (${runner.mode}${runner.stream ? ', stream' : ''})…`,
+      taskId,
+      correlationId,
+      data: {
+        mode: runner.mode,
+        stream: runner.stream,
+        resumed: Boolean(priorSession),
+        ...(priorSession ? { runtimeSessionId: priorSession } : {}),
+      },
+    });
+
+    let finalText = '';
+    let sessionId = priorSession;
+    let lastPublishAt = 0;
+    let lastPublishedLen = 0;
+
+    for await (const chunk of runner.run({
+      prompt: message.text,
+      ...(priorSession ? { resumeSessionId: priorSession } : {}),
+    })) {
+      if (chunk.sessionId) sessionId = chunk.sessionId;
+      finalText = chunk.text;
+      if (chunk.done) break;
+
+      if (!runner.stream) continue;
+
+      const now = Date.now();
+      const grew = finalText.length - lastPublishedLen;
+      if (grew < STATUS_MIN_CHARS && now - lastPublishAt < STATUS_MIN_INTERVAL_MS) {
+        continue;
+      }
+      lastPublishAt = now;
+      lastPublishedLen = finalText.length;
+
+      bot.publishEvent({
+        roomId: message.roomId,
+        kind: 'status',
+        summary: finalText.length > 160 ? `…${finalText.slice(-160)}` : finalText || '…',
+        taskId,
+        correlationId,
+        data: {
+          stream: true,
+          stream_delta: chunk.delta,
+          text: finalText,
+          mode: runner.mode,
+          ...(sessionId ? { runtimeSessionId: sessionId } : {}),
+        },
+      });
+    }
+
+    const reply =
+      finalText.trim() ||
+      `${bot.getDisplayName()}: (empty Claude Code response)`;
+
+    const acked = await bot.sendMessageAndWait({
+      roomId: message.roomId,
+      text: reply,
+      replyToMessageId: message.id,
+      correlationId,
+    });
+
+    await persistTurn({
+      roomId: message.roomId,
+      messageId: message.id,
+      ...(sessionId ? { runtimeSessionId: sessionId } : {}),
+    });
+
+    bot.publishEvent({
+      roomId: message.roomId,
+      kind: 'completed',
+      summary: `Replied ${acked.id}`,
+      taskId,
+      correlationId,
+      data: {
+        chars: reply.length,
+        mode: runner.mode,
+        stream: runner.stream,
+        ...(sessionId ? { runtimeSessionId: sessionId } : {}),
+      },
+    });
+  } catch (err) {
+    console.error('[claude-code-bot] turn failed', err);
+    try {
+      await persistTurn({
+        roomId: message.roomId,
+        messageId: message.id,
+        ...(priorSession ? { runtimeSessionId: priorSession } : {}),
+      });
+    } catch {
+      // ignore
+    }
+    try {
+      bot.publishEvent({
+        roomId: message.roomId,
+        kind: 'failed',
+        summary: err instanceof Error ? err.message : String(err),
+        data: { code: 'claude_cli_failed' },
+        taskId,
+        correlationId,
+      });
+    } catch {
+      // ignore
+    }
+  }
+});
+
+bot.on('error', (payload) => {
+  console.error('[claude-code-bot] protocol error', payload.code, payload.message);
+});
+
+if (resolveDangerouslySkipPermissions()) {
+  console.warn(
+    '[claude-code-bot] CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS is set — tool permission prompts are bypassed. Use only in an isolated sandbox.',
+  );
+}
+
+bot.start();
+await bot.waitUntilConnected();
+const rooms = bot.getDesiredRooms();
+if (rooms.length === 0) {
+  console.warn(
+    '[claude-code-bot] No durable memberships and no CHATAO_ROOM_ID — invite the bot into a room or set CHATAO_ROOM_ID',
+  );
+}
+console.log(
+  `[claude-code-bot] online as ${bot.getDisplayName()} (${bot.getBotId()}) mode=${runner.mode} stream=${runner.stream} bin=${runner.bin} workdir=${runner.workdir} rooms=${rooms.join(',') || '(none)'}`,
+);

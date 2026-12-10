@@ -16,7 +16,8 @@ chatao/
 ├── examples/
 │   ├── echo-bot/             # Minimal SDK-only Echo
 │   ├── openai-stream-bot/    # OpenAI streaming Completions via SDK
-│   └── cursor-agent-bot/     # Cursor CLI (agent) via SDK
+│   ├── cursor-agent-bot/     # Cursor CLI (agent) via SDK
+│   └── claude-code-bot/       # Claude Code CLI via SDK
 ├── docs/
 ├── docker-compose.yml
 └── package.json
@@ -61,6 +62,7 @@ Details: [`docs/stability-phase6.md`](docs/stability-phase6.md).
 - Minimal example: [`examples/echo-bot`](examples/echo-bot)
 - OpenAI stream example: [`examples/openai-stream-bot`](examples/openai-stream-bot)
 - Cursor Agent example: [`examples/cursor-agent-bot`](examples/cursor-agent-bot)
+- Claude Code CLI example: [`examples/claude-code-bot`](examples/claude-code-bot)
 - Full host: [`apps/taobot`](apps/taobot)
 
 ```bash
@@ -68,6 +70,7 @@ Details: [`docs/stability-phase6.md`](docs/stability-phase6.md).
 npm start -w @chatao/echo-bot-example
 CHATAO_BOT_TOKEN=chtb_… npm start -w @chatao/openai-stream-bot-example
 CHATAO_BOT_TOKEN=chtb_… CURSOR_WORKDIR=. CURSOR_FORCE=1 npm start -w @chatao/cursor-agent-bot-example
+CHATAO_BOT_TOKEN=chtb_… npm start -w @chatao/claude-code-bot-example
 # or
 CHATAO_BOT_ROLE=echo npm run dev:taobot
 ```
@@ -80,6 +83,7 @@ npm run smoke:phase6     # tokens, permissions, idempotency ACK
 npm run smoke:echo
 npm run smoke:openai-stream
 npm run smoke:cursor-agent   # SKIP if agent/cursor-agent missing
+npm run smoke:claude-code
 npm run smoke:collab
 npm run smoke:sessions
 ```
