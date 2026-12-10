@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://chatao.dev/schemas/protocol/v1/error.schema.json",
+  "title": "ErrorPayload",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["code", "message"],
+  "properties": {
+    "code": {
+      "type": "string",
+      "enum": [
+        "unauthorized",
+        "forbidden",
+        "not_found",
+        "invalid_payload",
+        "unsupported_protocol",
+        "rate_limited",
+        "idempotency_conflict",
+        "in_flight_limit",
+        "collaboration_chain_limit",
+        "self_trigger_blocked",
+        "internal"
+      ]
+    },
+    "message": { "type": "string" },
+    "failedMessageId": { "type": "string", "minLength": 1 },
+    "details": { "type": "object" }
+  }
+}

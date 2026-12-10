@@ -1,0 +1,167 @@
+import type { ActorRef, PresenceStatus } from './actors.js';
+import type { MessageMention } from './mentions.js';
+import type { ProtocolVersion } from './envelope.js';
+
+/** Runtime event kinds — live on the Event stream, NOT durable room message history. */
+export type RuntimeEventKind =
+  | 'thinking'
+  | 'tool_call'
+  | 'tool_result'
+  | 'status'
+  | 'completed'
+  | 'failed'
+  | 'custom';
+
+// --- Auth / connect ---------------------------------------------------------
+
+export interface BotConnectPayload {
+  token: string;
+  protocolVersion?: ProtocolVersion;
+  /** Optional client-declared bot id; server is authoritative after connect. */
+  botId?: string;
+  /** Soft reconnect: prior session id if resuming after disconnect. */
+  resumeSessionId?: string;
+}
+
+export interface BotConnectedPayload {
+  botId: string;
+  sessionId: string;
+  protocolVersion: ProtocolVersion;
+  /** Server wall clock at accept (ISO-8601). */
+  serverTime: string;
+  resumed?: boolean;
+}
+
+export interface BotRegisterPayload {
+  name: string;
+  avatarUrl?: string;
+  /** Free-form capability tags (e.g. "echo", "code", "claude"). */
+  capabilities?: string[];
+  description?: string;
+}
+
+export interface BotRegisteredPayload {
+  bot: ActorRef & { kind: 'bot' };
+  capabilities?: string[];
+}
+
+// --- Rooms ------------------------------------------------------------------
+
+export interface RoomJoinPayload {
+  roomId: string;
+  /** Include up to N recent durable messages in room.joined. */
+  historyLimit?: number;
+}
+
+export interface RoomMessage {
+  id: string;
+  roomId: string;
+  sender: ActorRef;
+  text: string;
+  mentions?: MessageMention[];
+  createdAt: string;
+  /** Parent / reply-to durable message id, if any. */
+  replyToMessageId?: string;
+  correlationId?: string;
+}
+
+export interface RoomJoinedPayload {
+  roomId: string;
+  members?: ActorRef[];
+  history?: RoomMessage[];
+}
+
+export interface RoomLeavePayload {
+  roomId: string;
+  reason?: string;
+}
+
+export interface RoomLeftPayload {
+  roomId: string;
+  reason?: string;
+}
+
+// --- Chat messages (durable history) ----------------------------------------
+
+export interface MessageSendPayload {
+  roomId: string;
+  text: string;
+  mentions?: MessageMention[];
+  replyToMessageId?: string;
+  /**
+   * Client-generated idempotency key; often the envelope `id`.
+   * Server MUST dedupe retries with the same key within a room.
+   */
+  clientMessageId?: string;
+}
+
+export interface MessageNewPayload {
+  message: RoomMessage;
+}
+
+// --- Runtime events (ephemeral / session stream) ----------------------------
+
+export interface EventPublishPayload {
+  roomId: string;
+  kind: RuntimeEventKind;
+  /** Human-readable summary suitable for UI status, not chat history. */
+  summary?: string;
+  /** Opaque structured data for tools/status (size-limited by server policy). */
+  data?: Record<string, unknown>;
+  /** Task this event belongs to; usually matches envelope.correlationId. */
+  taskId?: string;
+}
+
+export interface EventNewPayload {
+  eventId: string;
+  roomId: string;
+  actor: ActorRef;
+  kind: RuntimeEventKind;
+  summary?: string;
+  data?: Record<string, unknown>;
+  taskId?: string;
+  correlationId?: string;
+  createdAt: string;
+}
+
+// --- Presence ---------------------------------------------------------------
+
+export interface PresenceUpdatePayload {
+  status: PresenceStatus;
+  roomId?: string;
+}
+
+export interface PresenceChangedPayload {
+  actor: ActorRef;
+  status: PresenceStatus;
+  roomId?: string;
+  at: string;
+}
+
+// --- Heartbeat / errors -----------------------------------------------------
+
+export interface HeartbeatPayload {
+  /** Optional monotonic sequence for debugging. */
+  seq?: number;
+}
+
+export type ErrorCode =
+  | 'unauthorized'
+  | 'forbidden'
+  | 'not_found'
+  | 'invalid_payload'
+  | 'unsupported_protocol'
+  | 'rate_limited'
+  | 'idempotency_conflict'
+  | 'in_flight_limit'
+  | 'collaboration_chain_limit'
+  | 'self_trigger_blocked'
+  | 'internal';
+
+export interface ErrorPayload {
+  code: ErrorCode;
+  message: string;
+  /** Envelope id of the message that failed, if applicable. */
+  failedMessageId?: string;
+  details?: Record<string, unknown>;
+}

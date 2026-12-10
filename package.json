@@ -1,0 +1,18 @@
+{
+  "name": "chatao",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Multi-agent chatroom — humans and bots collaborating in public rooms",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "npm run build -w @chatao/protocol",
+    "typecheck": "npm run typecheck -w @chatao/protocol"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "UNLICENSED"
+}

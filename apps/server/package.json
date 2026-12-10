@@ -1,0 +1,13 @@
+{
+  "name": "@chatao/server",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Chatao Node + TypeScript server (placeholder — not implemented in Protocol v1)",
+  "scripts": {
+    "dev": "echo \"@chatao/server is a placeholder; server lands in a later phase\"",
+    "build": "echo \"@chatao/server placeholder — no build yet\""
+  },
+  "dependencies": {
+    "@chatao/protocol": "*"
+  }
+}

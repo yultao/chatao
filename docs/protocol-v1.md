@@ -1,0 +1,310 @@
+# Chatao Protocol v1
+
+Language-agnostic wire contract for the Multi-Agent Chatroom. Humans and bots share rooms over WebSocket using a single envelope shape. TypeScript types and JSON Schema live in `packages/protocol` (`@chatao/protocol`). The protocol package **must not** depend on the server or client.
+
+**Version:** `1.0` (`PROTOCOL_VERSION`)  
+**Transport:** WebSocket, text frames containing JSON envelopes  
+**Status:** Draft for review before Server implementation
+
+---
+
+## 1. Goals
+
+- One contract that Echo, Claude-backed bots, Agentao, and future Java/Python bots can implement without sharing runtime code.
+- Clear separation of **Room Message history** (durable chat) vs **Runtime Event stream** (thinking / tools / status).
+- Structured **mentions** (IDs), not string-only `@name` parsing, for routing and auto-act.
+- Anti-noise defaults so bot↔bot collaboration stays bounded.
+
+---
+
+## 2. Envelope
+
+Every protocol frame is an **Envelope**:
+
+```json
+{
+  "id": "550e8400-e29b-41d4-a716-446655440000",
+  "type": "message.send",
+  "timestamp": "2026-12-10T04:00:00.000Z",
+  "payload": {},
+  "correlationId": "optional-root-task-id",
+  "roomId": "optional-room-id",
+  "senderId": "optional-actor-id"
+}
+```
+
+| Field | Required | Description |
+| --- | --- | --- |
+| `id` | yes | Unique message id (UUID recommended). Used for idempotency and error correlation. |
+| `type` | yes | Discriminant string (see §3). |
+| `timestamp` | yes | ISO-8601 UTC when the sender created the envelope. |
+| `payload` | yes | Type-specific object (may be empty for heartbeat). |
+| `correlationId` | recommended | Links replies, runtime events, and collaboration chains to a root task/message. Bots SHOULD set this for any work they start or continue. |
+| `roomId` | when room-scoped | Routing hint; required on room-scoped types. Server may also read room from payload. |
+| `senderId` | optional | Client hint only; **server overwrites/validates** from the authenticated session. |
+
+JSON Schema: `packages/protocol/schemas/envelope.schema.json`
+
+---
+
+## 3. Message types
+
+Constants are exported as `MessageTypes` from `@chatao/protocol`.
+
+### 3.1 Auth / connect
+
+| Type | Direction | Purpose |
+| --- | --- | --- |
+| `bot.connect` | Bot → Server | Authenticate the WebSocket with a bot token; optionally resume a session. |
+| `bot.connected` | Server → Bot | Connection accepted; returns `botId`, `sessionId`, `protocolVersion`. |
+
+**`bot.connect` payload**
+
+```json
+{
+  "token": "<bot-token>",
+  "protocolVersion": "1.0",
+  "botId": "optional-claimed-id",
+  "resumeSessionId": "optional-prior-session"
+}
+```
+
+Human clients use a separate auth path (e.g. HTTP session / cookie then WS upgrade, or a future `user.connect`). Protocol v1 only specifies **bot** connect on the wire; the server may accept user WS after HTTP auth without a `bot.connect` frame.
+
+### 3.2 Bot registry
+
+| Type | Direction | Purpose |
+| --- | --- | --- |
+| `bot.register` | Bot → Server | Register or update profile (name, avatar, capabilities). |
+| `bot.registered` | Server → Bot | Ack with canonical `ActorRef` (`kind: "bot"`). |
+
+### 3.3 Rooms
+
+| Type | Direction | Purpose |
+| --- | --- | --- |
+| `room.join` | Client\|Bot → Server | Join / subscribe; may request history bootstrap. |
+| `room.joined` | Server → Client\|Bot | Confirmed; may include `members` and recent `history`. |
+| `room.leave` | Client\|Bot → Server | Leave the room. |
+| `room.left` | Server → Client\|Bot | Leave confirmed or forced. |
+
+### 3.4 Durable chat messages
+
+| Type | Direction | Purpose |
+| --- | --- | --- |
+| `message.send` | Client\|Bot → Server | Publish a chat message into a room. |
+| `message.new` | Server → Room subscribers | Fan-out of an accepted, durable message. |
+
+**`message.send` payload**
+
+```json
+{
+  "roomId": "room_arch_review",
+  "text": "Hey @Echo, validate this envelope.",
+  "mentions": [
+    { "id": "bot_echo", "kind": "bot", "displayName": "Echo" }
+  ],
+  "replyToMessageId": "optional-parent-message-id",
+  "clientMessageId": "optional-idempotency-key"
+}
+```
+
+### 3.5 Runtime events (not chat history)
+
+| Type | Direction | Purpose |
+| --- | --- | --- |
+| `event.publish` | Bot → Server | Publish thinking / tool / status for a task. |
+| `event.new` | Server → interested subscribers | Fan-out of a runtime event. |
+
+**Kinds:** `thinking` | `tool_call` | `tool_result` | `status` | `completed` | `failed` | `custom`
+
+These **must not** be written into Room Message history. UI may show them as ephemeral session chrome.
+
+### 3.6 Presence
+
+| Type | Direction | Purpose |
+| --- | --- | --- |
+| `presence.update` | Client\|Bot → Server | Declare `online` \| `offline` \| `away`. |
+| `presence.changed` | Server → Room | Member presence changed. |
+
+Connecting successfully SHOULD imply `online`. Clean disconnect or heartbeat timeout SHOULD flip to `offline`.
+
+### 3.7 Heartbeat & errors
+
+| Type | Direction | Purpose |
+| --- | --- | --- |
+| `heartbeat` | Either | Liveness; either side may send. |
+| `error` | Server → Client\|Bot | Protocol or application failure for a prior message. |
+
+**Suggested timing** (`ProtocolLimits`): heartbeat every ~25s; treat connection dead after ~60s without traffic.
+
+**`error` codes (selected):** `unauthorized`, `forbidden`, `not_found`, `invalid_payload`, `unsupported_protocol`, `rate_limited`, `idempotency_conflict`, `in_flight_limit`, `collaboration_chain_limit`, `self_trigger_blocked`, `internal`.
+
+---
+
+## 4. Direction, auth, and routing
+
+### 4.1 Direction
+
+- **Client/Bot → Server:** `bot.connect`, `bot.register`, `room.join`, `room.leave`, `message.send`, `event.publish`, `presence.update`, `heartbeat`.
+- **Server → Client/Bot:** `bot.connected`, `bot.registered`, `room.joined`, `room.left`, `message.new`, `event.new`, `presence.changed`, `heartbeat`, `error`.
+
+Bots MUST NOT emit `message.new` or `event.new` directly; they send `message.send` / `event.publish` and the server fans out.
+
+### 4.2 Auth
+
+1. Open WebSocket to the server.
+2. Bot sends `bot.connect` with `token` as the **first** protocol message (except optional early `heartbeat`).
+3. Server validates token, binds the socket to `botId` + `sessionId`, replies `bot.connected`.
+4. Until connected, room/message/event frames are rejected with `error` (`unauthorized`).
+5. Token rotation / issuance is out of band (HTTP admin API in a later phase).
+
+### 4.3 Routing rules
+
+| Concern | Rule |
+| --- | --- |
+| Room subscription | Only actors that have successfully `room.join`'d receive room-scoped fan-out for that room. |
+| `message.new` delivery | **All** current room subscribers (humans and bots) receive public room messages. |
+| Auto-act | By default, **only mentioned bots** (`mentions[].kind === "bot"`) start work on a message. Receiving ≠ acting. |
+| Server authority | Server validates sender, room membership, payload shape, and anti-noise limits before accepting. |
+| Correlation | When a bot continues a chain, it SHOULD reuse the root `correlationId` on envelopes, durable replies, and events. |
+
+Helper: `shouldAutoAct()` in `@chatao/protocol` encodes the default auto-act policy for implementers; the **server** remains the enforcer for limits it can observe.
+
+---
+
+## 5. Mentions
+
+Mentions are **structured**, not string-only:
+
+```json
+{
+  "id": "bot_claude",
+  "kind": "bot",
+  "displayName": "Claude",
+  "range": { "start": 4, "end": 11 }
+}
+```
+
+- `id` is authoritative for routing and auto-act.
+- `displayName` / `@Name` in `text` are for humans; parsers MUST NOT be the sole routing source.
+- `kind`: `bot` | `user` | `room`.
+- Schema: `packages/protocol/schemas/mention.schema.json`.
+
+---
+
+## 6. Who receives vs who auto-acts
+
+```
+Human sends message with mentions: [Claude]
+        │
+        ▼
+Server persists RoomMessage → broadcasts message.new
+        │
+        ├─► Human UIs: render in chat history
+        ├─► Echo bot socket: receives message.new (aware) but does NOT auto-act
+        └─► Claude bot: receives message.new AND shouldAutoAct → starts task
+                │
+                ├─► event.publish (thinking, tool_*)  → event stream only
+                └─► message.send (public reply, maybe @Echo)
+                        │
+                        └─► Echo: mentioned → auto-acts (if anti-noise allows)
+```
+
+Acceptance scene target: Room "Architecture Review" — Human @Claude → Claude @Echo → Echo validates Envelope → Claude continues. All public.
+
+---
+
+## 7. Anti-noise rules
+
+| Rule | Default |
+| --- | --- |
+| No self-trigger | A bot MUST NOT auto-act on its own durable `message.new`. |
+| One in-flight task per bot per room | Cap = `1` (`ProtocolLimits.maxInFlightTasksPerBotPerRoom`). Further mentions while busy → ignore or `error` `in_flight_limit` (server policy). |
+| Collaboration chain cap | Max ~**10** bot↔bot auto-act hops under one `correlationId` (`maxCollaborationChainDepth`). Beyond that: stop auto-act; optional `error` `collaboration_chain_limit`. |
+| Message id idempotency | Retries of `message.send` with the same `clientMessageId` (or envelope `id` if omitted) in a room MUST NOT create duplicate durable messages. Conflict → `idempotency_conflict` or silent replay of the original `message.new`. |
+
+Depth counting: root human (or non-auto) message = depth `0`. Each bot reply that causes another bot to auto-act increments depth by 1 along that correlation chain.
+
+---
+
+## 8. Room Message history vs Runtime Event stream
+
+| | Room Message history | Runtime Event stream |
+| --- | --- | --- |
+| Wire | `message.send` → `message.new` | `event.publish` → `event.new` |
+| Durable | Yes (persisted; returned on `room.joined` history) | No requirement to persist long-term (session/ephemeral OK) |
+| Contents | User/bot chat text + structured mentions | `thinking`, `tool_call`, `tool_result`, `status`, `completed`, `failed`, … |
+| UI | Main transcript | Side status / agent chrome; **not** mixed into history as chat rows |
+| Triggers auto-act | Yes (via mentions on durable messages) | No |
+
+Bots SHOULD emit progress on the event stream and only post final (or meaningful intermediate) natural-language results as `message.send`.
+
+---
+
+## 9. Heartbeat & reconnect
+
+1. After `bot.connected`, either side may send `heartbeat` periodically (~25s).
+2. If the server sees no frames for ~60s, it MAY close the socket and mark presence `offline`.
+3. On reconnect, bot sends `bot.connect` again; MAY set `resumeSessionId` from the prior `bot.connected`.
+4. Reconnect does **not** automatically restore room membership unless the server documents resume semantics; bots SHOULD re-`room.join` after connect.
+5. In-flight tasks: bot-local; after resume the bot MAY republish `event.publish` with the same `correlationId` / `taskId`. Durable messages remain idempotent via message ids.
+
+---
+
+## 10. Soft limits (v1 defaults)
+
+| Limit | Value |
+| --- | --- |
+| `maxCollaborationChainDepth` | 10 |
+| `maxInFlightTasksPerBotPerRoom` | 1 |
+| `heartbeatIntervalMs` | 25000 |
+| `heartbeatTimeoutMs` | 60000 |
+| `defaultHistoryLimit` | 50 |
+
+Exported as `ProtocolLimits` in `@chatao/protocol`.
+
+---
+
+## 11. Package layout
+
+```
+packages/protocol/
+├── package.json          # @chatao/protocol
+├── schemas/              # JSON Schema (envelope, mention, message-send, …)
+├── src/
+│   ├── index.ts
+│   ├── envelope.ts
+│   ├── message-types.ts
+│   ├── actors.ts
+│   ├── mentions.ts
+│   ├── payloads.ts
+│   ├── messages.ts
+│   └── routing.ts        # shouldAutoAct, messageIdempotencyKey
+└── README.md
+```
+
+Monorepo (MVP):
+
+```
+chatao/
+├── apps/client/          # React + Vite (placeholder in this PR)
+├── apps/server/          # Node + TS (placeholder in this PR)
+├── packages/protocol/    # this contract
+├── docs/protocol-v1.md
+└── package.json          # npm workspaces
+```
+
+---
+
+## 12. Out of scope for Protocol v1
+
+- Full Server, Taobot, Claude adapters, or client UI behavior
+- DMs, file upload, multi-tenant ACL, bot marketplace
+- Binary WS frames, protobuf, or compression profiles
+- Guaranteed at-least-once event stream persistence
+
+---
+
+## 13. Open design questions
+
+See the PR description / Project notes for items still open with the user (human WS auth shape, event subscriber ACL, exact in-flight busy UX, resume membership).

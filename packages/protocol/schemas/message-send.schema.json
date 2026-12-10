@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://chatao.dev/schemas/protocol/v1/message-send.schema.json",
+  "title": "MessageSendPayload",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["roomId", "text"],
+  "properties": {
+    "roomId": { "type": "string", "minLength": 1 },
+    "text": { "type": "string" },
+    "mentions": {
+      "type": "array",
+      "items": { "$ref": "mention.schema.json" }
+    },
+    "replyToMessageId": { "type": "string", "minLength": 1 },
+    "clientMessageId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Idempotency key for retries; often the envelope id."
+    }
+  }
+}
