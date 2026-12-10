@@ -12,7 +12,8 @@
 #   TAOBOT_HOME   workdirs + logs root (default: $HOME/taobot)
 #   CHATAO_URL    HTTP origin (default: http://127.0.0.1:8787)
 #   CHATAO_WS_URL WS origin  (default: ws://127.0.0.1:8787/ws)
-#   OPENAI_API_KEY  optional; Glass openai-stream bots mock when unset
+#   OPENAI_*        optional; Glass openai-stream defaults to Ollama
+#                   (http://127.0.0.1:11434/v1, qwen3); OPENAI_MOCK=1 for offline mock
 #   SKIP_INSTALL=1  skip npm install
 #   SKIP_BUILD=1    skip npm run build
 set -euo pipefail
@@ -203,7 +204,7 @@ start_claude() {
     npm --prefix "$ROOT" start -w @chatao/claude-code-bot-example
 }
 
-# Glass: openai-stream (inherits OPENAI_API_KEY when set; otherwise mock stream).
+# Glass: openai-stream (Ollama defaults; OPENAI_* env overrides; OPENAI_MOCK=1 offline).
 start_openai() {
   local bot_id="$1" token="$2" name="$3" role="$4" description="$5" room_id="$6"
   local workdir="$TAOBOT_HOME/$bot_id"
@@ -315,7 +316,7 @@ start_claude bot_seed_verifier \
   'Fact-check: verify citations and factual claims' \
   room_seed_redink
 
-# Glass (openai-stream; mock if OPENAI_API_KEY unset)
+# Glass (openai-stream; Ollama defaults unless OPENAI_* / OPENAI_MOCK=1)
 start_openai bot_seed_proof \
   chtb_local_dev_proof_do_not_use_in_prod \
   Proof corrector \
@@ -366,7 +367,7 @@ cat <<EOF
   Workdirs: $TAOBOT_HOME/<bot-id>/  (CLAUDE.md or NOTES.md; one directory per bot — never shared)
   Logs:     $LOG_DIR/<bot-id|server|client>.log
   Rooms:    Lobby | Signal Desk | Forge | Red Ink | Glass
-  Glass:    openai-stream (set OPENAI_API_KEY for live; otherwise mock)
+  Glass:    openai-stream → Ollama http://127.0.0.1:11434/v1 model qwen3 (OPENAI_MOCK=1 offline)
 
 Each bot process runs with cwd + CHATAO_WORKDIR = \$HOME/taobot/<bot-id>.
 Ctrl-C stops server, client, and all bots.

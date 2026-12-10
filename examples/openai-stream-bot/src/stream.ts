@@ -1,13 +1,21 @@
 /**
- * OpenAI (or compatible) chat completions stream + offline mock.
+ * OpenAI-compatible chat completions stream + offline mock.
  *
- * Env (never invent secret values):
- *   OPENAI_API_KEY   — required for live calls
- *   OPENAI_BASE_URL  — optional OpenAI-compatible base URL
- *   OPENAI_MODEL     — optional (default gpt-4o-mini)
- *   OPENAI_MOCK=1    — force mock stream even when a key is present
+ * Defaults target local Ollama’s OpenAI API. Env always wins.
+ *
+ * Env (never invent secret values beyond the Ollama placeholder):
+ *   OPENAI_API_KEY   — optional; when unset and base is default Ollama, uses `ollama`
+ *   OPENAI_BASE_URL  — optional (default http://127.0.0.1:11434/v1)
+ *   OPENAI_MODEL     — optional (default qwen3)
+ *   OPENAI_MOCK=1    — force mock stream (offline) even with a key / Ollama defaults
  */
 import OpenAI from 'openai';
+
+/** Standard Ollama OpenAI-compatible endpoint. */
+export const DEFAULT_OPENAI_BASE_URL = 'http://127.0.0.1:11434/v1';
+export const DEFAULT_OPENAI_MODEL = 'qwen3';
+/** Ollama accepts any/empty key; SDK clients still want a non-empty string. */
+export const OLLAMA_PLACEHOLDER_API_KEY = 'ollama';
 
 export type StreamDelta = {
   /** Incremental token/text chunk (may be empty on control frames). */
@@ -24,19 +32,27 @@ export type CompletionStreamer = (input: {
 
 export function resolveOpenAiConfig(env: NodeJS.ProcessEnv = process.env): {
   apiKey?: string;
-  baseURL?: string;
+  baseURL: string;
   model: string;
   forceMock: boolean;
+  usingOllamaDefault: boolean;
 } {
-  const apiKey = env.OPENAI_API_KEY?.trim() || undefined;
-  const baseURL = env.OPENAI_BASE_URL?.trim() || undefined;
-  const model = env.OPENAI_MODEL?.trim() || 'gpt-4o-mini';
+  const baseURL = env.OPENAI_BASE_URL?.trim() || DEFAULT_OPENAI_BASE_URL;
+  const model = env.OPENAI_MODEL?.trim() || DEFAULT_OPENAI_MODEL;
   const forceMock = env.OPENAI_MOCK === '1' || env.OPENAI_MOCK === 'true';
+  const usingOllamaDefault = baseURL === DEFAULT_OPENAI_BASE_URL;
+
+  let apiKey = env.OPENAI_API_KEY?.trim() || undefined;
+  if (!apiKey && usingOllamaDefault) {
+    apiKey = OLLAMA_PLACEHOLDER_API_KEY;
+  }
+
   return {
     ...(apiKey ? { apiKey } : {}),
-    ...(baseURL ? { baseURL } : {}),
+    baseURL,
     model,
     forceMock,
+    usingOllamaDefault,
   };
 }
 
@@ -71,7 +87,7 @@ export function createOpenAiStreamer(
 
   const client = new OpenAI({
     apiKey: cfg.apiKey,
-    ...(cfg.baseURL ? { baseURL: cfg.baseURL } : {}),
+    baseURL: cfg.baseURL,
   });
   const model = cfg.model;
 

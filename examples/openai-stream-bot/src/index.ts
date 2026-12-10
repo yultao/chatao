@@ -14,10 +14,10 @@
  *   CHATAO_BOT_ROLE   (optional, default openai-stream)
  *   CHATAO_BOT_DESCRIPTION (optional)
  *   CHATAO_BOT_CAPABILITIES (optional, comma-separated)
- *   OPENAI_API_KEY    (live OpenAI; absent → mock stream)
- *   OPENAI_BASE_URL   (optional OpenAI-compatible base)
- *   OPENAI_MODEL      (optional, default gpt-4o-mini)
- *   OPENAI_MOCK=1     (force mock even with a key)
+ *   OPENAI_API_KEY    (optional; default Ollama uses placeholder `ollama`)
+ *   OPENAI_BASE_URL   (optional, default http://127.0.0.1:11434/v1)
+ *   OPENAI_MODEL      (optional, default qwen3)
+ *   OPENAI_MOCK=1     (force offline mock; overrides live Ollama/OpenAI)
  */
 import type { MessageNewPayload } from '@chatao/protocol';
 import { ChataoBot, shouldAutoAct } from '@chatao/sdk';

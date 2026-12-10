@@ -1,11 +1,11 @@
 /**
  * OpenAI stream-bot smoke.
  *
- * Default path (no OPENAI_API_KEY / no OPENAI_SMOKE_LIVE):
- *   mock Completions stream → event.publish status deltas → message.send
+ * Default path (no OPENAI_SMOKE_LIVE):
+ *   forces OPENAI_MOCK=1 → mock Completions stream → status deltas → message.send
  *
- * Live path (OPENAI_API_KEY + OPENAI_SMOKE_LIVE=1):
- *   real OpenAI-compatible stream.
+ * Live path (OPENAI_SMOKE_LIVE=1):
+ *   real OpenAI-compatible stream (Ollama defaults; optional OPENAI_API_KEY).
  *
  * If the server is unreachable: exit 0 with an honest SKIP.
  *
@@ -132,13 +132,12 @@ async function main(): Promise<void> {
     return;
   }
 
-  const wantLive =
-    process.env.OPENAI_SMOKE_LIVE === '1' && Boolean(process.env.OPENAI_API_KEY?.trim());
+  const wantLive = process.env.OPENAI_SMOKE_LIVE === '1';
   if (!wantLive) {
     process.env.OPENAI_MOCK = '1';
-    console.log('Using mock OpenAI stream (set OPENAI_API_KEY + OPENAI_SMOKE_LIVE=1 for live)');
+    console.log('Using mock OpenAI stream (set OPENAI_SMOKE_LIVE=1 for live / Ollama)');
   } else {
-    console.log('Using live OpenAI stream');
+    console.log('Using live OpenAI-compatible stream');
   }
 
   const tag = `stream-${randomUUID().slice(0, 8)}`;
