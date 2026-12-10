@@ -13,6 +13,7 @@ import type { Room } from '../api/types';
 import { RoomSocket, type WsStatus } from '../api/ws';
 import { useAuth } from '../auth/AuthContext';
 import { applyBotEvent, type BotRuntimeStatus } from './botStatus';
+import { BotDetailDialog } from './BotDetailDialog';
 import { BotPanel } from './BotPanel';
 import { Composer } from './Composer';
 import { InviteBotDialog } from './InviteBotDialog';
@@ -77,6 +78,7 @@ export function ChatShell() {
   const [botsOpen, setBotsOpen] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [botDetail, setBotDetail] = useState<ActorRef | null>(null);
 
   const socketRef = useRef<RoomSocket | null>(null);
   const completedClearTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
@@ -376,6 +378,7 @@ export function ChatShell() {
       botStatus={botStatus}
       roomReady={Boolean(activeRoomId)}
       onInviteBot={() => setInviteOpen(true)}
+      onOpenBot={(bot) => setBotDetail(bot)}
     />
   );
 
@@ -385,6 +388,11 @@ export function ChatShell() {
         open={botsOpen}
         onClose={() => setBotsOpen(false)}
         activeRoomId={activeRoomId}
+      />
+      <BotDetailDialog
+        open={Boolean(botDetail)}
+        bot={botDetail}
+        onClose={() => setBotDetail(null)}
       />
       {activeRoomId && activeRoom ? (
         <InviteBotDialog

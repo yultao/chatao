@@ -22,6 +22,7 @@ import {
 import { api } from '../api/http';
 import type { BotListItem, PublicBotToken } from '../api/types';
 import { ink } from '../theme';
+import { summarizeBotDuty } from './botSummary';
 
 type Props = {
   open: boolean;
@@ -386,20 +387,27 @@ export function BotPanel({ open, onClose, activeRoomId }: Props) {
                     No bots yet. Create one to get a token.
                   </Typography>
                 ) : (
-                  bots.map((bot) => (
-                    <ListItemButton
-                      key={bot.id}
-                      selected={bot.id === selectedId}
-                      onClick={() => setSelectedId(bot.id)}
-                    >
-                      <ListItemText
-                        primary={bot.displayName ?? bot.id}
-                        secondary={bot.id}
-                        primaryTypographyProps={{ fontWeight: 600, noWrap: true }}
-                        secondaryTypographyProps={{ noWrap: true, fontSize: 11 }}
-                      />
-                    </ListItemButton>
-                  ))
+                  bots.map((bot) => {
+                    const blurb =
+                      summarizeBotDuty({
+                        role: bot.role,
+                        description: bot.description,
+                      }) ?? bot.id;
+                    return (
+                      <ListItemButton
+                        key={bot.id}
+                        selected={bot.id === selectedId}
+                        onClick={() => setSelectedId(bot.id)}
+                      >
+                        <ListItemText
+                          primary={bot.displayName ?? bot.id}
+                          secondary={blurb}
+                          primaryTypographyProps={{ fontWeight: 600, noWrap: true }}
+                          secondaryTypographyProps={{ noWrap: true, fontSize: 11 }}
+                        />
+                      </ListItemButton>
+                    );
+                  })
                 )}
               </List>
             )}
@@ -474,12 +482,41 @@ export function BotPanel({ open, onClose, activeRoomId }: Props) {
                           </Button>
                         </Stack>
                       </Stack>
-                      {selected.description ? (
-                        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>
-                          {selected.description}
+                      {selected.role ? (
+                        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                          Role · {selected.role}
                         </Typography>
                       ) : null}
                     </>
+                  )}
+                </Box>
+
+                <Box>
+                  <Typography
+                    variant="overline"
+                    color="text.secondary"
+                    sx={{ letterSpacing: '0.08em' }}
+                  >
+                    Duty
+                  </Typography>
+                  {selected.description?.trim() ? (
+                    <Typography
+                      variant="body2"
+                      color="text.secondary"
+                      sx={{
+                        mt: 0.75,
+                        whiteSpace: 'pre-wrap',
+                        lineHeight: 1.55,
+                        maxHeight: 220,
+                        overflow: 'auto',
+                      }}
+                    >
+                      {selected.description}
+                    </Typography>
+                  ) : (
+                    <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>
+                      No standing duty / description set.
+                    </Typography>
                   )}
                 </Box>
 

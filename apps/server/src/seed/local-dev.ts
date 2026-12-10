@@ -5,12 +5,18 @@
 import type { RoomAutoActPolicy } from '@chatao/protocol';
 import { createHash } from 'node:crypto';
 import { getDb } from '../db/index.js';
-import { deleteBot, getBotById, getBotTokenById } from '../repos/bots.js';
-import { addRoomMember, deleteRoom, getRoomById } from '../repos/rooms.js';
+import { deleteBot, getBotById, getBotTokenById, listBots } from '../repos/bots.js';
+import {
+  addRoomMember,
+  deleteRoom,
+  getRoomById,
+  listRooms,
+} from '../repos/rooms.js';
 import { getUserById, getUserByUsername } from '../repos/users.js';
 import { hashPassword } from '../util/passwords.js';
 import { nowIso } from '../util/ids.js';
 import {
+  RETIRED_LEGACY_USERNAMES,
   RETIRED_SEED_BOT_IDS,
   RETIRED_SEED_ROOM_IDS,
   SEED_BOTS,
@@ -183,6 +189,68 @@ function retireLegacySeedCatalog(): void {
   }
 }
 
+/**
+ * Remove leftover non-seed users (at least `yultao`) and anything they own.
+ * Protected seed rooms/bots are reassigned to admin if somehow still owned by
+ * the retired user — never deleted.
+ */
+function retireLegacyUsers(adminId: string): void {
+  const protectRoomIds = new Set<string>(Object.values(SEED_PUBLIC_ROOMS).map((r) => r.id));
+  const protectBotIds = new Set<string>(Object.values(SEED_BOTS).map((b) => b.id));
+  const db = getDb();
+
+  for (const username of RETIRED_LEGACY_USERNAMES) {
+    const user = getUserByUsername(username);
+    if (!user) continue;
+    if (user.id === adminId || user.id === SEED_USERS.admin.id) continue;
+    if (user.username.toLowerCase() === SEED_USERS.admin.username.toLowerCase()) continue;
+
+    // Keep English / Proof / Clip / Bloom; re-home to admin if needed.
+    for (const botId of protectBotIds) {
+      const bot = getBotById(botId);
+      if (bot?.created_by === user.id) {
+        db.prepare(`UPDATE bots SET created_by = ?, updated_at = ? WHERE id = ?`).run(
+          adminId,
+          nowIso(),
+          botId,
+        );
+      }
+    }
+    for (const roomId of protectRoomIds) {
+      const room = getRoomById(roomId);
+      if (room?.created_by === user.id) {
+        db.prepare(`UPDATE rooms SET created_by = ? WHERE id = ?`).run(adminId, roomId);
+      }
+    }
+
+    for (const bot of listBots()) {
+      if (bot.created_by === user.id && !protectBotIds.has(bot.id)) {
+        deleteBot(bot.id);
+      }
+    }
+    for (const room of listRooms()) {
+      if (room.created_by === user.id && !protectRoomIds.has(room.id)) {
+        deleteRoom(room.id);
+      }
+    }
+
+    db.prepare(
+      `DELETE FROM room_members WHERE actor_id = ? AND actor_kind = 'user'`,
+    ).run(user.id);
+    // sessions + room_active_interlocutors cascade from users
+    db.prepare(`DELETE FROM users WHERE id = ?`).run(user.id);
+    console.log(
+      `[chatao-server] local-dev seed retired legacy user ${user.username} (${user.id})`,
+    );
+  }
+}
+
+/** Retire old seed catalog + leftover non-seed users. */
+function retireLegacy(adminId: string): void {
+  retireLegacySeedCatalog();
+  retireLegacyUsers(adminId);
+}
+
 /** Seed local-dev users, public rooms, and TaoBots when enabled. */
 export function seedLocalDev(): void {
   if (!shouldRunLocalDevSeed()) {
@@ -197,7 +265,7 @@ export function seedLocalDev(): void {
     throw new Error('local-dev seed: admin user missing after ensure');
   }
 
-  retireLegacySeedCatalog();
+  retireLegacy(admin.id);
 
   const rooms = Object.values(SEED_PUBLIC_ROOMS);
   const bots = Object.values(SEED_BOTS);

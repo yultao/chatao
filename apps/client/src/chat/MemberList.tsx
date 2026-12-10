@@ -6,6 +6,7 @@ import {
   List,
   ListItem,
   ListItemAvatar,
+  ListItemButton,
   ListItemText,
   Stack,
   Typography,
@@ -17,12 +18,15 @@ import {
   statusLabel,
   type BotRuntimeStatus,
 } from './botStatus';
+import { summarizeBotDuty } from './botSummary';
 
 type Props = {
   members: ActorRef[];
   presence: Record<string, PresenceStatus>;
   botStatus: Record<string, BotRuntimeStatus>;
   onInviteBot?: () => void;
+  /** Open bot detail (full duty) — list rows stay summarized. */
+  onOpenBot?: (bot: ActorRef) => void;
   roomReady?: boolean;
 };
 
@@ -44,6 +48,7 @@ export function MemberList({
   presence,
   botStatus,
   onInviteBot,
+  onOpenBot,
   roomReady = false,
 }: Props) {
   const humans = members.filter((m) => m.kind === 'user');
@@ -98,6 +103,7 @@ export function MemberList({
               member={m}
               presence={presence[m.id]}
               runtime={botStatus[m.id]}
+              onOpen={onOpenBot ? () => onOpenBot(m) : undefined}
             />
           ))}
         </Section>
@@ -131,21 +137,23 @@ function MemberRow({
   member,
   presence,
   runtime,
+  onOpen,
 }: {
   member: ActorRef;
   presence?: PresenceStatus;
   runtime?: BotRuntimeStatus;
+  onOpen?: () => void;
 }) {
   const name = member.displayName ?? member.id;
   const active = runtime && isActiveKind(runtime.kind);
   const showBadge = runtime && (active || runtime.kind === 'completed' || runtime.kind === 'failed');
-  const discoveryLine = [member.role, member.description]
-    .map((s) => s?.trim())
-    .filter(Boolean)
-    .join(' — ');
+  const discoveryLine =
+    member.kind === 'bot'
+      ? summarizeBotDuty({ role: member.role, description: member.description })
+      : null;
 
-  return (
-    <ListItem alignItems="flex-start" sx={{ py: 0.75 }}>
+  const body = (
+    <>
       <ListItemAvatar sx={{ minWidth: 44 }}>
         <Box sx={{ position: 'relative', width: 36 }}>
           <Avatar
@@ -204,9 +212,10 @@ function MemberRow({
                 component="span"
                 variant="caption"
                 color="text.secondary"
+                noWrap
                 sx={{ display: 'block' }}
               >
-                {discoveryLine.length > 96 ? `${discoveryLine.slice(0, 93)}…` : discoveryLine}
+                {discoveryLine}
               </Typography>
             ) : null}
             {showBadge ? (
@@ -233,6 +242,25 @@ function MemberRow({
           </Stack>
         }
       />
+    </>
+  );
+
+  if (onOpen) {
+    return (
+      <ListItemButton
+        alignItems="flex-start"
+        onClick={onOpen}
+        sx={{ py: 0.75 }}
+        aria-label={`Open ${name} details`}
+      >
+        {body}
+      </ListItemButton>
+    );
+  }
+
+  return (
+    <ListItem alignItems="flex-start" sx={{ py: 0.75 }}>
+      {body}
     </ListItem>
   );
 }

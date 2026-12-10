@@ -52,7 +52,7 @@ rm -f apps/server/data/chatao.sqlite
 # or: CHATAO_DB=/tmp/chatao-fresh.sqlite npm run dev:server
 ```
 
-Boot also deletes retired seed room/bot ids when present, but a clean wipe is the reliable reset path. Rooms have a `visibility` column (`public` | `private`); private ACL is a stub (membership required to join).
+Boot retires prior seed room/bot ids and leftover non-seed users (`RETIRED_LEGACY_USERNAMES`, currently `yultao`) plus their owned rooms/bots/memberships. Admin + English + Proof/Clip/Bloom remain. A clean wipe is still the nuclear reset. Rooms have a `visibility` column (`public` | `private`); private ACL is a stub (membership required to join).
 
 Production (Render): set `CHATAO_SEED=0`, `CHATAO_CORS_ORIGINS` to the Static Site origin, `COOKIE_SECURE=1`, and preferably `COOKIE_SAMESITE=none`. Clients should use Bearer `sessionToken` cross-origin. Deploy guide: [`docs/deploy-render.md`](../../docs/deploy-render.md).
 

@@ -6,9 +6,9 @@
  * set `CHATAO_SEED=0` on hosted deployments and mint real tokens via the API/UI.
  *
  * Minimal catalog: admin + one English-rewrite room + three openai-stream bots.
- * Wipe `apps/server/data/chatao.sqlite` (or set a fresh `CHATAO_DB`) after upgrading
- * from the older multi-room catalog — seed upserts by these stable ids and retires
- * prior seed room/bot rows on boot, but a clean wipe is the reliable reset path.
+ * Boot retires prior seed room/bot ids and leftover non-seed users (see
+ * `RETIRED_LEGACY_USERNAMES`). A full wipe of `apps/server/data/chatao.sqlite`
+ * (or a fresh `CHATAO_DB`) remains the nuclear reset path.
  */
 
 import type { RoomAutoActPolicy } from '@chatao/protocol';
@@ -54,6 +54,12 @@ export type SeedBotSpec = {
   /** Which seeded public room(s) invite this bot as a member. */
   rooms: readonly SeedRoomKey[];
 };
+
+/**
+ * Non-seed usernames removed on boot (owned rooms/bots + memberships).
+ * Keeps `admin` and the English / Proof / Clip / Bloom catalog intact.
+ */
+export const RETIRED_LEGACY_USERNAMES = ['yultao'] as const;
 
 /**
  * Prior seed rooms/bots. Removed on boot so upgrades do not leave duplicates.

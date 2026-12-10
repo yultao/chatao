@@ -87,7 +87,7 @@ rm -f apps/server/data/chatao.sqlite
 # or: CHATAO_DB=/tmp/chatao-fresh.sqlite npm run dev:server
 ```
 
-Boot also deletes retired seed room/bot ids when present, but a clean wipe is the reliable reset path.
+Boot retires prior seed room/bot ids **and** leftover non-seed users listed in `RETIRED_LEGACY_USERNAMES` (currently `yultao`) plus rooms/bots they own — so re-bootstrap without a manual sqlite wipe still cleans those leftovers. Admin + English + Proof/Clip/Bloom stay. A clean wipe remains the nuclear reset path.
 
 #### Terminal 2 — client
 
