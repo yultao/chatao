@@ -1,0 +1,78 @@
+/**
+ * @chatao/protocol — Chatao Protocol v1
+ *
+ * Language-agnostic wire contract. This package MUST NOT depend on
+ * @chatao/server or @chatao/client. Non-TypeScript bots implement the same
+ * envelope and message types (see schemas/ and docs/protocol-v1.md).
+ */
+
+export {
+  PROTOCOL_VERSION,
+  ProtocolLimits,
+  type Envelope,
+  type ProtocolVersion,
+} from './envelope.js';
+
+export {
+  MessageTypes,
+  ClientToServerTypes,
+  ServerToClientTypes,
+  type MessageType,
+} from './message-types.js';
+
+export type { ActorKind, ActorRef, PresenceStatus, PresenceState } from './actors.js';
+
+export {
+  mentionedBotIds,
+  type MentionKind,
+  type MessageMention,
+} from './mentions.js';
+
+export type {
+  RuntimeEventKind,
+  BotConnectPayload,
+  BotConnectedPayload,
+  BotRegisterPayload,
+  BotRegisteredPayload,
+  RoomJoinPayload,
+  RoomJoinedPayload,
+  RoomLeavePayload,
+  RoomLeftPayload,
+  RoomMessage,
+  MessageSendPayload,
+  MessageNewPayload,
+  EventPublishPayload,
+  EventNewPayload,
+  PresenceUpdatePayload,
+  PresenceChangedPayload,
+  HeartbeatPayload,
+  ErrorCode,
+  ErrorPayload,
+} from './payloads.js';
+
+export type {
+  ProtocolMessage,
+  BotConnectMessage,
+  BotConnectedMessage,
+  BotRegisterMessage,
+  BotRegisteredMessage,
+  RoomJoinMessage,
+  RoomJoinedMessage,
+  RoomLeaveMessage,
+  RoomLeftMessage,
+  MessageSendMessage,
+  MessageNewMessage,
+  EventPublishMessage,
+  EventNewMessage,
+  PresenceUpdateMessage,
+  PresenceChangedMessage,
+  HeartbeatMessage,
+  ErrorMessage,
+} from './messages.js';
+
+export {
+  shouldAutoAct,
+  messageIdempotencyKey,
+  type ShouldAutoActInput,
+  type AutoActDecision,
+} from './routing.js';

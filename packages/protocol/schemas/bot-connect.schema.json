@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://chatao.dev/schemas/protocol/v1/bot-connect.schema.json",
+  "title": "BotConnectPayload",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["token"],
+  "properties": {
+    "token": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Bot auth token issued by the server."
+    },
+    "protocolVersion": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "botId": { "type": "string", "minLength": 1 },
+    "resumeSessionId": { "type": "string", "minLength": 1 }
+  }
+}

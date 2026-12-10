@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://chatao.dev/schemas/protocol/v1/envelope.schema.json",
+  "title": "ChataoEnvelope",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "type", "timestamp", "payload"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Unique message id (UUID recommended). Used for idempotency and error correlation."
+    },
+    "type": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Message type discriminant (e.g. message.send, bot.connect)."
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO-8601 UTC creation time at the sender."
+    },
+    "payload": {
+      "description": "Type-specific body."
+    },
+    "correlationId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Links collaboration chains / tasks back to a root message."
+    },
+    "roomId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "senderId": {
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}

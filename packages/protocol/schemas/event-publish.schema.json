@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://chatao.dev/schemas/protocol/v1/event-publish.schema.json",
+  "title": "EventPublishPayload",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["roomId", "kind"],
+  "properties": {
+    "roomId": { "type": "string", "minLength": 1 },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "thinking",
+        "tool_call",
+        "tool_result",
+        "status",
+        "completed",
+        "failed",
+        "custom"
+      ]
+    },
+    "summary": { "type": "string" },
+    "data": { "type": "object" },
+    "taskId": { "type": "string", "minLength": 1 }
+  }
+}

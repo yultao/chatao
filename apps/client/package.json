@@ -1,0 +1,13 @@
+{
+  "name": "@chatao/client",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Chatao React + Vite chat UI (placeholder — not implemented in Protocol v1)",
+  "scripts": {
+    "dev": "echo \"@chatao/client is a placeholder; UI lands in a later phase\"",
+    "build": "echo \"@chatao/client placeholder — no build yet\""
+  },
+  "dependencies": {
+    "@chatao/protocol": "*"
+  }
+}
