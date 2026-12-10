@@ -36,10 +36,10 @@ SDK helpers: `createBot`, `listBotTokens`, `createBotToken`, `revokeBotToken`.
 
 1. Open `ws://host/ws` (no human session).
 2. First frame: `bot.connect` with the token.
-3. Receive `bot.connected` → `bot.register` → `room.join` for each room.
-4. Heartbeat ~25s; on disconnect, reconnect with exponential backoff and optional `resumeSessionId`, then re-join rooms.
+3. Receive `bot.connected` → `bot.register` → fetch durable memberships (`GET /api/bots/me/rooms`) → `room.join` each (plus any configured `roomIds`).
+4. Heartbeat ~25s; on disconnect, reconnect with exponential backoff and optional `resumeSessionId`, then re-fetch memberships and re-join rooms.
 
-`ChataoBot` in `@chatao/sdk` implements this lifecycle.
+`ChataoBot` in `@chatao/sdk` implements this lifecycle. `CHATAO_ROOM_ID` / `roomIds` is optional when the bot was already invited into rooms.
 
 ## 3. Messages, ACK, idempotency
 
@@ -54,16 +54,20 @@ Receiving `message.new` ≠ acting. Use `shouldAutoAct({ botId, sender, mentions
 
 ## 5. Room permissions
 
-- `room.join` creates durable membership and live subscription.
+- Invite (`POST /api/rooms/:id/bots`) or `room.join` creates durable membership.
+- Soft reconnect does **not** restore live subscriptions; bots must re-`room.join`.
 - `message.send` / `event.publish` require **both** durable membership and a live `room.join` on this socket.
+- Bot self API: `GET /api/bots/me/rooms` (Bearer `chtb_…`) lists durable memberships for auto-join.
 
 ## 6. Run the example
 
 ```bash
 npm run build -w @chatao/protocol -w @chatao/sdk
 npm run dev:server
-# provision token + room, then:
-CHATAO_BOT_TOKEN=chtb_… CHATAO_ROOM_ID=room_… npm start -w @chatao/echo-bot-example
+# provision token, invite bot into a room, then:
+CHATAO_BOT_TOKEN=chtb_… npm start -w @chatao/echo-bot-example
+# optional: also join/ensure a specific room
+# CHATAO_ROOM_ID=room_… CHATAO_BOT_TOKEN=chtb_… npm start -w @chatao/echo-bot-example
 ```
 
 Or use the in-repo host: `CHATAO_BOT_ROLE=echo npm run dev:taobot`.

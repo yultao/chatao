@@ -15,6 +15,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import WebSocket from 'ws';
 import { makeEnvelope, parseEnvelope } from './envelope.js';
+import { httpUrlFromWsUrl, listBotRooms } from './http.js';
 
 export type MessageHandler = (
   envelope: Envelope,
@@ -34,14 +35,28 @@ export interface ChataoBotEvents {
 export interface ChataoBotConfig {
   /** WebSocket endpoint, e.g. ws://127.0.0.1:8787/ws */
   wsUrl: string;
+  /**
+   * HTTP origin for membership/session APIs, e.g. http://127.0.0.1:8787.
+   * Defaults to deriving from `wsUrl` (`ws://host/ws` → `http://host`).
+   */
+  httpUrl?: string;
   /** Bot token (`chtb_…`). */
   botToken: string;
   /** Display name sent on bot.register. */
   botName: string;
   botDescription?: string;
   capabilities?: string[];
-  /** Rooms to join (and re-join after reconnect). */
+  /**
+   * Extra rooms to join (and re-join after reconnect).
+   * Durable memberships from GET /api/bots/me/rooms are also auto-joined unless
+   * `autoJoinMemberships` is false. `CHATAO_ROOM_ID` maps here and is optional.
+   */
   roomIds?: string[];
+  /**
+   * After connect/register, fetch durable memberships and `room.join` each.
+   * Default true. Soft reconnect re-fetches and re-joins.
+   */
+  autoJoinMemberships?: boolean;
   /** Initial reconnect delay (ms); doubles up to maxReconnectDelayMs. */
   reconnectDelayMs?: number;
   maxReconnectDelayMs?: number;
@@ -52,7 +67,8 @@ export interface ChataoBotConfig {
 /**
  * Protocol v1 WebSocket client for third-party bots.
  *
- * Lifecycle: connect → bot.connect → bot.register → room.join(s) → heartbeat.
+ * Lifecycle: connect → bot.connect → bot.register → discover memberships →
+ * room.join(s) → heartbeat.
  * Soft reconnect: resumeSessionId when known, then re-register and re-join.
  *
  * `message.new` is the durable ACK for `message.send`. Use `sendMessageAndWait`
@@ -63,10 +79,12 @@ export class ChataoBot {
     Pick<
       ChataoBotConfig,
       | 'wsUrl'
+      | 'httpUrl'
       | 'botToken'
       | 'botName'
       | 'botDescription'
       | 'capabilities'
+      | 'autoJoinMemberships'
       | 'reconnectDelayMs'
       | 'maxReconnectDelayMs'
       | 'sendAckTimeoutMs'
@@ -82,6 +100,8 @@ export class ChataoBot {
   private reconnectAttempt = 0;
   private stopped = false;
   private intentionalClose = false;
+  /** True after membership discovery + room.join bootstrap for the current socket. */
+  private bootstrapComplete = false;
   private readonly desiredRooms = new Set<string>();
   private readonly handlers: {
     [K in keyof ChataoBotEvents]?: Array<ChataoBotEvents[K]>;
@@ -106,11 +126,13 @@ export class ChataoBot {
   constructor(config: ChataoBotConfig) {
     this.config = {
       wsUrl: config.wsUrl,
+      httpUrl: config.httpUrl ?? httpUrlFromWsUrl(config.wsUrl),
       botToken: config.botToken,
       botName: config.botName,
       botDescription: config.botDescription ?? '',
       capabilities: config.capabilities ?? [],
       roomIds: config.roomIds ?? [],
+      autoJoinMemberships: config.autoJoinMemberships !== false,
       reconnectDelayMs: config.reconnectDelayMs ?? 1_000,
       maxReconnectDelayMs: config.maxReconnectDelayMs ?? 30_000,
       sendAckTimeoutMs: config.sendAckTimeoutMs ?? ProtocolLimits.sendAckTimeoutMs,
@@ -119,6 +141,11 @@ export class ChataoBot {
     for (const roomId of this.config.roomIds) {
       this.desiredRooms.add(roomId);
     }
+  }
+
+  /** Rooms currently tracked for join / soft-reconnect re-join. */
+  getDesiredRooms(): string[] {
+    return [...this.desiredRooms];
   }
 
   on<K extends keyof ChataoBotEvents>(event: K, handler: ChataoBotEvents[K]): this {
@@ -181,7 +208,7 @@ export class ChataoBot {
   }
 
   waitUntilConnected(timeoutMs = 15_000): Promise<BotConnectedPayload> {
-    if (this.botId && this.sessionId) {
+    if (this.botId && this.sessionId && this.bootstrapComplete) {
       return Promise.resolve({
         botId: this.botId,
         sessionId: this.sessionId,
@@ -365,6 +392,7 @@ export class ChataoBot {
       const reason = reasonBuf.toString('utf8') || '(no reason)';
       this.clearHeartbeat();
       this.socket = null;
+      this.bootstrapComplete = false;
       this.emit('disconnected', code, reason);
       this.log(`WebSocket closed code=${code} reason=${reason}`);
       if (!this.stopped && !this.intentionalClose) {
@@ -383,14 +411,16 @@ export class ChataoBot {
         const payload = envelope.payload as BotConnectedPayload;
         this.botId = payload.botId;
         this.sessionId = payload.sessionId;
+        this.bootstrapComplete = false;
         this.reconnectAttempt = 0;
         this.log(
           `bot.connected botId=${payload.botId} sessionId=${payload.sessionId} resumed=${Boolean(payload.resumed)}`,
         );
         this.emit('connected', payload);
-        for (const w of this.connectWaiters.splice(0)) w.resolve(payload);
         this.startHeartbeat();
         await this.postConnectBootstrap();
+        this.bootstrapComplete = true;
+        for (const w of this.connectWaiters.splice(0)) w.resolve(payload);
         return;
       }
 
@@ -480,6 +510,11 @@ export class ChataoBot {
       }),
     );
 
+    if (this.config.autoJoinMemberships) {
+      await this.refreshMembershipRooms();
+    }
+
+    // Soft reconnect + configured rooms: always re-room.join for desired rooms.
     for (const roomId of this.desiredRooms) {
       try {
         await this.sendRoomJoin(roomId);
@@ -488,6 +523,23 @@ export class ChataoBot {
           `room.join failed for ${roomId}: ${err instanceof Error ? err.message : String(err)}`,
         );
       }
+    }
+  }
+
+  /** Fetch durable memberships and add them to desiredRooms. */
+  private async refreshMembershipRooms(): Promise<void> {
+    try {
+      const rooms = await listBotRooms(this.config.httpUrl, this.config.botToken);
+      for (const room of rooms) {
+        this.desiredRooms.add(room.id);
+      }
+      this.log(
+        `memberships discovered=${rooms.length} desiredRooms=${[...this.desiredRooms].join(',') || '(none)'}`,
+      );
+    } catch (err) {
+      this.log(
+        `listBotRooms failed: ${err instanceof Error ? err.message : String(err)} — joining configured rooms only`,
+      );
     }
   }
 

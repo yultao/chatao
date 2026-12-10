@@ -3,8 +3,9 @@
  *
  * Env:
  *   CHATAO_BOT_TOKEN  (required)
- *   CHATAO_ROOM_ID    (required)
+ *   CHATAO_ROOM_ID    (optional — durable invite memberships are auto-joined)
  *   CHATAO_WS_URL     (optional, default ws://127.0.0.1:8787/ws)
+ *   CHATAO_URL        (optional — HTTP origin; derived from WS URL if unset)
  *   CHATAO_BOT_NAME   (optional, default EchoSdk)
  */
 import type { MessageNewPayload } from '@chatao/protocol';
@@ -18,17 +19,19 @@ function requireEnv(name: string): string {
 
 const wsUrl =
   process.env.CHATAO_WS_URL?.replace(/\/$/, '') ?? 'ws://127.0.0.1:8787/ws';
+const httpUrl = process.env.CHATAO_URL?.replace(/\/$/, '');
 const botToken = requireEnv('CHATAO_BOT_TOKEN');
-const roomId = requireEnv('CHATAO_ROOM_ID');
+const roomId = process.env.CHATAO_ROOM_ID?.trim() || undefined;
 const botName = process.env.CHATAO_BOT_NAME?.trim() || 'EchoSdk';
 
 const bot = new ChataoBot({
   wsUrl,
+  ...(httpUrl ? { httpUrl } : {}),
   botToken,
   botName,
   botDescription: 'examples/echo-bot — @chatao/sdk reference',
   capabilities: ['echo'],
-  roomIds: [roomId],
+  ...(roomId ? { roomIds: [roomId] } : {}),
 });
 
 bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
@@ -88,5 +91,14 @@ bot.on('error', (payload) => {
 });
 
 bot.start();
+// Resolves after membership discovery + room.join bootstrap.
 await bot.waitUntilConnected();
-console.log(`[echo-bot] online as ${bot.getDisplayName()} (${bot.getBotId()}) in ${roomId}`);
+const rooms = bot.getDesiredRooms();
+if (rooms.length === 0) {
+  console.warn(
+    '[echo-bot] No durable memberships and no CHATAO_ROOM_ID — invite the bot into a room or set CHATAO_ROOM_ID',
+  );
+}
+console.log(
+  `[echo-bot] online as ${bot.getDisplayName()} (${bot.getBotId()}) rooms=${rooms.join(',') || '(none)'}`,
+);

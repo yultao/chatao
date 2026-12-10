@@ -162,6 +162,33 @@ export async function revokeBotToken(
   );
 }
 
+export interface BotRoomMembership {
+  id: string;
+  name: string;
+  joinedAt: string;
+}
+
+/** List durable room memberships for the authenticated bot. */
+export async function listBotRooms(
+  httpUrl: string,
+  botToken: string,
+): Promise<BotRoomMembership[]> {
+  const res = await request<{ rooms: BotRoomMembership[] }>(httpUrl, '/api/bots/me/rooms', {
+    token: botToken,
+  });
+  return res.rooms;
+}
+
+/** Derive HTTP origin from a WebSocket URL (`ws://host/ws` → `http://host`). */
+export function httpUrlFromWsUrl(wsUrl: string): string {
+  const u = new URL(wsUrl);
+  u.protocol = u.protocol === 'wss:' ? 'https:' : 'http:';
+  let path = u.pathname;
+  if (path.endsWith('/ws')) path = path.slice(0, -3);
+  if (path.endsWith('/')) path = path.slice(0, -1);
+  return `${u.origin}${path}`;
+}
+
 export async function getBotSession(
   httpUrl: string,
   botToken: string,

@@ -16,11 +16,14 @@ export {
   listBotTokens,
   createBotToken,
   revokeBotToken,
+  listBotRooms,
+  httpUrlFromWsUrl,
   getBotSession,
   upsertBotSession,
   type PublicBotToken,
   type CreatedBotResponse,
   type BotSessionRecord,
+  type BotRoomMembership,
 } from './http.js';
 
 export {

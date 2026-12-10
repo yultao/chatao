@@ -30,9 +30,11 @@ export interface TaobotClientEvents {
 /**
  * Thin Protocol v1 WebSocket host for bots.
  *
- * Lifecycle: connect → bot.connect → bot.register → room.join(s) → heartbeat loop.
+ * Lifecycle: connect → bot.connect → bot.register → discover durable memberships →
+ * room.join(s) → heartbeat loop.
  * On disconnect: exponential backoff reconnect, resumeSessionId when known,
  * then re-bot.register and re-room.join for every tracked room (soft reconnect).
+ * CHATAO_ROOM_ID is optional; invited memberships are fetched from GET /api/bots/me/rooms.
  */
 export class TaobotClient {
   readonly config: TaobotConfig;
@@ -45,6 +47,8 @@ export class TaobotClient {
   private reconnectAttempt = 0;
   private stopped = false;
   private intentionalClose = false;
+  /** True after membership discovery + room.join bootstrap for the current socket. */
+  private bootstrapComplete = false;
   /** Rooms we intend to stay joined to (re-joined after reconnect). */
   private readonly desiredRooms = new Set<string>();
   private readonly handlers: {
@@ -100,6 +104,11 @@ export class TaobotClient {
     return this.displayName;
   }
 
+  /** Rooms currently tracked for join / soft-reconnect re-join. */
+  getDesiredRooms(): string[] {
+    return [...this.desiredRooms];
+  }
+
   /** Start connecting (and keep reconnecting until stop()). */
   start(): void {
     this.stopped = false;
@@ -126,9 +135,9 @@ export class TaobotClient {
     }
   }
 
-  /** Wait until bot.connected (or reject on error / timeout). */
+  /** Wait until bot.connected + membership/room.join bootstrap (or reject on error / timeout). */
   waitUntilConnected(timeoutMs = 15_000): Promise<BotConnectedPayload> {
-    if (this.botId && this.sessionId) {
+    if (this.botId && this.sessionId && this.bootstrapComplete) {
       return Promise.resolve({
         botId: this.botId,
         sessionId: this.sessionId,
@@ -244,6 +253,7 @@ export class TaobotClient {
       const reason = reasonBuf.toString('utf8') || '(no reason)';
       this.clearHeartbeat();
       this.socket = null;
+      this.bootstrapComplete = false;
       this.emit('disconnected', code, reason);
       this.log(`WebSocket closed code=${code} reason=${reason}`);
       if (!this.stopped && !this.intentionalClose) {
@@ -262,14 +272,16 @@ export class TaobotClient {
         const payload = envelope.payload as BotConnectedPayload;
         this.botId = payload.botId;
         this.sessionId = payload.sessionId;
+        this.bootstrapComplete = false;
         this.reconnectAttempt = 0;
         this.log(
           `bot.connected botId=${payload.botId} sessionId=${payload.sessionId} resumed=${Boolean(payload.resumed)}`,
         );
         this.emit('connected', payload);
-        for (const w of this.connectWaiters.splice(0)) w.resolve(payload);
         this.startHeartbeat();
         await this.postConnectBootstrap();
+        this.bootstrapComplete = true;
+        for (const w of this.connectWaiters.splice(0)) w.resolve(payload);
         return;
       }
 
@@ -344,7 +356,9 @@ export class TaobotClient {
       }),
     );
 
-    // Soft reconnect: always re-room.join for desired rooms.
+    await this.refreshMembershipRooms();
+
+    // Soft reconnect + configured rooms: always re-room.join for desired rooms.
     for (const roomId of this.desiredRooms) {
       try {
         await this.sendRoomJoin(roomId);
@@ -353,6 +367,33 @@ export class TaobotClient {
           `room.join failed for ${roomId}: ${err instanceof Error ? err.message : String(err)}`,
         );
       }
+    }
+  }
+
+  /** Fetch durable memberships (invite/join) and add them to desiredRooms. */
+  private async refreshMembershipRooms(): Promise<void> {
+    try {
+      const res = await fetch(`${this.config.httpUrl}/api/bots/me/rooms`, {
+        headers: { authorization: `Bearer ${this.config.botToken}` },
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        rooms?: Array<{ id: string; name?: string }>;
+        error?: string;
+        message?: string;
+      };
+      if (!res.ok) {
+        throw new Error(`${res.status} ${json.error ?? ''} ${json.message ?? res.statusText}`);
+      }
+      for (const room of json.rooms ?? []) {
+        if (room.id) this.desiredRooms.add(room.id);
+      }
+      this.log(
+        `memberships discovered=${json.rooms?.length ?? 0} desiredRooms=${[...this.desiredRooms].join(',') || '(none)'}`,
+      );
+    } catch (err) {
+      this.log(
+        `listBotRooms failed: ${err instanceof Error ? err.message : String(err)} — joining configured rooms only`,
+      );
     }
   }
 

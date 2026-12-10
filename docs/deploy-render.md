@@ -152,14 +152,14 @@ Do **not** deploy echo-bot / taobot as Render services for MVP. Run locally (or 
 export CHATAO_URL='https://chatao-server-xxxx.onrender.com'
 export CHATAO_WS_URL='wss://chatao-server-xxxx.onrender.com/ws'
 export CHATAO_BOT_TOKEN='chtb_…'   # from UI → My bots (shown once)
-export CHATAO_ROOM_ID='room_…'
+# CHATAO_ROOM_ID is optional — bot auto-joins durable invite memberships
 
 npm start -w @chatao/echo-bot-example
 # or
 CHATAO_BOT_ROLE=echo npm run dev:taobot
 ```
 
-Create the bot + invite it into the room from the deployed web UI first. Cold starts: wait for the Free web service to wake before the bot connects.
+Create the bot + invite it into the room from the deployed web UI first. On start the bot calls `GET /api/bots/me/rooms` and `room.join`s each membership (no `CHATAO_ROOM_ID` required). Cold starts: wait for the Free web service to wake before the bot connects.
 
 ---
 
@@ -168,4 +168,4 @@ Create the bot + invite it into the room from the deployed web UI first. Cold st
 1. `curl -sS https://<server>/api/health` → ok
 2. Open Static Site → register → create room → send a message (HTTP path)
 3. Confirm WS status goes open (realtime) after cold start
-4. Create bot token in UI → run echo-bot locally with `CHATAO_WS_URL` → @mention Echo
+4. Create bot + invite into room → run echo-bot with token only (`CHATAO_WS_URL`) → @mention Echo → stop → restart without `CHATAO_ROOM_ID` → @mention again

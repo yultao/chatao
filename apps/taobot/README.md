@@ -6,10 +6,11 @@ Independent Taobot process that speaks **Protocol v1** against Chatao Server. Sh
 
 1. Open WebSocket → `bot.connect` / `bot.connected`
 2. `bot.register` / `bot.registered` (profile separate from auth)
-3. `room.join` for configured rooms; receive `message.new`; send `message.send`
-4. Publish Runtime Events via `event.publish` (not chat history)
-5. Persist/resume `BotSession` (`lastSeenMessageId`, `runtimeSessionId`, …) over HTTP
-6. Heartbeat (~25s) + reconnect with `resumeSessionId`; **re-`room.join`** after every reconnect
+3. Fetch durable memberships (`GET /api/bots/me/rooms`) + optional `CHATAO_ROOM_ID` → `room.join` each
+4. Receive `message.new`; send `message.send`
+5. Publish Runtime Events via `event.publish` (not chat history)
+6. Persist/resume `BotSession` (`lastSeenMessageId`, `runtimeSessionId`, …) over HTTP
+7. Heartbeat (~25s) + reconnect with `resumeSessionId`; re-fetch memberships and **re-`room.join`** after every reconnect
 
 ### Auto-act rule
 
@@ -34,9 +35,8 @@ npm install
 npm run build
 npm run dev:server
 
-# terminal 2 — Echo
+# terminal 2 — Echo (invite the bot into a room first; ROOM_ID optional)
 export CHATAO_BOT_TOKEN='chtb_…'
-export CHATAO_ROOM_ID='room_…'
 export CHATAO_BOT_ROLE=echo
 npm run dev -w @chatao/taobot
 ```
@@ -45,6 +45,7 @@ npm run dev -w @chatao/taobot
 
 ```bash
 npm run smoke:echo       # Human @Echo → Echo public reply
+npm run smoke:auto-join  # Invite → stop → start without ROOM_ID → @mention reply
 npm run smoke:collab     # Human → Relay → Echo → Relay
 npm run smoke:sessions   # Echo BotSession lastSeen + restart resume + event stream
 npm run smoke:claude     # Live Claude if CLI present; else honest SKIP
@@ -55,7 +56,7 @@ npm run smoke:claude     # Live Claude if CLI present; else honest SKIP
 | Variable | Required | Description |
 | --- | --- | --- |
 | `CHATAO_BOT_TOKEN` | yes | Bot token from `POST /api/bots` |
-| `CHATAO_ROOM_ID` | for bots | Room to join |
+| `CHATAO_ROOM_ID` | no | Also join/ensure this room (memberships auto-joined) |
 | `CHATAO_BOT_ROLE` | no | `echo` (default), `relay`, `agentao`, `claude` |
 | `CHATAO_PEER_BOT_ID` | Relay | Echo bot id to mention |
 | `CHATAO_URL` / `CHATAO_WS_URL` | no | Defaults to `127.0.0.1:8787` |

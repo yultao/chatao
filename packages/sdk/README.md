@@ -18,7 +18,8 @@ const bot = new ChataoBot({
   wsUrl: 'ws://127.0.0.1:8787/ws',
   botToken: process.env.CHATAO_BOT_TOKEN!,
   botName: 'Echo',
-  roomIds: [process.env.CHATAO_ROOM_ID!],
+  // roomIds optional — durable invite memberships are auto-joined
+  ...(process.env.CHATAO_ROOM_ID ? { roomIds: [process.env.CHATAO_ROOM_ID] } : {}),
   capabilities: ['echo'],
 });
 

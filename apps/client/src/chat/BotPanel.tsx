@@ -239,7 +239,7 @@ export function BotPanel({ open, onClose, activeRoomId }: Props) {
                   variant="outlined"
                   onClick={() =>
                     void copyText(
-                      `CHATAO_BOT_TOKEN='${revealedToken}' CHATAO_ROOM_ID='${activeRoomId}' npm run dev:taobot`,
+                      `CHATAO_BOT_TOKEN='${revealedToken}' npm run dev:taobot`,
                     )
                   }
                 >
@@ -249,11 +249,11 @@ export function BotPanel({ open, onClose, activeRoomId }: Props) {
             </Stack>
             {activeRoomId ? (
               <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>
-                Invite the bot into the room from Members, then run taobot with this token and room{' '}
+                Invite the bot into the room from Members, then run taobot with this token (room{' '}
                 <Box component="span" sx={{ fontFamily: 'ui-monospace, monospace' }}>
                   {activeRoomId}
-                </Box>
-                .
+                </Box>{' '}
+                is auto-joined).
               </Typography>
             ) : null}
           </Alert>

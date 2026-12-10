@@ -48,6 +48,8 @@ Expect: `SMOKE OK — Bob received Alice message in realtime`.
 | POST | `/api/rooms/:id/join` | session | Join room (durable membership) |
 | GET/POST | `/api/rooms/:id/messages` | session | Query / create durable messages |
 | GET/POST | `/api/bots` | session | List bots / create bot (returns token once) |
+| POST | `/api/rooms/:id/bots` | session | Invite bot into room (durable membership) |
+| GET | `/api/bots/me/rooms` | bot token | List durable room memberships for this bot |
 | GET | `/api/bots/me/sessions` | bot token | List BotSessions for this bot |
 | GET | `/api/bots/me/sessions/:roomId` | bot token | Get BotSession for bot+room |
 | PUT | `/api/bots/me/sessions/:roomId` | bot token | Upsert `{ threadId?, runtimeSessionId?, lastSeenMessageId? }` |

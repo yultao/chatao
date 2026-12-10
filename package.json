@@ -18,6 +18,7 @@
     "smoke": "npm run smoke -w @chatao/server",
     "smoke:phase6": "npm run smoke:phase6 -w @chatao/server",
     "smoke:echo": "npm run smoke -w @chatao/taobot",
+    "smoke:auto-join": "npm run smoke:auto-join -w @chatao/taobot",
     "smoke:collab": "npm run smoke:collab -w @chatao/taobot",
     "smoke:sessions": "npm run smoke:sessions -w @chatao/taobot",
     "smoke:claude": "npm run smoke:claude -w @chatao/taobot"

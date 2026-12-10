@@ -94,7 +94,7 @@ export function InviteBotDialog({
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
           Add an existing bot to <strong>{roomName}</strong> as a durable member. The bot process
-          still connects with its token and <code>room.join</code> for live chat.
+          auto-joins memberships on start (<code>CHATAO_ROOM_ID</code> optional).
         </Typography>
         {error ? (
           <Alert severity="warning" sx={{ mb: 2 }} onClose={() => setError(null)}>
@@ -109,7 +109,7 @@ export function InviteBotDialog({
               display="block"
               sx={{ mt: 1, fontFamily: 'ui-monospace, monospace' }}
             >
-              CHATAO_ROOM_ID={roomId}
+              CHATAO_BOT_TOKEN=… npm run dev:taobot
             </Typography>
           </Alert>
         ) : null}

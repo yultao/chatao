@@ -32,6 +32,7 @@ import {
   isRoomMember,
   listRoomMembers,
   listRooms,
+  listRoomsForActor,
   membersToActors,
 } from '../repos/rooms.js';
 import {
@@ -169,8 +170,9 @@ export function buildApiRouter(): Router {
 
   /**
    * Invite an existing bot into a room as durable membership.
-   * Does not start the bot process — operator still runs taobot with token + room id
-   * (WS `room.join` for live subscription). Invite = member list / ACL membership.
+   * Does not start the bot process — operator runs the bot with its token; on connect
+   * the bot discovers memberships via GET /api/bots/me/rooms and re-`room.join`s.
+   * Optional CHATAO_ROOM_ID still joins/ensures that room. Invite = member list / ACL.
    */
   api.post('/rooms/:roomId/bots', requireUser, (req: AuthedRequest, res) => {
     const room = getRoomById(req.params.roomId!);
@@ -207,7 +209,7 @@ export function buildApiRouter(): Router {
       member,
       bot: botToActor(bot),
       members: membersToActors(room.id),
-      note: 'Bot is a durable room member. Run taobot with CHATAO_BOT_TOKEN and CHATAO_ROOM_ID for live WS.',
+      note: 'Bot is a durable room member. Run taobot/echo-bot with CHATAO_BOT_TOKEN; it auto-joins memberships (CHATAO_ROOM_ID optional).',
     });
   });
 
@@ -432,9 +434,23 @@ export function buildApiRouter(): Router {
     res.json({ token: tokenToPublic(revoked) });
   });
 
-  // --- Bot sessions (per botId + roomId) ------------------------------------
+  // --- Bot self (memberships + sessions) ------------------------------------
   // Auth: bot Bearer token (chtb_…). Distinct from Room Message history and
   // from the ephemeral Runtime Event stream (event.publish / event.new).
+
+  /**
+   * List durable room memberships for the authenticated bot (invite / room.join).
+   * Used by bots after connect to discover rooms and re-`room.join` without
+   * requiring CHATAO_ROOM_ID on every start.
+   */
+  api.get('/bots/me/rooms', requireBot, (req: AuthedRequest, res) => {
+    const rooms = listRoomsForActor(req.bot!.id).map((r) => ({
+      id: r.id,
+      name: r.name,
+      joinedAt: r.joined_at,
+    }));
+    res.json({ rooms });
+  });
 
   api.get('/bots/me/sessions', requireBot, (req: AuthedRequest, res) => {
     const sessions = listBotSessions(req.bot!.id).map(botSessionToPublic);

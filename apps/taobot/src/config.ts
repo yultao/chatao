@@ -3,9 +3,9 @@
  *
  * Required for long-running bots:
  *   CHATAO_BOT_TOKEN  — bot token from POST /api/bots (shown once)
- *   CHATAO_ROOM_ID    — room to join (re-joined after every reconnect)
  *
  * Optional:
+ *   CHATAO_ROOM_ID    — also join/ensure this room (memberships auto-joined via GET /api/bots/me/rooms)
  *   CHATAO_URL / CHATAO_WS_URL
  *   CHATAO_BOT_NAME, CHATAO_BOT_DESCRIPTION, CHATAO_BOT_CAPABILITIES
  *   CHATAO_BOT_ROLE=echo|relay|agentao|claude — which handler to attach (default echo)
@@ -29,7 +29,10 @@ export interface TaobotConfig {
   botName: string;
   botDescription: string;
   capabilities: string[];
-  /** Rooms to join (and re-join after reconnect). */
+  /**
+   * Extra rooms from CHATAO_ROOM_ID (optional). Durable invite memberships are
+   * discovered after connect via GET /api/bots/me/rooms and also re-joined.
+   */
   roomIds: string[];
   /** Which bot handler to attach at process start. */
   role: TaobotRole;

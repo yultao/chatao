@@ -98,6 +98,21 @@ export function isRoomMember(roomId: string, actorId: string): boolean {
   return Boolean(getRoomMember(roomId, actorId));
 }
 
+/** Durable room memberships for an actor (user or bot), ordered by join time. */
+export function listRoomsForActor(actorId: string): Array<RoomRow & { joined_at: string }> {
+  return rows<RoomRow & { joined_at: string }>(
+    getDb()
+      .prepare(
+        `SELECT r.id, r.name, r.created_by, r.created_at, rm.joined_at
+         FROM rooms r
+         INNER JOIN room_members rm ON rm.room_id = r.id
+         WHERE rm.actor_id = ?
+         ORDER BY rm.joined_at ASC`,
+      )
+      .all(actorId),
+  );
+}
+
 export function resolveActorRef(actorId: string, actorKind: ActorKind): ActorRef {
   if (actorKind === 'bot') {
     const bot = getBotById(actorId);
