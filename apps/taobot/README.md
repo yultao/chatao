@@ -30,16 +30,20 @@ Independent Taobot process that speaks **Protocol v1** against Chatao Server. Sh
 ## Run locally
 
 ```bash
-# terminal 1 — server
+# terminal 1 — server (seeds taobot-echo + Lobby)
 npm install
 npm run build
 npm run dev:server
 
-# terminal 2 — Echo (invite the bot into a room first; ROOM_ID optional)
-export CHATAO_BOT_TOKEN='chtb_…'
-export CHATAO_BOT_ROLE=echo
+# terminal 2 — Echo (local-dev token; ROOM_ID optional — already a Lobby member)
+CHATAO_BOT_TOKEN=chtb_local_dev_echo_do_not_use_in_prod \
+CHATAO_BOT_NAME=taobot-echo \
+CHATAO_BOT_ROLE=echo \
+CHATAO_BOT_DESCRIPTION='Local-dev Echo bot (protocol test)' \
 npm run dev -w @chatao/taobot
 ```
+
+Local-dev tokens are fixed in the server seed — **not for production**. See root [`README.md`](../../README.md).
 
 ### Smokes
 
@@ -55,7 +59,7 @@ npm run smoke:claude     # Live Claude if CLI present; else honest SKIP
 
 | Variable | Required | Description |
 | --- | --- | --- |
-| `CHATAO_BOT_TOKEN` | yes | Bot token from `POST /api/bots` |
+| `CHATAO_BOT_TOKEN` | yes | Local seed: `chtb_local_dev_echo_do_not_use_in_prod` (or UI/`POST /api/bots`) |
 | `CHATAO_ROOM_ID` | no | Also join/ensure this room (memberships auto-joined) |
 | `CHATAO_BOT_ROLE` | no | `echo` (default), `relay`, `agentao`, `claude` |
 | `CHATAO_PEER_BOT_ID` | Relay | Echo bot id to mention |

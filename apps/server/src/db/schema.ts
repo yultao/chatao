@@ -21,6 +21,8 @@ CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 CREATE TABLE IF NOT EXISTS rooms (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
+  -- public: anyone may join; private: membership required (ACL stub for later).
+  visibility TEXT NOT NULL DEFAULT 'public' CHECK (visibility IN ('public', 'private')),
   created_by TEXT NOT NULL REFERENCES users(id),
   created_at TEXT NOT NULL
 );

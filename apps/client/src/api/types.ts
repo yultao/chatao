@@ -8,9 +8,14 @@ export interface PublicUser {
   createdAt: string;
 }
 
+/** Room access mode. Only `public` is used in the UI today. */
+export type RoomVisibility = 'public' | 'private';
+
 export interface Room {
   id: string;
   name: string;
+  /** Present on server rows; defaults to public when omitted. */
+  visibility?: RoomVisibility;
   created_by: string;
   created_at: string;
 }

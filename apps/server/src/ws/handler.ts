@@ -28,6 +28,7 @@ import {
 } from '../repos/messages.js';
 import {
   addRoomMember,
+  canJoinRoom,
   getRoomById,
   isRoomMember,
   listRoomsForActor,
@@ -299,7 +300,15 @@ function handleRoomJoin(state: ConnectionState, envelope: ProtocolMessage): void
     return;
   }
 
-  // Ensure durable membership (create-on-join for MVP).
+  // Public rooms: create-on-join. Private: membership required (ACL stub).
+  if (!canJoinRoom(room, state.actor.id)) {
+    hub.sendError(state.id, 'forbidden', 'Private room — membership required', {
+      failedMessageId: envelope.id,
+      roomId,
+    });
+    return;
+  }
+
   addRoomMember({
     roomId,
     actorId: state.actor.id,

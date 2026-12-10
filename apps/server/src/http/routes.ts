@@ -29,6 +29,7 @@ import {
 } from '../repos/messages.js';
 import {
   addRoomMember,
+  canJoinRoom,
   createRoom,
   deleteRoom,
   getRoomById,
@@ -214,6 +215,13 @@ export function buildApiRouter(): Router {
     const room = getRoomById(req.params.roomId!);
     if (!room) {
       res.status(404).json({ error: 'not_found', message: 'Room not found' });
+      return;
+    }
+    if (!canJoinRoom(room, req.user!.id)) {
+      res.status(403).json({
+        error: 'forbidden',
+        message: 'Private room — membership required',
+      });
       return;
     }
     const member = addRoomMember({

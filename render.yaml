@@ -30,6 +30,9 @@ services:
         value: "1"
       - key: COOKIE_SAMESITE
         value: none
+      # Do not seed local-dev users/bots/tokens on hosted deploys.
+      - key: CHATAO_SEED
+        value: "0"
       - key: CHATAO_CORS_ORIGINS
         sync: false
 

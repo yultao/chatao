@@ -14,11 +14,11 @@ Uses `@chatao/sdk` only — no server changes required.
 
 | Variable | Required | Notes |
 | --- | --- | --- |
-| `CHATAO_BOT_TOKEN` | yes | `chtb_…` |
-| `CHATAO_ROOM_ID` | no | Optional; durable invite memberships are auto-joined |
+| `CHATAO_BOT_TOKEN` | yes | Local seed: `chtb_local_dev_cursor_do_not_use_in_prod` |
+| `CHATAO_BOT_NAME` | no | Local seed: `taobot-cursor-1` |
+| `CHATAO_ROOM_ID` | no | Optional; seed invites this bot into Lobby |
 | `CHATAO_WS_URL` | no | Default `ws://127.0.0.1:8787/ws` |
 | `CHATAO_URL` | no | HTTP origin (derived from WS URL if unset) |
-| `CHATAO_BOT_NAME` | no | Default `CursorAgent` |
 | `CURSOR_AGENT_BIN` | no | Override binary; else `agent` then `cursor-agent` on `PATH` |
 | `CURSOR_WORKDIR` | no | `--workspace` (default: process cwd) |
 | `CURSOR_MODEL` | no | `--model` |
@@ -33,20 +33,23 @@ Uses `@chatao/sdk` only — no server changes required.
 
 Auth is whatever the Cursor CLI already uses (`agent login` / `CURSOR_API_KEY`); this example does not invent credentials.
 
-## Run (local)
+## Run (local seed)
 
 ```bash
 # terminal 1
 npm run dev:server
 
-# terminal 2 — provision a bot (UI or POST /api/bots), invite it into a room, then:
-CHATAO_BOT_TOKEN=chtb_… \
-CURSOR_WORKDIR=/path/to/project \
+# terminal 2 — uses seeded taobot-cursor-1 (no UI create)
+CHATAO_BOT_TOKEN=chtb_local_dev_cursor_do_not_use_in_prod \
+CHATAO_BOT_NAME=taobot-cursor-1 \
+CHATAO_URL=http://127.0.0.1:8787 \
+CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
+CURSOR_WORKDIR=. \
 CURSOR_FORCE=1 \
 npm start -w @chatao/cursor-agent-bot-example
 ```
 
-Against a Render deployment:
+Against a Render deployment (create a real bot token in the UI — never reuse local-dev tokens):
 
 ```bash
 CHATAO_WS_URL=wss://<chatao-server>.onrender.com/ws \

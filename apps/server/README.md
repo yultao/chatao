@@ -23,7 +23,27 @@ npm run dev -w @chatao/server
 Server listens on `http://127.0.0.1:8787` (override with `PORT` / `HOST`; use `HOST=0.0.0.0` on Render).
 SQLite file defaults to `apps/server/data/chatao.sqlite` (`CHATAO_DB` to override).
 
-Production (Render): set `CHATAO_CORS_ORIGINS` to the Static Site origin, `COOKIE_SECURE=1`, and preferably `COOKIE_SAMESITE=none`. Clients should use Bearer `sessionToken` cross-origin. Deploy guide: [`docs/deploy-render.md`](../../docs/deploy-render.md).
+### Local-dev seed (default on)
+
+Unless `CHATAO_SEED=0`, boot ensures:
+
+| Kind | Id / name | Notes |
+| --- | --- | --- |
+| Users | `admin`, `guest` | password `1234` |
+| Room | `room_seed_public_lobby` (`Lobby`) | `visibility=public` |
+| Bots | `taobot-echo`, `taobot-claude-1`, `taobot-cursor-1` | members of Lobby |
+
+Deterministic bot tokens (local-only — **do not use in production**):
+
+```text
+chtb_local_dev_echo_do_not_use_in_prod
+chtb_local_dev_claude_do_not_use_in_prod
+chtb_local_dev_cursor_do_not_use_in_prod
+```
+
+Copy-paste bot commands: root [`README.md`](../../README.md). Rooms have a `visibility` column (`public` | `private`); private ACL is a stub (membership required to join).
+
+Production (Render): set `CHATAO_SEED=0`, `CHATAO_CORS_ORIGINS` to the Static Site origin, `COOKIE_SECURE=1`, and preferably `COOKIE_SAMESITE=none`. Clients should use Bearer `sessionToken` cross-origin. Deploy guide: [`docs/deploy-render.md`](../../docs/deploy-render.md).
 
 ### Smoke test (two WS clients in one room)
 

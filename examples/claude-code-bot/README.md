@@ -19,11 +19,11 @@ Without the binary, the process still starts in **mock** mode (`CLAUDE_MOCK` imp
 
 | Variable | Required | Notes |
 | --- | --- | --- |
-| `CHATAO_BOT_TOKEN` | yes | `chtb_…` |
-| `CHATAO_ROOM_ID` | no | Optional; durable invite memberships are auto-joined via `GET /api/bots/me/rooms` |
+| `CHATAO_BOT_TOKEN` | yes | Local seed: `chtb_local_dev_claude_do_not_use_in_prod` |
+| `CHATAO_BOT_NAME` | no | Local seed: `taobot-claude-1` |
+| `CHATAO_ROOM_ID` | no | Optional; seed invites this bot into Lobby |
 | `CHATAO_WS_URL` | no | Default `ws://127.0.0.1:8787/ws` |
 | `CHATAO_URL` | no | HTTP origin (derived from WS URL if unset) |
-| `CHATAO_BOT_NAME` | no | Default `ClaudeCode` |
 | `CLAUDE_BIN` / `CLAUDE_CODE_BIN` | no | Default `claude` |
 | `CLAUDE_WORKDIR` | no | Child `cwd` (default `process.cwd()`). Work is **serialized per workdir** (one in-flight CLI). |
 | `CLAUDE_STREAM=1` | no | Prefer `--output-format stream-json` + live `event.publish` deltas; else one-shot `json` |
@@ -33,27 +33,32 @@ Without the binary, the process still starts in **mock** mode (`CLAUDE_MOCK` imp
 | `CLAUDE_MOCK=1` | no | Force offline mock even when `claude` is installed |
 | `ANTHROPIC_*` | for live | Inherited by the child process |
 
-## Run (local)
+## Run (local seed)
 
 ```bash
 # terminal 1
 npm run dev:server
 
-# terminal 2 — provision a bot (UI or POST /api/bots), invite it into a room, then:
-CHATAO_BOT_TOKEN=chtb_… npm start -w @chatao/claude-code-bot-example
+# terminal 2 — uses seeded taobot-claude-1 (no UI create)
+CHATAO_BOT_TOKEN=chtb_local_dev_claude_do_not_use_in_prod \
+CHATAO_BOT_NAME=taobot-claude-1 \
+CHATAO_URL=http://127.0.0.1:8787 \
+CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
+CLAUDE_STREAM=1 \
+npm start -w @chatao/claude-code-bot-example
 ```
 
 Streaming + resume workdir example:
 
 ```bash
-CHATAO_BOT_TOKEN=chtb_… \
+CHATAO_BOT_TOKEN=chtb_local_dev_claude_do_not_use_in_prod \
+CHATAO_BOT_NAME=taobot-claude-1 \
 CLAUDE_STREAM=1 \
 CLAUDE_WORKDIR=/path/to/repo \
 npm start -w @chatao/claude-code-bot-example
 ```
 
-
-Against a Render deployment:
+Against a Render deployment (create a real bot token in the UI — never reuse local-dev tokens):
 
 ```bash
 CHATAO_WS_URL=wss://<chatao-server>.onrender.com/ws \

@@ -84,22 +84,29 @@ TaoBot: `CHATAO_BOT_ROLE` still selects the handler (`echo|relay|agentao|claude`
 
 ## 6. Run the example
 
+Local-dev seed (default on server boot) provisions `taobot-echo` / `taobot-claude-1` / `taobot-cursor-1` + Lobby membership — no UI create required. **Seed tokens are local-only; never use them in production.**
+
 ```bash
 npm run build -w @chatao/protocol -w @chatao/sdk
 npm run dev:server
-# provision token, invite bot into a room, then:
-CHATAO_BOT_TOKEN=chtb_… npm start -w @chatao/echo-bot-example
-# optional: also join/ensure a specific room
-# CHATAO_ROOM_ID=room_… CHATAO_BOT_TOKEN=chtb_… npm start -w @chatao/echo-bot-example
 
-# OpenAI streaming example (mock stream if OPENAI_API_KEY unset):
+CHATAO_BOT_TOKEN=chtb_local_dev_echo_do_not_use_in_prod \
+CHATAO_BOT_NAME=taobot-echo npm start -w @chatao/echo-bot-example
+
+CHATAO_BOT_TOKEN=chtb_local_dev_claude_do_not_use_in_prod \
+CHATAO_BOT_NAME=taobot-claude-1 npm start -w @chatao/claude-code-bot-example
+
+CHATAO_BOT_TOKEN=chtb_local_dev_cursor_do_not_use_in_prod \
+CHATAO_BOT_NAME=taobot-cursor-1 CURSOR_WORKDIR=. CURSOR_FORCE=1 \
+npm start -w @chatao/cursor-agent-bot-example
+
+# OpenAI streaming example still needs a UI-minted token (not seeded):
 CHATAO_BOT_TOKEN=chtb_… npm start -w @chatao/openai-stream-bot-example
-
-# Cursor CLI example (needs agent/cursor-agent on PATH):
-CHATAO_BOT_TOKEN=chtb_… CURSOR_WORKDIR=. CURSOR_FORCE=1 npm start -w @chatao/cursor-agent-bot-example
-
-# Claude Code CLI example (requires `claude` on PATH, or CLAUDE_MOCK=1):
-CHATAO_BOT_TOKEN=chtb_… npm start -w @chatao/claude-code-bot-example
 ```
 
-Or use the in-repo host: `CHATAO_BOT_ROLE=echo npm run dev:taobot`.
+Or use the in-repo host:
+
+```bash
+CHATAO_BOT_TOKEN=chtb_local_dev_echo_do_not_use_in_prod \
+CHATAO_BOT_NAME=taobot-echo CHATAO_BOT_ROLE=echo npm run dev:taobot
+```

@@ -5,9 +5,13 @@ import { newId, nowIso } from '../util/ids.js';
 import { getBotById, botToActor } from './bots.js';
 import { getUserById, userToActor } from './users.js';
 
+/** Room access mode. Only `public` is used today; `private` is typed for later ACL. */
+export type RoomVisibility = 'public' | 'private';
+
 export interface RoomRow {
   id: string;
   name: string;
+  visibility: RoomVisibility;
   created_by: string;
   created_at: string;
 }
@@ -20,14 +24,34 @@ export interface RoomMemberRow {
   joined_at: string;
 }
 
-export function createRoom(input: { name: string; createdBy: string }): RoomRow {
+function normalizeVisibility(raw: unknown): RoomVisibility {
+  return raw === 'private' ? 'private' : 'public';
+}
+
+function mapRoom(raw: Record<string, unknown> | undefined): RoomRow | undefined {
+  if (!raw) return undefined;
+  return {
+    id: String(raw.id),
+    name: String(raw.name),
+    visibility: normalizeVisibility(raw.visibility),
+    created_by: String(raw.created_by),
+    created_at: String(raw.created_at),
+  };
+}
+
+export function createRoom(input: {
+  name: string;
+  createdBy: string;
+  visibility?: RoomVisibility;
+}): RoomRow {
   const id = newId('room');
   const createdAt = nowIso();
+  const visibility = input.visibility ?? 'public';
   const db = getDb();
 
   db.prepare(
-    `INSERT INTO rooms (id, name, created_by, created_at) VALUES (?, ?, ?, ?)`,
-  ).run(id, input.name.trim(), input.createdBy, createdAt);
+    `INSERT INTO rooms (id, name, visibility, created_by, created_at) VALUES (?, ?, ?, ?, ?)`,
+  ).run(id, input.name.trim(), visibility, input.createdBy, createdAt);
 
   const user = getUserById(input.createdBy);
   db.prepare(
@@ -39,18 +63,34 @@ export function createRoom(input: { name: string; createdBy: string }): RoomRow 
 }
 
 export function getRoomById(id: string): RoomRow | undefined {
-  return row<RoomRow>(getDb().prepare(`SELECT * FROM rooms WHERE id = ?`).get(id));
+  return mapRoom(
+    getDb().prepare(`SELECT * FROM rooms WHERE id = ?`).get(id) as
+      | Record<string, unknown>
+      | undefined,
+  );
 }
 
 export function listRooms(): RoomRow[] {
-  return rows<RoomRow>(
+  return rows<Record<string, unknown>>(
     getDb().prepare(`SELECT * FROM rooms ORDER BY created_at DESC`).all(),
-  );
+  )
+    .map((r) => mapRoom(r)!)
+    .filter(Boolean);
 }
 
 /** True when the user created the room (sole owner today). */
 export function userOwnsRoom(room: RoomRow, userId: string): boolean {
   return room.created_by === userId;
+}
+
+/**
+ * Stub ACL for future private rooms.
+ * Public: anyone authenticated may join.
+ * Private: only existing members (invite-only; no create-on-join).
+ */
+export function canJoinRoom(room: RoomRow, actorId: string): boolean {
+  if (normalizeVisibility(room.visibility) === 'public') return true;
+  return isRoomMember(room.id, actorId);
 }
 
 export function renameRoom(roomId: string, name: string): RoomRow | undefined {
@@ -123,17 +163,20 @@ export function isRoomMember(roomId: string, actorId: string): boolean {
 
 /** Durable room memberships for an actor (user or bot), ordered by join time. */
 export function listRoomsForActor(actorId: string): Array<RoomRow & { joined_at: string }> {
-  return rows<RoomRow & { joined_at: string }>(
+  return rows<Record<string, unknown>>(
     getDb()
       .prepare(
-        `SELECT r.id, r.name, r.created_by, r.created_at, rm.joined_at
+        `SELECT r.id, r.name, r.visibility, r.created_by, r.created_at, rm.joined_at
          FROM rooms r
          INNER JOIN room_members rm ON rm.room_id = r.id
          WHERE rm.actor_id = ?
          ORDER BY rm.joined_at ASC`,
       )
       .all(actorId),
-  );
+  ).map((r) => ({
+    ...mapRoom(r)!,
+    joined_at: String(r.joined_at),
+  }));
 }
 
 export function resolveActorRef(actorId: string, actorKind: ActorKind): ActorRef {

@@ -34,15 +34,85 @@ See [`docs/protocol-v1.md`](docs/protocol-v1.md) and [`packages/protocol`](packa
 ```bash
 npm install
 npm run build
+```
+
+### Terminal 1 — server
+
+On first boot the server seeds local-dev data (idempotent):
+
+- Users: `admin` / `guest` (password `1234` for both)
+- Public room: `Lobby` (`room_seed_public_lobby`) — everyone can join
+- Bots (already members of Lobby): `taobot-echo`, `taobot-claude-1`, `taobot-cursor-1`
+
+```bash
 npm run dev:server       # :8787
+```
+
+Disable seed with `CHATAO_SEED=0` (Render sets this). **Seed bot tokens are local-only — rotate / do not use in production.**
+
+### Terminal 2 — client
+
+```bash
 npm run dev:client       # :5173 (proxies /api + /ws)
 ```
+
+Log in as `admin` or `guest` / `1234`, open **Lobby**.
+
+### Bot terminals (copy-paste)
+
+Tokens are fixed for local clone→run (no UI bot create required). Room id is optional — bots are already invited into Lobby.
+
+**Echo** (`taobot-echo`):
+
+```bash
+CHATAO_BOT_TOKEN=chtb_local_dev_echo_do_not_use_in_prod \
+CHATAO_BOT_NAME=taobot-echo \
+CHATAO_URL=http://127.0.0.1:8787 \
+CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
+npm start -w @chatao/echo-bot-example
+```
+
+Or via taobot host:
+
+```bash
+CHATAO_BOT_TOKEN=chtb_local_dev_echo_do_not_use_in_prod \
+CHATAO_BOT_NAME=taobot-echo \
+CHATAO_BOT_ROLE=echo \
+CHATAO_BOT_DESCRIPTION='Local-dev Echo bot (protocol test)' \
+CHATAO_URL=http://127.0.0.1:8787 \
+npm run dev:taobot
+```
+
+**Claude** (`taobot-claude-1` — needs `claude` on PATH for live; otherwise mock):
+
+```bash
+CHATAO_BOT_TOKEN=chtb_local_dev_claude_do_not_use_in_prod \
+CHATAO_BOT_NAME=taobot-claude-1 \
+CHATAO_URL=http://127.0.0.1:8787 \
+CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
+CLAUDE_STREAM=1 \
+npm start -w @chatao/claude-code-bot-example
+```
+
+**Cursor** (`taobot-cursor-1` — needs `agent` / `cursor-agent` on PATH):
+
+```bash
+CHATAO_BOT_TOKEN=chtb_local_dev_cursor_do_not_use_in_prod \
+CHATAO_BOT_NAME=taobot-cursor-1 \
+CHATAO_URL=http://127.0.0.1:8787 \
+CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
+CURSOR_WORKDIR=. \
+CURSOR_FORCE=1 \
+npm start -w @chatao/cursor-agent-bot-example
+```
+
+Optional: pin Lobby explicitly with `CHATAO_ROOM_ID=room_seed_public_lobby`.
 
 ## Deploy (Render)
 
 Two services from `main`: **Web Service** (`apps/server`) + **Static Site** (`apps/client`).
 
-See [`docs/deploy-render.md`](docs/deploy-render.md) and [`render.yaml`](render.yaml).
+See [`docs/deploy-render.md`](docs/deploy-render.md) and [`render.yaml`](render.yaml). Hosted deploys set `CHATAO_SEED=0` — create real users/bots/tokens via the UI.
 
 ## Docker
 
@@ -64,16 +134,6 @@ Details: [`docs/stability-phase6.md`](docs/stability-phase6.md).
 - Cursor Agent example: [`examples/cursor-agent-bot`](examples/cursor-agent-bot)
 - Claude Code CLI example: [`examples/claude-code-bot`](examples/claude-code-bot)
 - Full host: [`apps/taobot`](apps/taobot)
-
-```bash
-# after provisioning CHATAO_BOT_TOKEN (invite bot into a room; ROOM_ID optional)
-npm start -w @chatao/echo-bot-example
-CHATAO_BOT_TOKEN=chtb_… npm start -w @chatao/openai-stream-bot-example
-CHATAO_BOT_TOKEN=chtb_… CURSOR_WORKDIR=. CURSOR_FORCE=1 npm start -w @chatao/cursor-agent-bot-example
-CHATAO_BOT_TOKEN=chtb_… npm start -w @chatao/claude-code-bot-example
-# or
-CHATAO_BOT_ROLE=echo npm run dev:taobot
-```
 
 ## Smokes
 
