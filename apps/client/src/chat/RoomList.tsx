@@ -116,8 +116,10 @@ export function RoomList({
     <Box
       sx={{
         height: '100%',
+        minHeight: 0,
         display: 'flex',
         flexDirection: 'column',
+        overflow: 'hidden',
         bgcolor: ink.sidebar,
         color: ink.sidebarText,
       }}
@@ -246,7 +248,7 @@ export function RoomList({
         </Box>
       ) : null}
 
-      <List dense disablePadding sx={{ flex: 1, overflow: 'auto', px: 1 }}>
+      <List dense disablePadding sx={{ flex: 1, minHeight: 0, overflow: 'auto', px: 1 }}>
         {rooms.length === 0 ? (
           <Typography variant="body2" sx={{ px: 1.5, py: 2, opacity: 0.7 }}>
             No rooms yet. Create one to start.

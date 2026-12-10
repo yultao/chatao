@@ -290,7 +290,7 @@ export function ChatShell() {
 
   if (loading) {
     return (
-      <Box sx={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>
+      <Box sx={{ height: '100%', display: 'grid', placeItems: 'center' }}>
         <CircularProgress size={28} />
       </Box>
     );
@@ -313,13 +313,22 @@ export function ChatShell() {
   );
 
   const chatPane = activeRoom ? (
-    <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+    <Box
+      sx={{
+        height: '100%',
+        display: 'flex',
+        flexDirection: 'column',
+        minWidth: 0,
+        minHeight: 0,
+        overflow: 'hidden',
+      }}
+    >
       {error ? (
         <Alert severity="warning" onClose={() => setError(null)} sx={{ borderRadius: 0 }}>
           {error}
         </Alert>
       ) : null}
-      <Box sx={{ flex: 1, minHeight: 0 }}>
+      <Box sx={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
         <MessageTimeline
           roomName={activeRoom.name}
           roomId={activeRoom.id}
@@ -331,7 +340,7 @@ export function ChatShell() {
       <Composer members={members} disabled={!activeRoomId} onSend={handleSend} />
     </Box>
   ) : (
-    <Box sx={{ height: '100%', display: 'grid', placeItems: 'center', p: 3 }}>
+    <Box sx={{ height: '100%', minHeight: 0, display: 'grid', placeItems: 'center', p: 3 }}>
       <Typography color="text.secondary">Select or create a room to start chatting.</Typography>
     </Box>
   );
@@ -371,10 +380,19 @@ export function ChatShell() {
   if (isNarrow) {
     return (
       <>
-        <Box sx={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
+        <Box
+          sx={{
+            height: '100%',
+            maxHeight: '100dvh',
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
+          }}
+        >
           <Box
             sx={{
               display: 'flex',
+              flexShrink: 0,
               borderBottom: '1px solid',
               borderColor: 'divider',
               bgcolor: 'background.paper',
@@ -406,7 +424,7 @@ export function ChatShell() {
               </Box>
             ))}
           </Box>
-          <Box sx={{ flex: 1, minHeight: 0 }}>
+          <Box sx={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
             {mobilePane === 'rooms' ? roomPane : null}
             {mobilePane === 'chat' ? chatPane : null}
             {mobilePane === 'members' ? memberPane : null}
@@ -421,16 +439,21 @@ export function ChatShell() {
     <>
       <Box
         sx={{
-          height: '100vh',
+          height: '100%',
+          maxHeight: '100dvh',
+          width: '100%',
           display: 'grid',
           gridTemplateColumns: '260px minmax(0, 1fr) 260px',
+          gridTemplateRows: 'minmax(0, 1fr)',
           maxWidth: 1400,
           mx: 'auto',
+          overflow: 'hidden',
           borderLeft: '1px solid',
           borderRight: '1px solid',
           borderColor: 'divider',
           bgcolor: 'background.paper',
           boxShadow: '0 18px 50px rgba(12,18,25,0.12)',
+          '& > *': { minHeight: 0, minWidth: 0, overflow: 'hidden' },
         }}
       >
         {roomPane}

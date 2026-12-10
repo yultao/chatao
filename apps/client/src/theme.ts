@@ -49,9 +49,14 @@ export const theme = createTheme({
     },
     MuiCssBaseline: {
       styleOverrides: {
+        html: {
+          height: '100%',
+          overflow: 'hidden',
+        },
         body: {
           margin: 0,
-          minHeight: '100vh',
+          height: '100%',
+          overflow: 'hidden',
           backgroundColor: '#dfe7ee',
           backgroundImage: `
             radial-gradient(ellipse 80% 50% at 10% -10%, rgba(45, 212, 191, 0.18), transparent),
@@ -60,7 +65,8 @@ export const theme = createTheme({
           `,
         },
         '#root': {
-          minHeight: '100vh',
+          height: '100%',
+          overflow: 'hidden',
         },
       },
     },

@@ -53,8 +53,10 @@ export function MemberList({
     <Box
       sx={{
         height: '100%',
+        minHeight: 0,
         display: 'flex',
         flexDirection: 'column',
+        overflow: 'hidden',
         borderLeft: '1px solid',
         borderColor: 'divider',
         bgcolor: 'rgba(247,250,252,0.85)',
@@ -79,7 +81,7 @@ export function MemberList({
         ) : null}
       </Stack>
 
-      <Box sx={{ flex: 1, overflow: 'auto', px: 0.5 }}>
+      <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto', px: 0.5 }}>
         <Section title={`People · ${humans.length}`}>
           {humans.map((m) => (
             <MemberRow

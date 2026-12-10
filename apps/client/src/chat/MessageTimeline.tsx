@@ -90,7 +90,16 @@ export function MessageTimeline({ roomName, roomId, messages, liveEvents, wsLabe
   const activeEvents = liveEvents.filter((e) => isActiveKind(e.kind));
 
   return (
-    <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+    <Box
+      sx={{
+        height: '100%',
+        minHeight: 0,
+        display: 'flex',
+        flexDirection: 'column',
+        minWidth: 0,
+        overflow: 'hidden',
+      }}
+    >
       <Stack
         direction="row"
         alignItems="baseline"
@@ -127,6 +136,7 @@ export function MessageTimeline({ roomName, roomId, messages, liveEvents, wsLabe
       <Box
         sx={{
           flex: 1,
+          minHeight: 0,
           overflow: 'auto',
           px: { xs: 1.5, sm: 2.5 },
           py: 2,

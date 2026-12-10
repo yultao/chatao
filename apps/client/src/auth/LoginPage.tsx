@@ -42,9 +42,10 @@ export function LoginPage() {
   return (
     <Box
       sx={{
-        minHeight: '100vh',
+        height: '100%',
         display: 'grid',
         placeItems: 'center',
+        overflow: 'auto',
         px: 2,
         py: 4,
       }}
