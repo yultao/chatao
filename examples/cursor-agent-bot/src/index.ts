@@ -13,6 +13,9 @@
  *   CHATAO_WS_URL     (optional, default ws://127.0.0.1:8787/ws)
  *   CHATAO_URL        (optional — HTTP origin; derived from WS URL if unset)
  *   CHATAO_BOT_NAME   (optional, default CursorAgent)
+ *   CHATAO_BOT_ROLE   (optional, default cursor-agent)
+ *   CHATAO_BOT_DESCRIPTION (optional)
+ *   CHATAO_BOT_CAPABILITIES (optional, comma-separated)
  *
  * Env (Cursor CLI):
  *   CURSOR_AGENT_BIN / PATH (`agent` or `cursor-agent`)
@@ -49,6 +52,14 @@ function requireEnv(name: string): string {
   return v;
 }
 
+function parseCapabilities(raw: string | undefined, fallback: string[]): string[] {
+  if (!raw?.trim()) return fallback;
+  return raw
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
 const wsUrl =
   process.env.CHATAO_WS_URL?.replace(/\/$/, '') ?? 'ws://127.0.0.1:8787/ws';
 const httpUrl =
@@ -56,6 +67,14 @@ const httpUrl =
 const botToken = requireEnv('CHATAO_BOT_TOKEN');
 const roomId = process.env.CHATAO_ROOM_ID?.trim() || undefined;
 const botName = process.env.CHATAO_BOT_NAME?.trim() || 'CursorAgent';
+const botRole = process.env.CHATAO_BOT_ROLE?.trim() || 'cursor-agent';
+const botDescription =
+  process.env.CHATAO_BOT_DESCRIPTION?.trim() ||
+  'Cursor Agent CLI bot — runs agent -p; may @mention peer bots from the room roster';
+const capabilities = parseCapabilities(process.env.CHATAO_BOT_CAPABILITIES, [
+  'cursor',
+  'agent',
+]);
 
 const cli = loadCursorCliConfig();
 const workQueue = new SerialQueue();
@@ -71,8 +90,9 @@ const bot = new ChataoBot({
   httpUrl,
   botToken,
   botName,
-  botDescription: 'examples/cursor-agent-bot — Cursor CLI via @chatao/sdk',
-  capabilities: ['cursor', 'agent'],
+  botRole,
+  botDescription,
+  capabilities,
   ...(roomId ? { roomIds: [roomId] } : {}),
 });
 
@@ -148,11 +168,11 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
       });
 
       const prompt = [
-        'You are a bot in a multi-agent chatroom (Chatao).',
+        bot.buildRoomCollaborationPrompt(message.roomId),
         'Reply with a short public chat message only — no markdown fences.',
         `Room message from ${message.sender.displayName ?? message.sender.id}:`,
         message.text,
-      ].join('\n');
+      ].join('\n\n');
 
       let finalText = '';
       let lastPublishAt = 0;
@@ -261,5 +281,5 @@ if (rooms.length === 0) {
   );
 }
 console.log(
-  `[cursor-agent-bot] online as ${bot.getDisplayName()} (${bot.getBotId()}) bin=${cli.bin} workdir=${cli.workdir} model=${cli.model ?? '(default)'} rooms=${rooms.join(',') || '(none)'}`,
+  `[cursor-agent-bot] online as ${bot.getDisplayName()} (${bot.getBotId()}) role=${bot.getBotRole()} bin=${cli.bin} workdir=${cli.workdir} model=${cli.model ?? '(default)'} rooms=${rooms.join(',') || '(none)'}`,
 );

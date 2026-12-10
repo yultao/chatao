@@ -23,7 +23,7 @@ export interface AuthResponse {
 export interface BotListItem extends ActorRef {
   kind: 'bot';
   capabilities?: string[];
-  description?: string | null;
+  role?: string;
   createdAt?: string;
   createdBy?: string | null;
 }

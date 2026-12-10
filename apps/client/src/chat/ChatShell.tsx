@@ -28,10 +28,29 @@ function mergeMessages(existing: RoomMessage[], incoming: RoomMessage[]): RoomMe
   );
 }
 
+function mergeActor(prev: ActorRef | undefined, next: ActorRef): ActorRef {
+  if (!prev) return next;
+  const merged: ActorRef = { id: next.id, kind: next.kind };
+  const displayName = next.displayName ?? prev.displayName;
+  const avatarUrl = next.avatarUrl ?? prev.avatarUrl;
+  const role = next.role ?? prev.role;
+  const description = next.description ?? prev.description;
+  const capabilities =
+    next.capabilities && next.capabilities.length > 0
+      ? next.capabilities
+      : prev.capabilities;
+  if (displayName !== undefined) merged.displayName = displayName;
+  if (avatarUrl !== undefined) merged.avatarUrl = avatarUrl;
+  if (role !== undefined) merged.role = role;
+  if (description !== undefined) merged.description = description;
+  if (capabilities !== undefined) merged.capabilities = capabilities;
+  return merged;
+}
+
 function mergeMembers(existing: ActorRef[], incoming: ActorRef[]): ActorRef[] {
   const map = new Map<string, ActorRef>();
   for (const m of existing) map.set(m.id, m);
-  for (const m of incoming) map.set(m.id, m);
+  for (const m of incoming) map.set(m.id, mergeActor(map.get(m.id), m));
   return [...map.values()];
 }
 

@@ -137,6 +137,10 @@ function MemberRow({
   const name = member.displayName ?? member.id;
   const active = runtime && isActiveKind(runtime.kind);
   const showBadge = runtime && (active || runtime.kind === 'completed' || runtime.kind === 'failed');
+  const discoveryLine = [member.role, member.description]
+    .map((s) => s?.trim())
+    .filter(Boolean)
+    .join(' — ');
 
   return (
     <ListItem alignItems="flex-start" sx={{ py: 0.75 }}>
@@ -192,27 +196,39 @@ function MemberRow({
           </Stack>
         }
         secondary={
-          showBadge ? (
-            <Typography
-              component="span"
-              variant="caption"
-              sx={{
-                color: active ? 'primary.main' : 'text.secondary',
-                fontWeight: 600,
-              }}
-            >
-              {statusLabel(runtime.kind, Boolean(runtime.streamText))}
-              {runtime.streamText
-                ? ` · ${runtime.streamText.length > 48 ? `…${runtime.streamText.slice(-48)}` : runtime.streamText}`
-                : runtime.summary
-                  ? ` · ${runtime.summary}`
-                  : ''}
-            </Typography>
-          ) : (
-            <Typography component="span" variant="caption" color="text.secondary">
-              {presence === 'online' ? 'Online' : presence === 'away' ? 'Away' : 'Offline'}
-            </Typography>
-          )
+          <Stack spacing={0.25}>
+            {discoveryLine ? (
+              <Typography
+                component="span"
+                variant="caption"
+                color="text.secondary"
+                sx={{ display: 'block' }}
+              >
+                {discoveryLine.length > 96 ? `${discoveryLine.slice(0, 93)}…` : discoveryLine}
+              </Typography>
+            ) : null}
+            {showBadge ? (
+              <Typography
+                component="span"
+                variant="caption"
+                sx={{
+                  color: active ? 'primary.main' : 'text.secondary',
+                  fontWeight: 600,
+                }}
+              >
+                {statusLabel(runtime.kind, Boolean(runtime.streamText))}
+                {runtime.streamText
+                  ? ` · ${runtime.streamText.length > 48 ? `…${runtime.streamText.slice(-48)}` : runtime.streamText}`
+                  : runtime.summary
+                    ? ` · ${runtime.summary}`
+                    : ''}
+              </Typography>
+            ) : (
+              <Typography component="span" variant="caption" color="text.secondary">
+                {presence === 'online' ? 'Online' : presence === 'away' ? 'Away' : 'Offline'}
+              </Typography>
+            )}
+          </Stack>
         }
       />
     </ListItem>

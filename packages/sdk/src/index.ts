@@ -27,6 +27,20 @@ export {
 } from './http.js';
 
 export {
+  RoomContext,
+  mergeActorRef,
+  type RoomParticipant,
+} from './room-context.js';
+
+export {
+  DEFAULT_COLLABORATION_INSTRUCTION,
+  formatRoomRosterForPrompt,
+  buildCollaborationSystemPrompt,
+  type RosterFormatOptions,
+  type CollaborationPromptInput,
+} from './collaboration.js';
+
+export {
   MessageTypes,
   PROTOCOL_VERSION,
   ProtocolLimits,

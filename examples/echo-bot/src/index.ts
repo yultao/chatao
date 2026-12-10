@@ -7,6 +7,9 @@
  *   CHATAO_WS_URL     (optional, default ws://127.0.0.1:8787/ws)
  *   CHATAO_URL        (optional — HTTP origin; derived from WS URL if unset)
  *   CHATAO_BOT_NAME   (optional, default EchoSdk)
+ *   CHATAO_BOT_ROLE   (optional, default echo) — discovery duty label
+ *   CHATAO_BOT_DESCRIPTION (optional)
+ *   CHATAO_BOT_CAPABILITIES (optional, comma-separated)
  */
 import type { MessageNewPayload } from '@chatao/protocol';
 import { ChataoBot, shouldAutoAct } from '@chatao/sdk';
@@ -17,20 +20,34 @@ function requireEnv(name: string): string {
   return v;
 }
 
+function parseCapabilities(raw: string | undefined, fallback: string[]): string[] {
+  if (!raw?.trim()) return fallback;
+  return raw
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
 const wsUrl =
   process.env.CHATAO_WS_URL?.replace(/\/$/, '') ?? 'ws://127.0.0.1:8787/ws';
 const httpUrl = process.env.CHATAO_URL?.replace(/\/$/, '');
 const botToken = requireEnv('CHATAO_BOT_TOKEN');
 const roomId = process.env.CHATAO_ROOM_ID?.trim() || undefined;
 const botName = process.env.CHATAO_BOT_NAME?.trim() || 'EchoSdk';
+const botRole = process.env.CHATAO_BOT_ROLE?.trim() || 'echo';
+const botDescription =
+  process.env.CHATAO_BOT_DESCRIPTION?.trim() ||
+  'Echo — repeats @mentioned messages for protocol / discovery tests';
+const capabilities = parseCapabilities(process.env.CHATAO_BOT_CAPABILITIES, ['echo']);
 
 const bot = new ChataoBot({
   wsUrl,
   ...(httpUrl ? { httpUrl } : {}),
   botToken,
   botName,
-  botDescription: 'examples/echo-bot — @chatao/sdk reference',
-  capabilities: ['echo'],
+  botRole,
+  botDescription,
+  capabilities,
   ...(roomId ? { roomIds: [roomId] } : {}),
 });
 
@@ -100,5 +117,5 @@ if (rooms.length === 0) {
   );
 }
 console.log(
-  `[echo-bot] online as ${bot.getDisplayName()} (${bot.getBotId()}) rooms=${rooms.join(',') || '(none)'}`,
+  `[echo-bot] online as ${bot.getDisplayName()} (${bot.getBotId()}) role=${bot.getBotRole()} rooms=${rooms.join(',') || '(none)'}`,
 );

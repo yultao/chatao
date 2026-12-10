@@ -10,6 +10,7 @@ export interface BotRow {
   token_hash: string;
   token_prefix: string;
   avatar_url: string | null;
+  role: string | null;
   description: string | null;
   capabilities_json: string;
   created_by: string | null;
@@ -63,6 +64,18 @@ export function tokenToPublic(t: BotTokenRow): PublicBotToken {
 }
 
 /**
+ * Add discovery columns introduced after the initial bots table.
+ * Safe to call on every startup (SQLite ALTER is additive).
+ */
+export function migrateBotDiscoveryColumns(): void {
+  const cols = rows<{ name: string }>(getDb().prepare(`PRAGMA table_info(bots)`).all());
+  const names = new Set(cols.map((c) => c.name));
+  if (!names.has('role')) {
+    getDb().exec(`ALTER TABLE bots ADD COLUMN role TEXT`);
+  }
+}
+
+/**
  * Ensure every legacy bot that only has bots.token_hash gets a bot_tokens row.
  * Safe to call on every startup.
  */
@@ -96,6 +109,7 @@ export function createBot(input: {
   name: string;
   createdBy?: string;
   avatarUrl?: string;
+  role?: string;
   description?: string;
   capabilities?: string[];
   tokenLabel?: string;
@@ -108,15 +122,16 @@ export function createBot(input: {
 
   db.prepare(
     `INSERT INTO bots (
-       id, name, token_hash, token_prefix, avatar_url, description,
+       id, name, token_hash, token_prefix, avatar_url, role, description,
        capabilities_json, created_by, created_at, updated_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     id,
     input.name.trim(),
     minted.tokenHash,
     minted.tokenPrefix,
     input.avatarUrl ?? null,
+    input.role?.trim() || null,
     input.description ?? null,
     capabilitiesJson,
     input.createdBy ?? null,
@@ -230,6 +245,7 @@ export function updateBotProfile(
   input: {
     name: string;
     avatarUrl?: string;
+    role?: string;
     description?: string;
     capabilities?: string[];
   },
@@ -240,6 +256,7 @@ export function updateBotProfile(
       `UPDATE bots
        SET name = ?,
            avatar_url = COALESCE(?, avatar_url),
+           role = COALESCE(?, role),
            description = COALESCE(?, description),
            capabilities_json = COALESCE(?, capabilities_json),
            updated_at = ?
@@ -248,6 +265,7 @@ export function updateBotProfile(
     .run(
       input.name.trim(),
       input.avatarUrl ?? null,
+      input.role !== undefined ? input.role.trim() || null : null,
       input.description ?? null,
       input.capabilities ? JSON.stringify(input.capabilities) : null,
       now,
@@ -313,6 +331,10 @@ export function botToActor(bot: BotRow): ActorRef & { kind: 'bot' } {
     displayName: bot.name,
   };
   if (bot.avatar_url) actor.avatarUrl = bot.avatar_url;
+  if (bot.role) actor.role = bot.role;
+  if (bot.description) actor.description = bot.description;
+  const caps = botCapabilities(bot);
+  if (caps.length) actor.capabilities = caps;
   return actor;
 }
 

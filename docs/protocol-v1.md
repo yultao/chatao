@@ -75,8 +75,22 @@ Human clients use a separate auth path (e.g. HTTP session / cookie then WS upgra
 
 | Type | Direction | Purpose |
 | --- | --- | --- |
-| `bot.register` | Bot → Server | Register or update profile (name, avatar, capabilities). |
-| `bot.registered` | Server → Bot | Ack with canonical `ActorRef` (`kind: "bot"`). |
+| `bot.register` | Bot → Server | Register or update profile (name, avatar, role, description, capabilities). |
+| `bot.registered` | Server → Bot | Ack with canonical `ActorRef` (`kind: "bot"`) including discovery fields. |
+
+**`bot.register` payload**
+
+```json
+{
+  "name": "Echo",
+  "role": "echo",
+  "description": "Repeats mentioned messages for protocol tests",
+  "capabilities": ["echo"],
+  "avatarUrl": "optional"
+}
+```
+
+Discovery fields (`role`, `description`, `capabilities`) are stored on the bot profile and returned on room member lists / `room.joined`. After a successful register, the server also re-fans `presence.changed` into rooms the bot already belongs to so peers refresh their local roster.
 
 ### 3.3 Rooms
 
@@ -121,14 +135,16 @@ Accepted durable messages fan out as `message.new`. When `clientMessageId` was s
 
 These **must not** be written into Room Message history. UI may show them as ephemeral session chrome.
 
-### 3.6 Presence
+### 3.6 Presence (and discovery refresh)
 
 | Type | Direction | Purpose |
 | --- | --- | --- |
 | `presence.update` | Client\|Bot → Server | Declare `online` \| `offline` \| `away`. |
-| `presence.changed` | Server → Room | Member presence changed. |
+| `presence.changed` | Server → Room | Member presence changed; `actor` carries current discovery fields. |
 
 Connecting successfully SHOULD imply `online`. Clean disconnect or heartbeat timeout SHOULD flip to `offline`.
+
+**Agent discovery (MVP):** ChatAo stores and fans out participant capability fields only. Collaboration prompts and `@mention` decisions live in TaoBot / `@chatao/sdk`. Peers build a room roster from `room.joined.members`, HTTP member lists, and `presence.changed.actor` (including after `bot.register`). There is no directed mention routing and no `participant.updated` type in v1 — profile refresh reuses presence fan-out.
 
 ### 3.7 Heartbeat & errors
 
@@ -174,7 +190,22 @@ Helper: `shouldAutoAct()` in `@chatao/protocol` encodes the default auto-act pol
 
 ---
 
-## 5. Mentions
+## 5. ActorRef discovery fields
+
+`ActorRef` is the shared member / sender identity:
+
+| Field | Who | Purpose |
+| --- | --- | --- |
+| `id`, `kind`, `displayName`, `avatarUrl` | user \| bot | Identity / UI |
+| `role` | bot (optional) | Short duty label |
+| `description` | bot (optional) | What the bot can do (primary discovery text) |
+| `capabilities` | bot (optional) | Free-form tags |
+
+Humans typically omit discovery fields. Bots set them via `bot.register`.
+
+---
+
+## 6. Mentions
 
 Mentions are **structured**, not string-only:
 
@@ -194,7 +225,7 @@ Mentions are **structured**, not string-only:
 
 ---
 
-## 6. Who receives vs who auto-acts
+## 7. Who receives vs who auto-acts
 
 ```
 Human sends message with mentions: [Claude]
@@ -216,7 +247,7 @@ Acceptance scene target: Room "Architecture Review" — Human @Claude → Claude
 
 ---
 
-## 7. Anti-noise rules
+## 8. Anti-noise rules
 
 | Rule | Default |
 | --- | --- |
@@ -229,7 +260,7 @@ Depth counting: root human (or non-auto) message = depth `0`. Each bot reply tha
 
 ---
 
-## 8. Room Message history vs Runtime Event stream
+## 9. Room Message history vs Runtime Event stream
 
 | | Room Message history | Runtime Event stream |
 | --- | --- | --- |
@@ -243,7 +274,7 @@ Bots SHOULD emit progress on the event stream and only post final (or meaningful
 
 ---
 
-## 9. Heartbeat & reconnect
+## 10. Heartbeat & reconnect
 
 1. After `bot.connected`, either side may send `heartbeat` periodically (~25s).
 2. If the server sees no frames for ~60s, it MAY close the socket and mark presence `offline`.
@@ -253,7 +284,7 @@ Bots SHOULD emit progress on the event stream and only post final (or meaningful
 
 ---
 
-## 10. Soft limits (v1 defaults)
+## 11. Soft limits (v1 defaults)
 
 | Limit | Value |
 | --- | --- |
@@ -269,7 +300,7 @@ Exported as `ProtocolLimits` in `@chatao/protocol`.
 
 ---
 
-## 11. Package layout
+## 12. Package layout
 
 ```
 packages/protocol/
@@ -300,15 +331,17 @@ chatao/
 
 ---
 
-## 12. Out of scope for Protocol v1
+## 13. Out of scope for Protocol v1
 
 - Full Server, Taobot, Claude adapters, or client UI behavior
 - DMs, file upload, multi-tenant ACL, bot marketplace
 - Binary WS frames, protobuf, or compression profiles
 - Guaranteed at-least-once event stream persistence
+- Server-side mention routing (`message.mentioned`) or collaborator selection
+- Full Role vs Agent vs Participant IAM (room-scoped display identity beyond bot profile)
 
 ---
 
-## 13. Open design questions
+## 14. Open design questions
 
 See the PR description / Project notes for items still open with the user (human WS auth shape, event subscriber ACL, exact in-flight busy UX, resume membership).

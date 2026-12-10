@@ -351,6 +351,7 @@ export class TaobotClient {
     this.send(
       makeEnvelope(MessageTypes.BotRegister, {
         name: this.config.botName,
+        role: this.config.botDuty,
         description: this.config.botDescription,
         capabilities: this.config.capabilities,
       }),

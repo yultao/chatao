@@ -2,11 +2,12 @@ import { createServer } from 'node:http';
 import { config } from './config.js';
 import { closeDb, initDb } from './db/index.js';
 import { createApp } from './http/app.js';
-import { migrateLegacyBotTokens } from './repos/bots.js';
+import { migrateBotDiscoveryColumns, migrateLegacyBotTokens } from './repos/bots.js';
 import { hub } from './ws/hub.js';
 import { attachWebSocketServer } from './ws/server.js';
 
 initDb();
+migrateBotDiscoveryColumns();
 migrateLegacyBotTokens();
 
 const app = createApp();

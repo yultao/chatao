@@ -75,10 +75,11 @@ Bot HTTP: `Authorization: Bearer chtb_…`.
 
 - Endpoint: `ws://host:8787/ws`
 - **Humans:** authenticate via session cookie / `?token=` / Bearer on the upgrade — **no `user.connect` frame** (Protocol v1).
-- **Bots:** connect without a user session; first frame must be `bot.connect` with bot token → `bot.connected`. Profile updates use separate `bot.register` → `bot.registered`.
+- **Bots:** connect without a user session; first frame must be `bot.connect` with bot token → `bot.connected`. Profile updates use separate `bot.register` → `bot.registered` (name, role, description, capabilities).
 - Soft reconnect: room subscriptions are **not** restored; re-`room.join` after reconnect.
 - `message.new` / `event.new`: delivered to **all current room subscribers** who have `room.join`'d (MVP).
 - Busy bot: `event.publish` while another task is in-flight returns `error` with code `in_flight_limit`.
+- **Agent discovery:** bot profile fields are stored on the bot row and returned on `room.joined.members` / HTTP member lists. After `bot.register`, the server re-broadcasts `presence.changed` (with the updated `ActorRef`) into rooms the bot belongs to so peers refresh their roster. No directed mention routing.
 
 ## Models
 

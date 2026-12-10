@@ -129,7 +129,7 @@ export function BotPanel({ open, onClose, activeRoomId }: Props) {
           {
             ...res.bot,
             capabilities: res.capabilities,
-            description: description.trim() || null,
+            ...(description.trim() ? { description: description.trim() } : {}),
           },
           ...prev,
         ]);
@@ -194,7 +194,7 @@ export function BotPanel({ open, onClose, activeRoomId }: Props) {
             ? {
                 ...b,
                 ...res.bot,
-                description: res.description,
+                ...(res.description ? { description: res.description } : {}),
                 capabilities: res.capabilities,
               }
             : b,

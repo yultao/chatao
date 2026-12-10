@@ -64,6 +64,17 @@ DELETE /api/rooms/:roomId               # cascades members/messages/bot_sessions
 
 Receiving `message.new` ≠ acting. Use `shouldAutoAct({ botId, sender, mentions, collaborationDepth })` before work. Publish thinking on `event.publish`; put the public reply in `message.send`.
 
+## 4b. Agent discovery & collaboration prompts
+
+ChatAo stores/broadcasts participant capability fields only. Collaboration strategy lives in the SDK / TaoBot:
+
+- Configure `botRole` / `botDescription` / `capabilities` on `ChataoBot` (env: `CHATAO_BOT_ROLE`, `CHATAO_BOT_DESCRIPTION`, `CHATAO_BOT_CAPABILITIES`).
+- On `bot.register`, the server persists those fields; peers see them on `room.joined.members`, HTTP member lists, and `presence.changed.actor` (profile refresh reuses presence fan-out).
+- `bot.roomContext` / `getRoomBots(roomId)` keep a local Room Context.
+- AI bots: `buildRoomCollaborationPrompt(roomId)` (or `formatRoomRosterForPrompt` + `DEFAULT_COLLABORATION_INSTRUCTION`) injects the roster and instructs the model to `@mention` fitting peers without inventing bots.
+
+TaoBot: `CHATAO_BOT_ROLE` still selects the handler (`echo|relay|agentao|claude`); discovery duty defaults to that value, override with `CHATAO_BOT_DUTY`.
+
 ## 5. Room permissions
 
 - Invite (`POST /api/rooms/:id/bots`) or `room.join` creates durable membership.

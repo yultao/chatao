@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS bots (
   token_hash TEXT NOT NULL,
   token_prefix TEXT NOT NULL,
   avatar_url TEXT,
+  role TEXT,
   description TEXT,
   capabilities_json TEXT NOT NULL DEFAULT '[]',
   created_by TEXT REFERENCES users(id),

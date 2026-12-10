@@ -35,13 +35,18 @@ export interface BotConnectedPayload {
 export interface BotRegisterPayload {
   name: string;
   avatarUrl?: string;
+  /** Short duty label announced for agent discovery. */
+  role?: string;
+  /** What this bot can do — important for peer discovery / LLM rosters. */
+  description?: string;
   /** Free-form capability tags (e.g. "echo", "code", "claude"). */
   capabilities?: string[];
-  description?: string;
 }
 
 export interface BotRegisteredPayload {
   bot: ActorRef & { kind: 'bot' };
+  role?: string;
+  description?: string;
   capabilities?: string[];
 }
 
@@ -72,6 +77,10 @@ export interface RoomMessage {
 
 export interface RoomJoinedPayload {
   roomId: string;
+  /**
+   * Durable members. Bot entries include discovery fields from the bot profile
+   * (`role`, `description`, `capabilities`) when registered.
+   */
   members?: ActorRef[];
   history?: RoomMessage[];
 }
@@ -143,6 +152,12 @@ export interface PresenceUpdatePayload {
   roomId?: string;
 }
 
+/**
+ * Presence fan-out. Also the MVP vehicle for participant profile refresh:
+ * after `bot.register`, the server re-broadcasts `presence.changed` to rooms
+ * the bot belongs to so peers can refresh `role` / `description` / `capabilities`
+ * on the local room roster (no separate `participant.updated` in v1).
+ */
 export interface PresenceChangedPayload {
   actor: ActorRef;
   status: PresenceStatus;

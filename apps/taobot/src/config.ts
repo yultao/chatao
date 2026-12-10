@@ -8,7 +8,9 @@
  *   CHATAO_ROOM_ID    — also join/ensure this room (memberships auto-joined via GET /api/bots/me/rooms)
  *   CHATAO_URL / CHATAO_WS_URL
  *   CHATAO_BOT_NAME, CHATAO_BOT_DESCRIPTION, CHATAO_BOT_CAPABILITIES
- *   CHATAO_BOT_ROLE=echo|relay|agentao|claude — which handler to attach (default echo)
+ *   CHATAO_BOT_ROLE=echo|relay|agentao|claude — which handler to attach (default echo);
+ *     also announced as the discovery duty `role` unless CHATAO_BOT_DUTY overrides it
+ *   CHATAO_BOT_DUTY — optional discovery duty label (Agent Discovery); defaults to handler role
  *   CHATAO_PEER_BOT_ID / CHATAO_PEER_BOT_NAME — Relay → Echo peer
  *   ECHO_TEXT_MENTION=1 — Phase 2 smoke: also reply when text contains @BotName
  *
@@ -27,6 +29,11 @@ export interface TaobotConfig {
   wsUrl: string;
   botToken: string;
   botName: string;
+  /**
+   * Discovery duty label announced on bot.register (`ActorRef.role`).
+   * Defaults to the handler role string; override with CHATAO_BOT_DUTY.
+   */
+  botDuty: string;
   botDescription: string;
   capabilities: string[];
   /**
@@ -136,6 +143,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): TaobotConfig {
     wsUrl,
     botToken,
     botName: env.CHATAO_BOT_NAME?.trim() || defaultName,
+    botDuty: env.CHATAO_BOT_DUTY?.trim() || role,
     botDescription: env.CHATAO_BOT_DESCRIPTION?.trim() || defaultDescription,
     capabilities: parseCapabilities(env.CHATAO_BOT_CAPABILITIES ?? defaultCaps),
     roomIds: parseRoomIds(env.CHATAO_ROOM_ID ?? env.CHATAO_ROOM_IDS),

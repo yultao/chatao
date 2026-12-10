@@ -11,6 +11,9 @@
  *   CHATAO_WS_URL     (optional, default ws://127.0.0.1:8787/ws)
  *   CHATAO_URL        (optional — HTTP origin; derived from WS URL if unset)
  *   CHATAO_BOT_NAME   (optional, default ClaudeCode)
+ *   CHATAO_BOT_ROLE   (optional, default claude-code)
+ *   CHATAO_BOT_DESCRIPTION (optional)
+ *   CHATAO_BOT_CAPABILITIES (optional, comma-separated)
  *   CLAUDE_BIN / CLAUDE_CODE_BIN, CLAUDE_WORKDIR, CLAUDE_STREAM=1,
  *   CLAUDE_TIMEOUT_MS, CLAUDE_ALLOWED_TOOLS, CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS,
  *   CLAUDE_MOCK=1, ANTHROPIC_* — see ./cli.ts and README
@@ -30,12 +33,28 @@ function requireEnv(name: string): string {
   return v;
 }
 
+function parseCapabilities(raw: string | undefined, fallback: string[]): string[] {
+  if (!raw?.trim()) return fallback;
+  return raw
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
 const wsUrl =
   process.env.CHATAO_WS_URL?.replace(/\/$/, '') ?? 'ws://127.0.0.1:8787/ws';
 const httpUrl = process.env.CHATAO_URL?.replace(/\/$/, '');
 const botToken = requireEnv('CHATAO_BOT_TOKEN');
 const roomId = process.env.CHATAO_ROOM_ID?.trim() || undefined;
 const botName = process.env.CHATAO_BOT_NAME?.trim() || 'ClaudeCode';
+const botRole = process.env.CHATAO_BOT_ROLE?.trim() || 'claude-code';
+const botDescription =
+  process.env.CHATAO_BOT_DESCRIPTION?.trim() ||
+  'Claude Code CLI bot — runs local claude -p; may @mention peer bots from the room roster';
+const capabilities = parseCapabilities(process.env.CHATAO_BOT_CAPABILITIES, [
+  'claude-code',
+  'cli',
+]);
 
 const runner = createClaudeRunner();
 
@@ -44,8 +63,9 @@ const bot = new ChataoBot({
   ...(httpUrl ? { httpUrl } : {}),
   botToken,
   botName,
-  botDescription: 'examples/claude-code-bot — Claude Code CLI via @chatao/sdk',
-  capabilities: ['claude-code', 'cli'],
+  botRole,
+  botDescription,
+  capabilities,
   ...(roomId ? { roomIds: [roomId] } : {}),
 });
 
@@ -131,8 +151,11 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     let lastPublishAt = 0;
     let lastPublishedLen = 0;
 
+    const collab = bot.buildRoomCollaborationPrompt(message.roomId);
+    const prompt = `${collab}\n\nUser message:\n${message.text}`;
+
     for await (const chunk of runner.run({
-      prompt: message.text,
+      prompt,
       ...(priorSession ? { resumeSessionId: priorSession } : {}),
     })) {
       if (chunk.sessionId) sessionId = chunk.sessionId;
@@ -240,5 +263,5 @@ if (rooms.length === 0) {
   );
 }
 console.log(
-  `[claude-code-bot] online as ${bot.getDisplayName()} (${bot.getBotId()}) mode=${runner.mode} stream=${runner.stream} bin=${runner.bin} workdir=${runner.workdir} rooms=${rooms.join(',') || '(none)'}`,
+  `[claude-code-bot] online as ${bot.getDisplayName()} (${bot.getBotId()}) role=${bot.getBotRole()} mode=${runner.mode} stream=${runner.stream} bin=${runner.bin} workdir=${runner.workdir} rooms=${rooms.join(',') || '(none)'}`,
 );

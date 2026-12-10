@@ -9,13 +9,20 @@ import {
   type EventPublishPayload,
   type MessageNewPayload,
   type MessageSendPayload,
+  type PresenceChangedPayload,
   type RoomJoinedPayload,
+  type RoomLeftPayload,
   type RoomMessage,
 } from '@chatao/protocol';
 import { randomUUID } from 'node:crypto';
 import WebSocket from 'ws';
+import {
+  buildCollaborationSystemPrompt,
+  type CollaborationPromptInput,
+} from './collaboration.js';
 import { makeEnvelope, parseEnvelope } from './envelope.js';
 import { httpUrlFromWsUrl, listBotRooms } from './http.js';
+import { RoomContext, type RoomParticipant } from './room-context.js';
 
 export type MessageHandler = (
   envelope: Envelope,
@@ -26,6 +33,8 @@ export interface ChataoBotEvents {
   connected: (info: BotConnectedPayload) => void;
   registered: (info: BotRegisteredPayload) => void;
   roomJoined: (info: RoomJoinedPayload) => void;
+  presenceChanged: (info: PresenceChangedPayload) => void;
+  roomLeft: (info: RoomLeftPayload) => void;
   messageNew: MessageHandler;
   error: (payload: ErrorPayload, envelope: Envelope) => void;
   disconnected: (code: number, reason: string) => void;
@@ -44,6 +53,8 @@ export interface ChataoBotConfig {
   botToken: string;
   /** Display name sent on bot.register. */
   botName: string;
+  /** Short duty label announced for agent discovery (`CHATAO_BOT_ROLE`). */
+  botRole?: string;
   botDescription?: string;
   capabilities?: string[];
   /**
@@ -82,6 +93,7 @@ export class ChataoBot {
       | 'httpUrl'
       | 'botToken'
       | 'botName'
+      | 'botRole'
       | 'botDescription'
       | 'capabilities'
       | 'autoJoinMemberships'
@@ -90,6 +102,9 @@ export class ChataoBot {
       | 'sendAckTimeoutMs'
     >
   > & { roomIds: string[] };
+
+  /** Local room rosters (discovery). Updated from room.joined / presence.changed. */
+  readonly roomContext = new RoomContext();
 
   private socket: WebSocket | null = null;
   private botId: string | null = null;
@@ -129,6 +144,7 @@ export class ChataoBot {
       httpUrl: config.httpUrl ?? httpUrlFromWsUrl(config.wsUrl),
       botToken: config.botToken,
       botName: config.botName,
+      botRole: config.botRole ?? '',
       botDescription: config.botDescription ?? '',
       capabilities: config.capabilities ?? [],
       roomIds: config.roomIds ?? [],
@@ -179,6 +195,43 @@ export class ChataoBot {
 
   getDisplayName(): string {
     return this.displayName;
+  }
+
+  getBotRole(): string {
+    return this.config.botRole;
+  }
+
+  /** Snapshot of known participants for a room (local Room Context). */
+  getRoomMembers(roomId: string): RoomParticipant[] {
+    return this.roomContext.getMembers(roomId);
+  }
+
+  getRoomBots(roomId: string): RoomParticipant[] {
+    return this.roomContext.getBots(roomId);
+  }
+
+  /**
+   * Collaboration system prompt for the given room (roster + default instruction).
+   * AI examples should pass this (or a customized variant) into their model.
+   */
+  buildRoomCollaborationPrompt(
+    roomId: string,
+    opts?: Omit<CollaborationPromptInput, 'members' | 'rosterOptions'> & {
+      includeHumans?: boolean;
+      includeSelf?: boolean;
+    },
+  ): string {
+    const excludeActorId =
+      opts?.includeSelf || !this.botId ? undefined : this.botId;
+    return buildCollaborationSystemPrompt({
+      members: this.roomContext.getMembers(roomId),
+      ...(opts?.instruction !== undefined ? { instruction: opts.instruction } : {}),
+      ...(opts?.extra !== undefined ? { extra: opts.extra } : {}),
+      rosterOptions: {
+        includeHumans: opts?.includeHumans === true,
+        ...(excludeActorId ? { excludeActorId } : {}),
+      },
+    });
   }
 
   /** Start connecting (and keep reconnecting until stop()). */
@@ -436,6 +489,9 @@ export class ChataoBot {
 
       case MessageTypes.RoomJoined: {
         const payload = envelope.payload as RoomJoinedPayload;
+        if (payload.members) {
+          this.roomContext.setMembers(payload.roomId, payload.members);
+        }
         this.log(
           `room.joined roomId=${payload.roomId} members=${payload.members?.length ?? 0} history=${payload.history?.length ?? 0}`,
         );
@@ -450,6 +506,9 @@ export class ChataoBot {
 
       case MessageTypes.MessageNew: {
         const payload = envelope.payload as MessageNewPayload;
+        if (payload.message?.sender) {
+          this.roomContext.upsertParticipant(payload.message.roomId, payload.message.sender);
+        }
         const clientMessageId = payload.message.clientMessageId;
         if (clientMessageId && this.ackWaiters.has(clientMessageId)) {
           const waiters = this.ackWaiters.get(clientMessageId) ?? [];
@@ -491,10 +550,32 @@ export class ChataoBot {
         return;
       }
 
-      case MessageTypes.PresenceChanged:
-      case MessageTypes.EventNew:
-      case MessageTypes.RoomLeft:
+      case MessageTypes.PresenceChanged: {
+        const payload = envelope.payload as PresenceChangedPayload;
+        const roomId = payload.roomId ?? envelope.roomId;
+        if (roomId && payload.actor) {
+          if (payload.status === 'offline') {
+            this.roomContext.upsertParticipant(roomId, payload.actor, 'offline');
+          } else {
+            this.roomContext.upsertParticipant(roomId, payload.actor, payload.status);
+          }
+        }
+        this.emit('presenceChanged', payload);
         return;
+      }
+
+      case MessageTypes.EventNew:
+        return;
+
+      case MessageTypes.RoomLeft: {
+        const payload = envelope.payload as RoomLeftPayload;
+        // Only clear local roster when *we* left; peer leaves arrive as presence.offline.
+        if (envelope.senderId && this.botId && envelope.senderId === this.botId) {
+          this.roomContext.clearRoom(payload.roomId);
+        }
+        this.emit('roomLeft', payload);
+        return;
+      }
 
       default:
         this.log(`Unhandled type=${envelope.type}`);
@@ -505,6 +586,7 @@ export class ChataoBot {
     this.send(
       makeEnvelope(MessageTypes.BotRegister, {
         name: this.config.botName,
+        ...(this.config.botRole ? { role: this.config.botRole } : {}),
         description: this.config.botDescription,
         capabilities: this.config.capabilities,
       }),

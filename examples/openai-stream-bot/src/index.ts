@@ -11,6 +11,9 @@
  *   CHATAO_WS_URL     (optional, default ws://127.0.0.1:8787/ws)
  *   CHATAO_URL        (optional — HTTP origin; derived from WS URL if unset)
  *   CHATAO_BOT_NAME   (optional, default OpenAiStream)
+ *   CHATAO_BOT_ROLE   (optional, default openai-stream)
+ *   CHATAO_BOT_DESCRIPTION (optional)
+ *   CHATAO_BOT_CAPABILITIES (optional, comma-separated)
  *   OPENAI_API_KEY    (live OpenAI; absent → mock stream)
  *   OPENAI_BASE_URL   (optional OpenAI-compatible base)
  *   OPENAI_MODEL      (optional, default gpt-4o-mini)
@@ -26,12 +29,28 @@ function requireEnv(name: string): string {
   return v;
 }
 
+function parseCapabilities(raw: string | undefined, fallback: string[]): string[] {
+  if (!raw?.trim()) return fallback;
+  return raw
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
 const wsUrl =
   process.env.CHATAO_WS_URL?.replace(/\/$/, '') ?? 'ws://127.0.0.1:8787/ws';
 const httpUrl = process.env.CHATAO_URL?.replace(/\/$/, '');
 const botToken = requireEnv('CHATAO_BOT_TOKEN');
 const roomId = process.env.CHATAO_ROOM_ID?.trim() || undefined;
 const botName = process.env.CHATAO_BOT_NAME?.trim() || 'OpenAiStream';
+const botRole = process.env.CHATAO_BOT_ROLE?.trim() || 'openai-stream';
+const botDescription =
+  process.env.CHATAO_BOT_DESCRIPTION?.trim() ||
+  'OpenAI streaming bot — answers with Chat Completions; may @mention peer bots from the room roster';
+const capabilities = parseCapabilities(process.env.CHATAO_BOT_CAPABILITIES, [
+  'openai',
+  'stream',
+]);
 
 const { stream: completionStream, mode, model } = createOpenAiStreamer();
 
@@ -40,8 +59,9 @@ const bot = new ChataoBot({
   ...(httpUrl ? { httpUrl } : {}),
   botToken,
   botName,
-  botDescription: 'examples/openai-stream-bot — streaming OpenAI via @chatao/sdk',
-  capabilities: ['openai', 'stream'],
+  botRole,
+  botDescription,
+  capabilities,
   ...(roomId ? { roomIds: [roomId] } : {}),
 });
 
@@ -79,7 +99,12 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     let lastPublishAt = 0;
     let lastPublishedLen = 0;
 
-    for await (const chunk of completionStream({ userText: message.text })) {
+    const systemPrompt = bot.buildRoomCollaborationPrompt(message.roomId);
+
+    for await (const chunk of completionStream({
+      userText: message.text,
+      systemPrompt,
+    })) {
       finalText = chunk.text;
       if (chunk.done) break;
 
@@ -157,5 +182,5 @@ if (rooms.length === 0) {
   );
 }
 console.log(
-  `[openai-stream-bot] online as ${bot.getDisplayName()} (${bot.getBotId()}) mode=${mode} model=${model} rooms=${rooms.join(',') || '(none)'}`,
+  `[openai-stream-bot] online as ${bot.getDisplayName()} (${bot.getBotId()}) role=${bot.getBotRole()} mode=${mode} model=${model} rooms=${rooms.join(',') || '(none)'}`,
 );

@@ -30,6 +30,7 @@ import {
   addRoomMember,
   getRoomById,
   isRoomMember,
+  listRoomsForActor,
   membersToActors,
   removeRoomMember,
 } from '../repos/rooms.js';
@@ -247,17 +248,23 @@ function handleBotRegister(state: ConnectionState, envelope: ProtocolMessage): v
   const updated = updateBotProfile(state.actor.id, {
     name: payload.name,
     ...(payload.avatarUrl !== undefined ? { avatarUrl: payload.avatarUrl } : {}),
+    ...(payload.role !== undefined ? { role: payload.role } : {}),
     ...(payload.description !== undefined ? { description: payload.description } : {}),
     ...(payload.capabilities !== undefined ? { capabilities: payload.capabilities } : {}),
   });
 
-  state.actor = botToActor(updated);
+  const actor = botToActor(updated);
+  state.actor = actor;
   const registeredPayload: {
     bot: ActorRef & { kind: 'bot' };
+    role?: string;
+    description?: string;
     capabilities?: string[];
   } = {
-    bot: botToActor(updated),
+    bot: actor,
   };
+  if (updated.role) registeredPayload.role = updated.role;
+  if (updated.description) registeredPayload.description = updated.description;
   const caps = botCapabilities(updated);
   if (caps.length) registeredPayload.capabilities = caps;
 
@@ -265,6 +272,12 @@ function handleBotRegister(state: ConnectionState, envelope: ProtocolMessage): v
     state.id,
     makeEnvelope(MessageTypes.BotRegistered, registeredPayload),
   );
+
+  // Discovery refresh: fan presence.changed with updated ActorRef into rooms
+  // this bot already belongs to so peers rebuild their local roster.
+  for (const room of listRoomsForActor(state.actor.id)) {
+    hub.broadcastPresence(room.id, actor, 'online');
+  }
 }
 
 function handleRoomJoin(state: ConnectionState, envelope: ProtocolMessage): void {
