@@ -2,6 +2,7 @@ import {
   MessageTypes,
   PROTOCOL_VERSION,
   ProtocolLimits,
+  mentionsFromMessage,
   type BotConnectedPayload,
   type BotRegisteredPayload,
   type Envelope,
@@ -314,11 +315,15 @@ export class ChataoBot {
       throw new Error('Not connected');
     }
     const clientMessageId = input.clientMessageId ?? randomUUID();
+    const mentions = mentionsFromMessage({
+      text: input.text,
+      mentions: input.mentions,
+    });
     const payload: MessageSendPayload = {
       roomId: input.roomId,
       text: input.text,
       clientMessageId,
-      ...(input.mentions ? { mentions: input.mentions } : {}),
+      ...(mentions.length ? { mentions } : {}),
       ...(input.replyToMessageId ? { replyToMessageId: input.replyToMessageId } : {}),
     };
     const envelope = makeEnvelope(MessageTypes.MessageSend, payload, {
@@ -342,11 +347,15 @@ export class ChataoBot {
       return Promise.reject(new Error('Not connected'));
     }
     const clientMessageId = input.clientMessageId ?? randomUUID();
+    const mentions = mentionsFromMessage({
+      text: input.text,
+      mentions: input.mentions,
+    });
     const payload: MessageSendPayload = {
       roomId: input.roomId,
       text: input.text,
       clientMessageId,
-      ...(input.mentions ? { mentions: input.mentions } : {}),
+      ...(mentions.length ? { mentions } : {}),
       ...(input.replyToMessageId ? { replyToMessageId: input.replyToMessageId } : {}),
     };
     const envelope = makeEnvelope(MessageTypes.MessageSend, payload, {

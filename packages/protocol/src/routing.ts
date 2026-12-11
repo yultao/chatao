@@ -1,6 +1,6 @@
 import type { ActorRef } from './actors.js';
 import type { MessageMention } from './mentions.js';
-import { mentionedBotIds } from './mentions.js';
+import { mentionedBotIds, mentionsFromMessage } from './mentions.js';
 import { ProtocolLimits } from './envelope.js';
 
 /**
@@ -49,6 +49,12 @@ export interface ShouldAutoActInput {
   /** Sender of the durable room message. */
   sender: ActorRef;
   mentions?: readonly MessageMention[];
+  /**
+   * Durable message text. When present, id/kind-annotated @mentions like
+   * `@Developer (id=bot_seed_developer kind=bot)` are merged into `mentions`
+   * so peer-bot handoffs still wake the target under open/always anti-cascade.
+   */
+  text?: string;
   /**
    * Bot profile mode (default `mention`).
    * Alias of historical `autoAct` field name — prefer `botAutoAct`.
@@ -141,10 +147,15 @@ function mergeAutoActContext(input: ShouldAutoActInput): AutoActContext | undefi
  *
  * Anti-cascade: `open` / bot `always` means reply to **humans** without `@`.
  * Peer bot messages never take the `always` shortcut — they still need a
- * structured @mention or continuity (reply-to / active interlocutor).
+ * structured @mention (including id/kind-annotated text) or continuity
+ * (reply-to / active interlocutor).
  */
 export function shouldAutoAct(input: ShouldAutoActInput): AutoActDecision {
-  const { botId, sender, mentions } = input;
+  const { botId, sender } = input;
+  const mentions = mentionsFromMessage({
+    ...(input.text !== undefined ? { text: input.text } : {}),
+    ...(input.mentions !== undefined ? { mentions: input.mentions } : {}),
+  });
   const depth = input.collaborationDepth ?? 0;
   const botAutoAct: AutoActMode = input.botAutoAct ?? input.autoAct ?? 'mention';
   const roomPolicy: RoomAutoActPolicy =

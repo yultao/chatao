@@ -3,6 +3,7 @@ import {
   PROTOCOL_VERSION,
   ProtocolLimits,
   messageIdempotencyKey,
+  mentionsFromMessage,
   type ActorRef,
   type BotConnectPayload,
   type BotRegisterPayload,
@@ -424,12 +425,18 @@ function handleMessageSend(state: ConnectionState, envelope: ProtocolMessage): v
   // Prefer client correlation; fall back to envelope id so chains stay linkable.
   const correlationId = envelope.correlationId ?? envelope.id;
 
+  // Recover id/kind-annotated @mentions from text (LLM handoffs) into structured mentions.
+  const mentions = mentionsFromMessage({
+    text: payload.text,
+    mentions: payload.mentions,
+  });
+
   // Soft warning before persist when this bot hop would leave @bots unable to auto-act.
   if (state.kind === 'bot') {
     const check = collaboration.wouldExceedChainForMentions({
       correlationId,
       sender: state.actor,
-      ...(payload.mentions ? { mentions: payload.mentions } : {}),
+      ...(mentions.length ? { mentions } : {}),
     });
     if (check.exceed) {
       hub.sendError(
@@ -454,7 +461,7 @@ function handleMessageSend(state: ConnectionState, envelope: ProtocolMessage): v
       roomId,
       sender: state.actor,
       text: payload.text,
-      ...(payload.mentions ? { mentions: payload.mentions } : {}),
+      ...(mentions.length ? { mentions } : {}),
       ...(payload.replyToMessageId ? { replyToMessageId: payload.replyToMessageId } : {}),
       correlationId,
       clientMessageId: idempotencyKey,

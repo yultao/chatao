@@ -94,6 +94,7 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
   const decision = shouldAutoAct({
     botId,
     sender: message.sender,
+    text: message.text,
     ...(message.mentions ? { mentions: message.mentions } : {}),
     ...(collaborationDepth !== undefined ? { collaborationDepth } : {}),
     botAutoAct,

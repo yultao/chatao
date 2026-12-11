@@ -2,6 +2,7 @@ import {
   MessageTypes,
   PROTOCOL_VERSION,
   ProtocolLimits,
+  mentionsFromMessage,
   type BotConnectedPayload,
   type BotRegisteredPayload,
   type Envelope,
@@ -177,10 +178,14 @@ export class TaobotClient {
     if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
       throw new Error('Not connected');
     }
+    const mentions = mentionsFromMessage({
+      text: input.text,
+      mentions: input.mentions,
+    });
     const payload: MessageSendPayload = {
       roomId: input.roomId,
       text: input.text,
-      ...(input.mentions ? { mentions: input.mentions } : {}),
+      ...(mentions.length ? { mentions } : {}),
       ...(input.replyToMessageId ? { replyToMessageId: input.replyToMessageId } : {}),
       ...(input.clientMessageId ? { clientMessageId: input.clientMessageId } : {}),
     };

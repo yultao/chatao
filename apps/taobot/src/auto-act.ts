@@ -40,6 +40,7 @@ export function decideAutoAct(opts: {
   const decision = shouldAutoAct({
     botId,
     sender: message.sender,
+    text: message.text,
     ...(message.mentions ? { mentions: message.mentions } : {}),
     collaborationDepth: opts.collaborationDepth ?? 0,
     hasInFlightTaskInRoom: opts.hasInFlightTaskInRoom,
@@ -76,6 +77,7 @@ export function autoActInputFromPayload(
   return {
     botId,
     sender: payload.message.sender,
+    text: payload.message.text,
     ...(payload.message.mentions ? { mentions: payload.message.mentions } : {}),
     ...(payload.collaborationDepth !== undefined
       ? { collaborationDepth: payload.collaborationDepth }

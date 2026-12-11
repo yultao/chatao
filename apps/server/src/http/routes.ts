@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   MessageTypes,
+  mentionsFromMessage,
   parseRoomAutoActPolicy,
   ProtocolLimits,
   type RoomAutoActPolicy,
@@ -468,11 +469,15 @@ export function buildApiRouter(): Router {
 
     try {
       const sender = userToActor(req.user!);
+      const resolvedMentions = mentionsFromMessage({
+        text,
+        mentions: Array.isArray(mentions) ? mentions : undefined,
+      });
       const message = insertMessage({
         roomId,
         sender,
         text,
-        ...(Array.isArray(mentions) ? { mentions } : {}),
+        ...(resolvedMentions.length ? { mentions: resolvedMentions } : {}),
         ...(typeof replyToMessageId === 'string' ? { replyToMessageId } : {}),
         ...(typeof clientMessageId === 'string' ? { clientMessageId } : {}),
         ...(typeof correlationId === 'string' ? { correlationId } : {}),

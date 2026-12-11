@@ -53,7 +53,26 @@ export function buildMentions(
     mentions.push(m);
   };
 
-  // 1) Autocomplete-selected ids: keep only if `@label` still appears in text.
+  // 1) Id/kind-annotated @mentions from LLM/bot handoffs:
+  //    `@Developer (id=bot_seed_developer kind=bot)`
+  {
+    const annotatedRe =
+      /@([^\s(@]+)\s*\(\s*id=([^\s)]+)\s+kind=(bot|user|room)\s*\)/gi;
+    let match: RegExpExecArray | null;
+    while ((match = annotatedRe.exec(text)) !== null) {
+      const displayName = match[1]!;
+      const id = match[2]!;
+      const kind = match[3]!.toLowerCase() as MessageMention['kind'];
+      pushMention({
+        id,
+        kind,
+        displayName,
+        range: { start: match.index, end: match.index + match[0].length },
+      });
+    }
+  }
+
+  // 2) Autocomplete-selected ids: keep only if `@label` still appears in text.
   if (selectedById?.size) {
     for (const sel of selectedById.values()) {
       const label = sel.displayName ?? members.find((m) => m.id === sel.id)?.displayName ?? sel.id;
@@ -64,7 +83,9 @@ export function buildMentions(
         if (idx === -1) break;
         const after = idx + needle.length;
         const beforeOk = idx === 0 || /\s|[([{"']/.test(text[idx - 1] ?? '');
-        const afterOk = after >= text.length || /[\s,.!?;:)\]]/.test(text[after] ?? '');
+        // Allow bare `@Name`, punctuation, or annotated `@Name (id=… kind=…)`.
+        const afterOk =
+          after >= text.length || /[\s,.!?;:)\](]/.test(text[after] ?? '');
         if (beforeOk && afterOk) {
           pushMention({
             id: sel.id,
@@ -78,7 +99,7 @@ export function buildMentions(
     }
   }
 
-  // 2) Text scan against roster (manual @Name typing / any missed selection).
+  // 3) Text scan against roster (manual @Name typing / any missed selection).
   for (const m of sorted) {
     const needle = `@${m.label}`;
     let from = 0;
@@ -87,7 +108,8 @@ export function buildMentions(
       if (idx === -1) break;
       const after = idx + needle.length;
       const beforeOk = idx === 0 || /\s|[([{"']/.test(text[idx - 1] ?? '');
-      const afterOk = after >= text.length || /[\s,.!?;:)\]]/.test(text[after] ?? '');
+      const afterOk =
+        after >= text.length || /[\s,.!?;:)\](]/.test(text[after] ?? '');
       if (beforeOk && afterOk) {
         pushMention({
           id: m.id,
