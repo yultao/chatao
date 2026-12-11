@@ -53,7 +53,7 @@ No dotenv / `.env` / `openai.env` / `.env.local` for these. Local bots get proce
 
 | Knob | Single place |
 | --- | --- |
-| Bot name / role / description (duty) / capabilities | `examples/openai-stream-bot/src/english-bot-duties.ts` → `dev-up.sh` → `CHATAO_BOT_NAME` / `ROLE` / `DESCRIPTION` / `CAPABILITIES` → `bot.register` (server seed has tokens only; no behavioral profile) |
+| Bot name / role / description (duty) / capabilities | `scripts/english-bot-duties.ts` → `dev-up.sh` → `CHATAO_BOT_NAME` / `ROLE` / `DESCRIPTION` / `CAPABILITIES` → `bot.register` (server seed has tokens only; no behavioral profile) |
 | Bot `autoAct` (`mention` \| `always`) | Env `CHATAO_BOT_AUTO_ACT` → `bot.register` / bot profile (not room Settings; not server seed) |
 | `OPENAI_BASE_URL` / `OPENAI_MODEL` / `OPENAI_API_KEY` / `OPENAI_MOCK` | Editable block at top of `scripts/dev-up.sh` (exported to openai-stream bots) |
 | Room `autoActPolicy` / `autoActContinuity` | Seed initial in `SEED_PUBLIC_ROOMS`; ongoing edits in client room **Settings** → `PATCH /api/rooms/:id` → `message.new` / `room.joined` (no env override) |
@@ -105,7 +105,7 @@ Log in as `admin` / `1234`, open **English** (or rename it in Settings).
 
 ### Bot terminals (copy-paste)
 
-Tokens are fixed for local clone→run (no UI bot create required). Seed invites the stubs into `room_seed_english`; pin `CHATAO_ROOM_ID` when you want that room only. Prefer `npm run bootstrap:local` so bot profile/`OPENAI_*` come from one place. Manual starts must set `CHATAO_BOT_*` from the bot-side module (`eval "$(npx tsx scripts/emit-english-bot-env.ts)"` then pass `"$PROOF_NAME"` / `"$PROOF_ROLE"` / `"$PROOF_DESC"` / `"$PROOF_CAPS"`, etc.).
+Tokens are fixed for local clone→run (no UI bot create required). Seed invites the stubs into `room_seed_english`; pin `CHATAO_ROOM_ID` when you want that room only. Prefer `npm run bootstrap:local` so bot profile/`OPENAI_*` come from one place. Manual starts must set `CHATAO_BOT_*` from `scripts/english-bot-duties.ts` (`eval "$(npx tsx scripts/emit-english-bot-env.ts)"` then pass `"$PROOF_NAME"` / `"$PROOF_ROLE"` / `"$PROOF_DESC"` / `"$PROOF_CAPS"`, etc.).
 
 #### English (`room_seed_english`) — openai-stream
 

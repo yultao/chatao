@@ -6,7 +6,7 @@ Third-party bot that streams an OpenAI-compatible Chat Completions response into
 2. `event.publish` `thinking`, then incremental `status` frames with `data.stream` / `data.text` (Runtime Event stream — not chat history)
 3. One durable `message.send` with the full reply
 
-Bot profile (name / role / description / capabilities / autoAct) is process env → `bot.register` only. Standing duty: `CHATAO_BOT_DESCRIPTION` is the primary system instruction (short default if unset). Proof/Clip/Bloom config lives in `src/english-bot-duties.ts` (exported by `scripts/dev-up.sh`); server seed is token stubs + room invites only. Bot runtime does not read `NOTES.md` / `CLAUDE.md` or other duty files.
+Bot profile (name / role / description / capabilities / autoAct) is process env → `bot.register` only. Standing duty: `CHATAO_BOT_DESCRIPTION` is the primary system instruction (short default if unset). This example only reads `CHATAO_BOT_*` / `OPENAI_*` env — Proof/Clip/Bloom bootstrap config lives in `scripts/english-bot-duties.ts` (exported by `scripts/dev-up.sh`); server seed is token stubs + room invites only. Bot runtime does not read `NOTES.md` / `CLAUDE.md` or other duty files.
 
 Uses `@chatao/sdk` only — no server changes required.
 

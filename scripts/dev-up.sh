@@ -17,8 +17,8 @@
 #   SKIP_INSTALL=1  skip npm install
 #   SKIP_BUILD=1    skip npm run build
 #
-# Bot process config (name/role/description/capabilities): 
-# examples/openai-stream-bot/src/english-bot-duties.ts (bot/bootstrap only).
+# Bot process config (name/role/description/capabilities):
+# scripts/english-bot-duties.ts (bootstrap / local seed wiring only).
 # Server seed keeps token stubs + room invites only — no behavioral profile.
 # Reset seed DB (required after catalog changes / to drop guest + old rooms):
 #   rm -f apps/server/data/chatao.sqlite
@@ -49,7 +49,7 @@ PIDS=()
 # Seed room (English rewrite; rename in UI anytime)
 ROOM_ENGLISH=room_seed_english
 
-# Bot profile + duty — single source: examples/openai-stream-bot/src/english-bot-duties.ts
+# Bot profile + duty — single source: scripts/english-bot-duties.ts
 # Exported as CHATAO_BOT_NAME / ROLE / DESCRIPTION / CAPABILITIES (not server seed).
 # Loaded after npm install so tsx is available.
 load_english_bot_duties() {
@@ -153,7 +153,7 @@ else
 fi
 
 load_english_bot_duties
-log "bot config from examples/openai-stream-bot/src/english-bot-duties.ts"
+log "bot config from scripts/english-bot-duties.ts"
 
 if [[ "${SKIP_BUILD:-0}" != "1" ]]; then
   log "npm run build"

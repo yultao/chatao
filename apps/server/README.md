@@ -41,7 +41,7 @@ chtb_local_dev_clip_do_not_use_in_prod
 chtb_local_dev_bloom_do_not_use_in_prod
 ```
 
-One-command local start: `npm run bootstrap:local` (see root README). Copy-paste bot commands set `CHATAO_BOT_NAME` / `ROLE` / `DESCRIPTION` / `CAPABILITIES` (+ optional `AUTO_ACT`) from the bot-side module — server seed does not define behavioral profile.
+One-command local start: `npm run bootstrap:local` (see root README). Copy-paste bot commands set `CHATAO_BOT_NAME` / `ROLE` / `DESCRIPTION` / `CAPABILITIES` (+ optional `AUTO_ACT`) from `scripts/english-bot-duties.ts` — server seed does not define behavioral profile.
 
 **Reset after catalog changes:** wipe the SQLite file so guest + old rooms/bots disappear:
 

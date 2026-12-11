@@ -1,7 +1,7 @@
 /**
  * Emit bash-safe KEY='value' lines for English bot process config.
- * Used by scripts/dev-up.sh so bootstrap sets CHATAO_BOT_* from the bot-side
- * single source (examples/openai-stream-bot), not server seed.
+ * Used by scripts/dev-up.sh so bootstrap sets CHATAO_BOT_* from the scripts/
+ * single source (scripts/english-bot-duties.ts), not server seed or examples.
  *
  * Usage (from repo root):
  *   eval "$(npx --yes tsx scripts/emit-english-bot-env.ts)"
@@ -9,7 +9,7 @@
 import {
   ENGLISH_BOTS,
   type EnglishBotKey,
-} from '../examples/openai-stream-bot/src/english-bot-duties.ts';
+} from './english-bot-duties.ts';
 
 function bashSingleQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`;

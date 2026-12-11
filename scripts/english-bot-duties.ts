@@ -1,5 +1,6 @@
 /**
- * Single source for English-rewrite bot process config (bot / bootstrap only).
+ * Single source for English-rewrite bot process config (bootstrap / local seed
+ * wiring only — not part of the openai-stream Completions example).
  *
  * `scripts/dev-up.sh` loads these via `scripts/emit-english-bot-env.ts` and
  * exports them as process env for openai-stream `bot.register` + system prompt:
