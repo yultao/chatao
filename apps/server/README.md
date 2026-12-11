@@ -117,6 +117,7 @@ Bot HTTP: `Authorization: Bearer chtb_…`.
 - **Bots:** connect without a user session; first frame must be `bot.connect` with bot token → `bot.connected`. Profile updates use separate `bot.register` → `bot.registered` (name, role, description, capabilities, autoAct).
 - Soft reconnect: room subscriptions are **not** restored; re-`room.join` after reconnect.
 - `room.joined` includes room `autoActPolicy` / `autoActContinuity` so bots can feed `shouldAutoAct` before the next `message.new`.
+- On `room.join`, after `room.joined`, the server syncs `presence.changed` (online) for every actor already subscribed in that room to the joining socket, then broadcasts the joiner as online. Durable `members` alone do not imply online.
 - `message.new` / `event.new`: delivered to **all current room subscribers** who have `room.join`'d (MVP). `message.new` also carries room auto-act policy flags + `autoActContext`.
 - Busy bot: `event.publish` while another task is in-flight returns `error` with code `in_flight_limit`.
 - **Agent discovery:** bot profile fields (including `autoAct`) are stored on the bot row and returned on `room.joined.members` / HTTP member lists. After `bot.register`, the server re-broadcasts `presence.changed` (with the updated `ActorRef`) into rooms the bot belongs to so peers refresh their roster. No directed mention routing.

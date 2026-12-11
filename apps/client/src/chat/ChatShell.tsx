@@ -156,7 +156,7 @@ export function ChatShell() {
         if (payload.history?.length) {
           setMessages((prev) => mergeMessages(prev, payload.history!));
         }
-        // Mark self online locally; presence.changed will update others.
+        // Optimistic self-online; server also syncs peers via presence.changed on join.
         if (user) {
           setPresence((prev) => ({ ...prev, [user.id]: 'online' }));
         }

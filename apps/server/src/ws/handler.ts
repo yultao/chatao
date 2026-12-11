@@ -344,6 +344,9 @@ function handleRoomJoin(state: ConnectionState, envelope: ProtocolMessage): void
     ),
   );
 
+  // Late joiners never saw earlier presence.changed (bots already subscribed).
+  // Sync live online snapshot to this socket, then announce ourselves to peers.
+  hub.syncPresence(state.id, roomId);
   hub.broadcastPresence(roomId, state.actor, 'online');
 }
 

@@ -208,6 +208,45 @@ class Hub {
       }, { roomId, senderId: actor.id }),
     );
   }
+
+  /**
+   * Actors with a live room.join subscription (deduped by actor id).
+   * This is the source of truth for "online" — durable membership alone is not.
+   */
+  listOnlineActors(roomId: string): ActorRef[] {
+    const set = this.roomSubs.get(roomId);
+    if (!set) return [];
+    const byActor = new Map<string, ActorRef>();
+    for (const connectionId of set) {
+      const state = this.byId.get(connectionId);
+      if (!state || state.socket.readyState !== state.socket.OPEN) continue;
+      byActor.set(state.actor.id, state.actor);
+    }
+    return [...byActor.values()];
+  }
+
+  /**
+   * Snapshot current online presence to one connection (late join / reconnect).
+   * Peers already in the room keep their prior state; only the joiner needs this.
+   */
+  syncPresence(connectionId: string, roomId: string): void {
+    const status = 'online' as const;
+    for (const actor of this.listOnlineActors(roomId)) {
+      this.send(
+        connectionId,
+        makeEnvelope(
+          MessageTypes.PresenceChanged,
+          {
+            actor,
+            status,
+            roomId,
+            at: nowIso(),
+          },
+          { roomId, senderId: actor.id },
+        ),
+      );
+    }
+  }
 }
 
 export const hub = new Hub();
