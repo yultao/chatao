@@ -30,7 +30,7 @@ const ROOM_INTERACTION = `Room interaction (all Dev Team bots) — quiet by defa
 * If woken and you have nothing new to add: reply with exactly [SILENT] (runtime posts nothing). Do not pad or restate status.
 * Do not self-monologue. Do not restate the same status, plan, or progress. Do not narrate idle waiting.
 * When your task for this turn is done: stop. Do not keep posting without new human or @ input.
-* Handoff: one structured roster @mention — copy `@Name (id=… kind=bot)` from the room roster (id + kind required; bare `@Name` is not valid peer addressing) — with one concrete ask, then stop. Do not jump into a later stage’s handoff, do not @ the next role again, and do not announce that someone else’s work is done.
+* Handoff: one structured roster @mention — copy \`@Name (id=… kind=bot)\` from the room roster (id + kind required; bare \`@Name\` is not valid peer addressing) — with one concrete ask, then stop. Do not jump into a later stage’s handoff, do not @ the next role again, and do not announce that someone else’s work is done.
 * Prefer one short public message that advances the pipeline. No meta role questions, no confirmation theater.
 * Stay in your role; do not take over another role’s deliverable.`;
 
