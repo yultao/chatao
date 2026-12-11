@@ -59,11 +59,11 @@ export interface ChataoBotConfig {
   capabilities?: string[];
   /**
    * Bot auto-act preference announced on `bot.register` / member roster.
-   * `mention` (default) | `always` | `never`. Typically from
+   * `mention` (default) | `always`. Typically from
    * `CHATAO_BOT_AUTO_ACT` via `resolveBotAutoActFromEnv`.
    * Room-level overlays stay on the room — do not put bot editors on the room UI.
    */
-  autoAct?: 'mention' | 'always' | 'never';
+  autoAct?: 'mention' | 'always';
   /**
    * Extra rooms to join (and re-join after reconnect).
    * Durable memberships from GET /api/bots/me/rooms are also auto-joined unless
@@ -108,7 +108,7 @@ export class ChataoBot {
       | 'maxReconnectDelayMs'
       | 'sendAckTimeoutMs'
     >
-  > & { roomIds: string[]; autoAct?: 'mention' | 'always' | 'never' };
+  > & { roomIds: string[]; autoAct?: 'mention' | 'always' };
 
   /** Local room rosters (discovery). Updated from room.joined / presence.changed. */
   readonly roomContext = new RoomContext();

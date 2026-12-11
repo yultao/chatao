@@ -43,9 +43,9 @@ export interface BotRegisterPayload {
   capabilities?: string[];
   /**
    * When this bot auto-acts on durable room messages.
-   * `mention` (default) | `always` | `never`. Peers may read it from ActorRef.
+   * `mention` (default) | `always`. Peers may read it from ActorRef.
    */
-  autoAct?: 'mention' | 'always' | 'never';
+  autoAct?: 'mention' | 'always';
 }
 
 export interface BotRegisteredPayload {
@@ -54,7 +54,7 @@ export interface BotRegisteredPayload {
   description?: string;
   capabilities?: string[];
   /** Echo of registered `autoAct` when set. */
-  autoAct?: 'mention' | 'always' | 'never';
+  autoAct?: 'mention' | 'always';
 }
 
 // --- Rooms ------------------------------------------------------------------

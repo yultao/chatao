@@ -22,7 +22,7 @@
  *   OPENAI_BASE_URL   (optional, default http://127.0.0.1:11434/v1)
  *   OPENAI_MODEL      (optional, default qwen3)
  *   OPENAI_MOCK=1     (force offline mock; overrides live Ollama/OpenAI)
- *   CHATAO_BOT_AUTO_ACT (optional: mention|always|never — default mention + continuity)
+ *   CHATAO_BOT_AUTO_ACT (optional: mention|always — default mention + continuity)
  */
 import type { MessageNewPayload } from '@chatao/protocol';
 import {

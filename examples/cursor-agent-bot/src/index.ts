@@ -29,7 +29,7 @@
  *   CURSOR_STREAM_PARTIAL (default 1 with stream-json) → --stream-partial-output
  *   CURSOR_TIMEOUT_MS (default 600000)
  *   CURSOR_EXTRA_ARGS space-separated extra CLI args
- *   CHATAO_BOT_AUTO_ACT — mention|always|never (default mention + continuity)
+ *   CHATAO_BOT_AUTO_ACT — mention|always (default mention + continuity)
  */
 import type { MessageNewPayload } from '@chatao/protocol';
 import {

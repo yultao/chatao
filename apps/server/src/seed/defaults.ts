@@ -34,7 +34,7 @@ export const SEED_PUBLIC_ROOMS = {
     id: 'room_seed_english',
     name: 'English',
     visibility: 'public' as const,
-    /** Bots reply to humans without @mention (unless bot autoAct is never). Peer bots still need @ / continuity. */
+    /** Bots reply to humans without @mention. Peer bots still need @ / continuity. */
     autoActPolicy: 'open' as RoomAutoActPolicy,
     /** Continuity on (reply-to / active interlocutor) for mention-mode rooms. */
     autoActContinuity: true,

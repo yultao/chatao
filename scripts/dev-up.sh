@@ -13,7 +13,7 @@
 #   CHATAO_URL    HTTP origin (default: http://127.0.0.1:8787)
 #   CHATAO_WS_URL WS origin  (default: ws://127.0.0.1:8787/ws)
 #   OPENAI_*      English openai-stream — edit the block below (not .env files)
-#   CHATAO_BOT_AUTO_ACT — mention|always|never (bot profile; room policy is open)
+#   CHATAO_BOT_AUTO_ACT — mention|always (bot profile; room policy is open)
 #   SKIP_INSTALL=1  skip npm install
 #   SKIP_BUILD=1    skip npm run build
 #

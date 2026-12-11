@@ -5,7 +5,7 @@ export type ActorKind = 'user' | 'bot' | 'system';
  * Bot auto-act preference announced on the profile / `bot.register`.
  * Enforced by `shouldAutoAct` (see `@chatao/protocol` routing). Default: mention.
  */
-export type ActorAutoAct = 'mention' | 'always' | 'never';
+export type ActorAutoAct = 'mention' | 'always';
 
 /**
  * Public identity for room members, message senders, and presence fan-out.
@@ -25,7 +25,7 @@ export interface ActorRef {
   capabilities?: string[];
   /**
    * Bot-only: when this participant auto-acts on room messages.
-   * `mention` (default) | `always` | `never`. See `shouldAutoAct`.
+   * `mention` (default) | `always`. See `shouldAutoAct`.
    */
   autoAct?: ActorAutoAct;
 }

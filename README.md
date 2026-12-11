@@ -55,7 +55,7 @@ No dotenv / `.env` / `openai.env` / `.env.local` for these. Local bots get proce
 | --- | --- |
 | Standing duty text (Proof/Clip/Bloom) | `apps/server/src/seed/english-bot-duties.ts` — seed UI mirrors it; `dev-up.sh` exports the same string as `CHATAO_BOT_DESCRIPTION` (openai-stream system prompt; no `NOTES.md`) |
 | `OPENAI_BASE_URL` / `OPENAI_MODEL` / `OPENAI_API_KEY` / `OPENAI_MOCK` | Editable block at top of `scripts/dev-up.sh` (exported to openai-stream bots) |
-| Bot `autoAct` (`mention` \| `always` \| `never`) | Env `CHATAO_BOT_AUTO_ACT` → `bot.register` / bot profile (not room Settings) |
+| Bot `autoAct` (`mention` \| `always`) | Env `CHATAO_BOT_AUTO_ACT` → `bot.register` / bot profile (not room Settings) |
 | Room `autoActPolicy` / `autoActContinuity` | Seed initial in `SEED_PUBLIC_ROOMS`; ongoing edits in client room **Settings** → `PATCH /api/rooms/:id` → `message.new` / `room.joined` (no env override) |
 | Bot room pin | Env `CHATAO_ROOM_ID` only |
 | Bot discovery role / taobot handler | Env `CHATAO_BOT_ROLE` only |

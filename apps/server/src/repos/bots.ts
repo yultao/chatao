@@ -14,7 +14,7 @@ export interface BotRow {
   role: string | null;
   description: string | null;
   capabilities_json: string;
-  /** Bot auto-act preference (mention|always|never). */
+  /** Bot auto-act preference (mention|always). */
   auto_act: string;
   created_by: string | null;
   created_at: string;

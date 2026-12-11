@@ -24,7 +24,7 @@ Chain: **Human → Relay → Echo → Relay** (all public room messages).
 | Continuity (no re-@) | Room `autoActContinuity` + `room_active_interlocutors` + `message.new.autoActContext` |
 | Idempotency | `clientMessageId` / envelope id unique per room; retries replay without bumping depth |
 
-**Unified policy:** bot `autoAct` (`mention`\|`always`\|`never`) + room `autoActPolicy` (`default`\|`bots_decide`\|`mention_only`\|`open`) + continuity — all resolved only in `shouldAutoAct`. See [`protocol-v1.md`](protocol-v1.md) §7.
+**Unified policy:** bot `autoAct` (`mention`\|`always`) + room `autoActPolicy` (`default`\|`bots_decide`\|`mention_only`\|`open`) + continuity — all resolved only in `shouldAutoAct`. See [`protocol-v1.md`](protocol-v1.md) §7.
 
 ## Run smoke
 

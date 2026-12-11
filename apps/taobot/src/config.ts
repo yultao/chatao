@@ -9,7 +9,7 @@
  *   CHATAO_URL / CHATAO_WS_URL
  *   CHATAO_BOT_NAME, CHATAO_BOT_DESCRIPTION, CHATAO_BOT_CAPABILITIES
  *   CHATAO_BOT_ROLE=echo|relay|agentao|claude — handler + discovery `role` (default echo)
- *   CHATAO_BOT_AUTO_ACT — mention|always|never (bot profile; not a room setting)
+ *   CHATAO_BOT_AUTO_ACT — mention|always (bot profile; not a room setting)
  *   CHATAO_PEER_BOT_ID / CHATAO_PEER_BOT_NAME — Relay → Echo peer
  *   ECHO_TEXT_MENTION=1 — Phase 2 smoke: also reply when text contains @BotName
  *

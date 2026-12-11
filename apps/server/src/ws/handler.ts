@@ -263,7 +263,7 @@ function handleBotRegister(state: ConnectionState, envelope: ProtocolMessage): v
     role?: string;
     description?: string;
     capabilities?: string[];
-    autoAct?: 'mention' | 'always' | 'never';
+    autoAct?: 'mention' | 'always';
   } = {
     bot: actor,
   };

@@ -235,9 +235,8 @@ Mentions are **structured**, not string-only:
 | --- | --- |
 | `mention` | Structured `@` **or** continuity (when room allows) |
 | `always` | Every durable room message (still subject to anti-noise) |
-| `never` | Never auto-act |
 
-Set via `ActorRef.autoAct` / `bot.register.autoAct` / env `CHATAO_BOT_AUTO_ACT`. Persisted on the bot profile and returned on room member lists. **Not** a room-page setting.
+Set via `ActorRef.autoAct` / `bot.register.autoAct` / env `CHATAO_BOT_AUTO_ACT`. Persisted on the bot profile and returned on room member lists. **Not** a room-page setting. Legacy `never` / `off` / `none` parse as `mention`.
 
 ### 7.2 Room policy `autoActPolicy` (optional overlay)
 
@@ -247,9 +246,7 @@ Stored on the room (`rooms.auto_act_policy`); advertised on `room.joined.autoAct
 | --- | --- |
 | `default` / `bots_decide` | Each bot’s own `autoAct` wins |
 | `mention_only` | Force mention-gated (+ continuity if enabled); ignore bot `always` |
-| `open` | Treat all bots as `always` for **non-bot** senders unless that bot is `never`. Peer bot messages still require `@` / continuity (anti-cascade). |
-
-`never` on a bot always wins over room `open`.
+| `open` | Treat all bots as `always` for **non-bot** senders. Peer bot messages still require `@` / continuity (anti-cascade). |
 
 Room flag `autoActContinuity` (default `true`, column `auto_act_continuity`): when false, mention-effective bots require a structured `@` (no reply-to / active-interlocutor shortcut). `always` for human senders is unaffected.
 
@@ -290,7 +287,7 @@ shouldAutoAct({
   botId,
   sender,
   mentions,
-  botAutoAct,           // mention | always | never
+  botAutoAct,           // mention | always
   roomPolicy,           // default | bots_decide | mention_only | open
   autoActContinuity,    // default true
   autoActContext,       // { replyToBotId?, activeBotId? }

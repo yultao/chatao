@@ -32,7 +32,7 @@ export const ROOM_AUTO_ACT_POLICY_OPTIONS: RoomPolicyOption[] = [
   {
     value: 'open',
     label: 'Open',
-    hint: 'Bots may reply to humans without @; bots set to never stay quiet.',
+    hint: 'Bots may reply to humans without @ (peer bots still need @ / continuity).',
   },
 ];
 
@@ -58,11 +58,6 @@ export const BOT_AUTO_ACT_OPTIONS: BotAutoActOption[] = [
     value: 'always',
     label: 'Always',
     hint: 'Tries to reply to every human message (room policy can still narrow this).',
-  },
-  {
-    value: 'never',
-    label: 'Never',
-    hint: 'Never auto-acts — even when @mentioned or the room is open.',
   },
 ];
 

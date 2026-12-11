@@ -8,7 +8,7 @@ import { ProtocolLimits } from './envelope.js';
  *
  * Layers (resolved inside `shouldAutoAct` only — no special-case rooms/runtimes):
  *
- * 1. **Bot profile `autoAct`** (default `mention`): `mention` | `always` | `never`
+ * 1. **Bot profile `autoAct`** (default `mention`): `mention` | `always`
  * 2. **Room policy `autoActPolicy`** (optional): `default` | `bots_decide` | `mention_only` | `open`
  * 3. **Continuity** when room `autoActContinuity` is true (default true):
  *    reply-to that bot, or room active-interlocutor for this human
@@ -17,14 +17,14 @@ import { ProtocolLimits } from './envelope.js';
  */
 
 /** Bot-level preference (`ActorRef.autoAct` / `CHATAO_BOT_AUTO_ACT`). */
-export type AutoActMode = 'mention' | 'always' | 'never';
+export type AutoActMode = 'mention' | 'always';
 
 /**
  * Room-level overlay (`Room.autoActPolicy` when persisted; pass as `roomPolicy`).
  *
  * - `default` / `bots_decide`: each bot’s own `autoAct` wins
  * - `mention_only`: force mention-gated (+ continuity if enabled); ignore bot `always`
- * - `open`: treat every bot as `always` for **non-bot** senders unless that bot is `never`
+ * - `open`: treat every bot as `always` for **non-bot** senders
  *   (peer bot messages still need @mention / continuity — anti-cascade)
  */
 export type RoomAutoActPolicy = 'default' | 'bots_decide' | 'mention_only' | 'open';
@@ -95,19 +95,17 @@ export type AutoActDecision =
         | 'not_mentioned'
         | 'self_trigger'
         | 'in_flight_limit'
-        | 'collaboration_chain_limit'
-        | 'auto_act_disabled';
+        | 'collaboration_chain_limit';
     };
 
 /**
  * Resolve effective bot mode after applying room policy.
- * `never` always wins. `open` promotes others to `always`. `mention_only` demotes `always` → `mention`.
+ * `open` promotes to `always`. `mention_only` demotes `always` → `mention`.
  */
 export function resolveEffectiveAutoAct(
   botAutoAct: AutoActMode,
   roomPolicy: RoomAutoActPolicy,
 ): AutoActMode {
-  if (botAutoAct === 'never') return 'never';
   if (roomPolicy === 'open') return 'always';
   if (roomPolicy === 'mention_only' && botAutoAct === 'always') return 'mention';
   return botAutoAct;
@@ -160,9 +158,6 @@ export function shouldAutoAct(input: ShouldAutoActInput): AutoActDecision {
   }
 
   const effective = resolveEffectiveAutoAct(botAutoAct, roomPolicy);
-  if (effective === 'never') {
-    return { act: false, reason: 'auto_act_disabled' };
-  }
 
   let via: 'mention' | 'continuation' | 'always' | undefined;
 
@@ -197,12 +192,13 @@ export function shouldAutoAct(input: ShouldAutoActInput): AutoActDecision {
 
 /**
  * Parse `CHATAO_BOT_AUTO_ACT` / profile strings into an AutoActMode.
- * Unknown values fall back to `mention`.
+ * Unknown values and retired `never`/`off`/`none` fall back to `mention`.
  */
 export function parseAutoActMode(raw: string | undefined | null): AutoActMode {
   const v = raw?.trim().toLowerCase();
   if (v === 'always' || v === 'all' || v === 'any') return 'always';
-  if (v === 'never' || v === 'off' || v === 'none') return 'never';
+  // Retired silent-listener mode — treat as mention (or omit at call sites).
+  if (v === 'never' || v === 'off' || v === 'none') return 'mention';
   return 'mention';
 }
 

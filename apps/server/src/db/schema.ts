@@ -51,7 +51,7 @@ CREATE TABLE IF NOT EXISTS bots (
   role TEXT,
   description TEXT,
   capabilities_json TEXT NOT NULL DEFAULT '[]',
-  -- Bot auto-act preference: mention|always|never (announced on register / members)
+  -- Bot auto-act preference: mention|always (announced on register / members)
   auto_act TEXT NOT NULL DEFAULT 'mention',
   created_by TEXT REFERENCES users(id),
   created_at TEXT NOT NULL,

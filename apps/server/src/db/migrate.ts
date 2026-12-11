@@ -9,6 +9,7 @@ export function migrateSchema(): void {
   migrateRoomVisibilityColumn();
   migrateRoomAutoActColumns();
   migrateBotAutoActColumn();
+  migrateRetiredBotAutoActNever();
   migrateActiveInterlocutorsTable();
 }
 
@@ -41,6 +42,18 @@ function migrateBotAutoActColumn(): void {
   getDb().exec(
     `ALTER TABLE bots ADD COLUMN auto_act TEXT NOT NULL DEFAULT 'mention'`,
   );
+}
+
+/** Retired silent-listener mode → mention (same as parseAutoActMode). */
+function migrateRetiredBotAutoActNever(): void {
+  const cols = rows<{ name: string }>(getDb().prepare(`PRAGMA table_info(bots)`).all());
+  if (!cols.some((c) => c.name === 'auto_act')) return;
+  getDb()
+    .prepare(
+      `UPDATE bots SET auto_act = 'mention'
+       WHERE lower(auto_act) IN ('never', 'off', 'none')`,
+    )
+    .run();
 }
 
 function migrateActiveInterlocutorsTable(): void {

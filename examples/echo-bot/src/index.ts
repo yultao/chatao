@@ -10,7 +10,7 @@
  *   CHATAO_BOT_ROLE   (optional, default echo) — discovery duty label
  *   CHATAO_BOT_DESCRIPTION (optional)
  *   CHATAO_BOT_CAPABILITIES (optional, comma-separated)
- *   CHATAO_BOT_AUTO_ACT (optional: mention|always|never — default mention + continuity)
+ *   CHATAO_BOT_AUTO_ACT (optional: mention|always — default mention + continuity)
  */
 import type { MessageNewPayload } from '@chatao/protocol';
 import {
