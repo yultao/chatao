@@ -6,6 +6,8 @@ CREATE TABLE IF NOT EXISTS users (
   display_name TEXT NOT NULL,
   password_hash TEXT NOT NULL,
   avatar_url TEXT,
+  -- admin: see all rooms; user: public + own private only
+  role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user')),
   created_at TEXT NOT NULL
 );
 

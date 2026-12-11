@@ -1,26 +1,37 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import {
   Box,
   Button,
+  FormControlLabel,
   IconButton,
   List,
   ListItemButton,
   ListItemText,
   Stack,
+  Switch,
   TextField,
   Typography,
 } from '@mui/material';
-import type { Room } from '../api/types';
+import type { Room, RoomVisibility, UserRole } from '../api/types';
 import { ink } from '../theme';
+import {
+  OthersPrivateLabel,
+  RoomVisibilityIcon,
+  privateRoomKind,
+  roomVisibility,
+} from './roomVisibility';
 
 type Props = {
   rooms: Room[];
   activeRoomId: string | null;
   onSelect: (roomId: string) => void;
-  onCreate: (name: string) => Promise<void>;
+  onCreate: (name: string, visibility: RoomVisibility) => Promise<void>;
   onJoinById?: (roomId: string) => Promise<void>;
   onOpenBots?: () => void;
+  onOpenProfile?: () => void;
   userLabel: string;
+  viewerId?: string;
+  viewerRole?: UserRole;
   onLogout: () => void;
 };
 
@@ -31,22 +42,40 @@ export function RoomList({
   onCreate,
   onJoinById,
   onOpenBots,
+  onOpenProfile,
   userLabel,
+  viewerId,
+  viewerRole,
   onLogout,
 }: Props) {
   const [creating, setCreating] = useState(false);
   const [joining, setJoining] = useState(false);
   const [name, setName] = useState('');
+  const [createPrivate, setCreatePrivate] = useState(false);
   const [joinId, setJoinId] = useState('');
   const [busy, setBusy] = useState(false);
+
+  const { primaryRooms, othersPrivateRooms } = useMemo(() => {
+    if (viewerRole !== 'admin') {
+      return { primaryRooms: rooms, othersPrivateRooms: [] as Room[] };
+    }
+    const primary: Room[] = [];
+    const others: Room[] = [];
+    for (const room of rooms) {
+      if (privateRoomKind(room, viewerId) === 'others') others.push(room);
+      else primary.push(room);
+    }
+    return { primaryRooms: primary, othersPrivateRooms: others };
+  }, [rooms, viewerId, viewerRole]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!name.trim()) return;
     setBusy(true);
     try {
-      await onCreate(name.trim());
+      await onCreate(name.trim(), createPrivate ? 'private' : 'public');
       setName('');
+      setCreatePrivate(false);
       setCreating(false);
     } finally {
       setBusy(false);
@@ -64,6 +93,49 @@ export function RoomList({
     } finally {
       setBusy(false);
     }
+  }
+
+  function renderRoomButton(room: Room): ReactNode {
+    const selected = room.id === activeRoomId;
+    return (
+      <ListItemButton
+        key={room.id}
+        selected={selected}
+        onClick={() => onSelect(room.id)}
+        sx={{
+          mb: 0.5,
+          borderRadius: 1.5,
+          color: ink.sidebarBright,
+          gap: 1,
+          '&.Mui-selected': {
+            bgcolor: ink.sidebarMuted,
+            borderLeft: `3px solid ${ink.accent}`,
+          },
+          '&:hover': { bgcolor: 'rgba(45,212,191,0.08)' },
+        }}
+      >
+        <RoomVisibilityIcon room={room} viewerId={viewerId} viewerRole={viewerRole} />
+        <ListItemText
+          primary={room.name}
+          secondary={
+            roomVisibility(room) === 'private' &&
+            viewerRole === 'admin' &&
+            privateRoomKind(room, viewerId) === 'others'
+              ? 'private · other'
+              : undefined
+          }
+          primaryTypographyProps={{ fontWeight: selected ? 600 : 500, noWrap: true }}
+          secondaryTypographyProps={{
+            sx: {
+              color: 'rgba(245,158,11,0.8)',
+              fontSize: 10,
+              letterSpacing: '0.04em',
+            },
+            noWrap: true,
+          }}
+        />
+      </ListItemButton>
+    );
   }
 
   return (
@@ -100,9 +172,29 @@ export function RoomList({
         </IconButton>
       </Stack>
 
-      <Typography variant="caption" sx={{ px: 2, pb: 2, color: 'rgba(197,208,219,0.7)' }}>
-        {userLabel}
-      </Typography>
+      <Box sx={{ px: 2, pb: 2 }}>
+        {onOpenProfile ? (
+          <Button
+            size="small"
+            onClick={onOpenProfile}
+            sx={{
+              color: ink.sidebarBright,
+              px: 0,
+              minWidth: 0,
+              justifyContent: 'flex-start',
+              textTransform: 'none',
+              fontWeight: 500,
+              '&:hover': { color: ink.accent, bgcolor: 'transparent' },
+            }}
+          >
+            {userLabel}
+          </Button>
+        ) : (
+          <Typography variant="caption" sx={{ color: 'rgba(197,208,219,0.7)' }}>
+            {userLabel}
+          </Typography>
+        )}
+      </Box>
 
       <Stack
         direction="row"
@@ -160,6 +252,22 @@ export function RoomList({
               '& .MuiOutlinedInput-notchedOutline': { borderColor: 'transparent' },
             }}
           />
+          <FormControlLabel
+            sx={{ mb: 1, ml: 0, color: ink.sidebarText }}
+            control={
+              <Switch
+                size="small"
+                checked={createPrivate}
+                onChange={(e) => setCreatePrivate(e.target.checked)}
+                disabled={busy}
+              />
+            }
+            label={
+              <Typography variant="caption" sx={{ color: ink.sidebarText }}>
+                {createPrivate ? 'Private' : 'Public'}
+              </Typography>
+            }
+          />
           <Button
             type="submit"
             fullWidth
@@ -208,31 +316,15 @@ export function RoomList({
             No rooms yet. Create one to start.
           </Typography>
         ) : (
-          rooms.map((room) => {
-            const selected = room.id === activeRoomId;
-            return (
-              <ListItemButton
-                key={room.id}
-                selected={selected}
-                onClick={() => onSelect(room.id)}
-                sx={{
-                  mb: 0.5,
-                  borderRadius: 1.5,
-                  color: ink.sidebarBright,
-                  '&.Mui-selected': {
-                    bgcolor: ink.sidebarMuted,
-                    borderLeft: `3px solid ${ink.accent}`,
-                  },
-                  '&:hover': { bgcolor: 'rgba(45,212,191,0.08)' },
-                }}
-              >
-                <ListItemText
-                  primary={room.name}
-                  primaryTypographyProps={{ fontWeight: selected ? 600 : 500, noWrap: true }}
-                />
-              </ListItemButton>
-            );
-          })
+          <>
+            {primaryRooms.map(renderRoomButton)}
+            {othersPrivateRooms.length > 0 ? (
+              <>
+                <OthersPrivateLabel />
+                {othersPrivateRooms.map(renderRoomButton)}
+              </>
+            ) : null}
+          </>
         )}
       </List>
 

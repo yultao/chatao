@@ -17,6 +17,8 @@ type AuthState = {
   login: (username: string, password: string) => Promise<void>;
   register: (username: string, password: string, displayName?: string) => Promise<void>;
   logout: () => Promise<void>;
+  refreshUser: () => Promise<void>;
+  setUser: (user: PublicUser) => void;
   clearError: () => void;
 };
 
@@ -83,11 +85,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   }, []);
 
+  const refreshUser = useCallback(async () => {
+    const { user: me } = await api.me();
+    setUser(me);
+  }, []);
+
+  const applyUser = useCallback((next: PublicUser) => {
+    setUser(next);
+  }, []);
+
   const clearError = useCallback(() => setError(null), []);
 
   const value = useMemo(
-    () => ({ user, loading, error, login, register, logout, clearError }),
-    [user, loading, error, login, register, logout, clearError],
+    () => ({
+      user,
+      loading,
+      error,
+      login,
+      register,
+      logout,
+      refreshUser,
+      setUser: applyUser,
+      clearError,
+    }),
+    [user, loading, error, login, register, logout, refreshUser, applyUser, clearError],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

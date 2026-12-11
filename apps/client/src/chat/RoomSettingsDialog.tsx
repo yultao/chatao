@@ -19,12 +19,13 @@ import {
   Typography,
 } from '@mui/material';
 import type { RoomAutoActPolicy } from '@chatao/protocol';
-import type { Room } from '../api/types';
+import type { Room, RoomVisibility } from '../api/types';
 import {
   ROOM_AUTO_ACT_CONTINUITY,
   ROOM_AUTO_ACT_POLICY_OPTIONS,
   roomPolicyHint,
 } from './autoActCopy';
+import { roomVisibility } from './roomVisibility';
 
 type Props = {
   open: boolean;
@@ -33,6 +34,7 @@ type Props = {
   onClose: () => void;
   onSave: (input: {
     name?: string;
+    visibility?: RoomVisibility;
     autoActPolicy?: RoomAutoActPolicy;
     autoActContinuity?: boolean;
   }) => Promise<void>;
@@ -48,6 +50,7 @@ export function RoomSettingsDialog({
   onDelete,
 }: Props) {
   const [name, setName] = useState(room.name);
+  const [visibility, setVisibility] = useState<RoomVisibility>(roomVisibility(room));
   const [policy, setPolicy] = useState<RoomAutoActPolicy>(
     room.autoActPolicy ?? 'default',
   );
@@ -59,6 +62,7 @@ export function RoomSettingsDialog({
   useEffect(() => {
     if (!open) return;
     setName(room.name);
+    setVisibility(roomVisibility(room));
     setPolicy(room.autoActPolicy ?? 'default');
     setContinuity(room.autoActContinuity !== false);
     setError(null);
@@ -80,10 +84,12 @@ export function RoomSettingsDialog({
     try {
       const patch: {
         name?: string;
+        visibility?: RoomVisibility;
         autoActPolicy?: RoomAutoActPolicy;
         autoActContinuity?: boolean;
       } = {};
       if (trimmed !== room.name) patch.name = trimmed;
+      if (visibility !== roomVisibility(room)) patch.visibility = visibility;
       if (policy !== (room.autoActPolicy ?? 'default')) patch.autoActPolicy = policy;
       if (continuity !== (room.autoActContinuity !== false)) {
         patch.autoActContinuity = continuity;
@@ -131,6 +137,24 @@ export function RoomSettingsDialog({
             disabled={!canEdit || busy}
             autoFocus={canEdit}
           />
+
+          <FormControl fullWidth size="small" disabled={!canEdit || busy}>
+            <InputLabel id="room-visibility-label">Visibility</InputLabel>
+            <Select
+              labelId="room-visibility-label"
+              label="Visibility"
+              value={visibility}
+              onChange={(e) => setVisibility(e.target.value as RoomVisibility)}
+            >
+              <MenuItem value="public">Public — anyone can join</MenuItem>
+              <MenuItem value="private">Private — owner / members / admin</MenuItem>
+            </Select>
+            <FormHelperText>
+              {visibility === 'private'
+                ? 'Hidden from other users’ room lists (admins still see it).'
+                : 'Listed for every signed-in user.'}
+            </FormHelperText>
+          </FormControl>
 
           <Box>
             <Typography variant="overline" color="text.secondary" sx={{ letterSpacing: '0.08em' }}>

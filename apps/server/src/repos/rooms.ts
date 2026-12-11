@@ -4,9 +4,15 @@ import { getDb } from '../db/index.js';
 import { row, rows } from '../db/sql.js';
 import { newId, nowIso } from '../util/ids.js';
 import { getBotById, botToActor } from './bots.js';
-import { getUserById, userToActor } from './users.js';
+import {
+  getUserById,
+  normalizeUserRole,
+  userToActor,
+  type UserRole,
+  type UserRow,
+} from './users.js';
 
-/** Room access mode. Only `public` is used today; `private` is typed for later ACL. */
+/** Room access mode: public (anyone may join) or private (owner + members + admin). */
 export type RoomVisibility = 'public' | 'private';
 
 export interface RoomRow {
@@ -100,13 +106,41 @@ export function userOwnsRoom(room: RoomRow, userId: string): boolean {
   return room.created_by === userId;
 }
 
+export function isAdminUser(user: Pick<UserRow, 'role'> | UserRole): boolean {
+  const role = typeof user === 'string' ? user : user.role;
+  return normalizeUserRole(role) === 'admin';
+}
+
 /**
- * Stub ACL for future private rooms.
+ * List visibility:
+ * - admin: every room
+ * - user: public rooms + rooms they created (own private)
+ */
+export function canSeeRoom(
+  room: RoomRow,
+  user: Pick<UserRow, 'id' | 'role'>,
+): boolean {
+  if (isAdminUser(user)) return true;
+  if (normalizeVisibility(room.visibility) === 'public') return true;
+  return userOwnsRoom(room, user.id);
+}
+
+/** Rooms visible in the sidebar for this user. */
+export function listRoomsVisibleToUser(user: Pick<UserRow, 'id' | 'role'>): RoomRow[] {
+  return listRooms().filter((room) => canSeeRoom(room, user));
+}
+
+/**
+ * Join / open ACL.
  * Public: anyone authenticated may join.
- * Private: only existing members (invite-only; no create-on-join).
+ * Private: members, room owner, or admin (admin may open others' private rooms).
+ * Bots: membership required for private (no admin role).
  */
 export function canJoinRoom(room: RoomRow, actorId: string): boolean {
+  const user = getUserById(actorId);
+  if (user && isAdminUser(user)) return true;
   if (normalizeVisibility(room.visibility) === 'public') return true;
+  if (userOwnsRoom(room, actorId)) return true;
   return isRoomMember(room.id, actorId);
 }
 
@@ -122,6 +156,7 @@ export function updateRoom(
   roomId: string,
   input: {
     name?: string;
+    visibility?: RoomVisibility;
     autoActPolicy?: RoomAutoActPolicy;
     autoActContinuity?: boolean;
   },
@@ -136,6 +171,10 @@ export function updateRoom(
     name = trimmed;
   }
 
+  const visibility =
+    input.visibility !== undefined
+      ? normalizeVisibility(input.visibility)
+      : existing.visibility;
   const autoActPolicy = input.autoActPolicy ?? existing.autoActPolicy;
   const autoActContinuity =
     input.autoActContinuity !== undefined
@@ -146,11 +185,12 @@ export function updateRoom(
     .prepare(
       `UPDATE rooms
        SET name = ?,
+           visibility = ?,
            auto_act_policy = ?,
            auto_act_continuity = ?
        WHERE id = ?`,
     )
-    .run(name, autoActPolicy, autoActContinuity ? 1 : 0, roomId);
+    .run(name, visibility, autoActPolicy, autoActContinuity ? 1 : 0, roomId);
 
   return getRoomById(roomId)!;
 }

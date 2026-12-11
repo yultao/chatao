@@ -46,7 +46,7 @@ npm run bootstrap:local
 # Doc Analysis only: BOOTSTRAP_ROOMS=docanalysis bash scripts/dev-up.sh
 ```
 
-- UI: http://127.0.0.1:5173 — login `admin` / `1234`
+- UI: http://127.0.0.1:5173 — login `admin` / `1234` (or `guest` / `1234`)
 - Logs: `~/Taobots/logs/`
 - English bots use `examples/openai-stream-bot` (defaults: Ollama `http://127.0.0.1:11434/v1` + `qwen3`; `OPENAI_MOCK=1` offline)
 - Dev Team bots use `examples/claude-code-bot` (Claude CLI; mock when `claude` missing)
@@ -72,7 +72,7 @@ No dotenv / `.env` / `openai.env` / `.env.local` for these. Local bots get proce
 | Room `autoActPolicy` / `autoActContinuity` | Seed initial in `SEED_PUBLIC_ROOMS`; ongoing edits in client room **Settings** → `PATCH /api/rooms/:id` → `message.new` / `room.joined` (no env override) |
 | Bot room pin | Env `CHATAO_ROOM_ID` only |
 
-Auto-act decisions use `shouldAutoAct` (bot profile + room policy from the wire + continuity). Seeded English starts `autoActPolicy=open`; Dev Team and Doc Analysis start `mention_only` with continuity on. See `docs/protocol-v1.md` §7. Server seed has token stubs + room invites only — no behavioral profile.
+Auto-act decisions use `shouldAutoAct` (bot profile + room policy from the wire + continuity). Seeded Glass (`room_seed_english`) starts `autoActPolicy=open`; 研 and 文 start `mention_only` with continuity on. See `docs/protocol-v1.md` §7. Server seed has token stubs + room invites only — no behavioral profile.
 
 ### Manual terminals (optional)
 
@@ -87,13 +87,14 @@ On first boot the server seeds local-dev data (idempotent):
 
 | Kind | Id / name | Notes |
 | --- | --- | --- |
-| User | `admin` | password `1234` |
-| Room | `room_seed_english` (`English`) | `autoActPolicy=open`, `autoActContinuity=true` (rename in UI anytime) |
-| Bot stub | `bot_seed_proof` / `clip` / `bloom` | English invites; profile via openai-stream process |
-| Room | `room_seed_dev_team` (`Dev Team`) | `autoActPolicy=mention_only`, `autoActContinuity=true` |
-| Bot stub | `bot_seed_designer` / `developer` / `tester` | Dev Team invites; profile via claude-code process |
-| Room | `room_seed_doc_analysis` (`Doc Analysis`) | `autoActPolicy=mention_only`, `autoActContinuity=true` |
-| Bot stub | `bot_seed_reader` / `analyst` / `questioner` | Doc Analysis invites; profile via cursor-agent process |
+| User | `admin` | role `admin`, password `1234` |
+| User | `guest` | role `user`, password `1234` (public rooms + own private only) |
+| Room | `room_seed_english` (`Glass`) | `visibility=public`, `autoActPolicy=open`, `autoActContinuity=true` |
+| Bot stub | `bot_seed_proof` / `clip` / `bloom` | Glass invites; profile via openai-stream process |
+| Room | `room_seed_dev_team` (`研`) | `visibility=public`, `autoActPolicy=mention_only`, `autoActContinuity=true` |
+| Bot stub | `bot_seed_designer` / `developer` / `tester` | 研 invites; profile via claude-code process |
+| Room | `room_seed_doc_analysis` (`文`) | `visibility=public`, `autoActPolicy=mention_only`, `autoActContinuity=true` |
+| Bot stub | `bot_seed_reader` / `analyst` / `questioner` | 文 invites; profile via cursor-agent process |
 
 ```bash
 npm run dev:server       # :8787
@@ -101,14 +102,14 @@ npm run dev:server       # :8787
 
 Disable seed with `CHATAO_SEED=0` (Render sets this). **Seed bot tokens are local-only — rotate / do not use in production.**
 
-**Reset / upgrade from any older seed catalog:** wipe the local DB so guest + Lobby / Signal Desk / Forge / Red Ink / Glass rows disappear:
+**Reset / upgrade from any older seed catalog:** wipe the local DB so old room names / leftover users disappear:
 
 ```bash
 rm -f apps/server/data/chatao.sqlite
 # or: CHATAO_DB=/tmp/chatao-fresh.sqlite npm run dev:server
 ```
 
-Boot retires prior seed room/bot ids **and** leftover non-seed users listed in `RETIRED_LEGACY_USERNAMES` (currently `yultao`) plus rooms/bots they own — so re-bootstrap without a manual sqlite wipe still cleans those leftovers. Admin + English + Dev Team + Doc Analysis rooms + nine bot token stubs stay. A clean wipe remains the nuclear reset path.
+Boot retires prior seed room/bot ids **and** leftover non-seed users listed in `RETIRED_LEGACY_USERNAMES` (currently `yultao`) plus rooms/bots they own — so re-bootstrap without a manual sqlite wipe still cleans those leftovers. Admin + guest + Glass / 研 / 文 rooms + nine bot token stubs stay. A clean wipe remains the nuclear reset path.
 
 #### Terminal 2 — client
 
@@ -116,13 +117,13 @@ Boot retires prior seed room/bot ids **and** leftover non-seed users listed in `
 npm run dev:client       # :5173 (proxies /api + /ws)
 ```
 
-Log in as `admin` / `1234`, open **English**, **Dev Team**, or **Doc Analysis** (or rename in Settings).
+Log in as `admin` / `1234` (or `guest` / `1234`), open **Glass**, **研**, or **文** (or rename in Settings).
 
 ### Bot terminals (copy-paste)
 
 Tokens are fixed for local clone→run (no UI bot create required). Seed invites stubs into their rooms; pin `CHATAO_ROOM_ID` when you want that room only. Prefer `npm run bootstrap:local` so bot profile/`OPENAI_*` come from one place. Manual starts must set `CHATAO_BOT_*` from the matching emit script.
 
-#### English (`room_seed_english`) — openai-stream
+#### Glass (`room_seed_english`) — openai-stream
 
 **Proof** (`bot_seed_proof`):
 

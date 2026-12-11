@@ -11,6 +11,15 @@ export function migrateSchema(): void {
   migrateBotAutoActColumn();
   migrateRetiredBotAutoActNever();
   migrateActiveInterlocutorsTable();
+  migrateUserRoleColumn();
+}
+
+function migrateUserRoleColumn(): void {
+  const cols = rows<{ name: string }>(getDb().prepare(`PRAGMA table_info(users)`).all());
+  if (cols.some((c) => c.name === 'role')) return;
+  getDb().exec(
+    `ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'`,
+  );
 }
 
 function migrateRoomVisibilityColumn(): void {

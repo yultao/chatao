@@ -5,42 +5,71 @@ import { newId, newToken, nowIso } from '../util/ids.js';
 import { hashPassword, verifyPassword } from '../util/passwords.js';
 import { config } from '../config.js';
 
+/** App role — distinct from bot profile `role` strings. */
+export type UserRole = 'admin' | 'user';
+
 export interface UserRow {
   id: string;
   username: string;
   display_name: string;
   password_hash: string;
   avatar_url: string | null;
+  role: UserRole;
   created_at: string;
+}
+
+export function normalizeUserRole(raw: unknown): UserRole {
+  return raw === 'admin' ? 'admin' : 'user';
+}
+
+function mapUser(raw: Record<string, unknown> | undefined): UserRow | undefined {
+  if (!raw) return undefined;
+  return {
+    id: String(raw.id),
+    username: String(raw.username),
+    display_name: String(raw.display_name),
+    password_hash: String(raw.password_hash),
+    avatar_url: raw.avatar_url == null ? null : String(raw.avatar_url),
+    role: normalizeUserRole(raw.role),
+    created_at: String(raw.created_at),
+  };
 }
 
 export function createUser(input: {
   username: string;
   password: string;
   displayName?: string;
+  role?: UserRole;
 }): UserRow {
   const id = newId('user');
   const createdAt = nowIso();
   const displayName = input.displayName?.trim() || input.username;
   const passwordHash = hashPassword(input.password);
+  const role = input.role ?? 'user';
 
   getDb()
     .prepare(
-      `INSERT INTO users (id, username, display_name, password_hash, avatar_url, created_at)
-       VALUES (?, ?, ?, ?, NULL, ?)`,
+      `INSERT INTO users (id, username, display_name, password_hash, avatar_url, role, created_at)
+       VALUES (?, ?, ?, ?, NULL, ?, ?)`,
     )
-    .run(id, input.username.trim(), displayName, passwordHash, createdAt);
+    .run(id, input.username.trim(), displayName, passwordHash, role, createdAt);
 
   return getUserById(id)!;
 }
 
 export function getUserById(id: string): UserRow | undefined {
-  return row<UserRow>(getDb().prepare(`SELECT * FROM users WHERE id = ?`).get(id));
+  return mapUser(
+    getDb().prepare(`SELECT * FROM users WHERE id = ?`).get(id) as
+      | Record<string, unknown>
+      | undefined,
+  );
 }
 
 export function getUserByUsername(username: string): UserRow | undefined {
-  return row<UserRow>(
-    getDb().prepare(`SELECT * FROM users WHERE username = ? COLLATE NOCASE`).get(username.trim()),
+  return mapUser(
+    getDb()
+      .prepare(`SELECT * FROM users WHERE username = ? COLLATE NOCASE`)
+      .get(username.trim()) as Record<string, unknown> | undefined,
   );
 }
 
@@ -49,6 +78,34 @@ export function authenticateUser(username: string, password: string): UserRow | 
   if (!user) return undefined;
   if (!verifyPassword(password, user.password_hash)) return undefined;
   return user;
+}
+
+export function updateUserPassword(userId: string, newPassword: string): UserRow | undefined {
+  const existing = getUserById(userId);
+  if (!existing) return undefined;
+  getDb()
+    .prepare(`UPDATE users SET password_hash = ? WHERE id = ?`)
+    .run(hashPassword(newPassword), userId);
+  return getUserById(userId);
+}
+
+export function updateUserAvatar(userId: string, avatarUrl: string | null): UserRow | undefined {
+  const existing = getUserById(userId);
+  if (!existing) return undefined;
+  const normalized =
+    avatarUrl === null ? null : avatarUrl.trim() === '' ? null : avatarUrl.trim();
+  getDb()
+    .prepare(`UPDATE users SET avatar_url = ? WHERE id = ?`)
+    .run(normalized, userId);
+  return getUserById(userId);
+}
+
+/** Set role for seed / admin tooling. */
+export function updateUserRole(userId: string, role: UserRole): UserRow | undefined {
+  const existing = getUserById(userId);
+  if (!existing) return undefined;
+  getDb().prepare(`UPDATE users SET role = ? WHERE id = ?`).run(role, userId);
+  return getUserById(userId);
 }
 
 export function userToActor(user: UserRow): ActorRef {

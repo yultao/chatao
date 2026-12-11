@@ -9,7 +9,7 @@ import type {
   RoomMessage,
 } from '@chatao/protocol';
 import { api } from '../api/http';
-import type { Room } from '../api/types';
+import type { Room, RoomVisibility } from '../api/types';
 import { RoomSocket, type WsStatus } from '../api/ws';
 import { useAuth } from '../auth/AuthContext';
 import { applyBotEvent, type BotRuntimeStatus } from './botStatus';
@@ -21,6 +21,7 @@ import { MemberList } from './MemberList';
 import { MessageTimeline } from './MessageTimeline';
 import { RoomList } from './RoomList';
 import { RoomSettingsDialog } from './RoomSettingsDialog';
+import { UserProfileDialog } from './UserProfileDialog';
 
 function mergeMessages(existing: RoomMessage[], incoming: RoomMessage[]): RoomMessage[] {
   const map = new Map<string, RoomMessage>();
@@ -60,7 +61,7 @@ function mergeMembers(existing: ActorRef[], incoming: ActorRef[]): ActorRef[] {
 }
 
 export function ChatShell() {
-  const { user, logout } = useAuth();
+  const { user, logout, setUser } = useAuth();
   const theme = useTheme();
   const isNarrow = useMediaQuery(theme.breakpoints.down('md'));
 
@@ -71,13 +72,14 @@ export function ChatShell() {
   const [presence, setPresence] = useState<Record<string, PresenceStatus>>({});
   const [botStatus, setBotStatus] = useState<Record<string, BotRuntimeStatus>>({});
   const [liveEvents, setLiveEvents] = useState<EventNewPayload[]>([]);
-  const [wsStatus, setWsStatus] = useState<WsStatus>('idle');
+  const [, setWsStatus] = useState<WsStatus>('idle');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [mobilePane, setMobilePane] = useState<'rooms' | 'chat' | 'members'>('rooms');
   const [botsOpen, setBotsOpen] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [botDetail, setBotDetail] = useState<ActorRef | null>(null);
 
   const socketRef = useRef<RoomSocket | null>(null);
@@ -216,8 +218,8 @@ export function ChatShell() {
     };
   }, [activeRoomId, user]);
 
-  async function handleCreateRoom(name: string) {
-    const { room } = await api.createRoom(name);
+  async function handleCreateRoom(name: string, visibility: RoomVisibility) {
+    const { room } = await api.createRoom(name, { visibility });
     await refreshRooms();
     setActiveRoomId(room.id);
     if (isNarrow) setMobilePane('chat');
@@ -227,6 +229,7 @@ export function ChatShell() {
     roomId: string,
     input: {
       name?: string;
+      visibility?: RoomVisibility;
       autoActPolicy?: RoomAutoActPolicy;
       autoActContinuity?: boolean;
     },
@@ -298,15 +301,6 @@ export function ChatShell() {
     if (isNarrow) setMobilePane('chat');
   }
 
-  const wsLabel =
-    wsStatus === 'open'
-      ? 'Live'
-      : wsStatus === 'connecting'
-        ? 'Connecting…'
-        : wsStatus === 'error'
-          ? 'Connection error'
-          : 'Offline';
-
   if (loading) {
     return (
       <Box
@@ -332,7 +326,10 @@ export function ChatShell() {
       onCreate={handleCreateRoom}
       onJoinById={handleJoinById}
       onOpenBots={() => setBotsOpen(true)}
+      onOpenProfile={() => setProfileOpen(true)}
       userLabel={user?.displayName ?? user?.username ?? ''}
+      viewerId={user?.id}
+      viewerRole={user?.role === 'admin' ? 'admin' : 'user'}
       onLogout={() => void logout()}
     />
   );
@@ -359,7 +356,6 @@ export function ChatShell() {
           roomId={activeRoom.id}
           messages={messages}
           liveEvents={liveEvents}
-          wsLabel={wsLabel}
           onOpenSettings={() => setSettingsOpen(true)}
         />
       </Box>
@@ -414,6 +410,14 @@ export function ChatShell() {
           onClose={() => setSettingsOpen(false)}
           onSave={(input) => handleUpdateRoom(activeRoom.id, input)}
           onDelete={() => handleDeleteRoom(activeRoom.id)}
+        />
+      ) : null}
+      {user ? (
+        <UserProfileDialog
+          open={profileOpen}
+          user={user}
+          onClose={() => setProfileOpen(false)}
+          onUpdated={(next) => setUser(next)}
         />
       ) : null}
     </>

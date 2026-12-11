@@ -9,6 +9,7 @@ import type {
   PublicUser,
   Room,
   RoomAutoActPolicy,
+  RoomVisibility,
 } from './types';
 
 const TOKEN_KEY = 'chatao_session_token';
@@ -93,14 +94,31 @@ export const api = {
     return request('/api/auth/me');
   },
 
+  updateMe(input: {
+    avatarUrl?: string | null;
+    currentPassword?: string;
+    newPassword?: string;
+  }): Promise<{ user: PublicUser }> {
+    return request('/api/auth/me', {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  },
+
   listRooms(): Promise<{ rooms: Room[] }> {
     return request('/api/rooms');
   },
 
-  createRoom(name: string): Promise<{ room: Room }> {
+  createRoom(
+    name: string,
+    opts?: { visibility?: RoomVisibility },
+  ): Promise<{ room: Room }> {
     return request('/api/rooms', {
       method: 'POST',
-      body: JSON.stringify({ name }),
+      body: JSON.stringify({
+        name,
+        ...(opts?.visibility ? { visibility: opts.visibility } : {}),
+      }),
     });
   },
 
@@ -112,6 +130,7 @@ export const api = {
     roomId: string,
     input: {
       name?: string;
+      visibility?: RoomVisibility;
       autoActPolicy?: RoomAutoActPolicy;
       autoActContinuity?: boolean;
     },

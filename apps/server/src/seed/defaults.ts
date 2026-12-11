@@ -5,12 +5,11 @@
  * env blocks work without UI provisioning. **Never use these in production** —
  * set `CHATAO_SEED=0` on hosted deployments and mint real tokens via the API/UI.
  *
- * Minimal catalog: admin + English + Dev Team + Doc Analysis rooms + bot
- * **token stubs** invited into those rooms. Bot behavioral config (name /
- * role / description / capabilities / autoAct) is NOT seeded — the bot
- * process sets it on `bot.register` via env from `scripts/dev-up.sh` /
- * emit-*-bot-env.ts (English → openai-stream; Dev Team → claude-code;
- * Doc Analysis → cursor-agent).
+ * Minimal catalog: admin + guest + Glass + 研 + 文 rooms + bot **token stubs**
+ * invited into those rooms. Bot behavioral config (name / role / description /
+ * capabilities / autoAct) is NOT seeded — the bot process sets it on
+ * `bot.register` via env from `scripts/dev-up.sh` / emit-*-bot-env.ts
+ * (Glass → openai-stream; 研 → claude-code; 文 → cursor-agent).
  *
  * Boot retires prior seed room/bot ids and leftover non-seed users (see
  * `RETIRED_LEGACY_USERNAMES`). A full wipe of `apps/server/data/chatao.sqlite`
@@ -18,7 +17,9 @@
  */
 
 import type { RoomAutoActPolicy } from '@chatao/protocol';
+import type { UserRole } from '../repos/users.js';
 
+/** Shared local-dev password for seeded humans (admin + guest). */
 export const LOCAL_DEV_PASSWORD = '1234';
 
 export const SEED_USERS = {
@@ -27,14 +28,23 @@ export const SEED_USERS = {
     username: 'admin',
     displayName: 'Admin',
     password: LOCAL_DEV_PASSWORD,
+    role: 'admin' as UserRole,
+  },
+  guest: {
+    id: 'user_seed_guest',
+    username: 'guest',
+    displayName: 'Guest',
+    password: LOCAL_DEV_PASSWORD,
+    role: 'user' as UserRole,
   },
 } as const;
 
-/** Stable public rooms — everyone can join; private rooms are typed for later. */
+/** Stable public rooms — everyone can join; private rooms are typed for ACL. */
 export const SEED_PUBLIC_ROOMS = {
+  /** OpenAI english-rewrite bots (Proof / Clip / Bloom). */
   english: {
     id: 'room_seed_english',
-    name: 'English',
+    name: 'Glass',
     visibility: 'public' as const,
     /** Bots reply to humans without @mention. Peer bots still need @ / continuity. */
     autoActPolicy: 'open' as RoomAutoActPolicy,
@@ -44,7 +54,7 @@ export const SEED_PUBLIC_ROOMS = {
   /** Design → implement → test handoffs via @mention + continuity. */
   devTeam: {
     id: 'room_seed_dev_team',
-    name: 'Dev Team',
+    name: '研',
     visibility: 'public' as const,
     autoActPolicy: 'mention_only' as RoomAutoActPolicy,
     autoActContinuity: true,
@@ -52,7 +62,7 @@ export const SEED_PUBLIC_ROOMS = {
   /** Read → analyze → question handoffs via @mention + continuity. */
   docAnalysis: {
     id: 'room_seed_doc_analysis',
-    name: 'Doc Analysis',
+    name: '文',
     visibility: 'public' as const,
     autoActPolicy: 'mention_only' as RoomAutoActPolicy,
     autoActContinuity: true,
@@ -79,13 +89,15 @@ export type SeedBotStub = {
 
 /**
  * Non-seed usernames removed on boot (owned rooms/bots + memberships).
- * Keeps `admin`, seeded public rooms, and bot token stubs intact.
+ * Keeps `admin` / `guest`, seeded public rooms, and bot token stubs intact.
  */
 export const RETIRED_LEGACY_USERNAMES = ['yultao'] as const;
 
 /**
  * Prior seed rooms/bots. Removed on boot so upgrades do not leave duplicates.
  * Fresh DBs never see these. Prefer wiping `chatao.sqlite` for a full reset.
+ * Note: `room_seed_glass` was an older room id; today's Glass room keeps
+ * `room_seed_english` and only the display name is "Glass".
  */
 export const RETIRED_SEED_ROOM_IDS = [
   'room_seed_inbox',
@@ -132,7 +144,7 @@ export const RETIRED_SEED_BOT_IDS = [
  * Behavioral profile is filled by the bot process on register — not here.
  */
 export const SEED_BOTS = {
-  // —— English (`room_seed_english`) — openai-stream ——
+  // —— Glass (`room_seed_english`) — openai-stream ——
   proof: {
     id: 'bot_seed_proof',
     tokenId: 'tok_seed_proof',
@@ -151,7 +163,7 @@ export const SEED_BOTS = {
     token: 'chtb_local_dev_bloom_do_not_use_in_prod',
     rooms: ['english'] as const,
   },
-  // —— Dev Team (`room_seed_dev_team`) — claude-code ——
+  // —— 研 (`room_seed_dev_team`) — claude-code ——
   designer: {
     id: 'bot_seed_designer',
     tokenId: 'tok_seed_designer',
@@ -170,7 +182,7 @@ export const SEED_BOTS = {
     token: 'chtb_local_dev_tester_do_not_use_in_prod',
     rooms: ['devTeam'] as const,
   },
-  // —— Doc Analysis (`room_seed_doc_analysis`) — cursor-agent ——
+  // —— 文 (`room_seed_doc_analysis`) — cursor-agent ——
   reader: {
     id: 'bot_seed_reader',
     tokenId: 'tok_seed_reader',

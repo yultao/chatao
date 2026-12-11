@@ -389,15 +389,15 @@ fi
 ready_rooms=""
 ready_bots=""
 if (( start_english_bots )); then
-  ready_rooms+="English ($ROOM_ENGLISH) — autoActPolicy=open, autoActContinuity=true"$'\n'"  "
+  ready_rooms+="Glass ($ROOM_ENGLISH) — autoActPolicy=open, autoActContinuity=true"$'\n'"  "
   ready_bots+="Proof / Clip / Bloom — openai-stream"$'\n'"  "
 fi
 if (( start_dev_team_bots )); then
-  ready_rooms+="Dev Team ($ROOM_DEV_TEAM) — autoActPolicy=mention_only, autoActContinuity=true"$'\n'"  "
+  ready_rooms+="研 ($ROOM_DEV_TEAM) — autoActPolicy=mention_only, autoActContinuity=true"$'\n'"  "
   ready_bots+="Designer / Developer / Tester — claude-code"$'\n'"  "
 fi
 if (( start_doc_analysis_bots )); then
-  ready_rooms+="Doc Analysis ($ROOM_DOC_ANALYSIS) — autoActPolicy=mention_only, autoActContinuity=true"$'\n'"  "
+  ready_rooms+="文 ($ROOM_DOC_ANALYSIS) — autoActPolicy=mention_only, autoActContinuity=true"$'\n'"  "
   ready_bots+="Reader / Analyst / Questioner — cursor-agent"$'\n'"  "
 fi
 
@@ -420,7 +420,7 @@ fi
 cat <<EOF
 
 [bootstrap] ready
-  UI:       http://127.0.0.1:5173  (login admin / 1234)
+  UI:       http://127.0.0.1:5173  (login admin|guest / 1234)
   API:      $CHATAO_URL
   Rooms:    ${ready_rooms}
   Bots:     ${ready_bots}profile via bot env (register), not server seed

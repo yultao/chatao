@@ -9,7 +9,6 @@ type Props = {
   roomId?: string;
   messages: RoomMessage[];
   liveEvents: EventNewPayload[];
-  wsLabel: string;
   onOpenSettings?: () => void;
 };
 
@@ -86,7 +85,6 @@ export function MessageTimeline({
   roomId,
   messages,
   liveEvents,
-  wsLabel,
   onOpenSettings,
 }: Props) {
   const bottomRef = useRef<HTMLDivElement | null>(null);
@@ -137,9 +135,6 @@ export function MessageTimeline({
           ) : null}
         </Box>
         <Stack direction="row" alignItems="center" spacing={1} sx={{ flexShrink: 0 }}>
-          <Typography variant="caption" color="text.secondary">
-            {wsLabel}
-          </Typography>
           {onOpenSettings ? (
             <Button size="small" onClick={onOpenSettings} sx={{ minWidth: 0, px: 1 }}>
               Settings

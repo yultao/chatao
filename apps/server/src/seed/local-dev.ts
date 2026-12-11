@@ -12,7 +12,12 @@ import {
   getRoomById,
   listRooms,
 } from '../repos/rooms.js';
-import { getUserById, getUserByUsername } from '../repos/users.js';
+import {
+  getUserById,
+  getUserByUsername,
+  updateUserRole,
+  type UserRole,
+} from '../repos/users.js';
 import { hashPassword } from '../util/passwords.js';
 import { nowIso } from '../util/ids.js';
 import {
@@ -41,15 +46,44 @@ function ensureUser(spec: {
   username: string;
   displayName: string;
   password: string;
+  role: UserRole;
 }): void {
-  if (getUserById(spec.id) || getUserByUsername(spec.username)) return;
-  const createdAt = nowIso();
+  const existing = getUserById(spec.id) ?? getUserByUsername(spec.username);
+  if (!existing) {
+    const createdAt = nowIso();
+    getDb()
+      .prepare(
+        `INSERT INTO users (id, username, display_name, password_hash, avatar_url, role, created_at)
+         VALUES (?, ?, ?, ?, NULL, ?, ?)`,
+      )
+      .run(
+        spec.id,
+        spec.username,
+        spec.displayName,
+        hashPassword(spec.password),
+        spec.role,
+        createdAt,
+      );
+    return;
+  }
+  // Keep seed credentials + role in sync on re-boot (local-dev only).
   getDb()
     .prepare(
-      `INSERT INTO users (id, username, display_name, password_hash, avatar_url, created_at)
-       VALUES (?, ?, ?, ?, NULL, ?)`,
+      `UPDATE users
+       SET username = ?, display_name = ?, password_hash = ?, role = ?
+       WHERE id = ?`,
     )
-    .run(spec.id, spec.username, spec.displayName, hashPassword(spec.password), createdAt);
+    .run(
+      spec.username,
+      spec.displayName,
+      hashPassword(spec.password),
+      spec.role,
+      existing.id,
+    );
+  if (existing.id !== spec.id) {
+    // Username collided with a non-seed id — role already updated on that row.
+    updateUserRole(existing.id, spec.role);
+  }
 }
 
 /**
@@ -182,13 +216,20 @@ function retireLegacySeedCatalog(): void {
 function retireLegacyUsers(adminId: string): void {
   const protectRoomIds = new Set<string>(Object.values(SEED_PUBLIC_ROOMS).map((r) => r.id));
   const protectBotIds = new Set<string>(Object.values(SEED_BOTS).map((b) => b.id));
+  const protectUserIds = new Set<string>([
+    ...Object.values(SEED_USERS).map((u) => u.id),
+    adminId,
+  ]);
+  const protectUsernames = new Set(
+    Object.values(SEED_USERS).map((u) => u.username.toLowerCase()),
+  );
   const db = getDb();
 
   for (const username of RETIRED_LEGACY_USERNAMES) {
     const user = getUserByUsername(username);
     if (!user) continue;
-    if (user.id === adminId || user.id === SEED_USERS.admin.id) continue;
-    if (user.username.toLowerCase() === SEED_USERS.admin.username.toLowerCase()) continue;
+    if (protectUserIds.has(user.id)) continue;
+    if (protectUsernames.has(user.username.toLowerCase())) continue;
 
     // Keep seeded public rooms + bot stubs; re-home to admin if needed.
     for (const botId of protectBotIds) {
@@ -244,10 +285,15 @@ export function seedLocalDev(): void {
   }
 
   ensureUser(SEED_USERS.admin);
+  ensureUser(SEED_USERS.guest);
 
   const admin = getUserById(SEED_USERS.admin.id) ?? getUserByUsername(SEED_USERS.admin.username);
   if (!admin) {
     throw new Error('local-dev seed: admin user missing after ensure');
+  }
+  const guest = getUserById(SEED_USERS.guest.id) ?? getUserByUsername(SEED_USERS.guest.username);
+  if (!guest) {
+    throw new Error('local-dev seed: guest user missing after ensure');
   }
 
   retireLegacy(admin.id);
@@ -276,7 +322,7 @@ export function seedLocalDev(): void {
   }
 
   console.log(
-    `[chatao-server] local-dev seed ready: user admin (pw ${SEED_USERS.admin.password}), ` +
+    `[chatao-server] local-dev seed ready: users admin+guest (pw ${SEED_USERS.admin.password}), ` +
       `rooms ${rooms.map((r) => `${r.name}=${r.id} policy=${r.autoActPolicy}`).join(', ')}, ` +
       `bot stubs ${bots.map((b) => b.id).join(', ')} (profile via bot.register) — tokens in README (not for production)`,
   );

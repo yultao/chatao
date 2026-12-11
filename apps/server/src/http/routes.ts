@@ -41,11 +41,12 @@ import {
   getRoomById,
   isRoomMember,
   listRoomMembers,
-  listRooms,
   listRoomsForActor,
+  listRoomsVisibleToUser,
   membersToActors,
   updateRoom,
   userOwnsRoom,
+  type RoomVisibility,
 } from '../repos/rooms.js';
 import {
   authenticateUser,
@@ -53,8 +54,12 @@ import {
   createUser,
   deleteSession,
   getUserByUsername,
+  updateUserAvatar,
+  updateUserPassword,
   userToActor,
+  type UserRow,
 } from '../repos/users.js';
+import { verifyPassword } from '../util/passwords.js';
 import { collaboration } from '../ws/collaboration.js';
 import { makeEnvelope } from '../ws/envelopes.js';
 import { hub } from '../ws/hub.js';
@@ -137,26 +142,114 @@ export function buildApiRouter(): Router {
     res.json({ user: publicUser(req.user!) });
   });
 
+  api.patch('/auth/me', requireUser, (req: AuthedRequest, res) => {
+    const body = req.body ?? {};
+    const hasAvatar = Object.prototype.hasOwnProperty.call(body, 'avatarUrl');
+    const hasPassword =
+      typeof body.currentPassword === 'string' || typeof body.newPassword === 'string';
+
+    if (!hasAvatar && !hasPassword) {
+      res.status(400).json({
+        error: 'invalid_payload',
+        message: 'Provide avatarUrl and/or currentPassword + newPassword',
+      });
+      return;
+    }
+
+    let user = req.user!;
+
+    if (hasPassword) {
+      const currentPassword =
+        typeof body.currentPassword === 'string' ? body.currentPassword : '';
+      const newPassword = typeof body.newPassword === 'string' ? body.newPassword : '';
+      if (!currentPassword || !newPassword) {
+        res.status(400).json({
+          error: 'invalid_payload',
+          message: 'currentPassword and newPassword required to change password',
+        });
+        return;
+      }
+      if (newPassword.length < 4) {
+        res.status(400).json({
+          error: 'invalid_payload',
+          message: 'password min 4 chars',
+        });
+        return;
+      }
+      if (!verifyPassword(currentPassword, user.password_hash)) {
+        res.status(403).json({
+          error: 'forbidden',
+          message: 'Current password is incorrect',
+        });
+        return;
+      }
+      const updated = updateUserPassword(user.id, newPassword);
+      if (!updated) {
+        res.status(404).json({ error: 'not_found', message: 'User not found' });
+        return;
+      }
+      user = updated;
+    }
+
+    if (hasAvatar) {
+      const raw = body.avatarUrl;
+      if (raw !== null && typeof raw !== 'string') {
+        res.status(400).json({
+          error: 'invalid_payload',
+          message: 'avatarUrl must be a string or null',
+        });
+        return;
+      }
+      const updated = updateUserAvatar(user.id, raw);
+      if (!updated) {
+        res.status(404).json({ error: 'not_found', message: 'User not found' });
+        return;
+      }
+      user = updated;
+    }
+
+    res.json({ user: publicUser(user) });
+  });
+
   // --- Rooms -----------------------------------------------------------------
 
-  api.get('/rooms', requireUser, (_req, res) => {
-    res.json({ rooms: listRooms() });
+  api.get('/rooms', requireUser, (req: AuthedRequest, res) => {
+    res.json({ rooms: listRoomsVisibleToUser(req.user!) });
   });
 
   api.post('/rooms', requireUser, (req: AuthedRequest, res) => {
-    const { name } = req.body ?? {};
+    const { name, visibility } = req.body ?? {};
     if (typeof name !== 'string' || !name.trim()) {
       res.status(400).json({ error: 'invalid_payload', message: 'name required' });
       return;
     }
-    const room = createRoom({ name, createdBy: req.user!.id });
+    let roomVisibility: RoomVisibility | undefined;
+    if (visibility !== undefined) {
+      if (visibility !== 'public' && visibility !== 'private') {
+        res.status(400).json({
+          error: 'invalid_payload',
+          message: 'visibility must be public or private',
+        });
+        return;
+      }
+      roomVisibility = visibility;
+    }
+    const room = createRoom({
+      name,
+      createdBy: req.user!.id,
+      ...(roomVisibility ? { visibility: roomVisibility } : {}),
+    });
     res.status(201).json({ room });
   });
 
-  api.get('/rooms/:roomId', requireUser, (req, res) => {
+  api.get('/rooms/:roomId', requireUser, (req: AuthedRequest, res) => {
     const room = getRoomById(req.params.roomId!);
     if (!room) {
       res.status(404).json({ error: 'not_found', message: 'Room not found' });
+      return;
+    }
+    if (!canJoinRoom(room, req.user!.id)) {
+      res.status(403).json({ error: 'forbidden', message: 'Room not available' });
       return;
     }
     res.json({
@@ -181,6 +274,8 @@ export function buildApiRouter(): Router {
 
     const body = req.body ?? {};
     const hasName = typeof body.name === 'string';
+    const hasVisibility =
+      body.visibility === 'public' || body.visibility === 'private';
     const hasPolicy =
       typeof body.autoActPolicy === 'string' || typeof body.auto_act_policy === 'string';
     const hasContinuity =
@@ -191,10 +286,18 @@ export function buildApiRouter(): Router {
       body.auto_act_continuity === 0 ||
       body.auto_act_continuity === 1;
 
-    if (!hasName && !hasPolicy && !hasContinuity) {
+    if (body.visibility !== undefined && !hasVisibility) {
       res.status(400).json({
         error: 'invalid_payload',
-        message: 'Provide name, autoActPolicy, and/or autoActContinuity',
+        message: 'visibility must be public or private',
+      });
+      return;
+    }
+
+    if (!hasName && !hasVisibility && !hasPolicy && !hasContinuity) {
+      res.status(400).json({
+        error: 'invalid_payload',
+        message: 'Provide name, visibility, autoActPolicy, and/or autoActContinuity',
       });
       return;
     }
@@ -219,6 +322,7 @@ export function buildApiRouter(): Router {
 
     const updated = updateRoom(room.id, {
       ...(hasName ? { name: body.name as string } : {}),
+      ...(hasVisibility ? { visibility: body.visibility as RoomVisibility } : {}),
       ...(autoActPolicy !== undefined ? { autoActPolicy } : {}),
       ...(autoActContinuity !== undefined ? { autoActContinuity } : {}),
     });
@@ -705,12 +809,13 @@ export function buildApiRouter(): Router {
   return api;
 }
 
-function publicUser(user: { id: string; username: string; display_name: string; avatar_url: string | null; created_at: string }) {
+function publicUser(user: UserRow) {
   return {
     id: user.id,
     username: user.username,
     displayName: user.display_name,
     avatarUrl: user.avatar_url,
+    role: user.role,
     createdAt: user.created_at,
   };
 }

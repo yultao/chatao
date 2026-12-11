@@ -5,15 +5,19 @@ import type {
   RoomMessage,
 } from '@chatao/protocol';
 
+/** App role — admin sees all rooms; user sees public + own private. */
+export type UserRole = 'admin' | 'user';
+
 export interface PublicUser {
   id: string;
   username: string;
   displayName: string;
   avatarUrl: string | null;
+  role: UserRole;
   createdAt: string;
 }
 
-/** Room access mode. Only `public` is used in the UI today. */
+/** Room access mode. */
 export type RoomVisibility = 'public' | 'private';
 
 export interface Room {
