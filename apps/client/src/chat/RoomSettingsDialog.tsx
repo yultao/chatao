@@ -20,33 +20,11 @@ import {
 } from '@mui/material';
 import type { RoomAutoActPolicy } from '@chatao/protocol';
 import type { Room } from '../api/types';
-
-const POLICY_OPTIONS: Array<{
-  value: RoomAutoActPolicy;
-  label: string;
-  hint: string;
-}> = [
-  {
-    value: 'default',
-    label: 'Bots decide (default)',
-    hint: 'Each bot’s own autoAct wins (`default` ≡ `bots_decide`).',
-  },
-  {
-    value: 'bots_decide',
-    label: 'Bots decide',
-    hint: 'Same as default — respect each bot’s profile autoAct.',
-  },
-  {
-    value: 'mention_only',
-    label: 'Mention only',
-    hint: 'Force mention-gated (+ continuity if enabled); ignore bot always.',
-  },
-  {
-    value: 'open',
-    label: 'Open',
-    hint: 'Treat bots as always unless that bot is never.',
-  },
-];
+import {
+  ROOM_AUTO_ACT_CONTINUITY,
+  ROOM_AUTO_ACT_POLICY_OPTIONS,
+  roomPolicyHint,
+} from './autoActCopy';
 
 type Props = {
   open: boolean;
@@ -87,8 +65,7 @@ export function RoomSettingsDialog({
     setConfirmDelete(false);
   }, [open, room]);
 
-  const policyHint =
-    POLICY_OPTIONS.find((o) => o.value === policy)?.hint ?? '';
+  const policyHint = roomPolicyHint(policy);
 
   async function handleSave(e: FormEvent) {
     e.preventDefault();
@@ -166,10 +143,18 @@ export function RoomSettingsDialog({
                 label="Policy"
                 value={policy}
                 onChange={(e) => setPolicy(e.target.value as RoomAutoActPolicy)}
+                renderValue={(value) =>
+                  ROOM_AUTO_ACT_POLICY_OPTIONS.find((o) => o.value === value)?.label ?? value
+                }
               >
-                {POLICY_OPTIONS.map((opt) => (
-                  <MenuItem key={opt.value} value={opt.value}>
-                    {opt.label}
+                {ROOM_AUTO_ACT_POLICY_OPTIONS.map((opt) => (
+                  <MenuItem key={opt.value} value={opt.value} sx={{ alignItems: 'flex-start' }}>
+                    <Box sx={{ py: 0.25, whiteSpace: 'normal' }}>
+                      <Typography variant="body2">{opt.label}</Typography>
+                      <Typography variant="caption" color="text.secondary" display="block">
+                        {opt.hint}
+                      </Typography>
+                    </Box>
                   </MenuItem>
                 ))}
               </Select>
@@ -185,12 +170,11 @@ export function RoomSettingsDialog({
                   disabled={!canEdit || busy}
                 />
               }
-              label="Continuity (follow-ups without re-@)"
+              label={ROOM_AUTO_ACT_CONTINUITY.label}
             />
             <Typography variant="caption" color="text.secondary" display="block" sx={{ ml: 0.5 }}>
-              When on, mention-mode bots keep listening after a reply (reply-to / active
-              interlocutor). Bot-level autoAct stays on the bot (env / register) — not edited
-              here.
+              {ROOM_AUTO_ACT_CONTINUITY.hint} Bot auto-act strategy is set on the bot (env /
+              register) — not edited here.
             </Typography>
           </Box>
 

@@ -11,6 +11,7 @@ import {
 } from '@mui/material';
 import type { ActorRef } from '@chatao/protocol';
 import { ink } from '../theme';
+import { botAutoActCopy } from './autoActCopy';
 
 type Props = {
   open: boolean;
@@ -24,6 +25,7 @@ export function BotDetailDialog({ open, bot, onClose }: Props) {
   const duty = bot?.description?.trim() || null;
   const role = bot?.role?.trim() || null;
   const caps = bot?.capabilities?.filter(Boolean) ?? [];
+  const autoAct = botAutoActCopy(bot?.autoAct);
 
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm" scroll="paper">
@@ -72,6 +74,25 @@ export function BotDetailDialog({ open, bot, onClose }: Props) {
                 </Typography>
               </Box>
             ) : null}
+
+            <Box>
+              <Typography
+                variant="overline"
+                color="text.secondary"
+                sx={{ letterSpacing: '0.08em' }}
+              >
+                Auto-act
+              </Typography>
+              <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 0.75 }}>
+                <Chip size="small" label={autoAct.label} variant="outlined" />
+                <Typography variant="caption" color="text.secondary">
+                  {autoAct.value}
+                </Typography>
+              </Stack>
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>
+                {autoAct.hint}
+              </Typography>
+            </Box>
 
             {caps.length ? (
               <Box>
