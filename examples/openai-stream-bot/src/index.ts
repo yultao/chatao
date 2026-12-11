@@ -135,12 +135,16 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     let lastPublishAt = 0;
     let lastPublishedLen = 0;
 
+    // Standing duty = CHATAO_BOT_DESCRIPTION only (single source via seed duties).
+    const dutyText = botDescription;
     const systemPrompt = bot.buildRoomCollaborationPrompt(message.roomId, {
       instruction: [
         `You are ${botName} (role: ${botRole}) in a Chatao room.`,
-        botDescription,
-        'Apply your standing duty to the latest human (non-bot) message text.',
-        'Do not ask the user to explain your job — perform it and reply with the result.',
+        'STANDING DUTY (already assigned and authoritative):',
+        dutyText,
+        'On this auto-act turn you MUST perform that standing duty against the latest human (non-bot) message text and reply in the duty’s required shape.',
+        'Forbidden: asking what your job is, asking for role clarification, confirming whether to proceed, or any other meta question about your role.',
+        'Required: produce the duty output now — never wait for the user to remind you of your duty.',
       ].join('\n\n'),
     });
 
