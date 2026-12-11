@@ -2,6 +2,7 @@ import { useMemo, type ReactNode } from 'react';
 import { Box } from '@mui/material';
 import ReactMarkdown, { type Options as MarkdownOptions } from 'react-markdown';
 import remarkBreaks from 'remark-breaks';
+import remarkGfm from 'remark-gfm';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import type { Element, Root, Text } from 'hast';
 import { visit } from 'unist-util-visit';
@@ -177,6 +178,11 @@ function markdownComponents(): NonNullable<MarkdownOptions['components']> {
         {children}
       </a>
     ),
+    table: ({ children }) => (
+      <Box className="chatao-md-table-wrap">
+        <table>{children}</table>
+      </Box>
+    ),
   };
 }
 
@@ -241,16 +247,34 @@ const markdownSx = {
     borderTop: '1px solid',
     borderColor: 'divider',
   },
-  '& table': {
-    borderCollapse: 'collapse',
+  '& .chatao-md-table-wrap': {
+    overflowX: 'auto',
+    maxWidth: '100%',
     mb: 1,
+    WebkitOverflowScrolling: 'touch',
+    '&:last-child': { mb: 0 },
+  },
+  '& .chatao-md-table-wrap table': {
+    borderCollapse: 'collapse',
+    width: '100%',
+    minWidth: 'max-content',
     fontSize: '0.9rem',
+    lineHeight: 1.4,
+  },
+  '& thead th': {
+    bgcolor: 'rgba(15,23,32,0.06)',
+    fontWeight: 700,
+    textAlign: 'left',
   },
   '& th, & td': {
     border: '1px solid',
     borderColor: 'divider',
     px: 1,
     py: 0.5,
+    verticalAlign: 'top',
+  },
+  '& tbody tr:nth-of-type(even)': {
+    bgcolor: 'rgba(15,23,32,0.03)',
   },
 } as const;
 
@@ -285,7 +309,7 @@ export function MessageMarkdown({ text, mentions }: Props) {
   return (
     <Box sx={markdownSx}>
       <ReactMarkdown
-        remarkPlugins={[remarkBreaks]}
+        remarkPlugins={[remarkGfm, remarkBreaks]}
         rehypePlugins={rehypePlugins}
         components={components}
       >
