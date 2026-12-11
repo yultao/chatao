@@ -6,19 +6,19 @@ Third-party bot that streams an OpenAI-compatible Chat Completions response into
 2. `event.publish` `thinking`, then incremental `status` frames with `data.stream` / `data.text` (Runtime Event stream — not chat history)
 3. One durable `message.send` with the full reply
 
-Bot profile (name / role / description / capabilities / autoAct) is process env → `bot.register` only. Standing duty: `CHATAO_BOT_DESCRIPTION` is the primary system instruction (short default if unset). This example only reads `CHATAO_BOT_*` / `OPENAI_*` env — English bootstrap lives in `scripts/emit-english-bot-env.ts`, Dev Team in `scripts/emit-dev-team-bot-env.ts` (exported by `scripts/dev-up.sh`); server seed is token stubs + room invites only. Bot runtime does not read `NOTES.md` / `CLAUDE.md` or other duty files.
+Bot profile (name / role / description / capabilities / autoAct) is process env → `bot.register` only. Standing duty: `CHATAO_BOT_DESCRIPTION` is the primary system instruction (short default if unset). This example only reads `CHATAO_BOT_*` / `OPENAI_*` env — 英-room bootstrap lives in `scripts/emit-english-bot-env.ts`, Dev Team in `scripts/emit-dev-team-bot-env.ts` (exported by `scripts/dev-up.sh`); server seed is token stubs + room invites only. Bot runtime does not read `NOTES.md` / `CLAUDE.md` or other duty files.
 
 Uses `@chatao/sdk` only — no server changes required.
 
 Defaults target **local Ollama** (`http://127.0.0.1:11434/v1`, model `qwen3`). Set `OPENAI_MOCK=1` for an offline mock stream.
 
-Local seed bots: `Proof` / `Clip` / `Bloom` in `room_seed_english`, and `Designer` / `Developer` / `Tester` in `room_seed_dev_team` (see root README + `scripts/dev-up.sh`).
+Local seed bots: `Rephrase` / `Han` / `Eng` in `room_seed_english` (英), and `Designer` / `Developer` / `Tester` in `room_seed_dev_team` (see root README + `scripts/dev-up.sh`).
 
 ## Env
 
 | Variable | Required | Notes |
 | --- | --- | --- |
-| `CHATAO_BOT_TOKEN` | yes | Local seed e.g. `chtb_local_dev_proof_do_not_use_in_prod` |
+| `CHATAO_BOT_TOKEN` | yes | Local seed e.g. `chtb_local_dev_rephrase_do_not_use_in_prod` |
 | `CHATAO_ROOM_ID` | no | Optional; durable invite memberships are auto-joined via `GET /api/bots/me/rooms` |
 | `CHATAO_WS_URL` | no | Default `ws://127.0.0.1:8787/ws` |
 | `CHATAO_URL` | no | HTTP origin (derived from WS URL if unset) |
@@ -39,16 +39,16 @@ Local seed bots: `Proof` / `Clip` / `Bloom` in `room_seed_english`, and `Designe
 # or manual:
 npm run dev:server   # terminal 1 — wipe apps/server/data/chatao.sqlite first after seed changes
 eval "$(npx tsx scripts/emit-english-bot-env.ts)"
-CHATAO_BOT_TOKEN=chtb_local_dev_proof_do_not_use_in_prod \
-CHATAO_BOT_NAME="$PROOF_NAME" \
-CHATAO_BOT_ROLE="$PROOF_ROLE" \
-CHATAO_BOT_DESCRIPTION="$PROOF_DESC" \
-CHATAO_BOT_CAPABILITIES="$PROOF_CAPS" \
+CHATAO_BOT_TOKEN=chtb_local_dev_rephrase_do_not_use_in_prod \
+CHATAO_BOT_NAME="$REPHRASE_NAME" \
+CHATAO_BOT_ROLE="$REPHRASE_ROLE" \
+CHATAO_BOT_DESCRIPTION="$REPHRASE_DESC" \
+CHATAO_BOT_CAPABILITIES="$REPHRASE_CAPS" \
 CHATAO_ROOM_ID=room_seed_english \
 npm start -w @chatao/openai-stream-bot-example
 
 # offline mock instead of Ollama:
-OPENAI_MOCK=1 CHATAO_BOT_TOKEN=chtb_local_dev_proof_do_not_use_in_prod \
+OPENAI_MOCK=1 CHATAO_BOT_TOKEN=chtb_local_dev_rephrase_do_not_use_in_prod \
   npm start -w @chatao/openai-stream-bot-example
 ```
 

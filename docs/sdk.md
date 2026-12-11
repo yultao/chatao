@@ -84,16 +84,16 @@ TaoBot: `CHATAO_BOT_ROLE` selects the handler (`echo|relay|agentao|claude`) and 
 
 ## 6. Run the example
 
-Local-dev seed (default on server boot) provisions `admin` (role admin) + `guest` (role user) + Glass (`room_seed_english`, `autoActPolicy=open`) + 研 (`room_seed_dev_team`, `mention_only` + continuity) + 文 (`room_seed_doc_analysis`, `mention_only` + continuity) + nine bot **token stubs** invited into those rooms. Password for both seed users is `1234`. Bot name/role/description/capabilities/autoAct are not seeded — set them via env so `bot.register` publishes the profile. Glass bots run openai-stream; 研 bots run claude-code; 文 bots run cursor-agent. **Seed tokens are local-only; never use them in production.** Wipe `apps/server/data/chatao.sqlite` after catalog changes.
+Local-dev seed (default on server boot) provisions `admin` (role admin) + `guest` (role user) + 英 (`room_seed_english`, `autoActPolicy=open`) + 研 (`room_seed_dev_team`, `mention_only` + continuity) + 文 (`room_seed_doc_analysis`, `mention_only` + continuity) + nine bot **token stubs** invited into those rooms. Password for both seed users is `1234`. Bot name/role/description/capabilities/autoAct are not seeded — set them via env so `bot.register` publishes the profile. 英 bots run openai-stream; 研 bots run claude-code; 文 bots run cursor-agent. **Seed tokens are local-only; never use them in production.** Wipe `apps/server/data/chatao.sqlite` after catalog changes.
 
 ```bash
 npm run build -w @chatao/protocol -w @chatao/sdk
 npm run dev:server
 
 eval "$(npx tsx scripts/emit-english-bot-env.ts)"
-CHATAO_BOT_TOKEN=chtb_local_dev_proof_do_not_use_in_prod \
-CHATAO_BOT_NAME="$PROOF_NAME" CHATAO_BOT_ROLE="$PROOF_ROLE" \
-CHATAO_BOT_DESCRIPTION="$PROOF_DESC" CHATAO_BOT_CAPABILITIES="$PROOF_CAPS" \
+CHATAO_BOT_TOKEN=chtb_local_dev_rephrase_do_not_use_in_prod \
+CHATAO_BOT_NAME="$REPHRASE_NAME" CHATAO_BOT_ROLE="$REPHRASE_ROLE" \
+CHATAO_BOT_DESCRIPTION="$REPHRASE_DESC" CHATAO_BOT_CAPABILITIES="$REPHRASE_CAPS" \
 CHATAO_ROOM_ID=room_seed_english \
 npm start -w @chatao/openai-stream-bot-example
 

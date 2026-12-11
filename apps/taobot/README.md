@@ -30,7 +30,7 @@ Independent Taobot process that speaks **Protocol v1** against Chatao Server. Sh
 ## Run locally
 
 ```bash
-# terminal 1 — server (seeds admin + English room + Proof/Clip/Bloom)
+# terminal 1 — server (seeds admin + 英 room + Rephrase/Han/Eng)
 npm install
 npm run build
 npm run dev:server
@@ -44,7 +44,7 @@ CHATAO_ROOM_ID=room_seed_english \
 npm run dev -w @chatao/taobot
 ```
 
-Local-dev openai-stream tokens (`Proof` / `Clip` / `Bloom`) are fixed in the server seed — **not for production**. See root [`README.md`](../../README.md).
+Local-dev openai-stream tokens (`Rephrase` / `Han` / `Eng`) are fixed in the server seed — **not for production**. See root [`README.md`](../../README.md).
 
 ### Smokes
 

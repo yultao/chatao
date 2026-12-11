@@ -20,7 +20,7 @@ chatao/
 │   └── claude-code-bot/       # Claude Code CLI via SDK
 ├── scripts/
 │   ├── dev-up.sh                       # One-command local bootstrap
-│   ├── emit-english-bot-env.ts         # English bot bootstrap duties
+│   ├── emit-english-bot-env.ts         # 英-room bot bootstrap duties
 │   ├── emit-dev-team-bot-env.ts        # Dev Team Claude bot duties
 │   └── emit-doc-analysis-bot-env.ts    # Doc Analysis Cursor bot duties
 ├── docs/
@@ -62,17 +62,17 @@ No dotenv / `.env` / `openai.env` / `.env.local` for these. Local bots get proce
 
 | Knob | Single place |
 | --- | --- |
-| English bot name / role / description / capabilities | `scripts/emit-english-bot-env.ts` → `dev-up.sh` → `CHATAO_BOT_*` → openai-stream `bot.register` |
+| 英-room bot name / role / description / capabilities | `scripts/emit-english-bot-env.ts` → `dev-up.sh` → `CHATAO_BOT_*` → openai-stream `bot.register` |
 | Dev Team bot name / role / description / capabilities | `scripts/emit-dev-team-bot-env.ts` → `dev-up.sh` → `CHATAO_BOT_*` → claude-code `bot.register` |
 | Doc Analysis bot name / role / description / capabilities | `scripts/emit-doc-analysis-bot-env.ts` → `dev-up.sh` → `CHATAO_BOT_*` → cursor-agent `bot.register` |
 | Bot `autoAct` (`mention` \| `always`) | Env `CHATAO_BOT_AUTO_ACT` (bootstrap default `mention`) → `bot.register` / bot profile (not room Settings; not server seed) |
-| `OPENAI_BASE_URL` / `OPENAI_MODEL` / `OPENAI_API_KEY` / `OPENAI_MOCK` | Editable block at top of `scripts/dev-up.sh` (exported to English openai-stream bots) |
+| `OPENAI_BASE_URL` / `OPENAI_MODEL` / `OPENAI_API_KEY` / `OPENAI_MOCK` | Editable block at top of `scripts/dev-up.sh` (exported to 英 openai-stream bots) |
 | Claude CLI workdir / stream | `CLAUDE_WORKDIR` / `CHATAO_WORKDIR` + `CLAUDE_STREAM=1` from `dev-up.sh` (cwd only — not duty text) |
 | Cursor CLI workdir / force | `CURSOR_WORKDIR` / `CHATAO_WORKDIR` + `CURSOR_FORCE=1` from `dev-up.sh` (cwd only — not duty text) |
 | Room `autoActPolicy` / `autoActContinuity` | Seed initial in `SEED_PUBLIC_ROOMS`; ongoing edits in client room **Settings** → `PATCH /api/rooms/:id` → `message.new` / `room.joined` (no env override) |
 | Bot room pin | Env `CHATAO_ROOM_ID` only |
 
-Auto-act decisions use `shouldAutoAct` (bot profile + room policy from the wire + continuity). Seeded Glass (`room_seed_english`) starts `autoActPolicy=open`; 研 and 文 start `mention_only` with continuity on. See `docs/protocol-v1.md` §7. Server seed has token stubs + room invites only — no behavioral profile.
+Auto-act decisions use `shouldAutoAct` (bot profile + room policy from the wire + continuity). Seeded 英 (`room_seed_english`) starts `autoActPolicy=open`; 研 and 文 start `mention_only` with continuity on. See `docs/protocol-v1.md` §7. Server seed has token stubs + room invites only — no behavioral profile.
 
 ### Manual terminals (optional)
 
@@ -89,8 +89,8 @@ On first boot the server seeds local-dev data (idempotent):
 | --- | --- | --- |
 | User | `admin` | role `admin`, password `1234` |
 | User | `guest` | role `user`, password `1234` (public rooms + own private only) |
-| Room | `room_seed_english` (`Glass`) | `visibility=public`, `autoActPolicy=open`, `autoActContinuity=true` |
-| Bot stub | `bot_seed_proof` / `clip` / `bloom` | Glass invites; profile via openai-stream process |
+| Room | `room_seed_english` (`英`) | `visibility=public`, `autoActPolicy=open`, `autoActContinuity=true` |
+| Bot stub | `bot_seed_rephrase` / `han` / `eng` | 英 invites; profile via openai-stream process |
 | Room | `room_seed_dev_team` (`研`) | `visibility=public`, `autoActPolicy=mention_only`, `autoActContinuity=true` |
 | Bot stub | `bot_seed_designer` / `developer` / `tester` | 研 invites; profile via claude-code process |
 | Room | `room_seed_doc_analysis` (`文`) | `visibility=public`, `autoActPolicy=mention_only`, `autoActContinuity=true` |
@@ -109,7 +109,7 @@ rm -f apps/server/data/chatao.sqlite
 # or: CHATAO_DB=/tmp/chatao-fresh.sqlite npm run dev:server
 ```
 
-Boot retires prior seed room/bot ids **and** leftover non-seed users listed in `RETIRED_LEGACY_USERNAMES` (currently `yultao`) plus rooms/bots they own — so re-bootstrap without a manual sqlite wipe still cleans those leftovers. Admin + guest + Glass / 研 / 文 rooms + nine bot token stubs stay. A clean wipe remains the nuclear reset path.
+Boot retires prior seed room/bot ids **and** leftover non-seed users listed in `RETIRED_LEGACY_USERNAMES` (currently `yultao`) plus rooms/bots they own — so re-bootstrap without a manual sqlite wipe still cleans those leftovers. Admin + guest + 英 / 研 / 文 rooms + nine bot token stubs stay. A clean wipe remains the nuclear reset path.
 
 #### Terminal 2 — client
 
@@ -117,53 +117,55 @@ Boot retires prior seed room/bot ids **and** leftover non-seed users listed in `
 npm run dev:client       # :5173 (proxies /api + /ws)
 ```
 
-Log in as `admin` / `1234` (or `guest` / `1234`), open **Glass**, **研**, or **文** (or rename in Settings).
+Log in as `admin` / `1234` (or `guest` / `1234`), open **英**, **研**, or **文** (or rename in Settings).
 
 ### Bot terminals (copy-paste)
 
 Tokens are fixed for local clone→run (no UI bot create required). Seed invites stubs into their rooms; pin `CHATAO_ROOM_ID` when you want that room only. Prefer `npm run bootstrap:local` so bot profile/`OPENAI_*` come from one place. Manual starts must set `CHATAO_BOT_*` from the matching emit script.
 
-#### Glass (`room_seed_english`) — openai-stream
+#### 英 (`room_seed_english`) — openai-stream
 
-**Proof** (`bot_seed_proof`):
+Shared reply shape in each duty: `修改/翻译后的内容` then a blank line then `说明原因。`
+
+**Rephrase** (`bot_seed_rephrase`) — rewrite wording, same language:
 
 ```bash
 eval "$(npx tsx scripts/emit-english-bot-env.ts)"
-CHATAO_BOT_TOKEN=chtb_local_dev_proof_do_not_use_in_prod \
-CHATAO_BOT_NAME="$PROOF_NAME" \
-CHATAO_BOT_ROLE="$PROOF_ROLE" \
-CHATAO_BOT_DESCRIPTION="$PROOF_DESC" \
-CHATAO_BOT_CAPABILITIES="$PROOF_CAPS" \
+CHATAO_BOT_TOKEN=chtb_local_dev_rephrase_do_not_use_in_prod \
+CHATAO_BOT_NAME="$REPHRASE_NAME" \
+CHATAO_BOT_ROLE="$REPHRASE_ROLE" \
+CHATAO_BOT_DESCRIPTION="$REPHRASE_DESC" \
+CHATAO_BOT_CAPABILITIES="$REPHRASE_CAPS" \
 CHATAO_ROOM_ID=room_seed_english \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 npm start -w @chatao/openai-stream-bot-example
 ```
 
-**Clip** (`bot_seed_clip`):
+**Han** (`bot_seed_han`) — translate to Chinese:
 
 ```bash
 eval "$(npx tsx scripts/emit-english-bot-env.ts)"
-CHATAO_BOT_TOKEN=chtb_local_dev_clip_do_not_use_in_prod \
-CHATAO_BOT_NAME="$CLIP_NAME" \
-CHATAO_BOT_ROLE="$CLIP_ROLE" \
-CHATAO_BOT_DESCRIPTION="$CLIP_DESC" \
-CHATAO_BOT_CAPABILITIES="$CLIP_CAPS" \
+CHATAO_BOT_TOKEN=chtb_local_dev_han_do_not_use_in_prod \
+CHATAO_BOT_NAME="$HAN_NAME" \
+CHATAO_BOT_ROLE="$HAN_ROLE" \
+CHATAO_BOT_DESCRIPTION="$HAN_DESC" \
+CHATAO_BOT_CAPABILITIES="$HAN_CAPS" \
 CHATAO_ROOM_ID=room_seed_english \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 npm start -w @chatao/openai-stream-bot-example
 ```
 
-**Bloom** (`bot_seed_bloom`):
+**Eng** (`bot_seed_eng`) — translate to English:
 
 ```bash
 eval "$(npx tsx scripts/emit-english-bot-env.ts)"
-CHATAO_BOT_TOKEN=chtb_local_dev_bloom_do_not_use_in_prod \
-CHATAO_BOT_NAME="$BLOOM_NAME" \
-CHATAO_BOT_ROLE="$BLOOM_ROLE" \
-CHATAO_BOT_DESCRIPTION="$BLOOM_DESC" \
-CHATAO_BOT_CAPABILITIES="$BLOOM_CAPS" \
+CHATAO_BOT_TOKEN=chtb_local_dev_eng_do_not_use_in_prod \
+CHATAO_BOT_NAME="$ENG_NAME" \
+CHATAO_BOT_ROLE="$ENG_ROLE" \
+CHATAO_BOT_DESCRIPTION="$ENG_DESC" \
+CHATAO_BOT_CAPABILITIES="$ENG_CAPS" \
 CHATAO_ROOM_ID=room_seed_english \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \

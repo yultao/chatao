@@ -5,11 +5,11 @@
  * env blocks work without UI provisioning. **Never use these in production** —
  * set `CHATAO_SEED=0` on hosted deployments and mint real tokens via the API/UI.
  *
- * Minimal catalog: admin + guest + Glass + 研 + 文 rooms + bot **token stubs**
+ * Minimal catalog: admin + guest + 英 + 研 + 文 rooms + bot **token stubs**
  * invited into those rooms. Bot behavioral config (name / role / description /
  * capabilities / autoAct) is NOT seeded — the bot process sets it on
  * `bot.register` via env from `scripts/dev-up.sh` / emit-*-bot-env.ts
- * (Glass → openai-stream; 研 → claude-code; 文 → cursor-agent).
+ * (英 → openai-stream; 研 → claude-code; 文 → cursor-agent).
  *
  * Boot retires prior seed room/bot ids and leftover non-seed users (see
  * `RETIRED_LEGACY_USERNAMES`). A full wipe of `apps/server/data/chatao.sqlite`
@@ -41,10 +41,10 @@ export const SEED_USERS = {
 
 /** Stable public rooms — everyone can join; private rooms are typed for ACL. */
 export const SEED_PUBLIC_ROOMS = {
-  /** OpenAI english-rewrite bots (Proof / Clip / Bloom). */
+  /** OpenAI language helpers (Rephrase / Han / Eng). */
   english: {
     id: 'room_seed_english',
-    name: 'Glass',
+    name: '英',
     visibility: 'public' as const,
     /** Bots reply to humans without @mention. Peer bots still need @ / continuity. */
     autoActPolicy: 'open' as RoomAutoActPolicy,
@@ -96,8 +96,8 @@ export const RETIRED_LEGACY_USERNAMES = ['yultao'] as const;
 /**
  * Prior seed rooms/bots. Removed on boot so upgrades do not leave duplicates.
  * Fresh DBs never see these. Prefer wiping `chatao.sqlite` for a full reset.
- * Note: `room_seed_glass` was an older room id; today's Glass room keeps
- * `room_seed_english` and only the display name is "Glass".
+ * Note: `room_seed_glass` was an older room id; today's 英 room keeps
+ * `room_seed_english` (display name was English → Glass → 英).
  */
 export const RETIRED_SEED_ROOM_IDS = [
   'room_seed_inbox',
@@ -137,6 +137,9 @@ export const RETIRED_SEED_BOT_IDS = [
   'bot_seed_starch',
   'bot_seed_soft',
   'bot_seed_prism',
+  'bot_seed_proof',
+  'bot_seed_clip',
+  'bot_seed_bloom',
 ] as const;
 
 /**
@@ -144,23 +147,23 @@ export const RETIRED_SEED_BOT_IDS = [
  * Behavioral profile is filled by the bot process on register — not here.
  */
 export const SEED_BOTS = {
-  // —— Glass (`room_seed_english`) — openai-stream ——
-  proof: {
-    id: 'bot_seed_proof',
-    tokenId: 'tok_seed_proof',
-    token: 'chtb_local_dev_proof_do_not_use_in_prod',
+  // —— 英 (`room_seed_english`) — openai-stream ——
+  rephrase: {
+    id: 'bot_seed_rephrase',
+    tokenId: 'tok_seed_rephrase',
+    token: 'chtb_local_dev_rephrase_do_not_use_in_prod',
     rooms: ['english'] as const,
   },
-  clip: {
-    id: 'bot_seed_clip',
-    tokenId: 'tok_seed_clip',
-    token: 'chtb_local_dev_clip_do_not_use_in_prod',
+  han: {
+    id: 'bot_seed_han',
+    tokenId: 'tok_seed_han',
+    token: 'chtb_local_dev_han_do_not_use_in_prod',
     rooms: ['english'] as const,
   },
-  bloom: {
-    id: 'bot_seed_bloom',
-    tokenId: 'tok_seed_bloom',
-    token: 'chtb_local_dev_bloom_do_not_use_in_prod',
+  eng: {
+    id: 'bot_seed_eng',
+    tokenId: 'tok_seed_eng',
+    token: 'chtb_local_dev_eng_do_not_use_in_prod',
     rooms: ['english'] as const,
   },
   // —— 研 (`room_seed_dev_team`) — claude-code ——
