@@ -16,7 +16,8 @@
 #   CHATAO_WS_URL WS origin  (default: ws://127.0.0.1:8787/ws)
 #   OPENAI_*      English openai-stream — edit the block below (not .env files)
 #   CHATAO_BOT_AUTO_ACT — mention|always (default mention; bot profile; room policy is seeded)
-#   CLAUDE_* / ANTHROPIC_* — inherited by Dev Team claude-code bots
+#   CHATAO_CLAUDE_PROVIDER / CHATAO_CLAUDE_MODEL — Dev Team claude-code (edit block below)
+#   CLAUDE_* / ANTHROPIC_* — inherited by Dev Team when provider=anthropic
 #   CURSOR_*      optional Cursor CLI overrides for Doc Analysis bots
 #   BOOTSTRAP_ROOMS — all|english|devteam|docanalysis (default: all)
 #   SKIP_INSTALL=1  skip npm install
@@ -46,6 +47,17 @@ OPENAI_API_KEY="${OPENAI_API_KEY:-ollama}"
 OPENAI_MOCK="${OPENAI_MOCK:-}"
 export OPENAI_BASE_URL OPENAI_MODEL OPENAI_API_KEY
 [[ -n "$OPENAI_MOCK" ]] && export OPENAI_MOCK
+
+# —— Claude / Dev Team claude-code bots (edit these; exported to start_claude) ——
+# Single switch — no NOTES/.env priority stacks. See examples/claude-code-bot/README.md.
+#   anthropic (default): normal claude CLI; inherits ANTHROPIC_* / claude login
+#   ollama: bot sets ANTHROPIC_BASE_URL + AUTH_TOKEN=ollama + empty API_KEY and --model
+CHATAO_CLAUDE_PROVIDER="${CHATAO_CLAUDE_PROVIDER:-anthropic}"
+CHATAO_CLAUDE_MODEL="${CHATAO_CLAUDE_MODEL:-qwen3}"
+# Optional ollama base (default http://127.0.0.1:11434 inside the bot when provider=ollama):
+# CHATAO_CLAUDE_OLLAMA_BASE_URL="${CHATAO_CLAUDE_OLLAMA_BASE_URL:-}"
+export CHATAO_CLAUDE_PROVIDER CHATAO_CLAUDE_MODEL
+[[ -n "${CHATAO_CLAUDE_OLLAMA_BASE_URL:-}" ]] && export CHATAO_CLAUDE_OLLAMA_BASE_URL
 
 # Prefer mention auto-act for all bootstrap bots (override with always if needed).
 CHATAO_BOT_AUTO_ACT="${CHATAO_BOT_AUTO_ACT:-mention}"
@@ -249,6 +261,9 @@ log "logs → $LOG_DIR"
 if (( start_english_bots )); then
   log "OpenAI → base=$OPENAI_BASE_URL model=$OPENAI_MODEL mock=${OPENAI_MOCK:-0}"
 fi
+if (( start_dev_team_bots )); then
+  log "Claude → provider=$CHATAO_CLAUDE_PROVIDER model=$CHATAO_CLAUDE_MODEL${CHATAO_CLAUDE_OLLAMA_BASE_URL:+ ollamaBase=$CHATAO_CLAUDE_OLLAMA_BASE_URL}"
+fi
 log "BOOTSTRAP_ROOMS=$BOOTSTRAP_ROOMS"
 
 start_bg server npm run dev:server
@@ -280,6 +295,7 @@ start_openai() {
 }
 
 # Dev Team: claude-code-bot. Duty = CHATAO_BOT_DESCRIPTION; workdir is CLI cwd only.
+# Provider comes from CHATAO_CLAUDE_PROVIDER (anthropic|ollama) at top of this script.
 start_claude() {
   local bot_id="$1" token="$2" name="$3" role="$4" description="$5" capabilities="$6" room_id="$7"
   local slug workdir
@@ -300,6 +316,9 @@ start_claude() {
     CHATAO_WORKDIR="$workdir" \
     CLAUDE_WORKDIR="$workdir" \
     CLAUDE_STREAM=1 \
+    CHATAO_CLAUDE_PROVIDER="$CHATAO_CLAUDE_PROVIDER" \
+    CHATAO_CLAUDE_MODEL="$CHATAO_CLAUDE_MODEL" \
+    ${CHATAO_CLAUDE_OLLAMA_BASE_URL:+CHATAO_CLAUDE_OLLAMA_BASE_URL="$CHATAO_CLAUDE_OLLAMA_BASE_URL"} \
     npm --prefix "$ROOT" start -w @chatao/claude-code-bot-example
 }
 

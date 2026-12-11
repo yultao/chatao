@@ -11,7 +11,14 @@ Uses `@chatao/sdk` only — no server changes required. For the fuller host adap
 
 ## Prerequisite
 
-Install the [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) so `claude` is on `PATH` (or set `CLAUDE_BIN` / `CLAUDE_CODE_BIN`). Auth via whatever the CLI expects (`ANTHROPIC_API_KEY`, `claude login`, etc.) — this bot inherits `process.env`.
+Install the [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) so `claude` is on `PATH` (or set `CLAUDE_BIN` / `CLAUDE_CODE_BIN`).
+
+**Provider** is a single env switch (`CHATAO_CLAUDE_PROVIDER`) — no `.env` / NOTES fallbacks:
+
+| Mode | How |
+| --- | --- |
+| Anthropic (default) | unset or `CHATAO_CLAUDE_PROVIDER=anthropic` — inherits your normal `ANTHROPIC_*` / `claude login`; does **not** force base URL / auth / `--model` |
+| Ollama Anthropic-compat | `CHATAO_CLAUDE_PROVIDER=ollama` — child gets `ANTHROPIC_BASE_URL` + `ANTHROPIC_AUTH_TOKEN=ollama` + empty `ANTHROPIC_API_KEY`, and `claude --model <CHATAO_CLAUDE_MODEL>` (default `qwen3`) |
 
 Without the binary, the process still starts in **mock** mode (`CLAUDE_MOCK` implied) so Protocol wiring can be exercised offline.
 
@@ -25,6 +32,9 @@ Without the binary, the process still starts in **mock** mode (`CLAUDE_MOCK` imp
 | `CHATAO_ROOM_ID` | no | Optional; durable invite memberships are auto-joined |
 | `CHATAO_WS_URL` | no | Default `ws://127.0.0.1:8787/ws` |
 | `CHATAO_URL` | no | HTTP origin (derived from WS URL if unset) |
+| `CHATAO_CLAUDE_PROVIDER` | no | `anthropic` (default) \| `ollama` — only switch for Claude backend |
+| `CHATAO_CLAUDE_MODEL` | no | Ollama only; default `qwen3` → `--model` |
+| `CHATAO_CLAUDE_OLLAMA_BASE_URL` | no | Ollama only; default `http://127.0.0.1:11434` → child `ANTHROPIC_BASE_URL` |
 | `CLAUDE_BIN` / `CLAUDE_CODE_BIN` | no | Default `claude` |
 | `CLAUDE_WORKDIR` / `CHATAO_WORKDIR` | no | Child `cwd` (default `process.cwd()`). Prefer a **per-bot** dir such as `$HOME/Taobots/taobot_<slug>`. Work is **serialized per workdir** (one in-flight CLI). |
 | `CLAUDE_STREAM=1` | no | Prefer `--output-format stream-json` + live `event.publish` deltas; else one-shot `json` |
@@ -34,7 +44,7 @@ Without the binary, the process still starts in **mock** mode (`CLAUDE_MOCK` imp
 | `CLAUDE_ALLOWED_TOOLS` | no | Space/comma list → `--allowedTools …` |
 | `CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS=1` | no | **Dangerous:** adds `--dangerously-skip-permissions` (bypasses tool prompts). Use only in an isolated sandbox / trusted workdir. |
 | `CLAUDE_MOCK=1` | no | Force offline mock even when `claude` is installed |
-| `ANTHROPIC_*` | for live | Inherited by the child process |
+| `ANTHROPIC_*` | anthropic live | Inherited as-is when provider=`anthropic`; overridden by the bot when provider=`ollama` |
 
 ## Run (local)
 
@@ -79,16 +89,39 @@ CLAUDE_STREAM=1 \
 npm start -w @chatao/claude-code-bot-example
 ```
 
+## Ollama example
+
+Same binary; only the provider switch changes (equivalent to the manual shell form):
+
+```bash
+CHATAO_CLAUDE_PROVIDER=ollama \
+CHATAO_CLAUDE_MODEL=qwen3 \
+CHATAO_BOT_TOKEN=chtb_… \
+CLAUDE_STREAM=1 \
+npm start -w @chatao/claude-code-bot-example
+```
+
+Manual equivalent the bot applies for the child:
+
+```bash
+ANTHROPIC_BASE_URL=http://127.0.0.1:11434 \
+ANTHROPIC_AUTH_TOKEN=ollama \
+ANTHROPIC_API_KEY="" \
+claude --model qwen3 -p "…" --output-format json
+```
+
+`scripts/dev-up.sh` passes `CHATAO_CLAUDE_PROVIDER` / `CHATAO_CLAUDE_MODEL` through to Dev Team bots (default remains `anthropic`).
+
 ## CLI shape
 
 Non-interactive (no TTY):
 
 ```text
-claude -p "<user text>" --output-format json|stream-json [--verbose] [-r <session_id>] \
+claude -p "<user text>" --output-format json|stream-json [--verbose] [--model <name>] [-r <session_id>] \
   [--allowedTools …] [--dangerously-skip-permissions]
 ```
 
-`--verbose` is required by current Claude Code when using `--print` + `stream-json` (without it the CLI exits immediately). Bootstrap / `dev-up.sh` sets `CLAUDE_VERBOSE=1`.
+`--verbose` is required by current Claude Code when using `--print` + `stream-json` (without it the CLI exits immediately). Bootstrap / `dev-up.sh` sets `CLAUDE_VERBOSE=1`. `--model` is added only when `CHATAO_CLAUDE_PROVIDER=ollama`.
 
 `session_id` from the JSON / stream-json result is stored as `BotSession.runtimeSessionId` (`PUT /api/bots/me/sessions/:roomId`) and reused as `-r` on the next turn in that room.
 

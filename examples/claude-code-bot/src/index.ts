@@ -16,7 +16,8 @@
  *   CHATAO_BOT_CAPABILITIES (optional, comma-separated)
  *   CLAUDE_BIN / CLAUDE_CODE_BIN, CLAUDE_WORKDIR / CHATAO_WORKDIR, CLAUDE_STREAM=1,
  *   CLAUDE_TIMEOUT_MS, CLAUDE_ALLOWED_TOOLS, CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS,
- *   CLAUDE_MOCK=1, ANTHROPIC_* — see ./cli.ts and README
+ *   CLAUDE_MOCK=1, CHATAO_CLAUDE_PROVIDER=anthropic|ollama,
+ *   CHATAO_CLAUDE_MODEL / CHATAO_CLAUDE_OLLAMA_BASE_URL (ollama), ANTHROPIC_* — see ./cli.ts
  *   CHATAO_BOT_AUTO_ACT — mention|always (default mention + continuity)
  */
 import type { MessageNewPayload } from '@chatao/protocol';
@@ -292,5 +293,5 @@ if (rooms.length === 0) {
   );
 }
 console.log(
-  `[claude-code-bot] online as ${bot.getDisplayName()} (${bot.getBotId()}) role=${bot.getBotRole()} mode=${runner.mode} stream=${runner.stream} bin=${runner.bin} workdir=${runner.workdir} rooms=${rooms.join(',') || '(none)'} dutyChars=${botDescription.length}`,
+  `[claude-code-bot] online as ${bot.getDisplayName()} (${bot.getBotId()}) role=${bot.getBotRole()} mode=${runner.mode} provider=${runner.provider}${runner.model ? ` model=${runner.model}` : ''} stream=${runner.stream} bin=${runner.bin} workdir=${runner.workdir} rooms=${rooms.join(',') || '(none)'} dutyChars=${botDescription.length}`,
 );

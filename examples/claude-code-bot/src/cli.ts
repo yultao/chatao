@@ -14,7 +14,12 @@
  *     → `--dangerously-skip-permissions` (DANGEROUS: bypasses tool prompts;
  *        only use in an isolated sandbox / trusted workdir)
  *   CLAUDE_MOCK=1                 — offline mock (no binary)
- *   ANTHROPIC_*                   — inherited via process.env
+ *   CHATAO_CLAUDE_PROVIDER        — `anthropic` (default) | `ollama`
+ *     anthropic: inherit ANTHROPIC_* as-is; no forced --model
+ *     ollama: child gets ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN=ollama /
+ *             ANTHROPIC_API_KEY="" and argv `--model <CHATAO_CLAUDE_MODEL>`
+ *   CHATAO_CLAUDE_MODEL           — ollama only (default `qwen3`) → `--model`
+ *   CHATAO_CLAUDE_OLLAMA_BASE_URL — ollama only (default `http://127.0.0.1:11434`)
  *
  * Turns:
  *   First:  claude -p "<text>" --output-format json|stream-json [--verbose] [tool flags]
@@ -43,16 +48,71 @@ export type ClaudeTurnInput = {
   resumeSessionId?: string;
 };
 
+export type ClaudeProvider = 'anthropic' | 'ollama';
+
 export type ClaudeRunner = {
   mode: 'live' | 'mock';
   stream: boolean;
   bin: string;
   workdir: string;
+  provider: ClaudeProvider;
+  /** Set when provider=ollama (passed as `--model`). */
+  model?: string;
   run: (input: ClaudeTurnInput) => AsyncIterable<ClaudeDelta>;
 };
 
+/** Default Ollama Anthropic-compat root (not the OpenAI `/v1` path). */
+export const DEFAULT_CLAUDE_OLLAMA_BASE_URL = 'http://127.0.0.1:11434';
+export const DEFAULT_CLAUDE_OLLAMA_MODEL = 'qwen3';
+export const OLLAMA_ANTHROPIC_AUTH_TOKEN = 'ollama';
+
 export function resolveClaudeBin(env: NodeJS.ProcessEnv = process.env): string {
   return env.CLAUDE_BIN?.trim() || env.CLAUDE_CODE_BIN?.trim() || 'claude';
+}
+
+/**
+ * Single switch for Claude backend. No NOTES/.env / multi-file fallbacks —
+ * `CHATAO_CLAUDE_PROVIDER` only (`anthropic` default, or `ollama`).
+ */
+export function resolveClaudeProvider(
+  env: NodeJS.ProcessEnv = process.env,
+): ClaudeProvider {
+  const raw = env.CHATAO_CLAUDE_PROVIDER?.trim().toLowerCase();
+  if (raw === 'ollama') return 'ollama';
+  return 'anthropic';
+}
+
+/** Model for `--model` when provider=ollama. Ignored for anthropic. */
+export function resolveClaudeOllamaModel(
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  return env.CHATAO_CLAUDE_MODEL?.trim() || DEFAULT_CLAUDE_OLLAMA_MODEL;
+}
+
+export function resolveClaudeOllamaBaseUrl(
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  return (
+    env.CHATAO_CLAUDE_OLLAMA_BASE_URL?.trim() || DEFAULT_CLAUDE_OLLAMA_BASE_URL
+  );
+}
+
+/**
+ * Child process env for one Claude spawn.
+ * ollama: force Anthropic-compat locals (BASE_URL, AUTH_TOKEN, empty API_KEY).
+ * anthropic: inherit unchanged (no forced overrides).
+ */
+export function buildClaudeChildEnv(
+  env: NodeJS.ProcessEnv = process.env,
+  provider: ClaudeProvider = resolveClaudeProvider(env),
+): NodeJS.ProcessEnv {
+  const childEnv: NodeJS.ProcessEnv = { ...process.env, ...env };
+  if (provider === 'ollama') {
+    childEnv.ANTHROPIC_BASE_URL = resolveClaudeOllamaBaseUrl(env);
+    childEnv.ANTHROPIC_AUTH_TOKEN = OLLAMA_ANTHROPIC_AUTH_TOKEN;
+    childEnv.ANTHROPIC_API_KEY = '';
+  }
+  return childEnv;
 }
 
 export function resolveClaudeWorkdir(env: NodeJS.ProcessEnv = process.env): string {
@@ -143,6 +203,8 @@ export function buildClaudeArgs(
      * Default: true for stream-json.
      */
     verbose?: boolean;
+    /** When set (ollama provider), pass `--model <name>`. */
+    model?: string;
   },
 ): string[] {
   const args: string[] = ['-p', input.prompt, '--output-format', opts.outputFormat];
@@ -150,6 +212,9 @@ export function buildClaudeArgs(
     opts.verbose ?? (opts.outputFormat === 'stream-json');
   if (verbose) {
     args.push('--verbose');
+  }
+  if (opts.model?.trim()) {
+    args.push('--model', opts.model.trim());
   }
   if (input.resumeSessionId) {
     args.push('-r', input.resumeSessionId);
@@ -512,6 +577,9 @@ export function createClaudeRunner(
   const verbose = preferClaudeVerbose(env, outputFormat);
   const allowedTools = resolveAllowedTools(env);
   const dangerouslySkipPermissions = resolveDangerouslySkipPermissions(env);
+  const provider = resolveClaudeProvider(env);
+  const model =
+    provider === 'ollama' ? resolveClaudeOllamaModel(env) : undefined;
   const mock = forceMock(env) || !isClaudeCliAvailable(bin);
 
   if (mock) {
@@ -520,6 +588,8 @@ export function createClaudeRunner(
       stream,
       bin,
       workdir,
+      provider,
+      ...(model ? { model } : {}),
       run(input) {
         return (async function* () {
           const frames = await enqueueForWorkdir(workdir, async () => {
@@ -538,14 +608,17 @@ export function createClaudeRunner(
     stream,
     bin,
     workdir,
+    provider,
+    ...(model ? { model } : {}),
     run(input) {
       const args = buildClaudeArgs(input, {
         outputFormat,
         allowedTools,
         dangerouslySkipPermissions,
         verbose,
+        ...(model ? { model } : {}),
       });
-      const childEnv = { ...process.env, ...env };
+      const childEnv = buildClaudeChildEnv(env, provider);
 
       if (stream) {
         return (async function* () {
