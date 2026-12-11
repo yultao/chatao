@@ -174,11 +174,22 @@ export function MessageTimeline({
         {activeEvents.length > 0 ? (
           <Stack spacing={1} sx={{ mt: 2.5 }}>
             {activeEvents.map((ev) => {
+              const thinkingKind = ev.kind === 'thinking';
               const thinkingStream = isThinkingStreamEvent(ev);
               const assistantStream = isAssistantStreamEvent(ev);
+              const toolBusy = ev.kind === 'tool_call' || ev.kind === 'tool_result';
               const streaming = thinkingStream || assistantStream;
-              const streamBody = streaming ? streamTextFromEvent(ev) : undefined;
+              // Thinking always gets a visible body — model may emit no thinking_delta
+              // (common on Ollama / models without extended thinking).
+              const streamBody = thinkingKind
+                ? streamTextFromEvent(ev) || ev.summary || 'Thinking…'
+                : streaming
+                  ? streamTextFromEvent(ev)
+                  : toolBusy
+                    ? ev.summary || streamTextFromEvent(ev)
+                    : undefined;
               const label = statusLabel(ev.kind, assistantStream);
+              const showCaret = thinkingStream || assistantStream || thinkingKind;
               return (
                 <Box
                   key={`${ev.actor.id}:${ev.kind}:${ev.eventId}`}
@@ -189,9 +200,10 @@ export function MessageTimeline({
                     px: 1.25,
                     py: 0.75,
                     borderRadius: 1,
-                    bgcolor: thinkingStream
-                      ? 'rgba(15,118,110,0.12)'
-                      : 'rgba(15,118,110,0.08)',
+                    bgcolor:
+                      thinkingKind || thinkingStream
+                        ? 'rgba(15,118,110,0.12)'
+                        : 'rgba(15,118,110,0.08)',
                     border: '1px solid rgba(15,118,110,0.18)',
                     maxWidth: '100%',
                   }}
@@ -212,7 +224,7 @@ export function MessageTimeline({
                     />
                     <Typography variant="caption" fontWeight={600} color="primary.dark">
                       {ev.actor.displayName ?? ev.actor.id} · {label}
-                      {!streaming && ev.summary ? ` — ${ev.summary}` : ''}
+                      {!streamBody && ev.summary ? ` — ${ev.summary}` : ''}
                     </Typography>
                   </Box>
                   {streamBody ? (
@@ -226,30 +238,35 @@ export function MessageTimeline({
                         fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
                         fontSize: 12,
                         lineHeight: 1.45,
-                        color: thinkingStream ? 'text.secondary' : 'text.primary',
-                        maxHeight: thinkingStream ? 220 : 140,
+                        color:
+                          thinkingKind || thinkingStream
+                            ? 'text.secondary'
+                            : 'text.primary',
+                        maxHeight: thinkingKind || thinkingStream ? 220 : 140,
                         overflow: 'auto',
                         pl: 2,
                       }}
                     >
                       {/* Plain text only — never Markdown — keeps runtime chrome XSS-safe. */}
                       {streamBody}
-                      <Box
-                        component="span"
-                        sx={{
-                          display: 'inline-block',
-                          width: '0.55em',
-                          height: '1em',
-                          ml: 0.25,
-                          bgcolor: 'primary.main',
-                          verticalAlign: 'text-bottom',
-                          animation: 'chataoCaret 1s steps(1) infinite',
-                          '@keyframes chataoCaret': {
-                            '0%, 50%': { opacity: 1 },
-                            '50.01%, 100%': { opacity: 0 },
-                          },
-                        }}
-                      />
+                      {showCaret ? (
+                        <Box
+                          component="span"
+                          sx={{
+                            display: 'inline-block',
+                            width: '0.55em',
+                            height: '1em',
+                            ml: 0.25,
+                            bgcolor: 'primary.main',
+                            verticalAlign: 'text-bottom',
+                            animation: 'chataoCaret 1s steps(1) infinite',
+                            '@keyframes chataoCaret': {
+                              '0%, 50%': { opacity: 1 },
+                              '50.01%, 100%': { opacity: 0 },
+                            },
+                          }}
+                        />
+                      ) : null}
                     </Typography>
                   ) : null}
                 </Box>

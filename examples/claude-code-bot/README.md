@@ -5,7 +5,18 @@ Third-party bot that wraps the local **Claude Code CLI** (`claude`) as a Chatao 
 1. `@mention` → auto-act
 2. Spawn non-interactive `claude -p "…" --output-format json` (or `stream-json` when `CLAUDE_STREAM=1`)
 3. Resume later turns with `-r <session_id>` from prior JSON / BotSession
-4. Optional `event.publish` thinking + status deltas while streaming (ephemeral Runtime Events — thinking is not stored as chat); one durable `message.send` for the final answer
+4. Optional `event.publish` thinking + status / tool deltas while streaming (ephemeral Runtime Events — thinking is not stored as chat); one durable `message.send` for the final answer
+
+### Live thinking body (important)
+
+Partial **thinking** chrome (the monospace body under **Thinking**) only updates when Claude Code’s `stream-json` feed includes Anthropic-style thinking frames:
+
+| Shape | Source |
+| --- | --- |
+| `stream_event` → `content_block_delta` → `delta.type: "thinking_delta"` | Token stream (`--include-partial-messages`) |
+| `assistant` / `message` content block `type: "thinking"` | Completed block (also after partials) |
+
+Those frames are **extended thinking / reasoning traces**. They are reliable on **Anthropic** models with thinking enabled. On **`CHATAO_CLAUDE_PROVIDER=ollama`**, Claude Code treats Ollama as a third-party provider and typically **omits** the Anthropic `thinking` request field; whether Ollama then emits `thinking_delta` depends on the model’s default thinking support. Many local models (including default `qwen3`) often produce **text / tool frames only** — so you will see a clear **Thinking…** status (plus tool/status text when tools run), but **no growing reasoning body**. That is not a client parse miss; there were no thinking tokens to show.
 
 Uses `@chatao/sdk` only — no server changes required. For the fuller host adapter, see [`apps/taobot`](../../apps/taobot) (`CHATAO_BOT_ROLE=claude`).
 
@@ -37,7 +48,7 @@ Without the binary, the process still starts in **mock** mode (`CLAUDE_MOCK` imp
 | `CHATAO_CLAUDE_OLLAMA_BASE_URL` | no | Ollama only; default `http://127.0.0.1:11434` → child `ANTHROPIC_BASE_URL` |
 | `CLAUDE_BIN` / `CLAUDE_CODE_BIN` | no | Default `claude` |
 | `CLAUDE_WORKDIR` / `CHATAO_WORKDIR` | no | Child `cwd` (default `process.cwd()`). Prefer a **per-bot** dir such as `$HOME/Taobots/taobot_<slug>`. Work is **serialized per workdir** (one in-flight CLI). |
-| `CLAUDE_STREAM=1` | no | Prefer `--output-format stream-json --include-partial-messages` + live `event.publish` thinking/status deltas; else one-shot `json` |
+| `CLAUDE_STREAM=1` | no | Prefer `--output-format stream-json --include-partial-messages` + live `event.publish` thinking/status/tool deltas; else one-shot `json`. Thinking **body** still requires model `thinking_delta` / `thinking` blocks (see above). |
 | `CLAUDE_VERBOSE` | no | Pass `--verbose` (default **on** for stream-json — Claude Code requires it with `--print --output-format stream-json`; set `0` to disable) |
 | `CLAUDE_TIMEOUT_MS` | no | Kill hung child (default `120000`) |
 | `CHATAO_BOT_AUTO_ACT` | no | `mention` (default + continuity) \| `always` |

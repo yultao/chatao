@@ -1,5 +1,5 @@
 /**
- * Offline asserts for stream-json thinking / text delta parsing.
+ * Offline asserts for stream-json thinking / text / tool delta parsing.
  * Run: npx tsx examples/claude-code-bot/scripts/test-stream-parse.ts
  */
 import {
@@ -7,6 +7,7 @@ import {
   buildClaudeArgs,
   extractAssistantTextFromBlocks,
   extractThinkingFromBlocks,
+  extractToolNamesFromBlocks,
 } from '../src/cli.js';
 
 function assert(cond: unknown, msg: string): asserts cond {
@@ -76,4 +77,62 @@ assert(args.includes('--include-partial-messages'), 'argv include-partial-messag
 assert(args.includes('--verbose'), 'argv verbose');
 assert(args.includes('stream-json'), 'argv stream-json');
 
-console.log(JSON.stringify({ ok: true, checks: 8 }, null, 2));
+// content_block_start thinking → status hint (no tokens yet).
+const startState = { text: '', thinking: '' };
+const thinkingStart = JSON.stringify({
+  type: 'stream_event',
+  event: {
+    type: 'content_block_start',
+    index: 0,
+    content_block: { type: 'thinking', thinking: '' },
+  },
+});
+const startDeltas = applyStreamJsonLine(startState, thinkingStart);
+assert(startDeltas.length === 1, 'thinking start hint');
+assert(startDeltas[0]!.channel === 'thinking', 'thinking start channel');
+assert(startDeltas[0]!.statusHint === 'Thinking…', 'thinking start hint text');
+assert(startDeltas[0]!.delta === '', 'thinking start no delta');
+
+// content_block_start tool_use → tool status.
+const toolStart = JSON.stringify({
+  type: 'stream_event',
+  event: {
+    type: 'content_block_start',
+    index: 1,
+    content_block: { type: 'tool_use', id: 'toolu_1', name: 'Read', input: {} },
+  },
+});
+const toolDeltas = applyStreamJsonLine(startState, toolStart);
+assert(toolDeltas.length === 1, 'tool start');
+assert(toolDeltas[0]!.channel === 'tool', 'tool channel');
+assert(toolDeltas[0]!.toolName === 'Read', 'tool name');
+assert(toolDeltas[0]!.statusHint === 'Running Read…', 'tool hint');
+
+// Assistant tool_use blocks (no thinking tokens — Ollama-shaped turn).
+const toolOnlyState = { text: '', thinking: '' };
+const toolAssistant = JSON.stringify({
+  type: 'assistant',
+  message: {
+    content: [{ type: 'tool_use', id: 'toolu_2', name: 'Bash', input: { command: 'ls' } }],
+  },
+});
+const toolAssistantDeltas = applyStreamJsonLine(toolOnlyState, toolAssistant);
+assert(
+  toolAssistantDeltas.some((d) => d.channel === 'tool' && d.toolName === 'Bash'),
+  'assistant tool_use',
+);
+assert(extractToolNamesFromBlocks([{ type: 'tool_use', name: 'Bash' }])[0] === 'Bash', 'extract tools');
+
+// No thinking_delta ever — empty assistant text frame still yields Thinking… hint.
+const emptyState = { text: '', thinking: '' };
+const emptyAssistant = JSON.stringify({
+  type: 'assistant',
+  message: { content: [] },
+});
+const emptyDeltas = applyStreamJsonLine(emptyState, emptyAssistant);
+assert(
+  emptyDeltas.some((d) => d.channel === 'thinking' && d.statusHint === 'Thinking…'),
+  'empty assistant thinking heartbeat',
+);
+
+console.log(JSON.stringify({ ok: true, checks: 14 }, null, 2));

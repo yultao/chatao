@@ -152,18 +152,26 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
   const priorSession = await loadRuntimeSession(message.roomId);
 
   try {
+    const startSummary = priorSession
+      ? `Thinking… (resuming ${runner.mode}${runner.stream ? ', stream' : ''})`
+      : `Thinking… (${runner.mode}${runner.stream ? ', stream' : ''}${
+          runner.provider === 'ollama' ? `, ${runner.model ?? 'ollama'}` : ''
+        })`;
     bot.publishEvent({
       roomId: message.roomId,
       kind: 'thinking',
-      summary: priorSession
-        ? `Resuming Claude (${runner.mode}${runner.stream ? ', stream' : ''})…`
-        : `Starting Claude (${runner.mode}${runner.stream ? ', stream' : ''})…`,
+      summary: startSummary,
       taskId,
       correlationId,
       data: {
         mode: runner.mode,
         stream: runner.stream,
+        provider: runner.provider,
         resumed: Boolean(priorSession),
+        // Seed chrome so the teal row always has a body before any model tokens.
+        thinking: '',
+        text: startSummary,
+        stream_channel: 'thinking',
         ...(priorSession ? { runtimeSessionId: priorSession } : {}),
       },
     });
@@ -175,6 +183,7 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     let lastTextPublishedLen = 0;
     let lastThinkingPublishAt = 0;
     let lastThinkingPublishedLen = 0;
+    let lastToolPublished = '';
 
     // Standing duty = CHATAO_BOT_DESCRIPTION only (bot/bootstrap sets it).
     const dutyText = botDescription;
@@ -203,14 +212,51 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
       if (chunk.done) break;
 
       if (!runner.stream) continue;
-      if (!chunk.channel || !chunk.delta) continue;
+      if (!chunk.channel) continue;
 
       const now = Date.now();
 
+      // Tool / content_block_start status — no token body required.
+      if (chunk.channel === 'tool' || (chunk.toolName && !chunk.delta)) {
+        const toolName = chunk.toolName?.trim() || 'tool';
+        const hint = chunk.statusHint?.trim() || `Running ${toolName}…`;
+        if (toolName === lastToolPublished && !chunk.delta) continue;
+        lastToolPublished = toolName;
+        bot.publishEvent({
+          roomId: message.roomId,
+          kind: 'tool_call',
+          summary: hint,
+          taskId,
+          correlationId,
+          data: {
+            stream: true,
+            stream_channel: 'tool',
+            tool: toolName,
+            text: hint,
+            mode: runner.mode,
+            ...(sessionId ? { runtimeSessionId: sessionId } : {}),
+          },
+        });
+        continue;
+      }
+
       if (chunk.channel === 'thinking') {
+        const hint = chunk.statusHint?.trim();
+        const body = thinkingText || hint || 'Thinking…';
         const grew = thinkingText.length - lastThinkingPublishedLen;
+        // Allow status-hint-only frames (content_block_start) through once;
+        // throttle pure token growth the same as before.
         if (
+          chunk.delta &&
           grew < STATUS_MIN_CHARS &&
+          now - lastThinkingPublishAt < STATUS_MIN_INTERVAL_MS
+        ) {
+          continue;
+        }
+        if (
+          !chunk.delta &&
+          !hint &&
+          thinkingText.length === lastThinkingPublishedLen &&
           now - lastThinkingPublishAt < STATUS_MIN_INTERVAL_MS
         ) {
           continue;
@@ -223,22 +269,50 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
           summary:
             thinkingText.length > 160
               ? `…${thinkingText.slice(-160)}`
-              : thinkingText || 'Thinking…',
+              : body,
           taskId,
           correlationId,
           data: {
             stream: true,
             stream_channel: 'thinking',
-            stream_delta: chunk.delta,
+            stream_delta: chunk.delta || undefined,
             thinking: thinkingText,
-            // Client stream chrome also reads data.text.
-            text: thinkingText,
+            // Client stream chrome also reads data.text — keep a visible body
+            // even when the model emits no thinking tokens (common on Ollama).
+            text: body,
+            mode: runner.mode,
+            provider: runner.provider,
+            ...(sessionId ? { runtimeSessionId: sessionId } : {}),
+          },
+        });
+        continue;
+      }
+
+      if (chunk.channel === 'text' && !chunk.delta) {
+        // content_block_start text — optional "Writing…" hint only.
+        const hint = chunk.statusHint?.trim();
+        if (!hint) continue;
+        if (now - lastTextPublishAt < STATUS_MIN_INTERVAL_MS && finalText) continue;
+        lastTextPublishAt = now;
+        bot.publishEvent({
+          roomId: message.roomId,
+          kind: 'status',
+          summary: hint,
+          taskId,
+          correlationId,
+          data: {
+            stream: true,
+            stream_channel: 'text',
+            text: finalText || hint,
+            ...(thinkingText ? { thinking: thinkingText } : {}),
             mode: runner.mode,
             ...(sessionId ? { runtimeSessionId: sessionId } : {}),
           },
         });
         continue;
       }
+
+      if (!chunk.delta) continue;
 
       const grew = finalText.length - lastTextPublishedLen;
       if (grew < STATUS_MIN_CHARS && now - lastTextPublishAt < STATUS_MIN_INTERVAL_MS) {

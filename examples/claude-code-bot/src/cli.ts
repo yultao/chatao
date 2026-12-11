@@ -36,11 +36,14 @@ import { delimiter, isAbsolute, resolve as resolvePath } from 'node:path';
 
 export type ClaudeOutputFormat = 'json' | 'stream-json';
 
-/** Which stream channel a delta updates (assistant reply vs model thinking). */
-export type ClaudeStreamChannel = 'text' | 'thinking';
+/**
+ * Which stream channel a delta updates.
+ * `tool` is status-only (no durable text) — Claude Code `tool_use` blocks.
+ */
+export type ClaudeStreamChannel = 'text' | 'thinking' | 'tool';
 
 export type ClaudeDelta = {
-  /** Incremental text for this channel (may be empty on control frames). */
+  /** Incremental text for this channel (may be empty on control / open frames). */
   delta: string;
   /** Accumulated assistant reply text so far (final `message.send` source). */
   text: string;
@@ -48,6 +51,13 @@ export type ClaudeDelta = {
   thinking: string;
   /** Which channel `delta` applies to; omitted on session-only / terminal frames. */
   channel?: ClaudeStreamChannel;
+  /**
+   * UI hint when the model has not emitted thinking/text tokens yet
+   * (e.g. content_block_start, tool_use). Not folded into durable chat.
+   */
+  statusHint?: string;
+  /** Tool name when `channel === 'tool'`. */
+  toolName?: string;
   done: boolean;
   sessionId?: string;
 };
@@ -364,6 +374,8 @@ function snapshotDelta(
     channel?: ClaudeStreamChannel;
     done?: boolean;
     sessionId?: string;
+    statusHint?: string;
+    toolName?: string;
   } = {},
 ): ClaudeDelta {
   return {
@@ -371,6 +383,8 @@ function snapshotDelta(
     text: state.text,
     thinking: state.thinking,
     ...(opts.channel ? { channel: opts.channel } : {}),
+    ...(opts.statusHint ? { statusHint: opts.statusHint } : {}),
+    ...(opts.toolName ? { toolName: opts.toolName } : {}),
     done: opts.done ?? false,
     ...(opts.sessionId
       ? { sessionId: opts.sessionId }
@@ -378,6 +392,41 @@ function snapshotDelta(
         ? { sessionId: state.sessionId }
         : {}),
   };
+}
+
+/** Status-only frame from content_block_start / tool_use (no token growth). */
+function statusHintDelta(
+  state: StreamParseState,
+  opts: {
+    channel: ClaudeStreamChannel;
+    statusHint: string;
+    toolName?: string;
+  },
+): ClaudeDelta {
+  return snapshotDelta(state, {
+    delta: '',
+    channel: opts.channel,
+    statusHint: opts.statusHint,
+    ...(opts.toolName ? { toolName: opts.toolName } : {}),
+  });
+}
+
+function toolNameFromBlock(block: Record<string, unknown>): string {
+  return typeof block.name === 'string' && block.name.trim()
+    ? block.name.trim()
+    : 'tool';
+}
+
+/** Collect tool_use names from assistant content blocks. */
+export function extractToolNamesFromBlocks(content: unknown): string[] {
+  if (!Array.isArray(content)) return [];
+  const names: string[] = [];
+  for (const block of content) {
+    if (!block || typeof block !== 'object') continue;
+    const b = block as Record<string, unknown>;
+    if (b.type === 'tool_use') names.push(toolNameFromBlock(b));
+  }
+  return names;
 }
 
 /**
@@ -501,6 +550,40 @@ export function applyStreamJsonLine(
     if (event && typeof event === 'object') {
       const ev = event as Record<string, unknown>;
       const evType = typeof ev.type === 'string' ? ev.type : '';
+      if (evType === 'content_block_start') {
+        const block =
+          ev.content_block && typeof ev.content_block === 'object'
+            ? (ev.content_block as Record<string, unknown>)
+            : null;
+        const blockType = block && typeof block.type === 'string' ? block.type : '';
+        if (blockType === 'thinking' || blockType === 'redacted_thinking') {
+          return [
+            statusHintDelta(state, {
+              channel: 'thinking',
+              statusHint: 'Thinking…',
+            }),
+          ];
+        }
+        if (blockType === 'tool_use' && block) {
+          const toolName = toolNameFromBlock(block);
+          return [
+            statusHintDelta(state, {
+              channel: 'tool',
+              statusHint: `Running ${toolName}…`,
+              toolName,
+            }),
+          ];
+        }
+        if (blockType === 'text') {
+          return [
+            statusHintDelta(state, {
+              channel: 'text',
+              statusHint: 'Writing…',
+            }),
+          ];
+        }
+        return [];
+      }
       if (evType === 'content_block_delta' && ev.delta && typeof ev.delta === 'object') {
         const d = parseContentBlockDelta(state, ev.delta as Record<string, unknown>);
         return d ? [d] : [];
@@ -513,7 +596,29 @@ export function applyStreamJsonLine(
     return sid ? [snapshotDelta(state, { sessionId: sid })] : [];
   }
 
-  // Bare content_block_delta (some CLI builds).
+  // Bare content_block_delta / content_block_start (some CLI builds).
+  if (type === 'content_block_start') {
+    const block =
+      obj.content_block && typeof obj.content_block === 'object'
+        ? (obj.content_block as Record<string, unknown>)
+        : null;
+    const blockType = block && typeof block.type === 'string' ? block.type : '';
+    if (blockType === 'thinking' || blockType === 'redacted_thinking') {
+      return [
+        statusHintDelta(state, { channel: 'thinking', statusHint: 'Thinking…' }),
+      ];
+    }
+    if (blockType === 'tool_use' && block) {
+      const toolName = toolNameFromBlock(block);
+      return [
+        statusHintDelta(state, {
+          channel: 'tool',
+          statusHint: `Running ${toolName}…`,
+          toolName,
+        }),
+      ];
+    }
+  }
   if (type === 'content_block_delta' && obj.delta && typeof obj.delta === 'object') {
     const d = parseContentBlockDelta(state, obj.delta as Record<string, unknown>);
     return d ? [d] : [];
@@ -526,12 +631,32 @@ export function applyStreamJsonLine(
     if (content) {
       const thinkingFull = extractThinkingFromBlocks(content);
       const textFull = extractAssistantTextFromBlocks(content);
+      const toolNames = extractToolNamesFromBlocks(content);
       const thinkingDelta = thinkingFull
         ? applyChannelGrowth(state, 'thinking', thinkingFull, 'full')
         : null;
       const textDelta = textFull ? applyChannelGrowth(state, 'text', textFull, 'full') : null;
       if (thinkingDelta) out.push(thinkingDelta);
       if (textDelta) out.push(textDelta);
+      for (const toolName of toolNames) {
+        out.push(
+          statusHintDelta(state, {
+            channel: 'tool',
+            statusHint: `Running ${toolName}…`,
+            toolName,
+          }),
+        );
+      }
+      // No thinking tokens and no text yet, but the assistant frame arrived —
+      // still surface a Thinking… heartbeat so the UI is not blank.
+      if (!out.length && !state.thinking && !state.text) {
+        out.push(
+          statusHintDelta(state, {
+            channel: 'thinking',
+            statusHint: 'Thinking…',
+          }),
+        );
+      }
     } else {
       const textFull =
         extractTextFromUnknown(obj) || extractTextFromUnknown(obj.message);
