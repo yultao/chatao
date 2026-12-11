@@ -3,8 +3,6 @@ import { apiUrl } from '../config';
 import type {
   AuthResponse,
   BotListItem,
-  CreateBotResponse,
-  CreateTokenResponse,
   PublicBotToken,
   PublicUser,
   Room,
@@ -173,68 +171,12 @@ export const api = {
     return request(`/api/bots${qs}`);
   },
 
-  createBot(input: {
-    name: string;
-    description?: string;
-    avatarUrl?: string;
-    capabilities?: string[];
-    tokenLabel?: string;
-  }): Promise<CreateBotResponse> {
-    return request('/api/bots', {
-      method: 'POST',
-      body: JSON.stringify(input),
-    });
-  },
-
-  renameBot(
-    botId: string,
-    input: { name?: string; displayName?: string; description?: string },
-  ): Promise<{
-    bot: ActorRef & { kind: 'bot' };
-    capabilities: string[];
-    description: string | null;
-  }> {
-    return request(`/api/bots/${encodeURIComponent(botId)}`, {
-      method: 'PATCH',
-      body: JSON.stringify(input),
-    });
-  },
-
-  deleteBot(botId: string): Promise<{ ok: boolean; botId: string }> {
-    return request(`/api/bots/${encodeURIComponent(botId)}`, {
-      method: 'DELETE',
-    });
-  },
-
   listBotTokens(
     botId: string,
     opts?: { includeRevoked?: boolean },
   ): Promise<{ tokens: PublicBotToken[] }> {
     const qs = opts?.includeRevoked ? '?includeRevoked=1' : '';
     return request(`/api/bots/${encodeURIComponent(botId)}/tokens${qs}`);
-  },
-
-  createBotToken(
-    botId: string,
-    input?: { label?: string },
-  ): Promise<CreateTokenResponse> {
-    return request(`/api/bots/${encodeURIComponent(botId)}/tokens`, {
-      method: 'POST',
-      body: JSON.stringify(input ?? {}),
-    });
-  },
-
-  revokeBotToken(
-    botId: string,
-    tokenId: string,
-  ): Promise<{ token: PublicBotToken }> {
-    return request(
-      `/api/bots/${encodeURIComponent(botId)}/tokens/${encodeURIComponent(tokenId)}/revoke`,
-      {
-        method: 'POST',
-        body: JSON.stringify({}),
-      },
-    );
   },
 
   inviteBotToRoom(
