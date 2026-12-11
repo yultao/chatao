@@ -31,6 +31,8 @@ type Props = {
   open: boolean;
   room: Room;
   canEdit: boolean;
+  /** Owner or admin — clear history only. */
+  canClear: boolean;
   onClose: () => void;
   onSave: (input: {
     name?: string;
@@ -38,6 +40,7 @@ type Props = {
     autoActPolicy?: RoomAutoActPolicy;
     autoActContinuity?: boolean;
   }) => Promise<void>;
+  onClearHistory: () => Promise<void>;
   onDelete: () => Promise<void>;
 };
 
@@ -45,8 +48,10 @@ export function RoomSettingsDialog({
   open,
   room,
   canEdit,
+  canClear,
   onClose,
   onSave,
+  onClearHistory,
   onDelete,
 }: Props) {
   const [name, setName] = useState(room.name);
@@ -57,6 +62,7 @@ export function RoomSettingsDialog({
   const [continuity, setContinuity] = useState(room.autoActContinuity !== false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
@@ -66,6 +72,7 @@ export function RoomSettingsDialog({
     setPolicy(room.autoActPolicy ?? 'default');
     setContinuity(room.autoActContinuity !== false);
     setError(null);
+    setConfirmClear(false);
     setConfirmDelete(false);
   }, [open, room]);
 
@@ -102,6 +109,22 @@ export function RoomSettingsDialog({
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save room');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleClearHistory() {
+    if (!canClear) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await onClearHistory();
+      setConfirmClear(false);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to clear history');
+      setConfirmClear(false);
     } finally {
       setBusy(false);
     }
@@ -210,7 +233,15 @@ export function RoomSettingsDialog({
             id: {room.id}
           </Typography>
 
-          {canEdit ? (
+          {!canEdit ? (
+            <Alert severity="info">
+              {canClear
+                ? 'Only the room creator can edit name and auto-act. You can clear history.'
+                : 'Only the room creator can change these settings.'}
+            </Alert>
+          ) : null}
+
+          {canClear || canEdit ? (
             <Box
               sx={{
                 pt: 1,
@@ -218,38 +249,77 @@ export function RoomSettingsDialog({
                 borderColor: 'divider',
               }}
             >
-              {!confirmDelete ? (
-                <Button
-                  color="error"
-                  disabled={busy}
-                  onClick={() => setConfirmDelete(true)}
-                >
-                  Delete room…
-                </Button>
-              ) : (
-                <Stack spacing={1}>
-                  <Alert severity="warning">
-                    Delete “{room.name}”? Messages and memberships will be removed.
-                  </Alert>
-                  <Stack direction="row" spacing={1}>
+              <Stack spacing={2}>
+                {canClear ? (
+                  !confirmClear ? (
+                    <Button
+                      color="warning"
+                      disabled={busy || confirmDelete}
+                      onClick={() => {
+                        setConfirmDelete(false);
+                        setConfirmClear(true);
+                      }}
+                    >
+                      Clear history / 清空记录…
+                    </Button>
+                  ) : (
+                    <Stack spacing={1}>
+                      <Alert severity="warning">
+                        Clear all messages in “{room.name}”? This cannot be undone.
+                      </Alert>
+                      <Stack direction="row" spacing={1}>
+                        <Button
+                          color="warning"
+                          variant="contained"
+                          disabled={busy}
+                          onClick={() => void handleClearHistory()}
+                        >
+                          Clear permanently
+                        </Button>
+                        <Button disabled={busy} onClick={() => setConfirmClear(false)}>
+                          Cancel
+                        </Button>
+                      </Stack>
+                    </Stack>
+                  )
+                ) : null}
+
+                {canEdit ? (
+                  !confirmDelete ? (
                     <Button
                       color="error"
-                      variant="contained"
-                      disabled={busy}
-                      onClick={() => void handleDelete()}
+                      disabled={busy || confirmClear}
+                      onClick={() => {
+                        setConfirmClear(false);
+                        setConfirmDelete(true);
+                      }}
                     >
-                      Delete permanently
+                      Delete room…
                     </Button>
-                    <Button disabled={busy} onClick={() => setConfirmDelete(false)}>
-                      Cancel
-                    </Button>
-                  </Stack>
-                </Stack>
-              )}
+                  ) : (
+                    <Stack spacing={1}>
+                      <Alert severity="warning">
+                        Delete “{room.name}”? Messages and memberships will be removed.
+                      </Alert>
+                      <Stack direction="row" spacing={1}>
+                        <Button
+                          color="error"
+                          variant="contained"
+                          disabled={busy}
+                          onClick={() => void handleDelete()}
+                        >
+                          Delete permanently
+                        </Button>
+                        <Button disabled={busy} onClick={() => setConfirmDelete(false)}>
+                          Cancel
+                        </Button>
+                      </Stack>
+                    </Stack>
+                  )
+                ) : null}
+              </Stack>
             </Box>
-          ) : (
-            <Alert severity="info">Only the room creator can change these settings.</Alert>
-          )}
+          ) : null}
         </Stack>
       </DialogContent>
       <DialogActions>

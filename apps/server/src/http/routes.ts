@@ -28,6 +28,7 @@ import {
   userOwnsBot,
 } from '../repos/bots.js';
 import {
+  clearRoomMessages,
   insertMessage,
   IdempotencyConflictError,
   listRoomMessages,
@@ -36,6 +37,7 @@ import {
 import { finalizeMessageNewPayload } from '../ws/message-new-payload.js';
 import {
   addRoomMember,
+  canClearRoomHistory,
   canJoinRoom,
   createRoom,
   deleteRoom,
@@ -447,6 +449,25 @@ export function buildApiRouter(): Router {
     const before = typeof req.query.before === 'string' ? req.query.before : undefined;
     const messages = listRoomMessages(roomId, Number.isFinite(limit) ? limit : 50, before);
     res.json({ messages });
+  });
+
+  /** Permanently clear durable message history for one room (owner or admin). */
+  api.delete('/rooms/:roomId/messages', requireUser, (req: AuthedRequest, res) => {
+    const roomId = req.params.roomId!;
+    const room = getRoomById(roomId);
+    if (!room) {
+      res.status(404).json({ error: 'not_found', message: 'Room not found' });
+      return;
+    }
+    if (!canClearRoomHistory(room, req.user!)) {
+      res.status(403).json({
+        error: 'forbidden',
+        message: 'Only the room owner or an admin can clear history',
+      });
+      return;
+    }
+    const deleted = clearRoomMessages(roomId);
+    res.json({ ok: true, roomId, deleted });
   });
 
   api.post('/rooms/:roomId/messages', requireUser, (req: AuthedRequest, res) => {

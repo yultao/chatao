@@ -193,3 +193,21 @@ export function listRoomMessages(
   }
   return messageRows.reverse().map(messageRowToRoomMessage);
 }
+
+/**
+ * Permanently delete all durable messages in a room.
+ * `message_mentions` cascade via FK. Clears `bot_sessions.last_seen_message_id`
+ * for the room so those pointers are not left dangling (no FK on that column).
+ * No reactions/attachments tables exist today.
+ */
+export function clearRoomMessages(roomId: string): number {
+  const db = getDb();
+  const now = nowIso();
+  db.prepare(
+    `UPDATE bot_sessions
+     SET last_seen_message_id = NULL, updated_at = ?
+     WHERE room_id = ? AND last_seen_message_id IS NOT NULL`,
+  ).run(now, roomId);
+  const result = db.prepare(`DELETE FROM messages WHERE room_id = ?`).run(roomId);
+  return Number(result.changes ?? 0);
+}

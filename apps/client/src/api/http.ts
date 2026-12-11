@@ -171,6 +171,15 @@ export const api = {
     );
   },
 
+  /** Permanently clear durable messages for a room (owner or admin). */
+  clearRoomMessages(
+    roomId: string,
+  ): Promise<{ ok: boolean; roomId: string; deleted: number }> {
+    return request(`/api/rooms/${encodeURIComponent(roomId)}/messages`, {
+      method: 'DELETE',
+    });
+  },
+
   sendMessage(
     roomId: string,
     input: {

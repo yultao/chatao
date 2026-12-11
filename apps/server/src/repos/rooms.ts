@@ -112,6 +112,17 @@ export function isAdminUser(user: Pick<UserRow, 'role'> | UserRole): boolean {
 }
 
 /**
+ * Clear message history: room owner or app admin (same gate as other privileged
+ * room actions, with admin included so ops can wipe history without ownership).
+ */
+export function canClearRoomHistory(
+  room: RoomRow,
+  user: Pick<UserRow, 'id' | 'role'>,
+): boolean {
+  return userOwnsRoom(room, user.id) || isAdminUser(user);
+}
+
+/**
  * List visibility:
  * - admin: every room
  * - user: public rooms + rooms they created (own private)

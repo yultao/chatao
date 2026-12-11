@@ -244,6 +244,20 @@ export function ChatShell() {
     }
   }
 
+  async function handleClearRoomHistory(roomId: string) {
+    try {
+      await api.clearRoomMessages(roomId);
+      if (activeRoomId === roomId) {
+        setMessages([]);
+        setLiveEvents([]);
+      }
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to clear history');
+      throw err;
+    }
+  }
+
   async function handleDeleteRoom(roomId: string) {
     try {
       await api.deleteRoom(roomId);
@@ -406,8 +420,13 @@ export function ChatShell() {
           open={settingsOpen}
           room={activeRoom}
           canEdit={Boolean(user && activeRoom.created_by === user.id)}
+          canClear={Boolean(
+            user &&
+              (activeRoom.created_by === user.id || user.role === 'admin'),
+          )}
           onClose={() => setSettingsOpen(false)}
           onSave={(input) => handleUpdateRoom(activeRoom.id, input)}
+          onClearHistory={() => handleClearRoomHistory(activeRoom.id)}
           onDelete={() => handleDeleteRoom(activeRoom.id)}
         />
       ) : null}
