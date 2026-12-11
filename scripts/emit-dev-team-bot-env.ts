@@ -2,13 +2,13 @@
  * Single source for Dev Team bot bootstrap config (duties + env emission).
  *
  * Edit Designer / Developer / Tester profile fields here. `scripts/dev-up.sh`
- * evals this file and exports process env for openai-stream `bot.register` +
- * system prompt:
+ * evals this file and exports process env for claude-code-bot `bot.register` +
+ * standing duty prompt:
  *   CHATAO_BOT_NAME / CHATAO_BOT_ROLE / CHATAO_BOT_DESCRIPTION /
  *   CHATAO_BOT_CAPABILITIES
  *
  * Server seed must NOT import this module — seed keeps token stubs + room
- * invites only (`apps/server/src/seed/defaults.ts`). The openai-stream example
+ * invites only (`apps/server/src/seed/defaults.ts`). The claude-code example
  * stays env-only (no import of this file).
  *
  * CHATAO_BOT_DESCRIPTION values are the full standing system prompts (verbatim).
@@ -17,7 +17,7 @@
  *   eval "$(npx --yes tsx scripts/emit-dev-team-bot-env.ts)"
  */
 
-const CAPABILITIES = ['openai', 'stream'] as const;
+const CAPABILITIES = ['claude-code', 'cli'] as const;
 
 const DEV_TEAM_BOTS = {
   designer: {

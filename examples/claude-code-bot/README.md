@@ -19,8 +19,9 @@ Without the binary, the process still starts in **mock** mode (`CLAUDE_MOCK` imp
 
 | Variable | Required | Notes |
 | --- | --- | --- |
-| `CHATAO_BOT_TOKEN` | yes | Mint via UI / `POST /api/bots` (Claude is not in the minimal seed) |
+| `CHATAO_BOT_TOKEN` | yes | Local seed: Designer/Developer/Tester tokens, or mint via UI / `POST /api/bots` |
 | `CHATAO_BOT_NAME` | no | Display name |
+| `CHATAO_BOT_DESCRIPTION` | no | Standing duty injected into the Claude prompt (authoritative) |
 | `CHATAO_ROOM_ID` | no | Optional; durable invite memberships are auto-joined |
 | `CHATAO_WS_URL` | no | Default `ws://127.0.0.1:8787/ws` |
 | `CHATAO_URL` | no | HTTP origin (derived from WS URL if unset) |
@@ -37,16 +38,21 @@ Without the binary, the process still starts in **mock** mode (`CLAUDE_MOCK` imp
 
 ## Run (local)
 
-Claude is **not** in the minimal local seed. Mint a bot token in the UI, invite it into a room, then:
+Local bootstrap seeds **Designer / Developer / Tester** into `room_seed_dev_team` and starts them via `scripts/dev-up.sh`. Manual run:
 
 ```bash
 # terminal 1
 npm run dev:server
 
 # terminal 2
-CHATAO_BOT_TOKEN=chtb_… \
-CHATAO_BOT_NAME=claude \
-CHATAO_ROOM_ID=room_seed_english \
+eval "$(npx tsx scripts/emit-dev-team-bot-env.ts)"
+CHATAO_BOT_TOKEN=chtb_local_dev_designer_do_not_use_in_prod \
+CHATAO_BOT_NAME="$DESIGNER_NAME" \
+CHATAO_BOT_ROLE="$DESIGNER_ROLE" \
+CHATAO_BOT_DESCRIPTION="$DESIGNER_DESC" \
+CHATAO_BOT_CAPABILITIES="$DESIGNER_CAPS" \
+CHATAO_BOT_AUTO_ACT=mention \
+CHATAO_ROOM_ID=room_seed_dev_team \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 CLAUDE_STREAM=1 \
@@ -56,10 +62,11 @@ npm start -w @chatao/claude-code-bot-example
 Streaming + resume workdir example:
 
 ```bash
-CHATAO_BOT_TOKEN=chtb_local_dev_claude_do_not_use_in_prod \
-CHATAO_BOT_NAME=taobot-claude-1 \
+CHATAO_BOT_TOKEN=chtb_local_dev_developer_do_not_use_in_prod \
+CHATAO_BOT_NAME=Developer \
+CHATAO_BOT_DESCRIPTION='…full Developer duty…' \
 CLAUDE_STREAM=1 \
-CLAUDE_WORKDIR=/path/to/repo \
+CLAUDE_WORKDIR=$HOME/Taobots/taobot_developer \
 npm start -w @chatao/claude-code-bot-example
 ```
 

@@ -167,7 +167,20 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     let lastPublishAt = 0;
     let lastPublishedLen = 0;
 
-    const collab = bot.buildRoomCollaborationPrompt(message.roomId);
+    // Standing duty = CHATAO_BOT_DESCRIPTION only (bot/bootstrap sets it).
+    const dutyText = botDescription;
+    const collab = bot.buildRoomCollaborationPrompt(message.roomId, {
+      instruction: [
+        `You are ${botName} (role: ${botRole}) in a Chatao room.`,
+        'STANDING DUTY (already assigned and authoritative):',
+        dutyText,
+        'On this auto-act turn you MUST perform that standing duty and reply in the chatroom.',
+        'Forbidden: asking what your job is, asking for role clarification, confirming whether to proceed, or any other meta question about your role.',
+        'Required: produce the duty output now — never wait for the user to remind you of your duty.',
+        'Other bots in this room have roles and descriptions listed in the room roster.',
+        'When another bot’s duty fits the next handoff, @mention that bot with structured mentions (id + kind); do not invent collaborators.',
+      ].join('\n\n'),
+    });
     const prompt = `${collab}\n\nUser message:\n${message.text}`;
 
     for await (const chunk of runner.run({
@@ -279,5 +292,5 @@ if (rooms.length === 0) {
   );
 }
 console.log(
-  `[claude-code-bot] online as ${bot.getDisplayName()} (${bot.getBotId()}) role=${bot.getBotRole()} mode=${runner.mode} stream=${runner.stream} bin=${runner.bin} workdir=${runner.workdir} rooms=${rooms.join(',') || '(none)'}`,
+  `[claude-code-bot] online as ${bot.getDisplayName()} (${bot.getBotId()}) role=${bot.getBotRole()} mode=${runner.mode} stream=${runner.stream} bin=${runner.bin} workdir=${runner.workdir} rooms=${rooms.join(',') || '(none)'} dutyChars=${botDescription.length}`,
 );

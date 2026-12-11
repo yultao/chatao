@@ -84,7 +84,7 @@ TaoBot: `CHATAO_BOT_ROLE` selects the handler (`echo|relay|agentao|claude`) and 
 
 ## 6. Run the example
 
-Local-dev seed (default on server boot) provisions `admin` + English (`room_seed_english`, `autoActPolicy=open`) + Dev Team (`room_seed_dev_team`, `mention_only` + continuity) + six bot **token stubs** invited into those rooms. Bot name/role/description/capabilities/autoAct are not seeded — set them via env so `bot.register` publishes the profile. **Seed tokens are local-only; never use them in production.** Wipe `apps/server/data/chatao.sqlite` after catalog changes.
+Local-dev seed (default on server boot) provisions `admin` + English (`room_seed_english`, `autoActPolicy=open`) + Dev Team (`room_seed_dev_team`, `mention_only` + continuity) + six bot **token stubs** invited into those rooms. Bot name/role/description/capabilities/autoAct are not seeded — set them via env so `bot.register` publishes the profile. English bots run openai-stream; Dev Team bots run claude-code. **Seed tokens are local-only; never use them in production.** Wipe `apps/server/data/chatao.sqlite` after catalog changes.
 
 ```bash
 npm run build -w @chatao/protocol -w @chatao/sdk
@@ -97,7 +97,14 @@ CHATAO_BOT_DESCRIPTION="$PROOF_DESC" CHATAO_BOT_CAPABILITIES="$PROOF_CAPS" \
 CHATAO_ROOM_ID=room_seed_english \
 npm start -w @chatao/openai-stream-bot-example
 
-# Echo / Claude / Cursor examples: mint a token in the UI (not seeded), then:
+eval "$(npx tsx scripts/emit-dev-team-bot-env.ts)"
+CHATAO_BOT_TOKEN=chtb_local_dev_designer_do_not_use_in_prod \
+CHATAO_BOT_NAME="$DESIGNER_NAME" CHATAO_BOT_ROLE="$DESIGNER_ROLE" \
+CHATAO_BOT_DESCRIPTION="$DESIGNER_DESC" CHATAO_BOT_CAPABILITIES="$DESIGNER_CAPS" \
+CHATAO_BOT_AUTO_ACT=mention CHATAO_ROOM_ID=room_seed_dev_team \
+CLAUDE_STREAM=1 npm start -w @chatao/claude-code-bot-example
+
+# Echo / Cursor examples: mint a token in the UI (not seeded), then:
 CHATAO_BOT_TOKEN=chtb_… CHATAO_BOT_NAME=echo \
 CHATAO_ROOM_ID=room_seed_english npm start -w @chatao/echo-bot-example
 ```

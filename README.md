@@ -35,7 +35,7 @@ See [`docs/protocol-v1.md`](docs/protocol-v1.md) and [`packages/protocol`](packa
 
 ## Quick start (one command)
 
-Install, build, then start **server + client + six openai-stream bots** (English + Dev Team):
+Install, build, then start **server + client + English openai-stream bots + Dev Team claude-code bots**:
 
 ```bash
 npm run bootstrap:local
@@ -46,7 +46,8 @@ npm run bootstrap:local
 
 - UI: http://127.0.0.1:5173 — login `admin` / `1234`
 - Logs: `~/Taobots/logs/`
-- Bots use `examples/openai-stream-bot` (defaults: Ollama `http://127.0.0.1:11434/v1` + `qwen3`; `OPENAI_MOCK=1` offline)
+- English bots use `examples/openai-stream-bot` (defaults: Ollama `http://127.0.0.1:11434/v1` + `qwen3`; `OPENAI_MOCK=1` offline)
+- Dev Team bots use `examples/claude-code-bot` (Claude CLI; mock when `claude` missing)
 - Ctrl-C stops everything
 
 Skip steps with `SKIP_INSTALL=1` / `SKIP_BUILD=1`. Override log home with `TAOBOT_HOME=…`. Select rooms with `BOOTSTRAP_ROOMS=all|english|devteam` (default `all`).
@@ -57,10 +58,11 @@ No dotenv / `.env` / `openai.env` / `.env.local` for these. Local bots get proce
 
 | Knob | Single place |
 | --- | --- |
-| English bot name / role / description / capabilities | `scripts/emit-english-bot-env.ts` → `dev-up.sh` → `CHATAO_BOT_*` → `bot.register` |
-| Dev Team bot name / role / description / capabilities | `scripts/emit-dev-team-bot-env.ts` → `dev-up.sh` → `CHATAO_BOT_*` → `bot.register` |
-| Bot `autoAct` (`mention` \| `always`) | Env `CHATAO_BOT_AUTO_ACT` → `bot.register` / bot profile (not room Settings; not server seed) |
-| `OPENAI_BASE_URL` / `OPENAI_MODEL` / `OPENAI_API_KEY` / `OPENAI_MOCK` | Editable block at top of `scripts/dev-up.sh` (exported to openai-stream bots) |
+| English bot name / role / description / capabilities | `scripts/emit-english-bot-env.ts` → `dev-up.sh` → `CHATAO_BOT_*` → openai-stream `bot.register` |
+| Dev Team bot name / role / description / capabilities | `scripts/emit-dev-team-bot-env.ts` → `dev-up.sh` → `CHATAO_BOT_*` → claude-code `bot.register` |
+| Bot `autoAct` (`mention` \| `always`) | Env `CHATAO_BOT_AUTO_ACT` (bootstrap default `mention`) → `bot.register` / bot profile (not room Settings; not server seed) |
+| `OPENAI_BASE_URL` / `OPENAI_MODEL` / `OPENAI_API_KEY` / `OPENAI_MOCK` | Editable block at top of `scripts/dev-up.sh` (exported to English openai-stream bots) |
+| Claude CLI workdir / stream | `CLAUDE_WORKDIR` / `CHATAO_WORKDIR` + `CLAUDE_STREAM=1` from `dev-up.sh` (cwd only — not duty text) |
 | Room `autoActPolicy` / `autoActContinuity` | Seed initial in `SEED_PUBLIC_ROOMS`; ongoing edits in client room **Settings** → `PATCH /api/rooms/:id` → `message.new` / `room.joined` (no env override) |
 | Bot room pin | Env `CHATAO_ROOM_ID` only |
 
@@ -81,9 +83,9 @@ On first boot the server seeds local-dev data (idempotent):
 | --- | --- | --- |
 | User | `admin` | password `1234` |
 | Room | `room_seed_english` (`English`) | `autoActPolicy=open`, `autoActContinuity=true` (rename in UI anytime) |
-| Bot stub | `bot_seed_proof` / `clip` / `bloom` | token + English invite only; profile via bot process |
+| Bot stub | `bot_seed_proof` / `clip` / `bloom` | English invites; profile via openai-stream process |
 | Room | `room_seed_dev_team` (`Dev Team`) | `autoActPolicy=mention_only`, `autoActContinuity=true` |
-| Bot stub | `bot_seed_designer` / `developer` / `tester` | token + Dev Team invite only; profile via bot process |
+| Bot stub | `bot_seed_designer` / `developer` / `tester` | Dev Team invites; profile via claude-code process |
 
 ```bash
 npm run dev:server       # :8787
@@ -159,7 +161,7 @@ CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 npm start -w @chatao/openai-stream-bot-example
 ```
 
-#### Dev Team (`room_seed_dev_team`) — openai-stream
+#### Dev Team (`room_seed_dev_team`) — claude-code
 
 **Designer** (`bot_seed_designer`):
 
@@ -170,10 +172,12 @@ CHATAO_BOT_NAME="$DESIGNER_NAME" \
 CHATAO_BOT_ROLE="$DESIGNER_ROLE" \
 CHATAO_BOT_DESCRIPTION="$DESIGNER_DESC" \
 CHATAO_BOT_CAPABILITIES="$DESIGNER_CAPS" \
+CHATAO_BOT_AUTO_ACT=mention \
 CHATAO_ROOM_ID=room_seed_dev_team \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
-npm start -w @chatao/openai-stream-bot-example
+CLAUDE_STREAM=1 \
+npm start -w @chatao/claude-code-bot-example
 ```
 
 **Developer** (`bot_seed_developer`):
@@ -185,10 +189,12 @@ CHATAO_BOT_NAME="$DEVELOPER_NAME" \
 CHATAO_BOT_ROLE="$DEVELOPER_ROLE" \
 CHATAO_BOT_DESCRIPTION="$DEVELOPER_DESC" \
 CHATAO_BOT_CAPABILITIES="$DEVELOPER_CAPS" \
+CHATAO_BOT_AUTO_ACT=mention \
 CHATAO_ROOM_ID=room_seed_dev_team \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
-npm start -w @chatao/openai-stream-bot-example
+CLAUDE_STREAM=1 \
+npm start -w @chatao/claude-code-bot-example
 ```
 
 **Tester** (`bot_seed_tester`):
@@ -200,13 +206,15 @@ CHATAO_BOT_NAME="$TESTER_NAME" \
 CHATAO_BOT_ROLE="$TESTER_ROLE" \
 CHATAO_BOT_DESCRIPTION="$TESTER_DESC" \
 CHATAO_BOT_CAPABILITIES="$TESTER_CAPS" \
+CHATAO_BOT_AUTO_ACT=mention \
 CHATAO_ROOM_ID=room_seed_dev_team \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
-npm start -w @chatao/openai-stream-bot-example
+CLAUDE_STREAM=1 \
+npm start -w @chatao/claude-code-bot-example
 ```
 
-Other example bots (echo / Claude / Cursor) are not seeded; start them manually with a UI-minted token if needed:
+Other example bots (echo / Cursor / extra Claude) are not seeded; start them manually with a UI-minted token if needed:
 
 ```bash
 # example: echo protocol test against a room you create

@@ -8,7 +8,8 @@
  * Minimal catalog: admin + English + Dev Team rooms + bot **token stubs**
  * invited into those rooms. Bot behavioral config (name / role / description /
  * capabilities / autoAct) is NOT seeded — the bot process sets it on
- * `bot.register` via env from `scripts/dev-up.sh` / emit-*-bot-env.ts.
+ * `bot.register` via env from `scripts/dev-up.sh` / emit-*-bot-env.ts
+ * (English → openai-stream; Dev Team → claude-code).
  *
  * Boot retires prior seed room/bot ids and leftover non-seed users (see
  * `RETIRED_LEGACY_USERNAMES`). A full wipe of `apps/server/data/chatao.sqlite`
@@ -118,7 +119,7 @@ export const RETIRED_SEED_BOT_IDS = [
 ] as const;
 
 /**
- * openai-stream bot token stubs invited into seeded public rooms.
+ * Bot token stubs invited into seeded public rooms.
  * Behavioral profile is filled by the bot process on register — not here.
  */
 export const SEED_BOTS = {
@@ -141,7 +142,7 @@ export const SEED_BOTS = {
     token: 'chtb_local_dev_bloom_do_not_use_in_prod',
     rooms: ['english'] as const,
   },
-  // —— Dev Team (`room_seed_dev_team`) — openai-stream ——
+  // —— Dev Team (`room_seed_dev_team`) — claude-code ——
   designer: {
     id: 'bot_seed_designer',
     tokenId: 'tok_seed_designer',
