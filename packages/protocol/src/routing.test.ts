@@ -22,6 +22,11 @@ const developer: ActorRef = {
   kind: 'bot',
   displayName: 'Developer',
 };
+const tester: ActorRef = {
+  id: 'bot_seed_tester',
+  kind: 'bot',
+  displayName: 'Tester',
+};
 const human: ActorRef = {
   id: 'user_1',
   kind: 'user',
@@ -126,5 +131,59 @@ describe('shouldAutoAct peer cascade + annotated mentions', () => {
       'bot_seed_developer',
       'bot_seed_tester',
     ]);
+  });
+
+  it('peer A @ B must not wake prior speaker C via reply-to continuity', () => {
+    // 研 handoff: Developer @Tester while replying to Designer's message.
+    // Designer must stay quiet — only Tester wakes.
+    const text =
+      '@Tester (id=bot_seed_tester kind=bot) implementation ready — please verify.';
+    const designerDecision = shouldAutoAct({
+      botId: designer.id,
+      sender: developer,
+      text,
+      botAutoAct: 'mention',
+      roomPolicy: 'mention_only',
+      autoActContinuity: true,
+      autoActContext: { replyToBotId: designer.id },
+    });
+    const testerDecision = shouldAutoAct({
+      botId: tester.id,
+      sender: developer,
+      text,
+      botAutoAct: 'mention',
+      roomPolicy: 'mention_only',
+      autoActContinuity: true,
+      autoActContext: { replyToBotId: designer.id },
+    });
+    assert.deepEqual(designerDecision, { act: false, reason: 'not_mentioned' });
+    assert.deepEqual(testerDecision, { act: true, via: 'mention' });
+  });
+
+  it('peer reply-to continuity alone does not wake prior assigner', () => {
+    // Even without an @ on the peer message, reply-to must not re-wake Designer.
+    const decision = shouldAutoAct({
+      botId: designer.id,
+      sender: developer,
+      text: 'Working on the design now.',
+      botAutoAct: 'mention',
+      roomPolicy: 'mention_only',
+      autoActContinuity: true,
+      autoActContext: { replyToBotId: designer.id },
+    });
+    assert.deepEqual(decision, { act: false, reason: 'not_mentioned' });
+  });
+
+  it('human continuity still wakes via reply-to without @', () => {
+    const decision = shouldAutoAct({
+      botId: designer.id,
+      sender: human,
+      text: 'one more detail on the design',
+      botAutoAct: 'mention',
+      roomPolicy: 'mention_only',
+      autoActContinuity: true,
+      autoActContext: { replyToBotId: designer.id },
+    });
+    assert.deepEqual(decision, { act: true, via: 'continuation' });
   });
 });

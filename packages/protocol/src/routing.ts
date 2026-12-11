@@ -11,7 +11,7 @@ import { ProtocolLimits } from './envelope.js';
  * 1. **Bot profile `autoAct`** (default `mention`): `mention` | `always`
  * 2. **Room policy `autoActPolicy`** (optional): `default` | `bots_decide` | `mention_only` | `open`
  * 3. **Continuity** when room `autoActContinuity` is true (default true):
- *    reply-to that bot, or room active-interlocutor for this human
+ *    for **human** senders only — reply-to that bot, or room active-interlocutor
  *
  * Examples / SDK / taobot MUST call only `shouldAutoAct(...)` with these inputs.
  */
@@ -25,7 +25,7 @@ export type AutoActMode = 'mention' | 'always';
  * - `default` / `bots_decide`: each bot’s own `autoAct` wins
  * - `mention_only`: force mention-gated (+ continuity if enabled); ignore bot `always`
  * - `open`: treat every bot as `always` for **non-bot** senders
- *   (peer bot messages still need @mention / continuity — anti-cascade)
+ *   (peer bot messages still need @mention — anti-cascade; no peer continuity)
  */
 export type RoomAutoActPolicy = 'default' | 'bots_decide' | 'mention_only' | 'open';
 
@@ -70,8 +70,10 @@ export interface ShouldAutoActInput {
   /** @deprecated Use `roomPolicy`. */
   roomAutoActPolicy?: RoomAutoActPolicy;
   /**
-   * When true (default), `mention`-effective bots may act via continuity
-   * (reply-to / active interlocutor) without a fresh @.
+   * When true (default), `mention`-effective bots may act via continuity on
+   * **human** messages (reply-to / active interlocutor) without a fresh @.
+   * Peer bot messages never use continuity — only structured @ wakes them
+   * (so A @ B does not re-wake prior assigner C via reply-to).
    * Room flag `autoActContinuity`; set false to require structured mentions
    * (unless effective mode is `always`).
    */
@@ -146,9 +148,10 @@ function mergeAutoActContext(input: ShouldAutoActInput): AutoActContext | undefi
  * mentions + continuity. Callers must not reimplement Glass/Forge/etc. branches.
  *
  * Anti-cascade: `open` / bot `always` means reply to **humans** without `@`.
- * Peer bot messages never take the `always` shortcut — they still need a
- * structured @mention (including id/kind-annotated text) or continuity
- * (reply-to / active interlocutor).
+ * Peer bot messages never take the `always` shortcut and never use continuity
+ * (reply-to / active interlocutor). Only a structured @mention (including
+ * id/kind-annotated text) wakes a peer — so Developer @ Tester does not re-wake
+ * Designer just because the message replies to Designer's prior post.
  */
 export function shouldAutoAct(input: ShouldAutoActInput): AutoActDecision {
   const { botId, sender } = input;
@@ -173,7 +176,7 @@ export function shouldAutoAct(input: ShouldAutoActInput): AutoActDecision {
   let via: 'mention' | 'continuation' | 'always' | undefined;
 
   // `always` / room `open` applies to non-bot senders only. Peer bots must be
-  // @mentioned or continuity-addressed so open rooms do not peer-cascade.
+  // @mentioned (never continuity) so open / mention_only rooms do not peer-cascade.
   const peerBotSender = sender.kind === 'bot' && sender.id !== botId;
   if (effective === 'always' && !peerBotSender) {
     via = 'always';
@@ -182,7 +185,13 @@ export function shouldAutoAct(input: ShouldAutoActInput): AutoActDecision {
     const mentioned = mentionedBotIds(mentions);
     if (mentioned.includes(botId)) {
       via = 'mention';
-    } else if (continuityEnabled && isContinuationAddressed(botId, ctx)) {
+    } else if (
+      // Continuity is human-only (§7.3). Peer @ must not wake prior assigners
+      // via replyToBotId / activeBotId.
+      !peerBotSender &&
+      continuityEnabled &&
+      isContinuationAddressed(botId, ctx)
+    ) {
       via = 'continuation';
     }
     if (!via) {

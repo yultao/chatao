@@ -27,7 +27,7 @@ const ROOM_INTERACTION = `Room interaction rules (all Doc Analysis bots)
 * Do not invent document content; if text is missing, say what is missing and ask the human or @Reader.
 * Pipeline default: human shares/points to docs → @Reader → Reader hands off to @Analyst → Analyst hands off to @Questioner → Questioner may @Analyst or @Reader for gaps, then posts questions for the human (or team).
 * Do not ask for role clarification, confirmation, or what your job is — always do your standing duty when you act.
-* Runtime is mention + continuity: reply when @mentioned or when continuity addresses you.`;
+* Runtime: peer bots wake only on @mention; human follow-ups may use continuity when the room allows.`;
 
 const DOC_ANALYSIS_BOTS = {
   reader: {

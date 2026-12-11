@@ -27,18 +27,18 @@ export const ROOM_AUTO_ACT_POLICY_OPTIONS: RoomPolicyOption[] = [
   {
     value: 'mention_only',
     label: 'Mention only',
-    hint: 'Bots reply only when @mentioned (plus continuity if enabled).',
+    hint: 'Bots reply only when @mentioned (plus human continuity if enabled).',
   },
   {
     value: 'open',
     label: 'Open',
-    hint: 'Bots may reply to humans without @ (peer bots still need @ / continuity).',
+    hint: 'Bots may reply to humans without @ (peer bots still need @).',
   },
 ];
 
 export const ROOM_AUTO_ACT_CONTINUITY = {
   label: 'Continuity (mention + follow-ups)',
-  hint: 'When on, a mention-mode bot can keep talking after a reply without another @.',
+  hint: 'When on, a mention-mode bot can keep talking with a human after a reply without another @. Peer bot @mentions never re-wake prior assigners via reply-to.',
 } as const;
 
 export type BotAutoActOption = {
@@ -52,7 +52,7 @@ export const BOT_AUTO_ACT_OPTIONS: BotAutoActOption[] = [
   {
     value: 'mention',
     label: 'Mention',
-    hint: 'Replies when @mentioned, or on follow-ups if the room allows continuity.',
+    hint: 'Replies when @mentioned, or on human follow-ups if the room allows continuity.',
   },
   {
     value: 'always',

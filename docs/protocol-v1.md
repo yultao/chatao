@@ -246,16 +246,18 @@ Stored on the room (`rooms.auto_act_policy`); advertised on `room.joined.autoAct
 | --- | --- |
 | `default` / `bots_decide` | Each bot’s own `autoAct` wins |
 | `mention_only` | Force mention-gated (+ continuity if enabled); ignore bot `always` |
-| `open` | Treat all bots as `always` for **non-bot** senders. Peer bot messages still require `@` / continuity (anti-cascade). |
+| `open` | Treat all bots as `always` for **non-bot** senders. Peer bot messages still require `@` (anti-cascade; **no** peer continuity). |
 
 Room flag `autoActContinuity` (default `true`, column `auto_act_continuity`): when false, mention-effective bots require a structured `@` (no reply-to / active-interlocutor shortcut). `always` for human senders is unaffected.
 
 ### 7.3 Continuity (room-scoped, explicit)
 
-When `autoActContinuity` is true and the effective bot mode is `mention`, a human message addresses a bot without `@` if:
+When `autoActContinuity` is true and the effective bot mode is `mention`, a **human** message addresses a bot without `@` if:
 
 1. `replyToMessageId` points at that bot’s durable message → `autoActContext.replyToBotId`, or
 2. That bot is the **active interlocutor** for `(roomId, humanUserId)` → `autoActContext.activeBotId`
+
+**Peer bots never use continuity.** A bot message wakes another bot only via structured `@` (including id/kind-annotated text). Reply-to / active-interlocutor must not re-wake a prior assigner when peer A `@`s peer B (e.g. Developer `@Tester` while replying to Designer — only Tester wakes).
 
 **Active interlocutor store** (server table `room_active_interlocutors`): one bot per `(room, human)`.
 
@@ -297,7 +299,7 @@ shouldAutoAct({
 })
 ```
 
-Anti-noise (always applied): no self-trigger; peer bots never take the `always`/`open` shortcut (need `@` or continuity); in-flight 1/bot/room; collaboration chain depth cap.
+Anti-noise (always applied): no self-trigger; peer bots never take the `always`/`open` shortcut and never use continuity (need `@` only); in-flight 1/bot/room; collaboration chain depth cap.
 
 ```
 Human sends message with mentions: [Claude]

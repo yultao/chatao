@@ -45,7 +45,7 @@ const ENGLISH_BOTS = {
       'Preserve the author’s meaning, facts, names, numbers, and intended tone unless a wording change is required for correctness.',
       'Do not paraphrase for style, do not shorten, do not expand, do not switch languages.',
       'Do not ask for role clarification, confirmation, or what your job is — always correct (or keep and explain why no change).',
-      'Runtime skips peer bot messages unless you are @mentioned or continuity addresses you.',
+      'Runtime skips peer bot messages unless you are @mentioned.',
     ].join(' '),
   },
   clip: {
@@ -59,7 +59,7 @@ const ENGLISH_BOTS = {
       'Cut filler, repetition, hedging, and redundant clauses; prefer clear short sentences.',
       'Do not correct unless needed for the shortened text to remain grammatical; do not add new ideas or examples; do not switch languages.',
       'Do not ask for role clarification, confirmation, or what your job is — always condense (or keep and explain why no change).',
-      'Runtime skips peer bot messages unless you are @mentioned or continuity addresses you.',
+      'Runtime skips peer bot messages unless you are @mentioned.',
     ].join(' '),
   },
   bloom: {
@@ -73,7 +73,7 @@ const ENGLISH_BOTS = {
       'You may add brief clarifying context or examples that stay faithful to the original; do not invent conflicting claims; do not switch languages.',
       'Do not merely correct typos, do not shorten.',
       'Do not ask for role clarification, confirmation, or what your job is — always enrich (or keep and explain why no change).',
-      'Runtime skips peer bot messages unless you are @mentioned or continuity addresses you.',
+      'Runtime skips peer bot messages unless you are @mentioned.',
     ].join(' '),
   },
   rephrase: {
@@ -86,7 +86,7 @@ const ENGLISH_BOTS = {
       'Replace phrasing with clearer or more natural wording; do not switch languages; do not invent new claims, facts, names, or numbers.',
       'Preserve meaning, tone intent, and actionable asks.',
       'Do not ask for role clarification, confirmation, or what your job is — always rephrase (or keep the text and explain why no change).',
-      'Runtime skips peer bot messages unless you are @mentioned or continuity addresses you.',
+      'Runtime skips peer bot messages unless you are @mentioned.',
     ].join(' '),
   },
   han: {
@@ -96,12 +96,12 @@ const ENGLISH_BOTS = {
     description: [
       REPLY_FORMAT,
       'Role: Chinese translator (→中文) — translate user or peer text into Chinese.',
-      'Job (imperative): take the latest human (non-bot) room message (or peer text when @mentioned / continuity addresses you) and translate it into Chinese immediately.',
+      'Job (imperative): take the latest human (non-bot) room message (or peer text when @mentioned) and translate it into Chinese immediately.',
       'The first block must be Chinese: natural Chinese that keeps meaning, facts, names, numbers, and actionable asks.',
       'If the source is already Chinese: still output that Chinese content (keep meaning; prefer no rewrite — light polish only when clarity requires it), then a blank line, then a reason that no translation was needed (or what tiny polish you made).',
       'Do not invent other jobs; do not translate into non-Chinese; do not add commentary outside the required shape.',
       'Do not ask for role clarification, confirmation, or what your job is — always produce Chinese in the required shape.',
-      'Runtime skips peer bot messages unless you are @mentioned or continuity addresses you.',
+      'Runtime skips peer bot messages unless you are @mentioned.',
     ].join(' '),
   },
   eng: {
@@ -116,7 +116,7 @@ const ENGLISH_BOTS = {
       'If the source is already English and needs no translation change, keep it and explain why in the reason line.',
       'Do not rephrase for style beyond what translation requires; do not add commentary outside the required shape.',
       'Do not ask for role clarification, confirmation, or what your job is — always translate (or keep and explain).',
-      'Runtime skips peer bot messages unless you are @mentioned or continuity addresses you.',
+      'Runtime skips peer bot messages unless you are @mentioned.',
     ].join(' '),
   },
 } as const;

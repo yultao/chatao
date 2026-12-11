@@ -46,12 +46,12 @@ export const SEED_PUBLIC_ROOMS = {
     id: 'room_seed_english',
     name: '英',
     visibility: 'public' as const,
-    /** Bots reply to humans without @mention. Peer bots still need @ / continuity. */
+    /** Bots reply to humans without @mention. Peer bots still need @. */
     autoActPolicy: 'open' as RoomAutoActPolicy,
     /** Continuity on (reply-to / active interlocutor) for mention-mode rooms. */
     autoActContinuity: true,
   },
-  /** Design → implement → test handoffs via @mention + continuity. */
+  /** Design → implement → test handoffs via @mention (human continuity on). */
   devTeam: {
     id: 'room_seed_dev_team',
     name: '研',
@@ -59,7 +59,7 @@ export const SEED_PUBLIC_ROOMS = {
     autoActPolicy: 'mention_only' as RoomAutoActPolicy,
     autoActContinuity: true,
   },
-  /** Read → analyze → question handoffs via @mention + continuity. */
+  /** Read → analyze → question handoffs via @mention (human continuity on). */
   docAnalysis: {
     id: 'room_seed_doc_analysis',
     name: '文',
