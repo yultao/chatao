@@ -151,9 +151,13 @@ function ensureMember(
   roomId: string,
   actorId: string,
   actorKind: 'user' | 'bot',
-  displayName: string,
+  displayName?: string,
 ): void {
-  addRoomMember({ roomId, actorId, actorKind, displayName });
+  addRoomMember(
+    displayName === undefined
+      ? { roomId, actorId, actorKind }
+      : { roomId, actorId, actorKind, displayName },
+  );
 }
 
 /** Drop prior seed rooms/bots when upgrading an existing local DB. */
