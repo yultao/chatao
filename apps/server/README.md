@@ -31,9 +31,7 @@ Unless `CHATAO_SEED=0`, boot ensures:
 | --- | --- | --- |
 | User | `admin` | password `1234` |
 | Room | `room_seed_english` (`English`) | `visibility=public`, `autoActPolicy=open`, `autoActContinuity=true` |
-| Bot | `Proof` (`bot_seed_proof`) | corrector — direct edit / fix + explain |
-| Bot | `Clip` (`bot_seed_clip`) | condense — shorten |
-| Bot | `Bloom` (`bot_seed_bloom`) | enrich — expand |
+| Bot stub | `bot_seed_proof` / `clip` / `bloom` | tokens + room invites only; name/role/description/capabilities/autoAct come from the bot process on `bot.register` |
 
 Deterministic bot tokens (local-only — **do not use in production**):
 
@@ -43,7 +41,7 @@ chtb_local_dev_clip_do_not_use_in_prod
 chtb_local_dev_bloom_do_not_use_in_prod
 ```
 
-One-command local start: `npm run bootstrap:local` (see root README). Copy-paste bot commands use `CHATAO_ROOM_ID=room_seed_english` + `CHATAO_BOT_DESCRIPTION` for standing duty (no `NOTES.md` / workdir duty files).
+One-command local start: `npm run bootstrap:local` (see root README). Copy-paste bot commands set `CHATAO_BOT_NAME` / `ROLE` / `DESCRIPTION` / `CAPABILITIES` (+ optional `AUTO_ACT`) from the bot-side module — server seed does not define behavioral profile.
 
 **Reset after catalog changes:** wipe the SQLite file so guest + old rooms/bots disappear:
 
@@ -52,7 +50,7 @@ rm -f apps/server/data/chatao.sqlite
 # or: CHATAO_DB=/tmp/chatao-fresh.sqlite npm run dev:server
 ```
 
-Boot retires prior seed room/bot ids and leftover non-seed users (`RETIRED_LEGACY_USERNAMES`, currently `yultao`) plus their owned rooms/bots/memberships. Admin + English + Proof/Clip/Bloom remain. A clean wipe is still the nuclear reset. Rooms have a `visibility` column (`public` | `private`); private ACL is a stub (membership required to join).
+Boot retires prior seed room/bot ids and leftover non-seed users (`RETIRED_LEGACY_USERNAMES`, currently `yultao`) plus their owned rooms/bots/memberships. Admin + English room + three bot token stubs remain. A clean wipe is still the nuclear reset. Rooms have a `visibility` column (`public` | `private`); private ACL is a stub (membership required to join).
 
 Production (Render): set `CHATAO_SEED=0`, `CHATAO_CORS_ORIGINS` to the Static Site origin, `COOKIE_SECURE=1`, and preferably `COOKIE_SAMESITE=none`. Clients should use Bearer `sessionToken` cross-origin. Deploy guide: [`docs/deploy-render.md`](../../docs/deploy-render.md).
 

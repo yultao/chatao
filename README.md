@@ -53,13 +53,11 @@ No dotenv / `.env` / `openai.env` / `.env.local` for these. Local bots get proce
 
 | Knob | Single place |
 | --- | --- |
-| Standing duty text (Proof/Clip/Bloom) | `apps/server/src/seed/english-bot-duties.ts` — seed UI mirrors it; `dev-up.sh` exports the same string as `CHATAO_BOT_DESCRIPTION` (openai-stream system prompt; no `NOTES.md`) |
+| Bot name / role / description (duty) / capabilities | `examples/openai-stream-bot/src/english-bot-duties.ts` → `dev-up.sh` → `CHATAO_BOT_NAME` / `ROLE` / `DESCRIPTION` / `CAPABILITIES` → `bot.register` (server seed has tokens only; no behavioral profile) |
+| Bot `autoAct` (`mention` \| `always`) | Env `CHATAO_BOT_AUTO_ACT` → `bot.register` / bot profile (not room Settings; not server seed) |
 | `OPENAI_BASE_URL` / `OPENAI_MODEL` / `OPENAI_API_KEY` / `OPENAI_MOCK` | Editable block at top of `scripts/dev-up.sh` (exported to openai-stream bots) |
-| Bot `autoAct` (`mention` \| `always`) | Env `CHATAO_BOT_AUTO_ACT` → `bot.register` / bot profile (not room Settings) |
 | Room `autoActPolicy` / `autoActContinuity` | Seed initial in `SEED_PUBLIC_ROOMS`; ongoing edits in client room **Settings** → `PATCH /api/rooms/:id` → `message.new` / `room.joined` (no env override) |
 | Bot room pin | Env `CHATAO_ROOM_ID` only |
-| Bot discovery role / taobot handler | Env `CHATAO_BOT_ROLE` only |
-| Capabilities | Env `CHATAO_BOT_CAPABILITIES` (bootstrap sets `openai,stream`) |
 
 Auto-act decisions use `shouldAutoAct` (bot profile + room policy from the wire + continuity). Seeded English room starts `autoActPolicy=open`. See `docs/protocol-v1.md` §7.
 
@@ -78,9 +76,9 @@ On first boot the server seeds local-dev data (idempotent):
 | --- | --- | --- |
 | User | `admin` | password `1234` |
 | Room | `room_seed_english` (`English`) | `autoActPolicy=open`, `autoActContinuity=true` (rename in UI anytime) |
-| Bot | `Proof` (`bot_seed_proof`) | corrector — direct edit / fix + explain mistakes |
-| Bot | `Clip` (`bot_seed_clip`) | condense — shorten while keeping meaning |
-| Bot | `Bloom` (`bot_seed_bloom`) | enrich — expand / elaborate |
+| Bot stub | `bot_seed_proof` | token + English invite only; name/role/duty/caps via bot process |
+| Bot stub | `bot_seed_clip` | same |
+| Bot stub | `bot_seed_bloom` | same |
 
 ```bash
 npm run dev:server       # :8787
@@ -95,7 +93,7 @@ rm -f apps/server/data/chatao.sqlite
 # or: CHATAO_DB=/tmp/chatao-fresh.sqlite npm run dev:server
 ```
 
-Boot retires prior seed room/bot ids **and** leftover non-seed users listed in `RETIRED_LEGACY_USERNAMES` (currently `yultao`) plus rooms/bots they own — so re-bootstrap without a manual sqlite wipe still cleans those leftovers. Admin + English + Proof/Clip/Bloom stay. A clean wipe remains the nuclear reset path.
+Boot retires prior seed room/bot ids **and** leftover non-seed users listed in `RETIRED_LEGACY_USERNAMES` (currently `yultao`) plus rooms/bots they own — so re-bootstrap without a manual sqlite wipe still cleans those leftovers. Admin + English room + three bot token stubs stay. A clean wipe remains the nuclear reset path.
 
 #### Terminal 2 — client
 
@@ -107,46 +105,49 @@ Log in as `admin` / `1234`, open **English** (or rename it in Settings).
 
 ### Bot terminals (copy-paste)
 
-Tokens are fixed for local clone→run (no UI bot create required). Bots are already invited into `room_seed_english`; pin `CHATAO_ROOM_ID` when you want that room only. Prefer `npm run bootstrap:local` so duty/`OPENAI_*` come from one place. Manual starts must set `CHATAO_BOT_DESCRIPTION` to the matching string from `apps/server/src/seed/english-bot-duties.ts` (or `eval "$(npx tsx scripts/emit-english-bot-env.ts)"` then pass `"$PROOF_DESC"` / `"$CLIP_DESC"` / `"$BLOOM_DESC"`).
+Tokens are fixed for local clone→run (no UI bot create required). Seed invites the stubs into `room_seed_english`; pin `CHATAO_ROOM_ID` when you want that room only. Prefer `npm run bootstrap:local` so bot profile/`OPENAI_*` come from one place. Manual starts must set `CHATAO_BOT_*` from the bot-side module (`eval "$(npx tsx scripts/emit-english-bot-env.ts)"` then pass `"$PROOF_NAME"` / `"$PROOF_ROLE"` / `"$PROOF_DESC"` / `"$PROOF_CAPS"`, etc.).
 
 #### English (`room_seed_english`) — openai-stream
 
-**Proof** (`bot_seed_proof`, corrector):
+**Proof** (`bot_seed_proof`):
 
 ```bash
 eval "$(npx tsx scripts/emit-english-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_proof_do_not_use_in_prod \
-CHATAO_BOT_NAME=Proof \
+CHATAO_BOT_NAME="$PROOF_NAME" \
 CHATAO_BOT_ROLE="$PROOF_ROLE" \
 CHATAO_BOT_DESCRIPTION="$PROOF_DESC" \
+CHATAO_BOT_CAPABILITIES="$PROOF_CAPS" \
 CHATAO_ROOM_ID=room_seed_english \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 npm start -w @chatao/openai-stream-bot-example
 ```
 
-**Clip** (`bot_seed_clip`, condense):
+**Clip** (`bot_seed_clip`):
 
 ```bash
 eval "$(npx tsx scripts/emit-english-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_clip_do_not_use_in_prod \
-CHATAO_BOT_NAME=Clip \
+CHATAO_BOT_NAME="$CLIP_NAME" \
 CHATAO_BOT_ROLE="$CLIP_ROLE" \
 CHATAO_BOT_DESCRIPTION="$CLIP_DESC" \
+CHATAO_BOT_CAPABILITIES="$CLIP_CAPS" \
 CHATAO_ROOM_ID=room_seed_english \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 npm start -w @chatao/openai-stream-bot-example
 ```
 
-**Bloom** (`bot_seed_bloom`, enrich):
+**Bloom** (`bot_seed_bloom`):
 
 ```bash
 eval "$(npx tsx scripts/emit-english-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_bloom_do_not_use_in_prod \
-CHATAO_BOT_NAME=Bloom \
+CHATAO_BOT_NAME="$BLOOM_NAME" \
 CHATAO_BOT_ROLE="$BLOOM_ROLE" \
 CHATAO_BOT_DESCRIPTION="$BLOOM_DESC" \
+CHATAO_BOT_CAPABILITIES="$BLOOM_CAPS" \
 CHATAO_ROOM_ID=room_seed_english \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \

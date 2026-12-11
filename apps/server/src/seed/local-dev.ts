@@ -52,58 +52,39 @@ function ensureUser(spec: {
     .run(spec.id, spec.username, spec.displayName, hashPassword(spec.password), createdAt);
 }
 
+/**
+ * Ensure a local-dev bot row + token exist for connect.
+ * Inserts a minimal stub only (placeholder name, empty profile). Does not
+ * overwrite name/role/description/capabilities/autoAct on re-seed — those are
+ * owned by the bot process via `bot.register`.
+ */
 function ensureBot(spec: {
   id: string;
   tokenId: string;
-  name: string;
-  description: string;
-  capabilities: readonly string[];
   token: string;
-  role: string;
   createdBy: string;
 }): void {
   const tokenHash = hashToken(spec.token);
   const tokenPrefix = spec.token.slice(0, 12);
   const now = nowIso();
-  const capabilitiesJson = JSON.stringify([...spec.capabilities]);
   const db = getDb();
 
   const existing = getBotById(spec.id);
   if (!existing) {
+    // Placeholder name until the bot process registers its real profile.
     db.prepare(
       `INSERT INTO bots (
          id, name, token_hash, token_prefix, avatar_url, role, description,
          capabilities_json, created_by, created_at, updated_at
-       ) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)`,
-    ).run(
-      spec.id,
-      spec.name,
-      tokenHash,
-      tokenPrefix,
-      spec.role,
-      spec.description,
-      capabilitiesJson,
-      spec.createdBy,
-      now,
-      now,
-    );
+       ) VALUES (?, ?, ?, ?, NULL, NULL, NULL, '[]', ?, ?, ?)`,
+    ).run(spec.id, spec.id, tokenHash, tokenPrefix, spec.createdBy, now, now);
   } else {
-    // Keep display/discovery fields stable for the happy-path names.
+    // Refresh connect credentials only — never reset behavioral profile fields.
     db.prepare(
       `UPDATE bots
-       SET name = ?, role = ?, description = ?, capabilities_json = ?,
-           token_hash = ?, token_prefix = ?, updated_at = ?
+       SET token_hash = ?, token_prefix = ?, updated_at = ?
        WHERE id = ?`,
-    ).run(
-      spec.name,
-      spec.role,
-      spec.description,
-      capabilitiesJson,
-      tokenHash,
-      tokenPrefix,
-      now,
-      spec.id,
-    );
+    ).run(tokenHash, tokenPrefix, now, spec.id);
   }
 
   const tokenRow = getBotTokenById(spec.tokenId);
@@ -191,8 +172,8 @@ function retireLegacySeedCatalog(): void {
 
 /**
  * Remove leftover non-seed users (at least `yultao`) and anything they own.
- * Protected seed rooms/bots are reassigned to admin if somehow still owned by
- * the retired user — never deleted.
+ * Protected seed rooms/bot stubs are reassigned to admin if somehow still owned
+ * by the retired user — never deleted.
  */
 function retireLegacyUsers(adminId: string): void {
   const protectRoomIds = new Set<string>(Object.values(SEED_PUBLIC_ROOMS).map((r) => r.id));
@@ -205,7 +186,7 @@ function retireLegacyUsers(adminId: string): void {
     if (user.id === adminId || user.id === SEED_USERS.admin.id) continue;
     if (user.username.toLowerCase() === SEED_USERS.admin.username.toLowerCase()) continue;
 
-    // Keep English / Proof / Clip / Bloom; re-home to admin if needed.
+    // Keep English room + seed bot stubs; re-home to admin if needed.
     for (const botId of protectBotIds) {
       const bot = getBotById(botId);
       if (bot?.created_by === user.id) {
@@ -285,13 +266,14 @@ export function seedLocalDev(): void {
   for (const bot of bots) {
     for (const roomKey of bot.rooms) {
       const room = SEED_PUBLIC_ROOMS[roomKey];
-      ensureMember(room.id, bot.id, 'bot', bot.name);
+      // No display name here — preserves prior register updates on re-seed.
+      ensureMember(room.id, bot.id, 'bot');
     }
   }
 
   console.log(
     `[chatao-server] local-dev seed ready: user admin (pw ${SEED_USERS.admin.password}), ` +
       `rooms ${rooms.map((r) => `${r.name}=${r.id} policy=${r.autoActPolicy}`).join(', ')}, ` +
-      `bots ${bots.map((b) => b.name).join(', ')} — tokens in README (not for production)`,
+      `bot stubs ${bots.map((b) => b.id).join(', ')} (profile via bot.register) — tokens in README (not for production)`,
   );
 }

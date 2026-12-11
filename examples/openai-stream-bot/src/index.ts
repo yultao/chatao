@@ -135,7 +135,7 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     let lastPublishAt = 0;
     let lastPublishedLen = 0;
 
-    // Standing duty = CHATAO_BOT_DESCRIPTION only (single source via seed duties).
+    // Standing duty = CHATAO_BOT_DESCRIPTION only (bot/bootstrap sets it).
     const dutyText = botDescription;
     const systemPrompt = bot.buildRoomCollaborationPrompt(message.roomId, {
       instruction: [

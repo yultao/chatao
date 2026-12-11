@@ -6,7 +6,7 @@ Third-party bot that streams an OpenAI-compatible Chat Completions response into
 2. `event.publish` `thinking`, then incremental `status` frames with `data.stream` / `data.text` (Runtime Event stream — not chat history)
 3. One durable `message.send` with the full reply
 
-Standing duty: `CHATAO_BOT_DESCRIPTION` is the primary system instruction (short default if unset). Bot runtime does not read `NOTES.md` / `CLAUDE.md` or other duty files.
+Bot profile (name / role / description / capabilities / autoAct) is process env → `bot.register` only. Standing duty: `CHATAO_BOT_DESCRIPTION` is the primary system instruction (short default if unset). Proof/Clip/Bloom config lives in `src/english-bot-duties.ts` (exported by `scripts/dev-up.sh`); server seed is token stubs + room invites only. Bot runtime does not read `NOTES.md` / `CLAUDE.md` or other duty files.
 
 Uses `@chatao/sdk` only — no server changes required.
 
@@ -37,10 +37,12 @@ Local seed bots: `Proof` / `Clip` / `Bloom` in `room_seed_english` (see root REA
 
 # or manual:
 npm run dev:server   # terminal 1 — wipe apps/server/data/chatao.sqlite first after seed changes
+eval "$(npx tsx scripts/emit-english-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_proof_do_not_use_in_prod \
-CHATAO_BOT_NAME=Proof \
-CHATAO_BOT_ROLE=corrector \
-CHATAO_BOT_DESCRIPTION='Direct edit / correct English: fix errors, explain mistakes, return corrected English' \
+CHATAO_BOT_NAME="$PROOF_NAME" \
+CHATAO_BOT_ROLE="$PROOF_ROLE" \
+CHATAO_BOT_DESCRIPTION="$PROOF_DESC" \
+CHATAO_BOT_CAPABILITIES="$PROOF_CAPS" \
 CHATAO_ROOM_ID=room_seed_english \
 npm start -w @chatao/openai-stream-bot-example
 

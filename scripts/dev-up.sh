@@ -17,7 +17,9 @@
 #   SKIP_INSTALL=1  skip npm install
 #   SKIP_BUILD=1    skip npm run build
 #
-# Standing duty text: apps/server/src/seed/english-bot-duties.ts (shared with seed UI).
+# Bot process config (name/role/description/capabilities): 
+# examples/openai-stream-bot/src/english-bot-duties.ts (bot/bootstrap only).
+# Server seed keeps token stubs + room invites only — no behavioral profile.
 # Reset seed DB (required after catalog changes / to drop guest + old rooms):
 #   rm -f apps/server/data/chatao.sqlite
 set -euo pipefail
@@ -47,13 +49,15 @@ PIDS=()
 # Seed room (English rewrite; rename in UI anytime)
 ROOM_ENGLISH=room_seed_english
 
-# Standing duties + roles — single source: apps/server/src/seed/english-bot-duties.ts
-# (seed DB/UI mirrors the same module; exported here as CHATAO_BOT_DESCRIPTION).
+# Bot profile + duty — single source: examples/openai-stream-bot/src/english-bot-duties.ts
+# Exported as CHATAO_BOT_NAME / ROLE / DESCRIPTION / CAPABILITIES (not server seed).
 # Loaded after npm install so tsx is available.
 load_english_bot_duties() {
   # shellcheck disable=SC1090
   eval "$(npx --no-install tsx "$ROOT/scripts/emit-english-bot-env.ts")"
-  : "${PROOF_ROLE:?}" "${PROOF_DESC:?}" "${CLIP_ROLE:?}" "${CLIP_DESC:?}" "${BLOOM_ROLE:?}" "${BLOOM_DESC:?}"
+  : "${PROOF_NAME:?}" "${PROOF_ROLE:?}" "${PROOF_DESC:?}" "${PROOF_CAPS:?}"
+  : "${CLIP_NAME:?}" "${CLIP_ROLE:?}" "${CLIP_DESC:?}" "${CLIP_CAPS:?}"
+  : "${BLOOM_NAME:?}" "${BLOOM_ROLE:?}" "${BLOOM_DESC:?}" "${BLOOM_CAPS:?}"
 }
 
 log() { printf '[bootstrap] %s\n' "$*"; }
@@ -149,7 +153,7 @@ else
 fi
 
 load_english_bot_duties
-log "duties from apps/server/src/seed/english-bot-duties.ts"
+log "bot config from examples/openai-stream-bot/src/english-bot-duties.ts"
 
 if [[ "${SKIP_BUILD:-0}" != "1" ]]; then
   log "npm run build"
@@ -170,9 +174,9 @@ wait_health
 start_bg client npm run dev:client
 
 # English rewrite: openai-stream (OPENAI_* from editable vars at top of this script).
-# Duty = CHATAO_BOT_DESCRIPTION only (no workdir / NOTES.md).
+# Profile + duty come from bot-side env only (no workdir / NOTES.md / server seed).
 start_openai() {
-  local bot_id="$1" token="$2" name="$3" role="$4" description="$5" room_id="$6"
+  local bot_id="$1" token="$2" name="$3" role="$4" description="$5" capabilities="$6" room_id="$7"
   local slug
   slug="$(bot_log_slug "$bot_id")"
   start_bg "$slug" \
@@ -181,7 +185,7 @@ start_openai() {
     CHATAO_BOT_NAME="$name" \
     CHATAO_BOT_ROLE="$role" \
     CHATAO_BOT_DESCRIPTION="$description" \
-    CHATAO_BOT_CAPABILITIES=openai,stream \
+    CHATAO_BOT_CAPABILITIES="$capabilities" \
     CHATAO_ROOM_ID="$room_id" \
     CHATAO_URL="$CHATAO_URL" \
     CHATAO_WS_URL="$CHATAO_WS_URL" \
@@ -195,20 +199,20 @@ start_openai() {
 
 start_openai bot_seed_proof \
   chtb_local_dev_proof_do_not_use_in_prod \
-  Proof "$PROOF_ROLE" \
-  "$PROOF_DESC" \
+  "$PROOF_NAME" "$PROOF_ROLE" \
+  "$PROOF_DESC" "$PROOF_CAPS" \
   "$ROOM_ENGLISH"
 
 start_openai bot_seed_clip \
   chtb_local_dev_clip_do_not_use_in_prod \
-  Clip "$CLIP_ROLE" \
-  "$CLIP_DESC" \
+  "$CLIP_NAME" "$CLIP_ROLE" \
+  "$CLIP_DESC" "$CLIP_CAPS" \
   "$ROOM_ENGLISH"
 
 start_openai bot_seed_bloom \
   chtb_local_dev_bloom_do_not_use_in_prod \
-  Bloom "$BLOOM_ROLE" \
-  "$BLOOM_DESC" \
+  "$BLOOM_NAME" "$BLOOM_ROLE" \
+  "$BLOOM_DESC" "$BLOOM_CAPS" \
   "$ROOM_ENGLISH"
 
 cat <<EOF
@@ -217,8 +221,8 @@ cat <<EOF
   UI:       http://127.0.0.1:5173  (login admin / 1234)
   API:      $CHATAO_URL
   Room:     English ($ROOM_ENGLISH) — autoActPolicy=open, autoActContinuity=true
-  Bots:     Proof (correct) | Clip (condense) | Bloom (enrich)
-  Duty:     CHATAO_BOT_DESCRIPTION only (no NOTES.md / workdir duty files)
+  Bots:     Proof / Clip / Bloom — profile via bot env (register), not server seed
+  Config:   CHATAO_BOT_NAME/ROLE/DESCRIPTION/CAPABILITIES (+ optional AUTO_ACT)
   Logs:     $LOG_DIR/<taobot_<slug>|server|client>.log
   OpenAI:   ${OPENAI_BASE_URL} model ${OPENAI_MODEL} mock=${OPENAI_MOCK:-0}
             (edit OPENAI_* at top of scripts/dev-up.sh; unreachable local Ollama → OPENAI_MOCK=1)

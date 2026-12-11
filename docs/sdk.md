@@ -84,15 +84,16 @@ TaoBot: `CHATAO_BOT_ROLE` selects the handler (`echo|relay|agentao|claude`) and 
 
 ## 6. Run the example
 
-Local-dev seed (default on server boot) provisions `admin` + English room (`room_seed_english`, `autoActPolicy=open`) + openai-stream bots `Proof` / `Clip` / `Bloom`. **Seed tokens are local-only; never use them in production.** Wipe `apps/server/data/chatao.sqlite` after catalog changes.
+Local-dev seed (default on server boot) provisions `admin` + English room (`room_seed_english`, `autoActPolicy=open`) + three bot **token stubs** invited into that room. Bot name/role/description/capabilities/autoAct are not seeded — set them via env so `bot.register` publishes the profile. **Seed tokens are local-only; never use them in production.** Wipe `apps/server/data/chatao.sqlite` after catalog changes.
 
 ```bash
 npm run build -w @chatao/protocol -w @chatao/sdk
 npm run dev:server
 
+eval "$(npx tsx scripts/emit-english-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_proof_do_not_use_in_prod \
-CHATAO_BOT_NAME=Proof CHATAO_BOT_ROLE=corrector \
-CHATAO_BOT_DESCRIPTION='Direct edit / correct English: fix errors, explain mistakes, return corrected English' \
+CHATAO_BOT_NAME="$PROOF_NAME" CHATAO_BOT_ROLE="$PROOF_ROLE" \
+CHATAO_BOT_DESCRIPTION="$PROOF_DESC" CHATAO_BOT_CAPABILITIES="$PROOF_CAPS" \
 CHATAO_ROOM_ID=room_seed_english \
 npm start -w @chatao/openai-stream-bot-example
 
