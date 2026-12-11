@@ -5,11 +5,12 @@
  * env blocks work without UI provisioning. **Never use these in production** —
  * set `CHATAO_SEED=0` on hosted deployments and mint real tokens via the API/UI.
  *
- * Minimal catalog: admin + English + Dev Team rooms + bot **token stubs**
- * invited into those rooms. Bot behavioral config (name / role / description /
- * capabilities / autoAct) is NOT seeded — the bot process sets it on
- * `bot.register` via env from `scripts/dev-up.sh` / emit-*-bot-env.ts
- * (English → openai-stream; Dev Team → claude-code).
+ * Minimal catalog: admin + English + Dev Team + Doc Analysis rooms + bot
+ * **token stubs** invited into those rooms. Bot behavioral config (name /
+ * role / description / capabilities / autoAct) is NOT seeded — the bot
+ * process sets it on `bot.register` via env from `scripts/dev-up.sh` /
+ * emit-*-bot-env.ts (English → openai-stream; Dev Team → claude-code;
+ * Doc Analysis → cursor-agent).
  *
  * Boot retires prior seed room/bot ids and leftover non-seed users (see
  * `RETIRED_LEGACY_USERNAMES`). A full wipe of `apps/server/data/chatao.sqlite`
@@ -44,6 +45,14 @@ export const SEED_PUBLIC_ROOMS = {
   devTeam: {
     id: 'room_seed_dev_team',
     name: 'Dev Team',
+    visibility: 'public' as const,
+    autoActPolicy: 'mention_only' as RoomAutoActPolicy,
+    autoActContinuity: true,
+  },
+  /** Read → analyze → question handoffs via @mention + continuity. */
+  docAnalysis: {
+    id: 'room_seed_doc_analysis',
+    name: 'Doc Analysis',
     visibility: 'public' as const,
     autoActPolicy: 'mention_only' as RoomAutoActPolicy,
     autoActContinuity: true,
@@ -160,5 +169,24 @@ export const SEED_BOTS = {
     tokenId: 'tok_seed_tester',
     token: 'chtb_local_dev_tester_do_not_use_in_prod',
     rooms: ['devTeam'] as const,
+  },
+  // —— Doc Analysis (`room_seed_doc_analysis`) — cursor-agent ——
+  reader: {
+    id: 'bot_seed_reader',
+    tokenId: 'tok_seed_reader',
+    token: 'chtb_local_dev_reader_do_not_use_in_prod',
+    rooms: ['docAnalysis'] as const,
+  },
+  analyst: {
+    id: 'bot_seed_analyst',
+    tokenId: 'tok_seed_analyst',
+    token: 'chtb_local_dev_analyst_do_not_use_in_prod',
+    rooms: ['docAnalysis'] as const,
+  },
+  questioner: {
+    id: 'bot_seed_questioner',
+    tokenId: 'tok_seed_questioner',
+    token: 'chtb_local_dev_questioner_do_not_use_in_prod',
+    rooms: ['docAnalysis'] as const,
   },
 } as const satisfies Record<string, SeedBotStub>;

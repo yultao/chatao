@@ -19,9 +19,10 @@ chatao/
 │   ├── cursor-agent-bot/     # Cursor CLI (agent) via SDK
 │   └── claude-code-bot/       # Claude Code CLI via SDK
 ├── scripts/
-│   ├── dev-up.sh                  # One-command local bootstrap
-│   ├── emit-english-bot-env.ts    # English bot bootstrap duties
-│   └── emit-dev-team-bot-env.ts   # Dev Team bot bootstrap duties
+│   ├── dev-up.sh                       # One-command local bootstrap
+│   ├── emit-english-bot-env.ts         # English bot bootstrap duties
+│   ├── emit-dev-team-bot-env.ts        # Dev Team Claude bot duties
+│   └── emit-doc-analysis-bot-env.ts    # Doc Analysis Cursor bot duties
 ├── docs/
 ├── docker-compose.yml
 └── package.json
@@ -35,22 +36,25 @@ See [`docs/protocol-v1.md`](docs/protocol-v1.md) and [`packages/protocol`](packa
 
 ## Quick start (one command)
 
-Install, build, then start **server + client + English openai-stream bots + Dev Team claude-code bots**:
+Install, build, then start **server + client + nine bots** (English openai-stream, Dev Team claude-code, Doc Analysis cursor-agent):
 
 ```bash
 npm run bootstrap:local
 # same as: bash scripts/dev-up.sh
 # English only: BOOTSTRAP_ROOMS=english bash scripts/dev-up.sh
 # Dev Team only: BOOTSTRAP_ROOMS=devteam bash scripts/dev-up.sh
+# Doc Analysis only: BOOTSTRAP_ROOMS=docanalysis bash scripts/dev-up.sh
 ```
 
 - UI: http://127.0.0.1:5173 — login `admin` / `1234`
 - Logs: `~/Taobots/logs/`
 - English bots use `examples/openai-stream-bot` (defaults: Ollama `http://127.0.0.1:11434/v1` + `qwen3`; `OPENAI_MOCK=1` offline)
 - Dev Team bots use `examples/claude-code-bot` (Claude CLI; mock when `claude` missing)
+- Doc Analysis bots use `examples/cursor-agent-bot` (needs `agent` / `cursor-agent` on `PATH`; workdirs under `~/Taobots/taobot_{reader,analyst,questioner}/`)
+- Bootstrap defaults `CHATAO_BOT_AUTO_ACT=mention`
 - Ctrl-C stops everything
 
-Skip steps with `SKIP_INSTALL=1` / `SKIP_BUILD=1`. Override log home with `TAOBOT_HOME=…`. Select rooms with `BOOTSTRAP_ROOMS=all|english|devteam` (default `all`).
+Skip steps with `SKIP_INSTALL=1` / `SKIP_BUILD=1`. Override log home with `TAOBOT_HOME=…`. Select rooms with `BOOTSTRAP_ROOMS=all|english|devteam|docanalysis` (default `all`).
 
 ### Config map (one knob → one place)
 
@@ -60,13 +64,15 @@ No dotenv / `.env` / `openai.env` / `.env.local` for these. Local bots get proce
 | --- | --- |
 | English bot name / role / description / capabilities | `scripts/emit-english-bot-env.ts` → `dev-up.sh` → `CHATAO_BOT_*` → openai-stream `bot.register` |
 | Dev Team bot name / role / description / capabilities | `scripts/emit-dev-team-bot-env.ts` → `dev-up.sh` → `CHATAO_BOT_*` → claude-code `bot.register` |
+| Doc Analysis bot name / role / description / capabilities | `scripts/emit-doc-analysis-bot-env.ts` → `dev-up.sh` → `CHATAO_BOT_*` → cursor-agent `bot.register` |
 | Bot `autoAct` (`mention` \| `always`) | Env `CHATAO_BOT_AUTO_ACT` (bootstrap default `mention`) → `bot.register` / bot profile (not room Settings; not server seed) |
 | `OPENAI_BASE_URL` / `OPENAI_MODEL` / `OPENAI_API_KEY` / `OPENAI_MOCK` | Editable block at top of `scripts/dev-up.sh` (exported to English openai-stream bots) |
 | Claude CLI workdir / stream | `CLAUDE_WORKDIR` / `CHATAO_WORKDIR` + `CLAUDE_STREAM=1` from `dev-up.sh` (cwd only — not duty text) |
+| Cursor CLI workdir / force | `CURSOR_WORKDIR` / `CHATAO_WORKDIR` + `CURSOR_FORCE=1` from `dev-up.sh` (cwd only — not duty text) |
 | Room `autoActPolicy` / `autoActContinuity` | Seed initial in `SEED_PUBLIC_ROOMS`; ongoing edits in client room **Settings** → `PATCH /api/rooms/:id` → `message.new` / `room.joined` (no env override) |
 | Bot room pin | Env `CHATAO_ROOM_ID` only |
 
-Auto-act decisions use `shouldAutoAct` (bot profile + room policy from the wire + continuity). Seeded English starts `autoActPolicy=open`; Dev Team starts `mention_only` with continuity on. See `docs/protocol-v1.md` §7. Server seed has token stubs + room invites only — no behavioral profile.
+Auto-act decisions use `shouldAutoAct` (bot profile + room policy from the wire + continuity). Seeded English starts `autoActPolicy=open`; Dev Team and Doc Analysis start `mention_only` with continuity on. See `docs/protocol-v1.md` §7. Server seed has token stubs + room invites only — no behavioral profile.
 
 ### Manual terminals (optional)
 
@@ -86,6 +92,8 @@ On first boot the server seeds local-dev data (idempotent):
 | Bot stub | `bot_seed_proof` / `clip` / `bloom` | English invites; profile via openai-stream process |
 | Room | `room_seed_dev_team` (`Dev Team`) | `autoActPolicy=mention_only`, `autoActContinuity=true` |
 | Bot stub | `bot_seed_designer` / `developer` / `tester` | Dev Team invites; profile via claude-code process |
+| Room | `room_seed_doc_analysis` (`Doc Analysis`) | `autoActPolicy=mention_only`, `autoActContinuity=true` |
+| Bot stub | `bot_seed_reader` / `analyst` / `questioner` | Doc Analysis invites; profile via cursor-agent process |
 
 ```bash
 npm run dev:server       # :8787
@@ -100,7 +108,7 @@ rm -f apps/server/data/chatao.sqlite
 # or: CHATAO_DB=/tmp/chatao-fresh.sqlite npm run dev:server
 ```
 
-Boot retires prior seed room/bot ids **and** leftover non-seed users listed in `RETIRED_LEGACY_USERNAMES` (currently `yultao`) plus rooms/bots they own — so re-bootstrap without a manual sqlite wipe still cleans those leftovers. Admin + English + Dev Team rooms + six bot token stubs stay. A clean wipe remains the nuclear reset path.
+Boot retires prior seed room/bot ids **and** leftover non-seed users listed in `RETIRED_LEGACY_USERNAMES` (currently `yultao`) plus rooms/bots they own — so re-bootstrap without a manual sqlite wipe still cleans those leftovers. Admin + English + Dev Team + Doc Analysis rooms + nine bot token stubs stay. A clean wipe remains the nuclear reset path.
 
 #### Terminal 2 — client
 
@@ -108,7 +116,7 @@ Boot retires prior seed room/bot ids **and** leftover non-seed users listed in `
 npm run dev:client       # :5173 (proxies /api + /ws)
 ```
 
-Log in as `admin` / `1234`, open **English** or **Dev Team** (or rename in Settings).
+Log in as `admin` / `1234`, open **English**, **Dev Team**, or **Doc Analysis** (or rename in Settings).
 
 ### Bot terminals (copy-paste)
 
@@ -214,7 +222,64 @@ CLAUDE_STREAM=1 \
 npm start -w @chatao/claude-code-bot-example
 ```
 
-Other example bots (echo / Cursor / extra Claude) are not seeded; start them manually with a UI-minted token if needed:
+
+#### Doc Analysis (`room_seed_doc_analysis`) — cursor-agent
+
+**Reader** (`bot_seed_reader`):
+
+```bash
+eval "$(npx tsx scripts/emit-doc-analysis-bot-env.ts)"
+CHATAO_BOT_TOKEN=chtb_local_dev_reader_do_not_use_in_prod \
+CHATAO_BOT_NAME="$READER_NAME" \
+CHATAO_BOT_ROLE="$READER_ROLE" \
+CHATAO_BOT_DESCRIPTION="$READER_DESC" \
+CHATAO_BOT_CAPABILITIES="$READER_CAPS" \
+CHATAO_BOT_AUTO_ACT=mention \
+CHATAO_ROOM_ID=room_seed_doc_analysis \
+CHATAO_URL=http://127.0.0.1:8787 \
+CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
+CURSOR_WORKDIR="$HOME/Taobots/taobot_reader" \
+CURSOR_FORCE=1 \
+npm start -w @chatao/cursor-agent-bot-example
+```
+
+**Analyst** (`bot_seed_analyst`):
+
+```bash
+eval "$(npx tsx scripts/emit-doc-analysis-bot-env.ts)"
+CHATAO_BOT_TOKEN=chtb_local_dev_analyst_do_not_use_in_prod \
+CHATAO_BOT_NAME="$ANALYST_NAME" \
+CHATAO_BOT_ROLE="$ANALYST_ROLE" \
+CHATAO_BOT_DESCRIPTION="$ANALYST_DESC" \
+CHATAO_BOT_CAPABILITIES="$ANALYST_CAPS" \
+CHATAO_BOT_AUTO_ACT=mention \
+CHATAO_ROOM_ID=room_seed_doc_analysis \
+CHATAO_URL=http://127.0.0.1:8787 \
+CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
+CURSOR_WORKDIR="$HOME/Taobots/taobot_analyst" \
+CURSOR_FORCE=1 \
+npm start -w @chatao/cursor-agent-bot-example
+```
+
+**Questioner** (`bot_seed_questioner`):
+
+```bash
+eval "$(npx tsx scripts/emit-doc-analysis-bot-env.ts)"
+CHATAO_BOT_TOKEN=chtb_local_dev_questioner_do_not_use_in_prod \
+CHATAO_BOT_NAME="$QUESTIONER_NAME" \
+CHATAO_BOT_ROLE="$QUESTIONER_ROLE" \
+CHATAO_BOT_DESCRIPTION="$QUESTIONER_DESC" \
+CHATAO_BOT_CAPABILITIES="$QUESTIONER_CAPS" \
+CHATAO_BOT_AUTO_ACT=mention \
+CHATAO_ROOM_ID=room_seed_doc_analysis \
+CHATAO_URL=http://127.0.0.1:8787 \
+CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
+CURSOR_WORKDIR="$HOME/Taobots/taobot_questioner" \
+CURSOR_FORCE=1 \
+npm start -w @chatao/cursor-agent-bot-example
+```
+
+Other example bots (echo) are not seeded; start them manually with a UI-minted token if needed:
 
 ```bash
 # example: echo protocol test against a room you create

@@ -34,6 +34,8 @@ Unless `CHATAO_SEED=0`, boot ensures:
 | Bot stub | `bot_seed_proof` / `clip` / `bloom` | tokens + English invites only; profile via bot process on `bot.register` |
 | Room | `room_seed_dev_team` (`Dev Team`) | `visibility=public`, `autoActPolicy=mention_only`, `autoActContinuity=true` |
 | Bot stub | `bot_seed_designer` / `developer` / `tester` | Dev Team invites; profile via claude-code `bot.register` |
+| Room | `room_seed_doc_analysis` (`Doc Analysis`) | `visibility=public`, `autoActPolicy=mention_only`, `autoActContinuity=true` |
+| Bot stub | `bot_seed_reader` / `analyst` / `questioner` | Doc Analysis invites; profile via cursor-agent `bot.register` |
 
 Deterministic bot tokens (local-only — **do not use in production**):
 
@@ -44,9 +46,12 @@ chtb_local_dev_bloom_do_not_use_in_prod
 chtb_local_dev_designer_do_not_use_in_prod
 chtb_local_dev_developer_do_not_use_in_prod
 chtb_local_dev_tester_do_not_use_in_prod
+chtb_local_dev_reader_do_not_use_in_prod
+chtb_local_dev_analyst_do_not_use_in_prod
+chtb_local_dev_questioner_do_not_use_in_prod
 ```
 
-One-command local start: `npm run bootstrap:local` (see root README). Copy-paste bot commands set `CHATAO_BOT_NAME` / `ROLE` / `DESCRIPTION` / `CAPABILITIES` (+ optional `AUTO_ACT`) from `scripts/emit-english-bot-env.ts` / `scripts/emit-dev-team-bot-env.ts` — server seed does not define behavioral profile.
+One-command local start: `npm run bootstrap:local` (see root README). Copy-paste bot commands set `CHATAO_BOT_NAME` / `ROLE` / `DESCRIPTION` / `CAPABILITIES` (+ optional `AUTO_ACT`) from `scripts/emit-english-bot-env.ts` / `scripts/emit-dev-team-bot-env.ts` / `scripts/emit-doc-analysis-bot-env.ts` — server seed does not define behavioral profile.
 
 **Reset after catalog changes:** wipe the SQLite file so guest + old rooms/bots disappear:
 
@@ -55,7 +60,7 @@ rm -f apps/server/data/chatao.sqlite
 # or: CHATAO_DB=/tmp/chatao-fresh.sqlite npm run dev:server
 ```
 
-Boot retires prior seed room/bot ids and leftover non-seed users (`RETIRED_LEGACY_USERNAMES`, currently `yultao`) plus their owned rooms/bots/memberships. Admin + English + Dev Team rooms + six bot token stubs remain. A clean wipe is still the nuclear reset. Rooms have a `visibility` column (`public` | `private`); private ACL is a stub (membership required to join).
+Boot retires prior seed room/bot ids and leftover non-seed users (`RETIRED_LEGACY_USERNAMES`, currently `yultao`) plus their owned rooms/bots/memberships. Admin + English + Dev Team + Doc Analysis rooms + nine bot token stubs remain. A clean wipe is still the nuclear reset. Rooms have a `visibility` column (`public` | `private`); private ACL is a stub (membership required to join).
 
 Production (Render): set `CHATAO_SEED=0`, `CHATAO_CORS_ORIGINS` to the Static Site origin, `COOKIE_SECURE=1`, and preferably `COOKIE_SAMESITE=none`. Clients should use Bearer `sessionToken` cross-origin. Deploy guide: [`docs/deploy-render.md`](../../docs/deploy-render.md).
 

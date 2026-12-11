@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Local bootstrap: install, build, then start server + client +
-# English openai-stream bots + Dev Team claude-code bots.
+# English openai-stream bots + Dev Team claude-code bots +
+# Doc Analysis cursor-agent bots.
 # Duty comes from CHATAO_BOT_DESCRIPTION only (no NOTES.md / CLAUDE.md).
 # Ctrl-C stops the whole process group.
 #
@@ -10,19 +11,21 @@
 #   ./scripts/dev-up.sh
 #
 # Env overrides:
-#   TAOBOT_HOME   logs + Claude workdirs root (default: $HOME/Taobots)
+#   TAOBOT_HOME   logs + Claude/Cursor workdirs root (default: $HOME/Taobots)
 #   CHATAO_URL    HTTP origin (default: http://127.0.0.1:8787)
 #   CHATAO_WS_URL WS origin  (default: ws://127.0.0.1:8787/ws)
 #   OPENAI_*      English openai-stream — edit the block below (not .env files)
 #   CHATAO_BOT_AUTO_ACT — mention|always (default mention; bot profile; room policy is seeded)
 #   CLAUDE_* / ANTHROPIC_* — inherited by Dev Team claude-code bots
-#   BOOTSTRAP_ROOMS — all|english|devteam (default: all)
+#   CURSOR_*      optional Cursor CLI overrides for Doc Analysis bots
+#   BOOTSTRAP_ROOMS — all|english|devteam|docanalysis (default: all)
 #   SKIP_INSTALL=1  skip npm install
 #   SKIP_BUILD=1    skip npm run build
 #
 # Bot process config (name/role/description/capabilities):
 #   English → scripts/emit-english-bot-env.ts → openai-stream
 #   Dev Team → scripts/emit-dev-team-bot-env.ts → claude-code-bot
+#   Doc Analysis → scripts/emit-doc-analysis-bot-env.ts → cursor-agent-bot
 # Server seed keeps token stubs + room invites only — no behavioral profile.
 # Reset seed DB (required after catalog changes / to drop guest + old rooms):
 #   rm -f apps/server/data/chatao.sqlite
@@ -58,27 +61,33 @@ PIDS=()
 # Seed rooms (rename in UI anytime)
 ROOM_ENGLISH=room_seed_english
 ROOM_DEV_TEAM=room_seed_dev_team
+ROOM_DOC_ANALYSIS=room_seed_doc_analysis
 
 case "$BOOTSTRAP_ROOMS" in
-  all|english|devteam) ;;
+  all|english|devteam|docanalysis) ;;
   *)
-    printf '[bootstrap] invalid BOOTSTRAP_ROOMS=%s (use all|english|devteam)\n' "$BOOTSTRAP_ROOMS" >&2
+    printf '[bootstrap] invalid BOOTSTRAP_ROOMS=%s (use all|english|devteam|docanalysis)\n' "$BOOTSTRAP_ROOMS" >&2
     exit 1
     ;;
 esac
 
 start_english_bots=0
 start_dev_team_bots=0
+start_doc_analysis_bots=0
 case "$BOOTSTRAP_ROOMS" in
   all)
     start_english_bots=1
     start_dev_team_bots=1
+    start_doc_analysis_bots=1
     ;;
   english)
     start_english_bots=1
     ;;
   devteam)
     start_dev_team_bots=1
+    ;;
+  docanalysis)
+    start_doc_analysis_bots=1
     ;;
 esac
 
@@ -99,6 +108,14 @@ load_dev_team_bot_duties() {
   : "${DESIGNER_NAME:?}" "${DESIGNER_ROLE:?}" "${DESIGNER_DESC:?}" "${DESIGNER_CAPS:?}"
   : "${DEVELOPER_NAME:?}" "${DEVELOPER_ROLE:?}" "${DEVELOPER_DESC:?}" "${DEVELOPER_CAPS:?}"
   : "${TESTER_NAME:?}" "${TESTER_ROLE:?}" "${TESTER_DESC:?}" "${TESTER_CAPS:?}"
+}
+
+load_doc_analysis_bot_duties() {
+  # shellcheck disable=SC1090
+  eval "$(npx --no-install tsx "$ROOT/scripts/emit-doc-analysis-bot-env.ts")"
+  : "${READER_NAME:?}" "${READER_ROLE:?}" "${READER_DESC:?}" "${READER_CAPS:?}"
+  : "${ANALYST_NAME:?}" "${ANALYST_ROLE:?}" "${ANALYST_DESC:?}" "${ANALYST_CAPS:?}"
+  : "${QUESTIONER_NAME:?}" "${QUESTIONER_ROLE:?}" "${QUESTIONER_DESC:?}" "${QUESTIONER_CAPS:?}"
 }
 
 log() { printf '[bootstrap] %s\n' "$*"; }
@@ -136,6 +153,11 @@ bot_log_slug() {
     slug="taobot_${slug}"
   fi
   printf '%s' "$slug"
+}
+
+# Per-bot Claude/Cursor workdir under $TAOBOT_HOME/taobot_<slug> (never share across bots).
+bot_workdir() {
+  printf '%s/%s' "$TAOBOT_HOME" "$(bot_log_slug "$1")"
 }
 
 cleanup() {
@@ -201,6 +223,10 @@ if (( start_dev_team_bots )); then
   load_dev_team_bot_duties
   log "Dev Team bot config from scripts/emit-dev-team-bot-env.ts (claude-code)"
 fi
+if (( start_doc_analysis_bots )); then
+  load_doc_analysis_bot_duties
+  log "Doc Analysis bot config from scripts/emit-doc-analysis-bot-env.ts (cursor-agent)"
+fi
 log "CHATAO_BOT_AUTO_ACT=$CHATAO_BOT_AUTO_ACT"
 
 if [[ "${SKIP_BUILD:-0}" != "1" ]]; then
@@ -255,7 +281,7 @@ start_claude() {
   local bot_id="$1" token="$2" name="$3" role="$4" description="$5" capabilities="$6" room_id="$7"
   local slug workdir
   slug="$(bot_log_slug "$bot_id")"
-  workdir="$TAOBOT_HOME/$slug"
+  workdir="$(bot_workdir "$bot_id")"
   mkdir -p "$workdir"
   start_bg "$slug" \
     env \
@@ -272,6 +298,32 @@ start_claude() {
     CLAUDE_WORKDIR="$workdir" \
     CLAUDE_STREAM=1 \
     npm --prefix "$ROOT" start -w @chatao/claude-code-bot-example
+}
+
+# Doc Analysis: cursor-agent-bot. Duty = CHATAO_BOT_DESCRIPTION; per-bot CURSOR_WORKDIR.
+start_cursor() {
+  local bot_id="$1" token="$2" name="$3" role="$4" description="$5" capabilities="$6" room_id="$7"
+  local slug workdir
+  slug="$(bot_log_slug "$bot_id")"
+  workdir="$(bot_workdir "$bot_id")"
+  mkdir -p "$workdir"
+  start_bg "$slug" \
+    env \
+    CHATAO_BOT_TOKEN="$token" \
+    CHATAO_BOT_NAME="$name" \
+    CHATAO_BOT_ROLE="$role" \
+    CHATAO_BOT_DESCRIPTION="$description" \
+    CHATAO_BOT_CAPABILITIES="$capabilities" \
+    CHATAO_ROOM_ID="$room_id" \
+    CHATAO_URL="$CHATAO_URL" \
+    CHATAO_WS_URL="$CHATAO_WS_URL" \
+    CHATAO_BOT_AUTO_ACT="$CHATAO_BOT_AUTO_ACT" \
+    CHATAO_WORKDIR="$workdir" \
+    CURSOR_WORKDIR="$workdir" \
+    CURSOR_FORCE="${CURSOR_FORCE:-1}" \
+    ${CURSOR_AGENT_BIN:+CURSOR_AGENT_BIN="$CURSOR_AGENT_BIN"} \
+    ${CURSOR_MODEL:+CURSOR_MODEL="$CURSOR_MODEL"} \
+    npm --prefix "$ROOT" start -w @chatao/cursor-agent-bot-example
 }
 
 if (( start_english_bots )); then
@@ -314,6 +366,26 @@ if (( start_dev_team_bots )); then
     "$ROOM_DEV_TEAM"
 fi
 
+if (( start_doc_analysis_bots )); then
+  start_cursor bot_seed_reader \
+    chtb_local_dev_reader_do_not_use_in_prod \
+    "$READER_NAME" "$READER_ROLE" \
+    "$READER_DESC" "$READER_CAPS" \
+    "$ROOM_DOC_ANALYSIS"
+
+  start_cursor bot_seed_analyst \
+    chtb_local_dev_analyst_do_not_use_in_prod \
+    "$ANALYST_NAME" "$ANALYST_ROLE" \
+    "$ANALYST_DESC" "$ANALYST_CAPS" \
+    "$ROOM_DOC_ANALYSIS"
+
+  start_cursor bot_seed_questioner \
+    chtb_local_dev_questioner_do_not_use_in_prod \
+    "$QUESTIONER_NAME" "$QUESTIONER_ROLE" \
+    "$QUESTIONER_DESC" "$QUESTIONER_CAPS" \
+    "$ROOM_DOC_ANALYSIS"
+fi
+
 ready_rooms=""
 ready_bots=""
 if (( start_english_bots )); then
@@ -324,6 +396,26 @@ if (( start_dev_team_bots )); then
   ready_rooms+="Dev Team ($ROOM_DEV_TEAM) — autoActPolicy=mention_only, autoActContinuity=true"$'\n'"  "
   ready_bots+="Designer / Developer / Tester — claude-code"$'\n'"  "
 fi
+if (( start_doc_analysis_bots )); then
+  ready_rooms+="Doc Analysis ($ROOM_DOC_ANALYSIS) — autoActPolicy=mention_only, autoActContinuity=true"$'\n'"  "
+  ready_bots+="Reader / Analyst / Questioner — cursor-agent"$'\n'"  "
+fi
+
+openai_line="OpenAI:   (not started — BOOTSTRAP_ROOMS=$BOOTSTRAP_ROOMS)"
+if (( start_english_bots )); then
+  openai_line="OpenAI:   ${OPENAI_BASE_URL} model ${OPENAI_MODEL} mock=${OPENAI_MOCK:-0}
+            (edit OPENAI_* at top of scripts/dev-up.sh; unreachable local Ollama → OPENAI_MOCK=1)"
+fi
+
+claude_line=""
+if (( start_dev_team_bots )); then
+  claude_line="Claude:   workdirs $TAOBOT_HOME/taobot_{designer,developer,tester}/ (CLI cwd only)"
+fi
+
+cursor_line=""
+if (( start_doc_analysis_bots )); then
+  cursor_line="Cursor:   workdirs $TAOBOT_HOME/taobot_{reader,analyst,questioner}/"
+fi
 
 cat <<EOF
 
@@ -333,11 +425,11 @@ cat <<EOF
   Rooms:    ${ready_rooms}
   Bots:     ${ready_bots}profile via bot env (register), not server seed
   Config:   CHATAO_BOT_NAME/ROLE/DESCRIPTION/CAPABILITIES + AUTO_ACT=$CHATAO_BOT_AUTO_ACT
-  Select:   BOOTSTRAP_ROOMS=all|english|devteam (current: $BOOTSTRAP_ROOMS)
+  Select:   BOOTSTRAP_ROOMS=all|english|devteam|docanalysis (current: $BOOTSTRAP_ROOMS)
   Logs:     $LOG_DIR/<taobot_<slug>|server|client>.log
-  Claude:   workdirs $TAOBOT_HOME/taobot_{designer,developer,tester}/ (CLI cwd only)
-  OpenAI:   ${OPENAI_BASE_URL} model ${OPENAI_MODEL} mock=${OPENAI_MOCK:-0}
-            (edit OPENAI_* at top of scripts/dev-up.sh; unreachable local Ollama → OPENAI_MOCK=1)
+  ${claude_line}
+  ${cursor_line}
+  $openai_line
   Reset:    rm -f apps/server/data/chatao.sqlite   # then re-run bootstrap
 
 Ctrl-C stops server, client, and all bots.

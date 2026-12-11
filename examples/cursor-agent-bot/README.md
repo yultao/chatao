@@ -14,7 +14,7 @@ Uses `@chatao/sdk` only — no server changes required.
 
 | Variable | Required | Notes |
 | --- | --- | --- |
-| `CHATAO_BOT_TOKEN` | yes | Mint via UI / `POST /api/bots` (Cursor is not in the minimal seed) |
+| `CHATAO_BOT_TOKEN` | yes | Local seed e.g. `chtb_local_dev_reader_do_not_use_in_prod` (or mint via UI) |
 | `CHATAO_BOT_NAME` | no | Display name |
 | `CHATAO_ROOM_ID` | no | Optional; durable invite memberships are auto-joined |
 | `CHATAO_WS_URL` | no | Default `ws://127.0.0.1:8787/ws` |
@@ -35,19 +35,23 @@ Auth is whatever the Cursor CLI already uses (`agent login` / `CURSOR_API_KEY`);
 
 ## Run (local)
 
-Cursor is **not** in the minimal local seed. Mint a bot token in the UI, invite it into a room, then:
+Local seed includes Doc Analysis Cursor bots (`Reader` / `Analyst` / `Questioner` in `room_seed_doc_analysis`). Prefer `npm run bootstrap:local` (or `BOOTSTRAP_ROOMS=docanalysis`). Manual start:
 
 ```bash
 # terminal 1
 npm run dev:server
 
 # terminal 2
-CHATAO_BOT_TOKEN=chtb_… \
-CHATAO_BOT_NAME=cursor \
-CHATAO_ROOM_ID=room_seed_english \
+eval "$(npx tsx scripts/emit-doc-analysis-bot-env.ts)"
+CHATAO_BOT_TOKEN=chtb_local_dev_reader_do_not_use_in_prod \
+CHATAO_BOT_NAME="$READER_NAME" \
+CHATAO_BOT_ROLE="$READER_ROLE" \
+CHATAO_BOT_DESCRIPTION="$READER_DESC" \
+CHATAO_BOT_CAPABILITIES="$READER_CAPS" \
+CHATAO_ROOM_ID=room_seed_doc_analysis \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
-CURSOR_WORKDIR=. \
+CURSOR_WORKDIR="$HOME/Taobots/taobot_reader" \
 CURSOR_FORCE=1 \
 npm start -w @chatao/cursor-agent-bot-example
 ```

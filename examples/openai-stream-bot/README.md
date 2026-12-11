@@ -33,7 +33,8 @@ Local seed bots: `Proof` / `Clip` / `Bloom` in `room_seed_english`, and `Designe
 ## Run (local)
 
 ```bash
-# easiest: npm run bootstrap:local  (server + client + English + Dev Team bots)
+# easiest: npm run bootstrap:local  (server + client + English + Dev Team + Doc Analysis)
+# openai rooms only: BOOTSTRAP_ROOMS=english|devteam bash scripts/dev-up.sh
 
 # or manual:
 npm run dev:server   # terminal 1 — wipe apps/server/data/chatao.sqlite first after seed changes
