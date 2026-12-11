@@ -28,7 +28,11 @@ import {
   shouldAutoAct,
   upsertBotSession,
 } from '@chatao/sdk';
-import { createClaudeRunner, resolveDangerouslySkipPermissions } from './cli.js';
+import {
+  createClaudeRunner,
+  resolveClaudeOllamaBaseUrl,
+  resolveDangerouslySkipPermissions,
+} from './cli.js';
 
 function requireEnv(name: string): string {
   const v = process.env[name]?.trim();
@@ -281,6 +285,12 @@ bot.on('error', (payload) => {
 if (resolveDangerouslySkipPermissions()) {
   console.warn(
     '[claude-code-bot] CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS is set — tool permission prompts are bypassed. Use only in an isolated sandbox.',
+  );
+}
+
+if (runner.provider === 'ollama') {
+  console.log(
+    `[claude-code-bot] provider=ollama base=${resolveClaudeOllamaBaseUrl()} model=${runner.model ?? 'qwen3'}`,
   );
 }
 

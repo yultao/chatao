@@ -49,7 +49,7 @@ npm run bootstrap:local
 - UI: http://127.0.0.1:5173 — login `admin` / `1234` (or `guest` / `1234`)
 - Logs: `~/Taobots/logs/`
 - English bots use `examples/openai-stream-bot` (defaults: Ollama `http://127.0.0.1:11434/v1` + `qwen3`; `OPENAI_MOCK=1` offline)
-- Dev Team bots use `examples/claude-code-bot` (`CHATAO_CLAUDE_PROVIDER=anthropic|ollama`; mock when `claude` missing)
+- Dev Team bots use `examples/claude-code-bot` (`CHATAO_CLAUDE_PROVIDER` defaults to `ollama` in `dev-up.sh`; mock when `claude` missing)
 - Doc Analysis bots use `examples/cursor-agent-bot` (needs `agent` / `cursor-agent` on `PATH`; workdirs under `~/Taobots/taobot_{reader,analyst,questioner}/`)
 - Bootstrap defaults `CHATAO_BOT_AUTO_ACT=mention`
 - Ctrl-C stops everything
@@ -68,7 +68,7 @@ No dotenv / `.env` / `openai.env` / `.env.local` for these. Local bots get proce
 | Bot `autoAct` (`mention` \| `always`) | Env `CHATAO_BOT_AUTO_ACT` (bootstrap default `mention`) → `bot.register` / bot profile (not room Settings; not server seed) |
 | `OPENAI_BASE_URL` / `OPENAI_MODEL` / `OPENAI_API_KEY` / `OPENAI_MOCK` | Editable block at top of `scripts/dev-up.sh` (exported to 英 openai-stream bots) |
 | Claude CLI workdir / stream | `CLAUDE_WORKDIR` / `CHATAO_WORKDIR` + `CLAUDE_STREAM=1` from `dev-up.sh` (cwd only — not duty text) |
-| Claude backend (`anthropic` \| `ollama`) | `CHATAO_CLAUDE_PROVIDER` (+ `CHATAO_CLAUDE_MODEL` / optional `CHATAO_CLAUDE_OLLAMA_BASE_URL` when ollama) — editable block in `dev-up.sh`; applied by claude-code-bot |
+| Claude backend (`ollama` default \| `anthropic`) | `CHATAO_CLAUDE_PROVIDER` (+ `CHATAO_CLAUDE_MODEL` / `CHATAO_CLAUDE_OLLAMA_BASE_URL`) — editable block in `dev-up.sh`; applied by claude-code-bot for all Dev Team bots |
 | Cursor CLI workdir / force | `CURSOR_WORKDIR` / `CHATAO_WORKDIR` + `CURSOR_FORCE=1` from `dev-up.sh` (cwd only — not duty text) |
 | Room `autoActPolicy` / `autoActContinuity` | Seed initial in `SEED_PUBLIC_ROOMS`; ongoing edits in client room **Settings** → `PATCH /api/rooms/:id` → `message.new` / `room.joined` (no env override) |
 | Bot room pin | Env `CHATAO_ROOM_ID` only |

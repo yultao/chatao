@@ -14,10 +14,11 @@
  *     → `--dangerously-skip-permissions` (DANGEROUS: bypasses tool prompts;
  *        only use in an isolated sandbox / trusted workdir)
  *   CLAUDE_MOCK=1                 — offline mock (no binary)
- *   CHATAO_CLAUDE_PROVIDER        — `anthropic` (default) | `ollama`
- *     anthropic: inherit ANTHROPIC_* as-is; no forced --model
+ *   CHATAO_CLAUDE_PROVIDER        — `ollama` | `anthropic` (unset → anthropic;
+ *                                   `dev-up.sh` exports ollama for Dev Team bots)
  *     ollama: child gets ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN=ollama /
- *             ANTHROPIC_API_KEY="" and argv `--model <CHATAO_CLAUDE_MODEL>`
+ *             ANTHROPIC_API_KEY="" (skips /login) and argv `--model <CHATAO_CLAUDE_MODEL>`
+ *     anthropic: inherit ANTHROPIC_* as-is; no forced --model
  *   CHATAO_CLAUDE_MODEL           — ollama only (default `qwen3`) → `--model`
  *   CHATAO_CLAUDE_OLLAMA_BASE_URL — ollama only (default `http://127.0.0.1:11434`)
  *
@@ -72,7 +73,8 @@ export function resolveClaudeBin(env: NodeJS.ProcessEnv = process.env): string {
 
 /**
  * Single switch for Claude backend. No NOTES/.env / multi-file fallbacks —
- * `CHATAO_CLAUDE_PROVIDER` only (`anthropic` default, or `ollama`).
+ * `CHATAO_CLAUDE_PROVIDER` only (`ollama`, or `anthropic` when unset/other).
+ * Bootstrap (`dev-up.sh`) defaults the exported value to `ollama`.
  */
 export function resolveClaudeProvider(
   env: NodeJS.ProcessEnv = process.env,

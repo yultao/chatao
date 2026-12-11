@@ -13,12 +13,12 @@ Uses `@chatao/sdk` only — no server changes required. For the fuller host adap
 
 Install the [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) so `claude` is on `PATH` (or set `CLAUDE_BIN` / `CLAUDE_CODE_BIN`).
 
-**Provider** is a single env switch (`CHATAO_CLAUDE_PROVIDER`) — no `.env` / NOTES fallbacks:
+**Provider** is a single env switch (`CHATAO_CLAUDE_PROVIDER`) — no `.env` / NOTES fallbacks. `scripts/dev-up.sh` defaults to **ollama** for Designer / Developer / Tester.
 
 | Mode | How |
 | --- | --- |
-| Anthropic (default) | unset or `CHATAO_CLAUDE_PROVIDER=anthropic` — inherits your normal `ANTHROPIC_*` / `claude login`; does **not** force base URL / auth / `--model` |
-| Ollama Anthropic-compat | `CHATAO_CLAUDE_PROVIDER=ollama` — child gets `ANTHROPIC_BASE_URL` + `ANTHROPIC_AUTH_TOKEN=ollama` + empty `ANTHROPIC_API_KEY`, and `claude --model <CHATAO_CLAUDE_MODEL>` (default `qwen3`) |
+| Ollama Anthropic-compat | `CHATAO_CLAUDE_PROVIDER=ollama` — child gets documented `ANTHROPIC_BASE_URL` + `ANTHROPIC_AUTH_TOKEN=ollama` + empty `ANTHROPIC_API_KEY` (skips `/login`), and `claude --model <CHATAO_CLAUDE_MODEL>` (default `qwen3`) |
+| Anthropic | unset or `CHATAO_CLAUDE_PROVIDER=anthropic` — inherits your normal `ANTHROPIC_*` / `claude login`; does **not** force base URL / auth / `--model` |
 
 Without the binary, the process still starts in **mock** mode (`CLAUDE_MOCK` implied) so Protocol wiring can be exercised offline.
 
@@ -32,7 +32,7 @@ Without the binary, the process still starts in **mock** mode (`CLAUDE_MOCK` imp
 | `CHATAO_ROOM_ID` | no | Optional; durable invite memberships are auto-joined |
 | `CHATAO_WS_URL` | no | Default `ws://127.0.0.1:8787/ws` |
 | `CHATAO_URL` | no | HTTP origin (derived from WS URL if unset) |
-| `CHATAO_CLAUDE_PROVIDER` | no | `anthropic` (default) \| `ollama` — only switch for Claude backend |
+| `CHATAO_CLAUDE_PROVIDER` | no | `ollama` \| `anthropic` — only switch for Claude backend (`dev-up.sh` defaults to `ollama`) |
 | `CHATAO_CLAUDE_MODEL` | no | Ollama only; default `qwen3` → `--model` |
 | `CHATAO_CLAUDE_OLLAMA_BASE_URL` | no | Ollama only; default `http://127.0.0.1:11434` → child `ANTHROPIC_BASE_URL` |
 | `CLAUDE_BIN` / `CLAUDE_CODE_BIN` | no | Default `claude` |
