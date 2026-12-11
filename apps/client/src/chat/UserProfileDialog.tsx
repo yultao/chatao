@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import {
   Alert,
   Avatar,
+  Box,
   Button,
   Dialog,
   DialogActions,
@@ -20,6 +21,7 @@ type Props = {
   user: PublicUser;
   onClose: () => void;
   onUpdated: (user: PublicUser) => void;
+  onLogout: () => void;
 };
 
 function initials(name: string): string {
@@ -29,7 +31,7 @@ function initials(name: string): string {
   return `${parts[0]![0] ?? ''}${parts[1]![0] ?? ''}`.toUpperCase();
 }
 
-export function UserProfileDialog({ open, user, onClose, onUpdated }: Props) {
+export function UserProfileDialog({ open, user, onClose, onUpdated, onLogout }: Props) {
   const [avatarUrl, setAvatarUrl] = useState(user.avatarUrl ?? '');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -202,6 +204,18 @@ export function UserProfileDialog({ open, user, onClose, onUpdated }: Props) {
           >
             id: {user.id}
           </Typography>
+
+          <Box
+            sx={{
+              pt: 1,
+              borderTop: '1px solid',
+              borderColor: 'divider',
+            }}
+          >
+            <Button disabled={busy} onClick={onLogout} title="Sign out">
+              Out
+            </Button>
+          </Box>
         </Stack>
       </DialogContent>
       <DialogActions>

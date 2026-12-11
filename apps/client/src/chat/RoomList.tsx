@@ -3,7 +3,6 @@ import {
   Box,
   Button,
   FormControlLabel,
-  IconButton,
   List,
   ListItemButton,
   ListItemText,
@@ -32,7 +31,6 @@ type Props = {
   userLabel: string;
   viewerId?: string;
   viewerRole?: UserRole;
-  onLogout: () => void;
 };
 
 export function RoomList({
@@ -46,7 +44,6 @@ export function RoomList({
   userLabel,
   viewerId,
   viewerRole,
-  onLogout,
 }: Props) {
   const [creating, setCreating] = useState(false);
   const [joining, setJoining] = useState(false);
@@ -150,27 +147,14 @@ export function RoomList({
         color: ink.sidebarText,
       }}
     >
-      <Stack
-        direction="row"
-        alignItems="center"
-        justifyContent="space-between"
-        sx={{ px: 2, pt: 2.5, pb: 1.5 }}
-      >
+      <Box sx={{ px: 2, pt: 2.5, pb: 1.5 }}>
         <Typography
           variant="h5"
           sx={{ color: ink.sidebarBright, letterSpacing: '-0.03em', fontSize: '1.35rem' }}
         >
           Chatao
         </Typography>
-        <IconButton
-          size="small"
-          onClick={onLogout}
-          title="Sign out"
-          sx={{ color: ink.sidebarText, fontSize: 13, borderRadius: 1, px: 1 }}
-        >
-          Out
-        </IconButton>
-      </Stack>
+      </Box>
 
       <Box sx={{ px: 2, pb: 2 }}>
         {onOpenProfile ? (

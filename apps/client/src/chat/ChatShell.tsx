@@ -330,7 +330,6 @@ export function ChatShell() {
       userLabel={user?.displayName ?? user?.username ?? ''}
       viewerId={user?.id}
       viewerRole={user?.role === 'admin' ? 'admin' : 'user'}
-      onLogout={() => void logout()}
     />
   );
 
@@ -418,6 +417,7 @@ export function ChatShell() {
           user={user}
           onClose={() => setProfileOpen(false)}
           onUpdated={(next) => setUser(next)}
+          onLogout={() => void logout()}
         />
       ) : null}
     </>
