@@ -5,10 +5,10 @@
  * env blocks work without UI provisioning. **Never use these in production** —
  * set `CHATAO_SEED=0` on hosted deployments and mint real tokens via the API/UI.
  *
- * Minimal catalog: admin + one English room + three bot **token stubs** invited
- * into that room. Bot behavioral config (name / role / description / capabilities /
- * autoAct) is NOT seeded — the bot process sets it on `bot.register` via env from
- * `scripts/dev-up.sh` / `examples/openai-stream-bot`.
+ * Minimal catalog: admin + English + Dev Team rooms + bot **token stubs**
+ * invited into those rooms. Bot behavioral config (name / role / description /
+ * capabilities / autoAct) is NOT seeded — the bot process sets it on
+ * `bot.register` via env from `scripts/dev-up.sh` / emit-*-bot-env.ts.
  *
  * Boot retires prior seed room/bot ids and leftover non-seed users (see
  * `RETIRED_LEGACY_USERNAMES`). A full wipe of `apps/server/data/chatao.sqlite`
@@ -39,6 +39,14 @@ export const SEED_PUBLIC_ROOMS = {
     /** Continuity on (reply-to / active interlocutor) for mention-mode rooms. */
     autoActContinuity: true,
   },
+  /** Design → implement → test handoffs via @mention + continuity. */
+  devTeam: {
+    id: 'room_seed_dev_team',
+    name: 'Dev Team',
+    visibility: 'public' as const,
+    autoActPolicy: 'mention_only' as RoomAutoActPolicy,
+    autoActContinuity: true,
+  },
 } as const;
 
 /** @deprecated Prefer `SEED_PUBLIC_ROOMS.english` — kept for call-site compatibility. */
@@ -61,7 +69,7 @@ export type SeedBotStub = {
 
 /**
  * Non-seed usernames removed on boot (owned rooms/bots + memberships).
- * Keeps `admin`, the English room, and the three bot token stubs intact.
+ * Keeps `admin`, seeded public rooms, and bot token stubs intact.
  */
 export const RETIRED_LEGACY_USERNAMES = ['yultao'] as const;
 
@@ -110,7 +118,7 @@ export const RETIRED_SEED_BOT_IDS = [
 ] as const;
 
 /**
- * Three English openai-stream bot token stubs (invited into `room_seed_english`).
+ * openai-stream bot token stubs invited into seeded public rooms.
  * Behavioral profile is filled by the bot process on register — not here.
  */
 export const SEED_BOTS = {
@@ -132,5 +140,24 @@ export const SEED_BOTS = {
     tokenId: 'tok_seed_bloom',
     token: 'chtb_local_dev_bloom_do_not_use_in_prod',
     rooms: ['english'] as const,
+  },
+  // —— Dev Team (`room_seed_dev_team`) — openai-stream ——
+  designer: {
+    id: 'bot_seed_designer',
+    tokenId: 'tok_seed_designer',
+    token: 'chtb_local_dev_designer_do_not_use_in_prod',
+    rooms: ['devTeam'] as const,
+  },
+  developer: {
+    id: 'bot_seed_developer',
+    tokenId: 'tok_seed_developer',
+    token: 'chtb_local_dev_developer_do_not_use_in_prod',
+    rooms: ['devTeam'] as const,
+  },
+  tester: {
+    id: 'bot_seed_tester',
+    tokenId: 'tok_seed_tester',
+    token: 'chtb_local_dev_tester_do_not_use_in_prod',
+    rooms: ['devTeam'] as const,
   },
 } as const satisfies Record<string, SeedBotStub>;

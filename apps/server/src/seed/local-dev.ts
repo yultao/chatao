@@ -190,7 +190,7 @@ function retireLegacyUsers(adminId: string): void {
     if (user.id === adminId || user.id === SEED_USERS.admin.id) continue;
     if (user.username.toLowerCase() === SEED_USERS.admin.username.toLowerCase()) continue;
 
-    // Keep English room + seed bot stubs; re-home to admin if needed.
+    // Keep seeded public rooms + bot stubs; re-home to admin if needed.
     for (const botId of protectBotIds) {
       const bot = getBotById(botId);
       if (bot?.created_by === user.id) {

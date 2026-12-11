@@ -6,13 +6,13 @@ Third-party bot that streams an OpenAI-compatible Chat Completions response into
 2. `event.publish` `thinking`, then incremental `status` frames with `data.stream` / `data.text` (Runtime Event stream — not chat history)
 3. One durable `message.send` with the full reply
 
-Bot profile (name / role / description / capabilities / autoAct) is process env → `bot.register` only. Standing duty: `CHATAO_BOT_DESCRIPTION` is the primary system instruction (short default if unset). This example only reads `CHATAO_BOT_*` / `OPENAI_*` env — Proof/Clip/Bloom bootstrap config lives in `scripts/emit-english-bot-env.ts` (exported by `scripts/dev-up.sh`); server seed is token stubs + room invites only. Bot runtime does not read `NOTES.md` / `CLAUDE.md` or other duty files.
+Bot profile (name / role / description / capabilities / autoAct) is process env → `bot.register` only. Standing duty: `CHATAO_BOT_DESCRIPTION` is the primary system instruction (short default if unset). This example only reads `CHATAO_BOT_*` / `OPENAI_*` env — English bootstrap lives in `scripts/emit-english-bot-env.ts`, Dev Team in `scripts/emit-dev-team-bot-env.ts` (exported by `scripts/dev-up.sh`); server seed is token stubs + room invites only. Bot runtime does not read `NOTES.md` / `CLAUDE.md` or other duty files.
 
 Uses `@chatao/sdk` only — no server changes required.
 
 Defaults target **local Ollama** (`http://127.0.0.1:11434/v1`, model `qwen3`). Set `OPENAI_MOCK=1` for an offline mock stream.
 
-Local seed bots: `Proof` / `Clip` / `Bloom` in `room_seed_english` (see root README + `scripts/dev-up.sh`).
+Local seed bots: `Proof` / `Clip` / `Bloom` in `room_seed_english`, and `Designer` / `Developer` / `Tester` in `room_seed_dev_team` (see root README + `scripts/dev-up.sh`).
 
 ## Env
 
@@ -33,7 +33,7 @@ Local seed bots: `Proof` / `Clip` / `Bloom` in `room_seed_english` (see root REA
 ## Run (local)
 
 ```bash
-# easiest: npm run bootstrap:local  (server + client + Proof/Clip/Bloom)
+# easiest: npm run bootstrap:local  (server + client + English + Dev Team bots)
 
 # or manual:
 npm run dev:server   # terminal 1 — wipe apps/server/data/chatao.sqlite first after seed changes

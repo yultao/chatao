@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Local bootstrap: install, build, then start server + client + the 3 English
-# openai-stream bots. Duty comes from CHATAO_BOT_DESCRIPTION only (no NOTES.md).
+# Local bootstrap: install, build, then start server + client + openai-stream bots.
+# Duty comes from CHATAO_BOT_DESCRIPTION only (no NOTES.md).
 # Ctrl-C stops the whole process group.
 #
 # Usage (from repo root):
@@ -12,13 +12,15 @@
 #   TAOBOT_HOME   logs root (default: $HOME/Taobots)
 #   CHATAO_URL    HTTP origin (default: http://127.0.0.1:8787)
 #   CHATAO_WS_URL WS origin  (default: ws://127.0.0.1:8787/ws)
-#   OPENAI_*      English openai-stream — edit the block below (not .env files)
-#   CHATAO_BOT_AUTO_ACT — mention|always (bot profile; room policy is open)
+#   OPENAI_*      openai-stream — edit the block below (not .env files)
+#   CHATAO_BOT_AUTO_ACT — mention|always (bot profile; room policy is seeded)
+#   BOOTSTRAP_ROOMS — all|english|devteam (default: all)
 #   SKIP_INSTALL=1  skip npm install
 #   SKIP_BUILD=1    skip npm run build
 #
 # Bot process config (name/role/description/capabilities):
-# scripts/emit-english-bot-env.ts (bootstrap / local seed wiring only).
+#   English → scripts/emit-english-bot-env.ts
+#   Dev Team → scripts/emit-dev-team-bot-env.ts
 # Server seed keeps token stubs + room invites only — no behavioral profile.
 # Reset seed DB (required after catalog changes / to drop guest + old rooms):
 #   rm -f apps/server/data/chatao.sqlite
@@ -27,7 +29,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-# —— OpenAI / English rewrite bots (edit these; exported to openai-stream bots) ——
+# —— OpenAI / openai-stream bots (edit these; exported to bots) ——
 # Defaults target local Ollama. Do not use ~/Taobots/.env, openai.env, or .env.local.
 # Set OPENAI_MOCK=1 for an offline mock stream (no model call).
 # If the default local Ollama endpoint is unreachable and OPENAI_MOCK is unset,
@@ -43,14 +45,39 @@ export OPENAI_BASE_URL OPENAI_MODEL OPENAI_API_KEY
 TAOBOT_HOME="${TAOBOT_HOME:-$HOME/Taobots}"
 CHATAO_URL="${CHATAO_URL:-http://127.0.0.1:8787}"
 CHATAO_WS_URL="${CHATAO_WS_URL:-ws://127.0.0.1:8787/ws}"
+BOOTSTRAP_ROOMS="${BOOTSTRAP_ROOMS:-all}"
 LOG_DIR="$TAOBOT_HOME/logs"
 PIDS=()
 
-# Seed room (English rewrite; rename in UI anytime)
+# Seed rooms (rename in UI anytime)
 ROOM_ENGLISH=room_seed_english
+ROOM_DEV_TEAM=room_seed_dev_team
 
-# Bot profile + duty — single source: scripts/emit-english-bot-env.ts
-# Exported as CHATAO_BOT_NAME / ROLE / DESCRIPTION / CAPABILITIES (not server seed).
+case "$BOOTSTRAP_ROOMS" in
+  all|english|devteam) ;;
+  *)
+    printf '[bootstrap] invalid BOOTSTRAP_ROOMS=%s (use all|english|devteam)\n' "$BOOTSTRAP_ROOMS" >&2
+    exit 1
+    ;;
+esac
+
+start_english_bots=0
+start_dev_team_bots=0
+case "$BOOTSTRAP_ROOMS" in
+  all)
+    start_english_bots=1
+    start_dev_team_bots=1
+    ;;
+  english)
+    start_english_bots=1
+    ;;
+  devteam)
+    start_dev_team_bots=1
+    ;;
+esac
+
+# Bot profile + duty — single sources under scripts/ (not server seed).
+# Exported as CHATAO_BOT_NAME / ROLE / DESCRIPTION / CAPABILITIES.
 # Loaded after npm install so tsx is available.
 load_english_bot_duties() {
   # shellcheck disable=SC1090
@@ -58,6 +85,14 @@ load_english_bot_duties() {
   : "${PROOF_NAME:?}" "${PROOF_ROLE:?}" "${PROOF_DESC:?}" "${PROOF_CAPS:?}"
   : "${CLIP_NAME:?}" "${CLIP_ROLE:?}" "${CLIP_DESC:?}" "${CLIP_CAPS:?}"
   : "${BLOOM_NAME:?}" "${BLOOM_ROLE:?}" "${BLOOM_DESC:?}" "${BLOOM_CAPS:?}"
+}
+
+load_dev_team_bot_duties() {
+  # shellcheck disable=SC1090
+  eval "$(npx --no-install tsx "$ROOT/scripts/emit-dev-team-bot-env.ts")"
+  : "${DESIGNER_NAME:?}" "${DESIGNER_ROLE:?}" "${DESIGNER_DESC:?}" "${DESIGNER_CAPS:?}"
+  : "${DEVELOPER_NAME:?}" "${DEVELOPER_ROLE:?}" "${DEVELOPER_DESC:?}" "${DEVELOPER_CAPS:?}"
+  : "${TESTER_NAME:?}" "${TESTER_ROLE:?}" "${TESTER_DESC:?}" "${TESTER_CAPS:?}"
 }
 
 log() { printf '[bootstrap] %s\n' "$*"; }
@@ -152,8 +187,14 @@ else
   log "skip npm install (SKIP_INSTALL=1)"
 fi
 
-load_english_bot_duties
-log "bot config from scripts/emit-english-bot-env.ts"
+if (( start_english_bots )); then
+  load_english_bot_duties
+  log "English bot config from scripts/emit-english-bot-env.ts"
+fi
+if (( start_dev_team_bots )); then
+  load_dev_team_bot_duties
+  log "Dev Team bot config from scripts/emit-dev-team-bot-env.ts"
+fi
 
 if [[ "${SKIP_BUILD:-0}" != "1" ]]; then
   log "npm run build"
@@ -168,12 +209,13 @@ maybe_fallback_openai_mock
 
 log "logs → $LOG_DIR"
 log "OpenAI → base=$OPENAI_BASE_URL model=$OPENAI_MODEL mock=${OPENAI_MOCK:-0}"
+log "BOOTSTRAP_ROOMS=$BOOTSTRAP_ROOMS"
 
 start_bg server npm run dev:server
 wait_health
 start_bg client npm run dev:client
 
-# English rewrite: openai-stream (OPENAI_* from editable vars at top of this script).
+# openai-stream (OPENAI_* from editable vars at top of this script).
 # Profile + duty come from bot-side env only (no workdir / NOTES.md / server seed).
 start_openai() {
   local bot_id="$1" token="$2" name="$3" role="$4" description="$5" capabilities="$6" room_id="$7"
@@ -197,32 +239,66 @@ start_openai() {
     npm --prefix "$ROOT" start -w @chatao/openai-stream-bot-example
 }
 
-start_openai bot_seed_proof \
-  chtb_local_dev_proof_do_not_use_in_prod \
-  "$PROOF_NAME" "$PROOF_ROLE" \
-  "$PROOF_DESC" "$PROOF_CAPS" \
-  "$ROOM_ENGLISH"
+if (( start_english_bots )); then
+  start_openai bot_seed_proof \
+    chtb_local_dev_proof_do_not_use_in_prod \
+    "$PROOF_NAME" "$PROOF_ROLE" \
+    "$PROOF_DESC" "$PROOF_CAPS" \
+    "$ROOM_ENGLISH"
 
-start_openai bot_seed_clip \
-  chtb_local_dev_clip_do_not_use_in_prod \
-  "$CLIP_NAME" "$CLIP_ROLE" \
-  "$CLIP_DESC" "$CLIP_CAPS" \
-  "$ROOM_ENGLISH"
+  start_openai bot_seed_clip \
+    chtb_local_dev_clip_do_not_use_in_prod \
+    "$CLIP_NAME" "$CLIP_ROLE" \
+    "$CLIP_DESC" "$CLIP_CAPS" \
+    "$ROOM_ENGLISH"
 
-start_openai bot_seed_bloom \
-  chtb_local_dev_bloom_do_not_use_in_prod \
-  "$BLOOM_NAME" "$BLOOM_ROLE" \
-  "$BLOOM_DESC" "$BLOOM_CAPS" \
-  "$ROOM_ENGLISH"
+  start_openai bot_seed_bloom \
+    chtb_local_dev_bloom_do_not_use_in_prod \
+    "$BLOOM_NAME" "$BLOOM_ROLE" \
+    "$BLOOM_DESC" "$BLOOM_CAPS" \
+    "$ROOM_ENGLISH"
+fi
+
+if (( start_dev_team_bots )); then
+  start_openai bot_seed_designer \
+    chtb_local_dev_designer_do_not_use_in_prod \
+    "$DESIGNER_NAME" "$DESIGNER_ROLE" \
+    "$DESIGNER_DESC" "$DESIGNER_CAPS" \
+    "$ROOM_DEV_TEAM"
+
+  start_openai bot_seed_developer \
+    chtb_local_dev_developer_do_not_use_in_prod \
+    "$DEVELOPER_NAME" "$DEVELOPER_ROLE" \
+    "$DEVELOPER_DESC" "$DEVELOPER_CAPS" \
+    "$ROOM_DEV_TEAM"
+
+  start_openai bot_seed_tester \
+    chtb_local_dev_tester_do_not_use_in_prod \
+    "$TESTER_NAME" "$TESTER_ROLE" \
+    "$TESTER_DESC" "$TESTER_CAPS" \
+    "$ROOM_DEV_TEAM"
+fi
+
+ready_rooms=""
+ready_bots=""
+if (( start_english_bots )); then
+  ready_rooms+="English ($ROOM_ENGLISH) — autoActPolicy=open, autoActContinuity=true"$'\n'"  "
+  ready_bots+="Proof / Clip / Bloom"$'\n'"  "
+fi
+if (( start_dev_team_bots )); then
+  ready_rooms+="Dev Team ($ROOM_DEV_TEAM) — autoActPolicy=mention_only, autoActContinuity=true"$'\n'"  "
+  ready_bots+="Designer / Developer / Tester"$'\n'"  "
+fi
 
 cat <<EOF
 
 [bootstrap] ready
   UI:       http://127.0.0.1:5173  (login admin / 1234)
   API:      $CHATAO_URL
-  Room:     English ($ROOM_ENGLISH) — autoActPolicy=open, autoActContinuity=true
-  Bots:     Proof / Clip / Bloom — profile via bot env (register), not server seed
+  Rooms:    ${ready_rooms}
+  Bots:     ${ready_bots}profile via bot env (register), not server seed
   Config:   CHATAO_BOT_NAME/ROLE/DESCRIPTION/CAPABILITIES (+ optional AUTO_ACT)
+  Select:   BOOTSTRAP_ROOMS=all|english|devteam (current: $BOOTSTRAP_ROOMS)
   Logs:     $LOG_DIR/<taobot_<slug>|server|client>.log
   OpenAI:   ${OPENAI_BASE_URL} model ${OPENAI_MODEL} mock=${OPENAI_MOCK:-0}
             (edit OPENAI_* at top of scripts/dev-up.sh; unreachable local Ollama → OPENAI_MOCK=1)

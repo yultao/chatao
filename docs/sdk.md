@@ -84,7 +84,7 @@ TaoBot: `CHATAO_BOT_ROLE` selects the handler (`echo|relay|agentao|claude`) and 
 
 ## 6. Run the example
 
-Local-dev seed (default on server boot) provisions `admin` + English room (`room_seed_english`, `autoActPolicy=open`) + three bot **token stubs** invited into that room. Bot name/role/description/capabilities/autoAct are not seeded — set them via env so `bot.register` publishes the profile. **Seed tokens are local-only; never use them in production.** Wipe `apps/server/data/chatao.sqlite` after catalog changes.
+Local-dev seed (default on server boot) provisions `admin` + English (`room_seed_english`, `autoActPolicy=open`) + Dev Team (`room_seed_dev_team`, `mention_only` + continuity) + six bot **token stubs** invited into those rooms. Bot name/role/description/capabilities/autoAct are not seeded — set them via env so `bot.register` publishes the profile. **Seed tokens are local-only; never use them in production.** Wipe `apps/server/data/chatao.sqlite` after catalog changes.
 
 ```bash
 npm run build -w @chatao/protocol -w @chatao/sdk
