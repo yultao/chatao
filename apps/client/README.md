@@ -39,3 +39,28 @@ Baked in at `vite build` time. See [`docs/deploy-render.md`](../../docs/deploy-r
 ```bash
 npm run build -w @chatao/client
 ```
+
+## Progressive Web App
+
+Production builds register a service worker (`vite-plugin-pwa`) that:
+
+- Precaches the SPA shell (JS/CSS/HTML/icons) for offline load of the UI
+- Uses **NetworkOnly** for `/api/*` so auth/session responses are never stale
+- Does not intercept WebSockets (`/ws`)
+
+Manifest theme/background colors match `src/theme.ts` (`#0f766e` / `#dfe7ee`).
+
+### Install / verify
+
+1. Build and serve over **HTTPS** (or `localhost`):
+
+   ```bash
+   npm run build -w @chatao/client
+   npm run preview -w @chatao/client
+   ```
+
+2. Open the preview URL in Chromium (or Edge). DevTools → **Application** → **Manifest** should list name, icons, and theme color; **Service Workers** should show an activated worker.
+
+3. Install: browser install icon in the address bar, or **Application** → **Manifest** → **Install**. On iOS Safari: Share → **Add to Home Screen**.
+
+4. Spot-check: with the SW active, login still works, room list loads from the network, and the WebSocket stays connected (Network tab → WS). Offline, the shell may load but API/WS will fail until back online.
