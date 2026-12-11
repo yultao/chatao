@@ -54,4 +54,18 @@ export interface PublicBotToken {
   active: boolean;
 }
 
+export interface CreateBotResponse {
+  bot: ActorRef & { kind: 'bot' };
+  capabilities: string[];
+  token: string;
+  tokenMeta: PublicBotToken;
+  warning: string;
+}
+
+export interface CreateTokenResponse {
+  token: string;
+  tokenMeta: PublicBotToken;
+  warning: string;
+}
+
 export type { ActorRef, MessageMention, RoomMessage };

@@ -116,7 +116,7 @@ export function InviteBotDialog({
         {candidates.length === 0 ? (
           <Typography variant="body2" color="text.secondary">
             {bots.length === 0
-              ? 'No bots are available to invite. Bot profiles are registered outside this UI.'
+              ? 'Create a bot first from My bots.'
               : 'Every known bot is already in this room.'}
           </Typography>
         ) : (
