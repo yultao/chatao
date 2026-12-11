@@ -429,10 +429,12 @@ function handleMessageSend(state: ConnectionState, envelope: ProtocolMessage): v
   // Prefer client correlation; fall back to envelope id so chains stay linkable.
   const correlationId = envelope.correlationId ?? envelope.id;
 
-  // Recover id/kind-annotated @mentions from text (LLM handoffs) into structured mentions.
+  // Recover @mentions into structured form: annotations + bare @DisplayName vs roster.
+  // Authoritative enrich at persist — bots often send text-only LLM handoffs.
   const mentions = mentionsFromMessage({
     text: payload.text,
     mentions: payload.mentions,
+    members: membersToActors(roomId),
   });
 
   // Soft warning before persist when this bot hop would leave @bots unable to auto-act.

@@ -54,6 +54,7 @@ export {
   messageIdempotencyKey,
   mentionedBotIds,
   parseAnnotatedMentions,
+  parseRosterMentions,
   mergeMentions,
   mentionsFromMessage,
   type AutoActMode,

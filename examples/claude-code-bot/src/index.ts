@@ -134,6 +134,7 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     sender: message.sender,
     text: message.text,
     ...(message.mentions ? { mentions: message.mentions } : {}),
+    members: bot.getRoomMembers(message.roomId),
     ...(collaborationDepth !== undefined ? { collaborationDepth } : {}),
     botAutoAct,
     roomPolicy: payload.roomAutoActPolicy ?? roomSettings?.autoActPolicy ?? 'default',
@@ -196,7 +197,7 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
         'If the duty says stay silent / nothing to add, reply with exactly: [SILENT] (no other text).',
         'Otherwise produce the duty output now — never ask what your job is, ask for role clarification, or wait for a reminder.',
         'Other bots in this room have roles and descriptions listed in the room roster.',
-        'When another bot’s duty fits the next handoff, @mention that bot with structured mentions (id + kind); do not invent collaborators.',
+        'When another bot’s duty fits the next handoff, @mention that bot using `@Name (id=… kind=bot)` from the roster (bare `@Name` also works); do not invent collaborators.',
       ].join('\n\n'),
     });
     const prompt = `${collab}\n\nUser message:\n${message.text}`;

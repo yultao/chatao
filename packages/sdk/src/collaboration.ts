@@ -14,8 +14,9 @@ export interface RosterFormatOptions {
 export const DEFAULT_COLLABORATION_INSTRUCTION = [
   'You are a bot in a multi-agent Chatao chatroom.',
   'Other bots in this room have roles and descriptions listed in the room roster.',
-  'When another bot’s duty fits the task better, prefer solving by @mentioning that bot',
-  'and relying on structured mentions (id + kind) rather than inventing collaborators.',
+  'When another bot’s duty fits the task better, @mention that bot using the roster name,',
+  'preferably in annotated form `@Name (id=… kind=bot)` copied from the roster line',
+  '(bare `@Name` also works when the name matches the roster).',
   'Do not invent bots that are not in the roster.',
   'Reply with a short public chat message unless a tool/runtime contract says otherwise.',
 ].join(' ');
@@ -46,10 +47,14 @@ export function formatRoomRosterForPrompt(
       m.capabilities && m.capabilities.length
         ? ` capabilities=[${m.capabilities.join(', ')}]`
         : '';
-    return `- id=${m.id} kind=${m.kind} name=${name} role=${role} description=${description}${caps}`;
+    // Show the exact annotated handoff token bots should paste into chat.
+    return `- @${name} (id=${m.id} kind=${m.kind}) role=${role} description=${description}${caps}`;
   });
 
-  return ['Room roster (peers you may @mention):', ...lines].join('\n');
+  return [
+    'Room roster (peers you may @mention — prefer the `@Name (id=… kind=…)` token):',
+    ...lines,
+  ].join('\n');
 }
 
 export interface CollaborationPromptInput {

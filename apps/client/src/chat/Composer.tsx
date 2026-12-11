@@ -85,7 +85,7 @@ export function buildMentions(
         const beforeOk = idx === 0 || /\s|[([{"']/.test(text[idx - 1] ?? '');
         // Allow bare `@Name`, punctuation, or annotated `@Name (id=… kind=…)`.
         const afterOk =
-          after >= text.length || /[\s,.!?;:)\](]/.test(text[after] ?? '');
+          after >= text.length || /[\s,.!?;:)\]（(]/.test(text[after] ?? '');
         if (beforeOk && afterOk) {
           pushMention({
             id: sel.id,
@@ -109,7 +109,7 @@ export function buildMentions(
       const after = idx + needle.length;
       const beforeOk = idx === 0 || /\s|[([{"']/.test(text[idx - 1] ?? '');
       const afterOk =
-        after >= text.length || /[\s,.!?;:)\](]/.test(text[after] ?? '');
+        after >= text.length || /[\s,.!?;:)\]（(]/.test(text[after] ?? '');
       if (beforeOk && afterOk) {
         pushMention({
           id: m.id,

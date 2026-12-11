@@ -2,9 +2,9 @@
  * Structured mention — NEVER rely on string-only `@name` parsing for routing or auto-act.
  * Display text may still include `@Name` for humans; machines use this array.
  *
- * Exception: LLM replies often embed id/kind inline as
- * `@Developer (id=bot_seed_developer kind=bot)`. That annotation *is* structured
- * data in text form — parse it into MessageMention so peer @mentions can wake bots.
+ * Exceptions that *are* structured data in text form:
+ * 1. LLM annotated handoffs: `@Developer (id=bot_seed_developer kind=bot)`
+ * 2. Bare `@DisplayName` when a room roster is supplied (longest-name match)
  */
 export type MentionKind = 'bot' | 'user' | 'room';
 
@@ -19,6 +19,13 @@ export interface MessageMention {
     start: number;
     end: number;
   };
+}
+
+/** Minimal roster row for bare-@Name resolution (ActorRef-compatible). */
+export interface MentionRosterMember {
+  id: string;
+  kind: MentionKind | string;
+  displayName?: string;
 }
 
 /**
@@ -45,8 +52,8 @@ export function mentionedBotIds(mentions: readonly MessageMention[] | undefined)
 
 /**
  * Parse id/kind-annotated @mentions from message text.
- * Bare `@Name` (no annotation) is intentionally ignored here — use roster scan
- * or autocomplete for that. Annotated form carries stable ids from the room roster.
+ * Bare `@Name` (no annotation) is intentionally ignored here — use
+ * `parseRosterMentions` / `mentionsFromMessage({ members })` for that.
  */
 export function parseAnnotatedMentions(text: string | undefined | null): MessageMention[] {
   if (!text) return [];
@@ -68,6 +75,78 @@ export function parseAnnotatedMentions(text: string | undefined | null): Message
   return out;
 }
 
+function asMentionKind(kind: string): MentionKind | undefined {
+  const k = kind.toLowerCase();
+  if (k === 'bot' || k === 'user' || k === 'room') return k;
+  return undefined;
+}
+
+/** True when `@Name` ends at a boundary (space, punct, or annotation paren). */
+function mentionBoundaryAfter(text: string, after: number): boolean {
+  if (after >= text.length) return true;
+  // Include ASCII + fullwidth open-paren so annotated `@Name（id=…）` still
+  // matches the bare-name span for roster enrich (mergeMentions dedupes).
+  return /[\s,.!?;:)\]（(]/.test(text[after] ?? '');
+}
+
+function mentionBoundaryBefore(text: string, idx: number): boolean {
+  if (idx === 0) return true;
+  return /[\s([{"']/.test(text[idx - 1] ?? '');
+}
+
+/**
+ * Resolve bare `@DisplayName` against a room roster (longest name first).
+ * Annotated forms are handled by `parseAnnotatedMentions`; this covers the
+ * common LLM handoff that writes only `@Developer` after quiet-duty prompts.
+ */
+export function parseRosterMentions(
+  text: string | undefined | null,
+  members: readonly MentionRosterMember[] | undefined | null,
+): MessageMention[] {
+  if (!text || !members?.length) return [];
+
+  const sorted = [...members]
+    .map((m) => {
+      const kind = asMentionKind(String(m.kind));
+      const label = (m.displayName ?? '').trim() || m.id;
+      return kind && m.id && label ? { id: m.id, kind, label } : null;
+    })
+    .filter((m): m is { id: string; kind: MentionKind; label: string } => Boolean(m))
+    .sort((a, b) => b.label.length - a.label.length);
+
+  if (!sorted.length) return [];
+
+  const out: MessageMention[] = [];
+  const used = new Set<string>();
+
+  for (const m of sorted) {
+    const needle = `@${m.label}`;
+    let from = 0;
+    while (from < text.length) {
+      const idx = text.indexOf(needle, from);
+      if (idx === -1) break;
+      const after = idx + needle.length;
+      if (mentionBoundaryBefore(text, idx) && mentionBoundaryAfter(text, after)) {
+        const key = `${m.kind}:${m.id}:${idx}`;
+        if (!used.has(key)) {
+          used.add(key);
+          out.push({
+            id: m.id,
+            kind: m.kind,
+            displayName: m.label,
+            range: { start: idx, end: after },
+          });
+        }
+      }
+      from = idx + 1;
+    }
+  }
+
+  return out.sort(
+    (a, b) => (a.range?.start ?? Number.MAX_SAFE_INTEGER) - (b.range?.start ?? Number.MAX_SAFE_INTEGER),
+  );
+}
+
 /** Dedupe by kind+id; prefer entries that carry range / displayName. */
 export function mergeMentions(
   ...lists: Array<readonly MessageMention[] | undefined>
@@ -84,7 +163,13 @@ export function mergeMentions(
         continue;
       }
       const displayName = m.displayName ?? prev.displayName;
-      const range = m.range ?? prev.range;
+      // Prefer longer/annotated range when both exist.
+      const range =
+        m.range && prev.range
+          ? m.range.end - m.range.start >= prev.range.end - prev.range.start
+            ? m.range
+            : prev.range
+          : (m.range ?? prev.range);
       const merged: MessageMention = { id: m.id, kind: m.kind };
       if (displayName !== undefined) merged.displayName = displayName;
       if (range !== undefined) merged.range = range;
@@ -97,12 +182,19 @@ export function mergeMentions(
 }
 
 /**
- * Structured mentions plus any id/kind annotations embedded in `text`.
- * Use before persist / send / shouldAutoAct so peer @mentions wake bots.
+ * Structured mentions + id/kind annotations in `text` + optional roster
+ * bare-@Name matches. Use before persist / send / shouldAutoAct so peer
+ * handoffs wake bots whether the model wrote annotated or bare `@Name`.
  */
 export function mentionsFromMessage(opts: {
   text?: string | null;
   mentions?: readonly MessageMention[] | undefined;
+  /** Room roster — enables bare `@DisplayName` → structured mention. */
+  members?: readonly MentionRosterMember[] | undefined;
 }): MessageMention[] {
-  return mergeMentions(opts.mentions, parseAnnotatedMentions(opts.text));
+  return mergeMentions(
+    opts.mentions,
+    parseAnnotatedMentions(opts.text),
+    parseRosterMentions(opts.text, opts.members),
+  );
 }

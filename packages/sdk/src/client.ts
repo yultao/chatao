@@ -318,6 +318,7 @@ export class ChataoBot {
     const mentions = mentionsFromMessage({
       text: input.text,
       mentions: input.mentions,
+      members: this.roomContext.getMembers(input.roomId),
     });
     const payload: MessageSendPayload = {
       roomId: input.roomId,
@@ -350,6 +351,7 @@ export class ChataoBot {
     const mentions = mentionsFromMessage({
       text: input.text,
       mentions: input.mentions,
+      members: this.roomContext.getMembers(input.roomId),
     });
     const payload: MessageSendPayload = {
       roomId: input.roomId,

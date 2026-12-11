@@ -31,9 +31,11 @@ export type {
 export {
   mentionedBotIds,
   parseAnnotatedMentions,
+  parseRosterMentions,
   mergeMentions,
   mentionsFromMessage,
   type MentionKind,
+  type MentionRosterMember,
   type MessageMention,
 } from './mentions.js';
 

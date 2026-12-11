@@ -1,5 +1,5 @@
 import type { ActorRef } from './actors.js';
-import type { MessageMention } from './mentions.js';
+import type { MentionRosterMember, MessageMention } from './mentions.js';
 import { mentionedBotIds, mentionsFromMessage } from './mentions.js';
 import { ProtocolLimits } from './envelope.js';
 
@@ -53,8 +53,14 @@ export interface ShouldAutoActInput {
    * Durable message text. When present, id/kind-annotated @mentions like
    * `@Developer (id=bot_seed_developer kind=bot)` are merged into `mentions`
    * so peer-bot handoffs still wake the target under open/always anti-cascade.
+   * Bare `@DisplayName` also merges when `members` (room roster) is provided.
    */
   text?: string;
+  /**
+   * Room roster for bare `@DisplayName` resolution (same as Composer text scan).
+   * Prefer server-enriched `mentions[]`; pass members when text may be bare-@.
+   */
+  members?: readonly MentionRosterMember[];
   /**
    * Bot profile mode (default `mention`).
    * Alias of historical `autoAct` field name — prefer `botAutoAct`.
@@ -158,6 +164,7 @@ export function shouldAutoAct(input: ShouldAutoActInput): AutoActDecision {
   const mentions = mentionsFromMessage({
     ...(input.text !== undefined ? { text: input.text } : {}),
     ...(input.mentions !== undefined ? { mentions: input.mentions } : {}),
+    ...(input.members !== undefined ? { members: input.members } : {}),
   });
   const depth = input.collaborationDepth ?? 0;
   const botAutoAct: AutoActMode = input.botAutoAct ?? input.autoAct ?? 'mention';
