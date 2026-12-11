@@ -1,8 +1,16 @@
-import type { ActorRef, ProtocolMessage } from '@chatao/protocol';
+import type { ActorRef, EventNewPayload, ProtocolMessage, RuntimeEventKind } from '@chatao/protocol';
 import { ProtocolLimits } from '@chatao/protocol';
 import type { WebSocket } from 'ws';
 import { newId, nowIso } from '../util/ids.js';
 import { errorEnvelope, makeEnvelope, MessageTypes } from './envelopes.js';
+
+const ACTIVE_RUNTIME_KINDS = new Set<RuntimeEventKind>([
+  'thinking',
+  'tool_call',
+  'tool_result',
+  'status',
+  'custom',
+]);
 
 export type ConnectionKind = 'user' | 'bot';
 
@@ -31,6 +39,11 @@ export interface ConnectionState {
 class Hub {
   private readonly byId = new Map<string, ConnectionState>();
   private readonly roomSubs = new Map<string, Set<string>>();
+  /**
+   * Latest in-flight Runtime Events per room (actorId:kind → event).
+   * Ephemeral session chrome for rehydrate on room.joined — not durable history.
+   */
+  private readonly activeEventsByRoom = new Map<string, Map<string, EventNewPayload>>();
   private heartbeatTimer: ReturnType<typeof setInterval> | undefined;
 
   attach(socket: WebSocket, kind: ConnectionKind, actor: ActorRef, sessionId?: string): ConnectionState {
@@ -103,6 +116,35 @@ class Hub {
     for (const connectionId of [...set]) {
       this.unsubscribe(connectionId, roomId);
     }
+    this.activeEventsByRoom.delete(roomId);
+  }
+
+  /** Upsert an active (non-terminal) Runtime Event for room rejoin chrome. */
+  upsertActiveEvent(event: EventNewPayload): void {
+    if (!ACTIVE_RUNTIME_KINDS.has(event.kind)) return;
+    let byKey = this.activeEventsByRoom.get(event.roomId);
+    if (!byKey) {
+      byKey = new Map();
+      this.activeEventsByRoom.set(event.roomId, byKey);
+    }
+    byKey.set(`${event.actor.id}:${event.kind}`, event);
+  }
+
+  /** Clear in-flight chrome for one actor in a room (on completed / failed). */
+  clearActiveEventsForActor(roomId: string, actorId: string): void {
+    const byKey = this.activeEventsByRoom.get(roomId);
+    if (!byKey) return;
+    for (const key of [...byKey.keys()]) {
+      if (key.startsWith(`${actorId}:`)) byKey.delete(key);
+    }
+    if (byKey.size === 0) this.activeEventsByRoom.delete(roomId);
+  }
+
+  /** Snapshot of in-flight Runtime Events for `room.joined` rehydrate. */
+  listActiveEvents(roomId: string): EventNewPayload[] {
+    const byKey = this.activeEventsByRoom.get(roomId);
+    if (!byKey) return [];
+    return [...byKey.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }
 
   /** Close sockets for an actor (e.g. after bot delete). */

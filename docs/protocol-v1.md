@@ -97,7 +97,7 @@ Discovery fields (`role`, `description`, `capabilities`) are stored on the bot p
 | Type | Direction | Purpose |
 | --- | --- | --- |
 | `room.join` | Client\|Bot → Server | Join / subscribe; may request history bootstrap. |
-| `room.joined` | Server → Client\|Bot | Confirmed; may include `members`, recent `history`, and room `autoActPolicy` / `autoActContinuity`. |
+| `room.joined` | Server → Client\|Bot | Confirmed; may include `members`, recent `history`, in-flight `activeEvents` (thinking/status chrome), and room `autoActPolicy` / `autoActContinuity`. |
 | `room.leave` | Client\|Bot → Server | Leave the room. |
 | `room.left` | Server → Client\|Bot | Leave confirmed or forced. |
 
@@ -133,7 +133,7 @@ Accepted durable messages fan out as `message.new`. When `clientMessageId` was s
 
 **Kinds:** `thinking` | `tool_call` | `tool_result` | `status` | `completed` | `failed` | `custom`
 
-These **must not** be written into Room Message history. UI may show them as ephemeral session chrome.
+These **must not** be written into Room Message history. UI may show them as ephemeral session chrome. The server MAY retain the latest **active** (non-terminal) events per room in memory and include them as `room.joined.activeEvents` so clients can rehydrate thinking/status after a room switch or re-join; `completed` / `failed` clear that actor’s in-flight chrome.
 
 ### 3.6 Presence (and discovery refresh)
 

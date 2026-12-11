@@ -2,7 +2,13 @@ import { useEffect, useRef } from 'react';
 import { Avatar, Box, Button, Stack, Typography } from '@mui/material';
 import type { EventNewPayload, RoomMessage } from '@chatao/protocol';
 import { ink } from '../theme';
-import { isActiveKind, isStreamDeltaEvent, statusLabel, streamTextFromEvent } from './botStatus';
+import {
+  isActiveKind,
+  isAssistantStreamEvent,
+  isThinkingStreamEvent,
+  statusLabel,
+  streamTextFromEvent,
+} from './botStatus';
 import { MessageMarkdown } from './MessageMarkdown';
 
 type Props = {
@@ -39,12 +45,15 @@ export function MessageTimeline({
   onOpenSettings,
 }: Props) {
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const activeEvents = liveEvents.filter((e) => isActiveKind(e.kind));
+  // Re-scroll as thinking/status bodies grow (event count alone may stay flat).
+  const liveStreamSig = activeEvents
+    .map((e) => `${e.eventId}:${streamTextFromEvent(e)?.length ?? 0}:${e.summary ?? ''}`)
+    .join('|');
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages.length, liveEvents.length]);
-
-  const activeEvents = liveEvents.filter((e) => isActiveKind(e.kind));
+  }, [messages.length, liveStreamSig]);
 
   return (
     <Box
@@ -165,11 +174,14 @@ export function MessageTimeline({
         {activeEvents.length > 0 ? (
           <Stack spacing={1} sx={{ mt: 2.5 }}>
             {activeEvents.map((ev) => {
-              const streaming = isStreamDeltaEvent(ev);
+              const thinkingStream = isThinkingStreamEvent(ev);
+              const assistantStream = isAssistantStreamEvent(ev);
+              const streaming = thinkingStream || assistantStream;
               const streamBody = streaming ? streamTextFromEvent(ev) : undefined;
+              const label = statusLabel(ev.kind, assistantStream);
               return (
                 <Box
-                  key={ev.eventId}
+                  key={`${ev.actor.id}:${ev.kind}:${ev.eventId}`}
                   sx={{
                     display: 'flex',
                     flexDirection: 'column',
@@ -177,7 +189,9 @@ export function MessageTimeline({
                     px: 1.25,
                     py: 0.75,
                     borderRadius: 1,
-                    bgcolor: 'rgba(15,118,110,0.08)',
+                    bgcolor: thinkingStream
+                      ? 'rgba(15,118,110,0.12)'
+                      : 'rgba(15,118,110,0.08)',
                     border: '1px solid rgba(15,118,110,0.18)',
                     maxWidth: '100%',
                   }}
@@ -197,25 +211,28 @@ export function MessageTimeline({
                       }}
                     />
                     <Typography variant="caption" fontWeight={600} color="primary.dark">
-                      {ev.actor.displayName ?? ev.actor.id} · {statusLabel(ev.kind, streaming)}
+                      {ev.actor.displayName ?? ev.actor.id} · {label}
                       {!streaming && ev.summary ? ` — ${ev.summary}` : ''}
                     </Typography>
                   </Box>
                   {streamBody ? (
                     <Typography
                       variant="body2"
+                      component="pre"
                       sx={{
+                        m: 0,
                         whiteSpace: 'pre-wrap',
                         wordBreak: 'break-word',
                         fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
                         fontSize: 12,
                         lineHeight: 1.45,
-                        color: 'text.primary',
-                        maxHeight: 140,
+                        color: thinkingStream ? 'text.secondary' : 'text.primary',
+                        maxHeight: thinkingStream ? 220 : 140,
                         overflow: 'auto',
                         pl: 2,
                       }}
                     >
+                      {/* Plain text only — never Markdown — keeps runtime chrome XSS-safe. */}
                       {streamBody}
                       <Box
                         component="span"

@@ -215,16 +215,26 @@ async function main(): Promise<void> {
   );
 
   const streamStatuses: EventNewPayload[] = [];
+  const thinkingStreams: EventNewPayload[] = [];
   userWs.on('message', (data) => {
     try {
       const msg = JSON.parse(data.toString('utf8')) as Envelope<string, EventNewPayload>;
       if (
-        msg.type === MessageTypes.EventNew &&
-        msg.payload.actor.id === created.bot.id &&
-        msg.payload.kind === 'status' &&
-        msg.payload.data?.stream === true
+        msg.type !== MessageTypes.EventNew ||
+        msg.payload.actor.id !== created.bot.id ||
+        msg.payload.data?.stream !== true
       ) {
+        return;
+      }
+      if (msg.payload.kind === 'status') {
         streamStatuses.push(msg.payload);
+      }
+      if (
+        msg.payload.kind === 'thinking' &&
+        (msg.payload.data?.stream_channel === 'thinking' ||
+          typeof msg.payload.data?.thinking === 'string')
+      ) {
+        thinkingStreams.push(msg.payload);
       }
     } catch {
       // ignore
@@ -278,6 +288,7 @@ async function main(): Promise<void> {
     });
 
     let finalText = '';
+    let thinkingText = '';
     let sessionId = prior;
     for await (const chunk of runner.run({
       prompt: message.text,
@@ -285,8 +296,28 @@ async function main(): Promise<void> {
     })) {
       if (chunk.sessionId) sessionId = chunk.sessionId;
       finalText = chunk.text;
+      thinkingText = chunk.thinking;
       if (chunk.done) break;
-      if (!runner.stream) continue;
+      if (!runner.stream || !chunk.channel || !chunk.delta) continue;
+      if (chunk.channel === 'thinking') {
+        bot.publishEvent({
+          roomId: message.roomId,
+          kind: 'thinking',
+          summary:
+            thinkingText.length > 160 ? `…${thinkingText.slice(-160)}` : thinkingText,
+          taskId,
+          correlationId: taskId,
+          data: {
+            stream: true,
+            stream_channel: 'thinking',
+            stream_delta: chunk.delta,
+            thinking: thinkingText,
+            text: thinkingText,
+            mode: runner.mode,
+          },
+        });
+        continue;
+      }
       bot.publishEvent({
         roomId: message.roomId,
         kind: 'status',
@@ -295,8 +326,10 @@ async function main(): Promise<void> {
         correlationId: taskId,
         data: {
           stream: true,
+          stream_channel: 'text',
           stream_delta: chunk.delta,
           text: finalText,
+          ...(thinkingText ? { thinking: thinkingText } : {}),
           mode: runner.mode,
         },
       });
@@ -388,6 +421,24 @@ async function main(): Promise<void> {
   if (runner.stream && !streamStatuses.length) {
     throw new Error('Expected at least one streaming status event.publish / event.new');
   }
+  if (runner.stream && !thinkingStreams.length) {
+    throw new Error(
+      'Expected at least one streaming thinking event.publish / event.new with thinking content',
+    );
+  }
+  // Thinking must stay on the Runtime Event stream — never in durable reply text.
+  const durable = reply.payload.message.text;
+  for (const ev of thinkingStreams) {
+    const body =
+      typeof ev.data?.thinking === 'string'
+        ? ev.data.thinking
+        : typeof ev.data?.text === 'string'
+          ? ev.data.text
+          : '';
+    if (body.length >= 24 && durable.includes(body.slice(0, 24))) {
+      throw new Error('Thinking stream content leaked into durable chat message');
+    }
+  }
 
   const session = await getBotSession(BASE, created.token, room.room.id);
   if (!session?.runtimeSessionId) {
@@ -401,6 +452,7 @@ async function main(): Promise<void> {
         mode: runner.mode,
         stream: runner.stream,
         streamStatusEvents: streamStatuses.length,
+        thinkingStreamEvents: thinkingStreams.length,
         runtimeSessionId: session.runtimeSessionId,
         replyPreview: reply.payload.message.text.slice(0, 120),
         autoJoinedRoom: room.room.id,

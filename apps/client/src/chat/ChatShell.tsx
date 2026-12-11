@@ -12,7 +12,30 @@ import { api } from '../api/http';
 import type { Room, RoomVisibility } from '../api/types';
 import { RoomSocket, type WsStatus } from '../api/ws';
 import { useAuth } from '../auth/AuthContext';
-import { applyBotEvent, type BotRuntimeStatus } from './botStatus';
+import {
+  applyBotEvent,
+  isActiveKind,
+  mergeLiveBotEvents,
+  type BotRuntimeStatus,
+} from './botStatus';
+
+type RoomRuntimeChrome = {
+  liveEvents: EventNewPayload[];
+  botStatus: Record<string, BotRuntimeStatus>;
+};
+
+function applyActiveEvents(
+  events: EventNewPayload[],
+): { liveEvents: EventNewPayload[]; botStatus: Record<string, BotRuntimeStatus> } {
+  let liveEvents: EventNewPayload[] = [];
+  let botStatus: Record<string, BotRuntimeStatus> = {};
+  for (const ev of events) {
+    if (!isActiveKind(ev.kind)) continue;
+    liveEvents = mergeLiveBotEvents(liveEvents, ev);
+    botStatus = applyBotEvent(botStatus, ev);
+  }
+  return { liveEvents, botStatus };
+}
 import { BotDetailDialog } from './BotDetailDialog';
 import { BotPanel } from './BotPanel';
 import { Composer } from './Composer';
@@ -84,11 +107,31 @@ export function ChatShell() {
 
   const socketRef = useRef<RoomSocket | null>(null);
   const completedClearTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  /** Per-room in-flight thinking/status chrome — survives room switch in this session. */
+  const roomRuntimeRef = useRef<Map<string, RoomRuntimeChrome>>(new Map());
+  const liveEventsRef = useRef(liveEvents);
+  const botStatusRef = useRef(botStatus);
+  liveEventsRef.current = liveEvents;
+  botStatusRef.current = botStatus;
 
   const activeRoom = useMemo(
     () => rooms.find((r) => r.id === activeRoomId) ?? null,
     [rooms, activeRoomId],
   );
+
+  // Keep the active room's chrome snapshot fresh while streaming.
+  useEffect(() => {
+    if (!activeRoomId) return;
+    const active = liveEvents.filter((e) => isActiveKind(e.kind));
+    if (active.length === 0 && Object.keys(botStatus).length === 0) {
+      roomRuntimeRef.current.delete(activeRoomId);
+      return;
+    }
+    roomRuntimeRef.current.set(activeRoomId, {
+      liveEvents: active,
+      botStatus: { ...botStatus },
+    });
+  }, [activeRoomId, liveEvents, botStatus]);
 
   const refreshRooms = useCallback(async () => {
     const { rooms: list } = await api.listRooms();
@@ -119,26 +162,30 @@ export function ChatShell() {
   useEffect(() => {
     if (!activeRoomId) return;
 
+    const roomId = activeRoomId;
+    const cached = roomRuntimeRef.current.get(roomId);
+
     setMessages([]);
     setMembers([]);
     setPresence({});
-    setBotStatus({});
-    setLiveEvents([]);
+    // Rehydrate in-flight thinking/status immediately so the teal row does not vanish.
+    setBotStatus(cached?.botStatus ?? {});
+    setLiveEvents(cached?.liveEvents ?? []);
     setSettingsOpen(false);
     setError(null);
 
     let cancelled = false;
 
-    async function openRoom(roomId: string) {
+    async function openRoom(targetRoomId: string) {
       try {
-        await api.joinRoom(roomId);
-        const detail = await api.getRoom(roomId);
+        await api.joinRoom(targetRoomId);
+        const detail = await api.getRoom(targetRoomId);
         if (cancelled) return;
         setRooms((prev) =>
-          prev.map((r) => (r.id === roomId ? { ...r, ...detail.room } : r)),
+          prev.map((r) => (r.id === targetRoomId ? { ...r, ...detail.room } : r)),
         );
         setMembers(detail.members);
-        const history = await api.listMessages(roomId, { limit: 50 });
+        const history = await api.listMessages(targetRoomId, { limit: 50 });
         if (cancelled) return;
         // Server returns chronological (oldest → newest).
         setMessages(history.messages);
@@ -147,7 +194,7 @@ export function ChatShell() {
       }
     }
 
-    void openRoom(activeRoomId);
+    void openRoom(roomId);
 
     const socket = new RoomSocket();
     socketRef.current = socket;
@@ -157,6 +204,17 @@ export function ChatShell() {
         if (payload.members) setMembers((prev) => mergeMembers(prev, payload.members!));
         if (payload.history?.length) {
           setMessages((prev) => mergeMessages(prev, payload.history!));
+        }
+        // Server snapshot is authoritative for in-flight Runtime Events.
+        if (payload.activeEvents) {
+          const applied = applyActiveEvents(payload.activeEvents);
+          setLiveEvents(applied.liveEvents);
+          setBotStatus(applied.botStatus);
+          if (applied.liveEvents.length > 0) {
+            roomRuntimeRef.current.set(roomId, applied);
+          } else {
+            roomRuntimeRef.current.delete(roomId);
+          }
         }
         // Optimistic self-online; server also syncs peers via presence.changed on join.
         if (user) {
@@ -168,10 +226,7 @@ export function ChatShell() {
         setMembers((prev) => mergeMembers(prev, [payload.message.sender]));
       },
       onEventNew: (payload) => {
-        setLiveEvents((prev) => {
-          const next = [...prev.filter((e) => e.actor.id !== payload.actor.id), payload];
-          return next.slice(-12);
-        });
+        setLiveEvents((prev) => mergeLiveBotEvents(prev, payload));
         setBotStatus((prev) => applyBotEvent(prev, payload));
         setMembers((prev) => mergeMembers(prev, [payload.actor]));
 
@@ -207,10 +262,20 @@ export function ChatShell() {
       },
       onError: (message) => setError(message),
     });
-    socket.connect(activeRoomId);
+    socket.connect(roomId);
 
     return () => {
       cancelled = true;
+      // Persist active chrome before tearing down the socket for this room.
+      const active = liveEventsRef.current.filter((e) => isActiveKind(e.kind));
+      if (active.length > 0) {
+        roomRuntimeRef.current.set(roomId, {
+          liveEvents: active,
+          botStatus: { ...botStatusRef.current },
+        });
+      } else {
+        roomRuntimeRef.current.delete(roomId);
+      }
       socket.disconnect();
       if (socketRef.current === socket) socketRef.current = null;
       for (const t of completedClearTimers.current.values()) clearTimeout(t);
@@ -249,7 +314,7 @@ export function ChatShell() {
       await api.clearRoomMessages(roomId);
       if (activeRoomId === roomId) {
         setMessages([]);
-        setLiveEvents([]);
+        // Keep in-flight thinking/status — history clear is durable messages only.
       }
       setError(null);
     } catch (err) {
@@ -261,6 +326,7 @@ export function ChatShell() {
   async function handleDeleteRoom(roomId: string) {
     try {
       await api.deleteRoom(roomId);
+      roomRuntimeRef.current.delete(roomId);
       setSettingsOpen(false);
       const list = await refreshRooms();
       if (activeRoomId === roomId) {

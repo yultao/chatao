@@ -227,12 +227,19 @@ function MemberRow({
                   fontWeight: 600,
                 }}
               >
-                {statusLabel(runtime.kind, Boolean(runtime.streamText))}
-                {runtime.streamText
-                  ? ` · ${runtime.streamText.length > 48 ? `…${runtime.streamText.slice(-48)}` : runtime.streamText}`
-                  : runtime.summary
-                    ? ` · ${runtime.summary}`
-                    : ''}
+                {statusLabel(
+                  runtime.kind,
+                  Boolean(runtime.streamText) && runtime.kind !== 'thinking',
+                )}
+                {runtime.kind === 'thinking' && runtime.thinkingText
+                  ? ` · ${runtime.thinkingText.length > 48 ? `…${runtime.thinkingText.slice(-48)}` : runtime.thinkingText}`
+                  : runtime.streamText
+                    ? ` · ${runtime.streamText.length > 48 ? `…${runtime.streamText.slice(-48)}` : runtime.streamText}`
+                    : runtime.thinkingText
+                      ? ` · ${runtime.thinkingText.length > 48 ? `…${runtime.thinkingText.slice(-48)}` : runtime.thinkingText}`
+                      : runtime.summary
+                        ? ` · ${runtime.summary}`
+                        : ''}
               </Typography>
             ) : (
               <Typography component="span" variant="caption" color="text.secondary">

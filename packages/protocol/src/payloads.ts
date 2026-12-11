@@ -91,6 +91,12 @@ export interface RoomJoinedPayload {
   members?: ActorRef[];
   history?: RoomMessage[];
   /**
+   * In-flight Runtime Events for this room (thinking / status / tools), not
+   * durable chat history. Rehydrates UI chrome after room switch / re-join.
+   * Cleared when the bot publishes `completed` or `failed`.
+   */
+  activeEvents?: EventNewPayload[];
+  /**
    * Room auto-act overlay. Pass into `shouldAutoAct({ roomPolicy })`.
    * Also advertised on each `message.new` as `roomAutoActPolicy`.
    */

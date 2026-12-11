@@ -4,7 +4,9 @@
  * Env:
  *   CLAUDE_BIN / CLAUDE_CODE_BIN  — path or command (default: `claude`)
  *   CLAUDE_WORKDIR / CHATAO_WORKDIR — child cwd (default: process.cwd())
- *   CLAUDE_STREAM=1               — `--output-format stream-json` (else `json`)
+ *   CLAUDE_STREAM=1               — `--output-format stream-json` (else `json`);
+ *                                   also passes `--include-partial-messages` so
+ *                                   thinking_delta / text_delta stream_events arrive
  *   CLAUDE_VERBOSE=0              — omit `--verbose` (default: on for stream-json;
  *                                   Claude Code requires `--verbose` with
  *                                   `--print --output-format stream-json`)
@@ -34,11 +36,18 @@ import { delimiter, isAbsolute, resolve as resolvePath } from 'node:path';
 
 export type ClaudeOutputFormat = 'json' | 'stream-json';
 
+/** Which stream channel a delta updates (assistant reply vs model thinking). */
+export type ClaudeStreamChannel = 'text' | 'thinking';
+
 export type ClaudeDelta = {
-  /** Incremental text (may be empty on control frames). */
+  /** Incremental text for this channel (may be empty on control frames). */
   delta: string;
-  /** Accumulated assistant text so far. */
+  /** Accumulated assistant reply text so far (final `message.send` source). */
   text: string;
+  /** Accumulated thinking / reasoning text so far (ephemeral Runtime Events only). */
+  thinking: string;
+  /** Which channel `delta` applies to; omitted on session-only / terminal frames. */
+  channel?: ClaudeStreamChannel;
   done: boolean;
   sessionId?: string;
 };
@@ -205,6 +214,11 @@ export function buildClaudeArgs(
      * Default: true for stream-json.
      */
     verbose?: boolean;
+    /**
+     * Pass `--include-partial-messages` for token-level `stream_event` frames
+     * (thinking_delta / text_delta). Default: true for stream-json.
+     */
+    includePartialMessages?: boolean;
     /** When set (ollama provider), pass `--model <name>`. */
     model?: string;
   },
@@ -214,6 +228,11 @@ export function buildClaudeArgs(
     opts.verbose ?? (opts.outputFormat === 'stream-json');
   if (verbose) {
     args.push('--verbose');
+  }
+  const includePartial =
+    opts.includePartialMessages ?? (opts.outputFormat === 'stream-json');
+  if (includePartial) {
+    args.push('--include-partial-messages');
   }
   if (opts.model?.trim()) {
     args.push('--model', opts.model.trim());
@@ -257,20 +276,52 @@ function extractTextFromUnknown(value: unknown): string {
     if (typeof v === 'string' && v.trim()) return v;
   }
   if (Array.isArray(obj.content)) {
-    const parts: string[] = [];
-    for (const block of obj.content) {
-      if (typeof block === 'string') {
-        parts.push(block);
-        continue;
-      }
-      if (block && typeof block === 'object') {
-        const b = block as Record<string, unknown>;
-        if (typeof b.text === 'string') parts.push(b.text);
-      }
-    }
-    return parts.join('');
+    return extractAssistantTextFromBlocks(obj.content);
   }
   return '';
+}
+
+/** Assistant reply text only — skips `thinking` content blocks. */
+export function extractAssistantTextFromBlocks(content: unknown): string {
+  if (!Array.isArray(content)) return '';
+  const parts: string[] = [];
+  for (const block of content) {
+    if (typeof block === 'string') {
+      parts.push(block);
+      continue;
+    }
+    if (!block || typeof block !== 'object') continue;
+    const b = block as Record<string, unknown>;
+    const blockType = typeof b.type === 'string' ? b.type : '';
+    if (blockType === 'thinking') continue;
+    if (typeof b.text === 'string') parts.push(b.text);
+  }
+  return parts.join('');
+}
+
+/** Model thinking / reasoning from content blocks (`type: "thinking"`). */
+export function extractThinkingFromBlocks(content: unknown): string {
+  if (!Array.isArray(content)) return '';
+  const parts: string[] = [];
+  for (const block of content) {
+    if (!block || typeof block !== 'object') continue;
+    const b = block as Record<string, unknown>;
+    const blockType = typeof b.type === 'string' ? b.type : '';
+    if (blockType === 'thinking' && typeof b.thinking === 'string') {
+      parts.push(b.thinking);
+    }
+  }
+  return parts.join('');
+}
+
+function contentArrayFromFrame(obj: Record<string, unknown>): unknown {
+  if (Array.isArray(obj.content)) return obj.content;
+  const message = obj.message;
+  if (message && typeof message === 'object') {
+    const m = message as Record<string, unknown>;
+    if (Array.isArray(m.content)) return m.content;
+  }
+  return undefined;
 }
 
 function extractSessionId(value: unknown): string | undefined {
@@ -302,23 +353,128 @@ export function parseJsonResult(stdout: string): { text: string; sessionId?: str
 
 type StreamParseState = {
   text: string;
+  thinking: string;
   sessionId?: string;
 };
 
-/** Apply one stream-json NDJSON line; returns a delta if text grew (or final). */
+function snapshotDelta(
+  state: StreamParseState,
+  opts: {
+    delta?: string;
+    channel?: ClaudeStreamChannel;
+    done?: boolean;
+    sessionId?: string;
+  } = {},
+): ClaudeDelta {
+  return {
+    delta: opts.delta ?? '',
+    text: state.text,
+    thinking: state.thinking,
+    ...(opts.channel ? { channel: opts.channel } : {}),
+    done: opts.done ?? false,
+    ...(opts.sessionId
+      ? { sessionId: opts.sessionId }
+      : state.sessionId
+        ? { sessionId: state.sessionId }
+        : {}),
+  };
+}
+
+/**
+ * Apply text growth for a channel. Returns a delta when the channel grew;
+ * suppresses no-op / duplicate full-block echoes after partial streaming.
+ */
+function applyChannelGrowth(
+  state: StreamParseState,
+  channel: ClaudeStreamChannel,
+  piece: string,
+  mode: 'append' | 'full',
+): ClaudeDelta | null {
+  if (!piece) return null;
+  if (channel === 'thinking') {
+    if (mode === 'full') {
+      if (piece === state.thinking) return null;
+      if (state.thinking && piece.startsWith(state.thinking)) {
+        const delta = piece.slice(state.thinking.length);
+        if (!delta) return null;
+        state.thinking = piece;
+        return snapshotDelta(state, { delta, channel: 'thinking' });
+      }
+      // Fresh full block (no prior partials, or non-prefix) — replace.
+      if (state.thinking && !piece.startsWith(state.thinking) && state.thinking.startsWith(piece)) {
+        return null;
+      }
+      const delta =
+        state.thinking && piece.startsWith(state.thinking)
+          ? piece.slice(state.thinking.length)
+          : piece;
+      state.thinking = piece;
+      return snapshotDelta(state, { delta: delta || piece, channel: 'thinking' });
+    }
+    state.thinking += piece;
+    return snapshotDelta(state, { delta: piece, channel: 'thinking' });
+  }
+
+  // text channel
+  if (mode === 'full') {
+    if (piece === state.text) return null;
+    if (state.text && piece.startsWith(state.text)) {
+      const delta = piece.slice(state.text.length);
+      if (!delta) return null;
+      state.text = piece;
+      return snapshotDelta(state, { delta, channel: 'text' });
+    }
+    if (state.text && !piece.startsWith(state.text) && state.text.startsWith(piece)) {
+      return null;
+    }
+    const delta =
+      state.text && piece.startsWith(state.text) ? piece.slice(state.text.length) : piece;
+    state.text = piece;
+    return snapshotDelta(state, { delta: delta || piece, channel: 'text' });
+  }
+  state.text += piece;
+  return snapshotDelta(state, { delta: piece, channel: 'text' });
+}
+
+function parseContentBlockDelta(
+  state: StreamParseState,
+  deltaObj: Record<string, unknown>,
+): ClaudeDelta | null {
+  const dType = typeof deltaObj.type === 'string' ? deltaObj.type : '';
+  if (dType === 'thinking_delta' && typeof deltaObj.thinking === 'string') {
+    return applyChannelGrowth(state, 'thinking', deltaObj.thinking, 'append');
+  }
+  if (dType === 'text_delta' && typeof deltaObj.text === 'string') {
+    return applyChannelGrowth(state, 'text', deltaObj.text, 'append');
+  }
+  // Legacy / loose shapes: text field without typed delta.
+  if (!dType && typeof deltaObj.text === 'string') {
+    return applyChannelGrowth(state, 'text', deltaObj.text, 'append');
+  }
+  if (!dType && typeof deltaObj.thinking === 'string') {
+    return applyChannelGrowth(state, 'thinking', deltaObj.thinking, 'append');
+  }
+  return null;
+}
+
+/**
+ * Apply one stream-json NDJSON line.
+ * May return multiple deltas when a single assistant frame carries both
+ * thinking and text content blocks.
+ */
 export function applyStreamJsonLine(
   state: StreamParseState,
   line: string,
-): ClaudeDelta | null {
+): ClaudeDelta[] {
   const trimmed = line.trim();
-  if (!trimmed) return null;
+  if (!trimmed) return [];
   let parsed: unknown;
   try {
     parsed = JSON.parse(trimmed);
   } catch {
-    return null;
+    return [];
   }
-  if (!parsed || typeof parsed !== 'object') return null;
+  if (!parsed || typeof parsed !== 'object') return [];
   const obj = parsed as Record<string, unknown>;
 
   const sid = extractSessionId(obj) ?? extractSessionId(obj.message);
@@ -327,87 +483,116 @@ export function applyStreamJsonLine(
   const type = typeof obj.type === 'string' ? obj.type : '';
   const subtype = typeof obj.subtype === 'string' ? obj.subtype : '';
 
-  // Terminal result frame.
+  // Terminal result frame — assistant reply only (never fold thinking into reply).
   if (type === 'result' || subtype === 'success' || subtype === 'error') {
     const finalText = extractTextFromUnknown(obj) || state.text;
     state.text = finalText;
-    return {
-      delta: '',
-      text: state.text,
-      done: true,
-      ...(state.sessionId ? { sessionId: state.sessionId } : {}),
-    };
+    const content = contentArrayFromFrame(obj);
+    if (content) {
+      const thinking = extractThinkingFromBlocks(content);
+      if (thinking) state.thinking = thinking;
+    }
+    return [snapshotDelta(state, { done: true })];
   }
 
-  // Assistant / content / stream_event style deltas.
-  let piece = '';
-  if (type === 'assistant' || type === 'message' || type === 'content_block_delta') {
-    piece = extractTextFromUnknown(obj) || extractTextFromUnknown(obj.message);
-  } else if (type === 'stream_event') {
+  // Token-level Anthropic SSE wrapped as stream_event (needs --include-partial-messages).
+  if (type === 'stream_event') {
     const event = obj.event;
     if (event && typeof event === 'object') {
       const ev = event as Record<string, unknown>;
-      if (typeof ev.delta === 'object' && ev.delta) {
-        const d = ev.delta as Record<string, unknown>;
-        if (typeof d.text === 'string') piece = d.text;
-      } else if (typeof ev.text === 'string') {
-        piece = ev.text;
+      const evType = typeof ev.type === 'string' ? ev.type : '';
+      if (evType === 'content_block_delta' && ev.delta && typeof ev.delta === 'object') {
+        const d = parseContentBlockDelta(state, ev.delta as Record<string, unknown>);
+        return d ? [d] : [];
+      }
+      if (typeof ev.text === 'string' && ev.text) {
+        const d = applyChannelGrowth(state, 'text', ev.text, 'append');
+        return d ? [d] : [];
       }
     }
-  } else if (typeof obj.delta === 'string') {
-    piece = obj.delta;
+    return sid ? [snapshotDelta(state, { sessionId: sid })] : [];
   }
 
-  if (!piece) {
-    // Still surface session_id-only frames without text.
-    if (sid) {
-      return {
-        delta: '',
-        text: state.text,
-        done: false,
-        sessionId: sid,
-      };
+  // Bare content_block_delta (some CLI builds).
+  if (type === 'content_block_delta' && obj.delta && typeof obj.delta === 'object') {
+    const d = parseContentBlockDelta(state, obj.delta as Record<string, unknown>);
+    return d ? [d] : [];
+  }
+
+  // Completed assistant / message frames (full blocks; may duplicate partials).
+  if (type === 'assistant' || type === 'message') {
+    const content = contentArrayFromFrame(obj);
+    const out: ClaudeDelta[] = [];
+    if (content) {
+      const thinkingFull = extractThinkingFromBlocks(content);
+      const textFull = extractAssistantTextFromBlocks(content);
+      const thinkingDelta = thinkingFull
+        ? applyChannelGrowth(state, 'thinking', thinkingFull, 'full')
+        : null;
+      const textDelta = textFull ? applyChannelGrowth(state, 'text', textFull, 'full') : null;
+      if (thinkingDelta) out.push(thinkingDelta);
+      if (textDelta) out.push(textDelta);
+    } else {
+      const textFull =
+        extractTextFromUnknown(obj) || extractTextFromUnknown(obj.message);
+      const textDelta = textFull ? applyChannelGrowth(state, 'text', textFull, 'full') : null;
+      if (textDelta) out.push(textDelta);
     }
-    return null;
+    if (out.length) return out;
+    return sid ? [snapshotDelta(state, { sessionId: sid })] : [];
   }
 
-  // If the frame carries full text, prefer that; else append incremental piece.
-  const full = extractTextFromUnknown(obj);
-  if (full && full.length >= state.text.length && full.startsWith(state.text)) {
-    const delta = full.slice(state.text.length) || piece;
-    state.text = full;
-    return {
-      delta,
-      text: state.text,
-      done: false,
-      ...(state.sessionId ? { sessionId: state.sessionId } : {}),
-    };
+  if (typeof obj.delta === 'string' && obj.delta) {
+    const d = applyChannelGrowth(state, 'text', obj.delta, 'append');
+    return d ? [d] : [];
   }
 
-  state.text += piece;
-  return {
-    delta: piece,
-    text: state.text,
-    done: false,
-    ...(state.sessionId ? { sessionId: state.sessionId } : {}),
-  };
+  // Session-id-only control frame.
+  if (sid) {
+    return [snapshotDelta(state, { sessionId: sid })];
+  }
+  return [];
 }
 
 async function* mockClaudeStream(input: ClaudeTurnInput): AsyncIterable<ClaudeDelta> {
   const sessionId =
     input.resumeSessionId ?? `mock-session-${Date.now().toString(36)}`;
+  const thinking = input.resumeSessionId
+    ? `Mock thinking (resume): consider prior context for ${sessionId.slice(0, 12)}…`
+    : 'Mock thinking: skim the user ask, draft a short reply…';
   const reply = input.resumeSessionId
     ? `Mock Claude resume (${sessionId.slice(0, 12)}): ${input.prompt.trim().slice(0, 100) || '(empty)'}`
     : `Mock Claude reply: ${input.prompt.trim().slice(0, 120) || '(empty)'}`;
-  const parts = reply.match(/\S+\s*/g) ?? [reply];
+  let thinkingAcc = '';
   let text = '';
-  yield { delta: '', text: '', done: false, sessionId };
+  yield { delta: '', text: '', thinking: '', done: false, sessionId };
+  const thinkingParts = thinking.match(/\S+\s*/g) ?? [thinking];
+  for (const part of thinkingParts) {
+    thinkingAcc += part;
+    yield {
+      delta: part,
+      text,
+      thinking: thinkingAcc,
+      channel: 'thinking',
+      done: false,
+      sessionId,
+    };
+    await new Promise((r) => setTimeout(r, 12));
+  }
+  const parts = reply.match(/\S+\s*/g) ?? [reply];
   for (const part of parts) {
     text += part;
-    yield { delta: part, text, done: false, sessionId };
+    yield {
+      delta: part,
+      text,
+      thinking: thinkingAcc,
+      channel: 'text',
+      done: false,
+      sessionId,
+    };
     await new Promise((r) => setTimeout(r, 20));
   }
-  yield { delta: '', text, done: true, sessionId };
+  yield { delta: '', text, thinking: thinkingAcc, done: true, sessionId };
 }
 
 function spawnClaudeJson(opts: {
@@ -480,7 +665,7 @@ async function* spawnClaudeStreamJson(opts: {
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 
-  const state: StreamParseState = { text: '' };
+  const state: StreamParseState = { text: '', thinking: '' };
   let stderr = '';
   let buffer = '';
   let timedOut = false;
@@ -508,8 +693,7 @@ async function* spawnClaudeStreamJson(opts: {
     while ((nl = buffer.indexOf('\n')) >= 0) {
       const line = buffer.slice(0, nl);
       buffer = buffer.slice(nl + 1);
-      const delta = applyStreamJsonLine(state, line);
-      if (delta) push(delta);
+      for (const delta of applyStreamJsonLine(state, line)) push(delta);
     }
   });
   child.stderr.on('data', (chunk: Buffer) => {
@@ -522,8 +706,7 @@ async function* spawnClaudeStreamJson(opts: {
   child.on('close', (code) => {
     clearTimeout(timer);
     if (buffer.trim()) {
-      const delta = applyStreamJsonLine(state, buffer);
-      if (delta) push(delta);
+      for (const delta of applyStreamJsonLine(state, buffer)) push(delta);
       buffer = '';
     }
     if (timedOut) {
@@ -534,12 +717,7 @@ async function* spawnClaudeStreamJson(opts: {
       );
     } else if (!pending.some((p) => p.done)) {
       // Ensure a terminal frame even if the CLI omitted `type: result`.
-      push({
-        delta: '',
-        text: state.text,
-        done: true,
-        ...(state.sessionId ? { sessionId: state.sessionId } : {}),
-      });
+      push(snapshotDelta(state, { done: true }));
     }
     closed = true;
     wake?.();
@@ -618,6 +796,7 @@ export function createClaudeRunner(
         allowedTools,
         dangerouslySkipPermissions,
         verbose,
+        includePartialMessages: stream,
         ...(model ? { model } : {}),
       });
       const childEnv = buildClaudeChildEnv(env, provider);
@@ -656,6 +835,7 @@ export function createClaudeRunner(
         yield {
           delta: parsed.text,
           text: parsed.text,
+          thinking: '',
           done: true,
           ...(parsed.sessionId ? { sessionId: parsed.sessionId } : {}),
         };

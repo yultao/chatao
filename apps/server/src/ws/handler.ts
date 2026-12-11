@@ -330,6 +330,8 @@ function handleRoomJoin(state: ConnectionState, envelope: ProtocolMessage): void
   const history = listRoomMessages(roomId, historyLimit);
   const members = membersToActors(roomId);
 
+  const activeEvents = hub.listActiveEvents(roomId);
+
   hub.send(
     state.id,
     makeEnvelope(
@@ -338,6 +340,8 @@ function handleRoomJoin(state: ConnectionState, envelope: ProtocolMessage): void
         roomId,
         members,
         history,
+        // Always include (may be []) so clients clear stale chrome after finish-while-away.
+        activeEvents,
         autoActPolicy: room.autoActPolicy,
         autoActContinuity: room.autoActContinuity,
       },
@@ -577,6 +581,13 @@ function handleEventPublish(state: ConnectionState, envelope: ProtocolMessage): 
       ? { correlationId: envelope.correlationId }
       : {}),
   };
+
+  // Keep latest in-flight chrome so room switch / re-join can rehydrate UI.
+  if (payload.kind === 'completed' || payload.kind === 'failed') {
+    hub.clearActiveEventsForActor(roomId, state.actor.id);
+  } else {
+    hub.upsertActiveEvent(eventPayload);
+  }
 
   hub.broadcastToRoomIncludingSender(
     roomId,

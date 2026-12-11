@@ -5,7 +5,7 @@ Third-party bot that wraps the local **Claude Code CLI** (`claude`) as a Chatao 
 1. `@mention` → auto-act
 2. Spawn non-interactive `claude -p "…" --output-format json` (or `stream-json` when `CLAUDE_STREAM=1`)
 3. Resume later turns with `-r <session_id>` from prior JSON / BotSession
-4. Optional `event.publish` status deltas while streaming; one durable `message.send` for the final answer
+4. Optional `event.publish` thinking + status deltas while streaming (ephemeral Runtime Events — thinking is not stored as chat); one durable `message.send` for the final answer
 
 Uses `@chatao/sdk` only — no server changes required. For the fuller host adapter, see [`apps/taobot`](../../apps/taobot) (`CHATAO_BOT_ROLE=claude`).
 
@@ -37,7 +37,7 @@ Without the binary, the process still starts in **mock** mode (`CLAUDE_MOCK` imp
 | `CHATAO_CLAUDE_OLLAMA_BASE_URL` | no | Ollama only; default `http://127.0.0.1:11434` → child `ANTHROPIC_BASE_URL` |
 | `CLAUDE_BIN` / `CLAUDE_CODE_BIN` | no | Default `claude` |
 | `CLAUDE_WORKDIR` / `CHATAO_WORKDIR` | no | Child `cwd` (default `process.cwd()`). Prefer a **per-bot** dir such as `$HOME/Taobots/taobot_<slug>`. Work is **serialized per workdir** (one in-flight CLI). |
-| `CLAUDE_STREAM=1` | no | Prefer `--output-format stream-json` + live `event.publish` deltas; else one-shot `json` |
+| `CLAUDE_STREAM=1` | no | Prefer `--output-format stream-json --include-partial-messages` + live `event.publish` thinking/status deltas; else one-shot `json` |
 | `CLAUDE_VERBOSE` | no | Pass `--verbose` (default **on** for stream-json — Claude Code requires it with `--print --output-format stream-json`; set `0` to disable) |
 | `CLAUDE_TIMEOUT_MS` | no | Kill hung child (default `120000`) |
 | `CHATAO_BOT_AUTO_ACT` | no | `mention` (default + continuity) \| `always` |

@@ -169,9 +169,12 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     });
 
     let finalText = '';
+    let thinkingText = '';
     let sessionId = priorSession;
-    let lastPublishAt = 0;
-    let lastPublishedLen = 0;
+    let lastTextPublishAt = 0;
+    let lastTextPublishedLen = 0;
+    let lastThinkingPublishAt = 0;
+    let lastThinkingPublishedLen = 0;
 
     // Standing duty = CHATAO_BOT_DESCRIPTION only (bot/bootstrap sets it).
     const dutyText = botDescription;
@@ -194,18 +197,55 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
       ...(priorSession ? { resumeSessionId: priorSession } : {}),
     })) {
       if (chunk.sessionId) sessionId = chunk.sessionId;
+      // Assistant reply only — never fold thinking into durable chat.
       finalText = chunk.text;
+      thinkingText = chunk.thinking;
       if (chunk.done) break;
 
       if (!runner.stream) continue;
+      if (!chunk.channel || !chunk.delta) continue;
 
       const now = Date.now();
-      const grew = finalText.length - lastPublishedLen;
-      if (grew < STATUS_MIN_CHARS && now - lastPublishAt < STATUS_MIN_INTERVAL_MS) {
+
+      if (chunk.channel === 'thinking') {
+        const grew = thinkingText.length - lastThinkingPublishedLen;
+        if (
+          grew < STATUS_MIN_CHARS &&
+          now - lastThinkingPublishAt < STATUS_MIN_INTERVAL_MS
+        ) {
+          continue;
+        }
+        lastThinkingPublishAt = now;
+        lastThinkingPublishedLen = thinkingText.length;
+        bot.publishEvent({
+          roomId: message.roomId,
+          kind: 'thinking',
+          summary:
+            thinkingText.length > 160
+              ? `…${thinkingText.slice(-160)}`
+              : thinkingText || 'Thinking…',
+          taskId,
+          correlationId,
+          data: {
+            stream: true,
+            stream_channel: 'thinking',
+            stream_delta: chunk.delta,
+            thinking: thinkingText,
+            // Client stream chrome also reads data.text.
+            text: thinkingText,
+            mode: runner.mode,
+            ...(sessionId ? { runtimeSessionId: sessionId } : {}),
+          },
+        });
         continue;
       }
-      lastPublishAt = now;
-      lastPublishedLen = finalText.length;
+
+      const grew = finalText.length - lastTextPublishedLen;
+      if (grew < STATUS_MIN_CHARS && now - lastTextPublishAt < STATUS_MIN_INTERVAL_MS) {
+        continue;
+      }
+      lastTextPublishAt = now;
+      lastTextPublishedLen = finalText.length;
 
       bot.publishEvent({
         roomId: message.roomId,
@@ -215,8 +255,10 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
         correlationId,
         data: {
           stream: true,
+          stream_channel: 'text',
           stream_delta: chunk.delta,
           text: finalText,
+          ...(thinkingText ? { thinking: thinkingText } : {}),
           mode: runner.mode,
           ...(sessionId ? { runtimeSessionId: sessionId } : {}),
         },
