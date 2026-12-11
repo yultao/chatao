@@ -1,8 +1,9 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef } from 'react';
 import { Avatar, Box, Button, Stack, Typography } from '@mui/material';
 import type { EventNewPayload, RoomMessage } from '@chatao/protocol';
 import { ink } from '../theme';
 import { isActiveKind, isStreamDeltaEvent, statusLabel, streamTextFromEvent } from './botStatus';
+import { MessageMarkdown } from './MessageMarkdown';
 
 type Props = {
   roomName: string;
@@ -28,56 +29,6 @@ function formatTime(iso: string): string {
   } catch {
     return '';
   }
-}
-
-/** Render message text with @mentions highlighted using structured ranges when present. */
-function MessageBody({ message }: { message: RoomMessage }) {
-  const mentions = message.mentions ?? [];
-  if (!mentions.some((m) => m.range)) {
-    return (
-      <Typography variant="body1" sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-        {message.text}
-      </Typography>
-    );
-  }
-
-  const ranges = mentions
-    .filter((m) => m.range)
-    .map((m) => ({ ...m.range!, mention: m }))
-    .sort((a, b) => a.start - b.start);
-
-  const parts: ReactNode[] = [];
-  let cursor = 0;
-  ranges.forEach((r, i) => {
-    if (r.start > cursor) {
-      parts.push(<span key={`t-${i}`}>{message.text.slice(cursor, r.start)}</span>);
-    }
-    parts.push(
-      <Box
-        key={`m-${i}`}
-        component="span"
-        sx={{
-          color: r.mention.kind === 'bot' ? '#b45309' : 'primary.dark',
-          fontWeight: 600,
-          bgcolor: r.mention.kind === 'bot' ? 'rgba(245,158,11,0.15)' : 'rgba(15,118,110,0.12)',
-          px: 0.4,
-          borderRadius: 0.75,
-        }}
-      >
-        {message.text.slice(r.start, r.end)}
-      </Box>,
-    );
-    cursor = r.end;
-  });
-  if (cursor < message.text.length) {
-    parts.push(<span key="tail">{message.text.slice(cursor)}</span>);
-  }
-
-  return (
-    <Typography variant="body1" sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-      {parts}
-    </Typography>
-  );
 }
 
 export function MessageTimeline({
@@ -203,7 +154,7 @@ export function MessageTimeline({
                         {formatTime(m.createdAt)}
                       </Typography>
                     </Stack>
-                    <MessageBody message={m} />
+                    <MessageMarkdown text={m.text} mentions={m.mentions} />
                   </Box>
                 </Stack>
               );
