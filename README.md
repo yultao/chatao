@@ -36,7 +36,7 @@ See [`docs/protocol-v1.md`](docs/protocol-v1.md) and [`packages/protocol`](packa
 
 ## Quick start (one command)
 
-Install, build, then start **server + client + nine bots** (English openai-stream, Dev Team claude-code, Doc Analysis cursor-agent):
+Install, build, then start **server + client + twelve bots** (英 openai-stream, Dev Team claude-code, Doc Analysis cursor-agent):
 
 ```bash
 npm run bootstrap:local
@@ -90,7 +90,7 @@ On first boot the server seeds local-dev data (idempotent):
 | User | `admin` | role `admin`, password `1234` |
 | User | `guest` | role `user`, password `1234` (public rooms + own private only) |
 | Room | `room_seed_english` (`英`) | `visibility=public`, `autoActPolicy=open`, `autoActContinuity=true` |
-| Bot stub | `bot_seed_rephrase` / `han` / `eng` | 英 invites; profile via openai-stream process |
+| Bot stub | `bot_seed_proof` / `clip` / `bloom` / `rephrase` / `han` / `eng` | 英 invites; profile via openai-stream process |
 | Room | `room_seed_dev_team` (`研`) | `visibility=public`, `autoActPolicy=mention_only`, `autoActContinuity=true` |
 | Bot stub | `bot_seed_designer` / `developer` / `tester` | 研 invites; profile via claude-code process |
 | Room | `room_seed_doc_analysis` (`文`) | `visibility=public`, `autoActPolicy=mention_only`, `autoActContinuity=true` |
@@ -109,7 +109,7 @@ rm -f apps/server/data/chatao.sqlite
 # or: CHATAO_DB=/tmp/chatao-fresh.sqlite npm run dev:server
 ```
 
-Boot retires prior seed room/bot ids **and** leftover non-seed users listed in `RETIRED_LEGACY_USERNAMES` (currently `yultao`) plus rooms/bots they own — so re-bootstrap without a manual sqlite wipe still cleans those leftovers. Admin + guest + 英 / 研 / 文 rooms + nine bot token stubs stay. A clean wipe remains the nuclear reset path.
+Boot retires prior seed room/bot ids **and** leftover non-seed users listed in `RETIRED_LEGACY_USERNAMES` (currently `yultao`) plus rooms/bots they own — so re-bootstrap without a manual sqlite wipe still cleans those leftovers. Admin + guest + 英 / 研 / 文 rooms + twelve bot token stubs stay. A clean wipe remains the nuclear reset path.
 
 #### Terminal 2 — client
 
@@ -126,6 +126,51 @@ Tokens are fixed for local clone→run (no UI bot create required). Seed invites
 #### 英 (`room_seed_english`) — openai-stream
 
 Shared reply shape in each duty: `修改/翻译后的内容` then a blank line then `说明原因。`
+
+**Grammar** (`bot_seed_proof`) — grammar polish, same language:
+
+```bash
+eval "$(npx tsx scripts/emit-english-bot-env.ts)"
+CHATAO_BOT_TOKEN=chtb_local_dev_proof_do_not_use_in_prod \
+CHATAO_BOT_NAME="$PROOF_NAME" \
+CHATAO_BOT_ROLE="$PROOF_ROLE" \
+CHATAO_BOT_DESCRIPTION="$PROOF_DESC" \
+CHATAO_BOT_CAPABILITIES="$PROOF_CAPS" \
+CHATAO_ROOM_ID=room_seed_english \
+CHATAO_URL=http://127.0.0.1:8787 \
+CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
+npm start -w @chatao/openai-stream-bot-example
+```
+
+**Concise** (`bot_seed_clip`) — condense / shorten, same language:
+
+```bash
+eval "$(npx tsx scripts/emit-english-bot-env.ts)"
+CHATAO_BOT_TOKEN=chtb_local_dev_clip_do_not_use_in_prod \
+CHATAO_BOT_NAME="$CLIP_NAME" \
+CHATAO_BOT_ROLE="$CLIP_ROLE" \
+CHATAO_BOT_DESCRIPTION="$CLIP_DESC" \
+CHATAO_BOT_CAPABILITIES="$CLIP_CAPS" \
+CHATAO_ROOM_ID=room_seed_english \
+CHATAO_URL=http://127.0.0.1:8787 \
+CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
+npm start -w @chatao/openai-stream-bot-example
+```
+
+**Enrich** (`bot_seed_bloom`) — enrich / expand, same language:
+
+```bash
+eval "$(npx tsx scripts/emit-english-bot-env.ts)"
+CHATAO_BOT_TOKEN=chtb_local_dev_bloom_do_not_use_in_prod \
+CHATAO_BOT_NAME="$BLOOM_NAME" \
+CHATAO_BOT_ROLE="$BLOOM_ROLE" \
+CHATAO_BOT_DESCRIPTION="$BLOOM_DESC" \
+CHATAO_BOT_CAPABILITIES="$BLOOM_CAPS" \
+CHATAO_ROOM_ID=room_seed_english \
+CHATAO_URL=http://127.0.0.1:8787 \
+CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
+npm start -w @chatao/openai-stream-bot-example
+```
 
 **Rephrase** (`bot_seed_rephrase`) — rewrite wording, same language:
 

@@ -41,7 +41,7 @@ export const SEED_USERS = {
 
 /** Stable public rooms — everyone can join; private rooms are typed for ACL. */
 export const SEED_PUBLIC_ROOMS = {
-  /** OpenAI language helpers (Rephrase / Han / Eng). */
+  /** OpenAI language helpers (Grammar / Concise / Enrich / Rephrase / Han / Eng). */
   english: {
     id: 'room_seed_english',
     name: '英',
@@ -137,9 +137,6 @@ export const RETIRED_SEED_BOT_IDS = [
   'bot_seed_starch',
   'bot_seed_soft',
   'bot_seed_prism',
-  'bot_seed_proof',
-  'bot_seed_clip',
-  'bot_seed_bloom',
 ] as const;
 
 /**
@@ -148,6 +145,24 @@ export const RETIRED_SEED_BOT_IDS = [
  */
 export const SEED_BOTS = {
   // —— 英 (`room_seed_english`) — openai-stream ——
+  proof: {
+    id: 'bot_seed_proof',
+    tokenId: 'tok_seed_proof',
+    token: 'chtb_local_dev_proof_do_not_use_in_prod',
+    rooms: ['english'] as const,
+  },
+  clip: {
+    id: 'bot_seed_clip',
+    tokenId: 'tok_seed_clip',
+    token: 'chtb_local_dev_clip_do_not_use_in_prod',
+    rooms: ['english'] as const,
+  },
+  bloom: {
+    id: 'bot_seed_bloom',
+    tokenId: 'tok_seed_bloom',
+    token: 'chtb_local_dev_bloom_do_not_use_in_prod',
+    rooms: ['english'] as const,
+  },
   rephrase: {
     id: 'bot_seed_rephrase',
     tokenId: 'tok_seed_rephrase',

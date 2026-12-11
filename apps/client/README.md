@@ -4,7 +4,7 @@ React + Vite + MUI chat UI for Chatao.
 
 Three-pane messenger: **rooms** · **timeline** · **members**, with structured `@mention` autocomplete and light bot status chrome from the runtime event stream (`thinking` / `running` / `completed`).
 
-Also: **My bots** (create / list / one-time token / rotate+revoke) and **Invite bot** into a room (durable membership). Local seed provides `admin` (`1234`), rooms `英` (`room_seed_english`, open auto-act), `研` (`room_seed_dev_team`, mention_only + continuity), and `文` (`room_seed_doc_analysis`, mention_only + continuity), and nine bot token stubs (profile via bot process register) — see root README. Live WS: `npm run dev:taobot` with `CHATAO_BOT_TOKEN` (auto-joins invited rooms; `CHATAO_ROOM_ID` optional).
+Also: **My bots** (create / list / one-time token / rotate+revoke) and **Invite bot** into a room (durable membership). Local seed provides `admin` (`1234`), rooms `英` (`room_seed_english`, open auto-act), `研` (`room_seed_dev_team`, mention_only + continuity), and `文` (`room_seed_doc_analysis`, mention_only + continuity), and twelve bot token stubs (profile via bot process register) — see root README. Live WS: `npm run dev:taobot` with `CHATAO_BOT_TOKEN` (auto-joins invited rooms; `CHATAO_ROOM_ID` optional).
 
 ## Run locally
 

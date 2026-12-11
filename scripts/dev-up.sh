@@ -97,6 +97,9 @@ esac
 load_english_bot_duties() {
   # shellcheck disable=SC1090
   eval "$(npx --no-install tsx "$ROOT/scripts/emit-english-bot-env.ts")"
+  : "${PROOF_NAME:?}" "${PROOF_ROLE:?}" "${PROOF_DESC:?}" "${PROOF_CAPS:?}"
+  : "${CLIP_NAME:?}" "${CLIP_ROLE:?}" "${CLIP_DESC:?}" "${CLIP_CAPS:?}"
+  : "${BLOOM_NAME:?}" "${BLOOM_ROLE:?}" "${BLOOM_DESC:?}" "${BLOOM_CAPS:?}"
   : "${REPHRASE_NAME:?}" "${REPHRASE_ROLE:?}" "${REPHRASE_DESC:?}" "${REPHRASE_CAPS:?}"
   : "${HAN_NAME:?}" "${HAN_ROLE:?}" "${HAN_DESC:?}" "${HAN_CAPS:?}"
   : "${ENG_NAME:?}" "${ENG_ROLE:?}" "${ENG_DESC:?}" "${ENG_CAPS:?}"
@@ -327,6 +330,24 @@ start_cursor() {
 }
 
 if (( start_english_bots )); then
+  start_openai bot_seed_proof \
+    chtb_local_dev_proof_do_not_use_in_prod \
+    "$PROOF_NAME" "$PROOF_ROLE" \
+    "$PROOF_DESC" "$PROOF_CAPS" \
+    "$ROOM_ENGLISH"
+
+  start_openai bot_seed_clip \
+    chtb_local_dev_clip_do_not_use_in_prod \
+    "$CLIP_NAME" "$CLIP_ROLE" \
+    "$CLIP_DESC" "$CLIP_CAPS" \
+    "$ROOM_ENGLISH"
+
+  start_openai bot_seed_bloom \
+    chtb_local_dev_bloom_do_not_use_in_prod \
+    "$BLOOM_NAME" "$BLOOM_ROLE" \
+    "$BLOOM_DESC" "$BLOOM_CAPS" \
+    "$ROOM_ENGLISH"
+
   start_openai bot_seed_rephrase \
     chtb_local_dev_rephrase_do_not_use_in_prod \
     "$REPHRASE_NAME" "$REPHRASE_ROLE" \
@@ -390,7 +411,7 @@ ready_rooms=""
 ready_bots=""
 if (( start_english_bots )); then
   ready_rooms+="英 ($ROOM_ENGLISH) — autoActPolicy=open, autoActContinuity=true"$'\n'"  "
-  ready_bots+="Rephrase / Han / Eng — openai-stream"$'\n'"  "
+  ready_bots+="Grammar / Concise / Enrich / Rephrase / Han / Eng — openai-stream"$'\n'"  "
 fi
 if (( start_dev_team_bots )); then
   ready_rooms+="研 ($ROOM_DEV_TEAM) — autoActPolicy=mention_only, autoActContinuity=true"$'\n'"  "

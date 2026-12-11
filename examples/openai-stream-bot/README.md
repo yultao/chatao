@@ -12,7 +12,7 @@ Uses `@chatao/sdk` only — no server changes required.
 
 Defaults target **local Ollama** (`http://127.0.0.1:11434/v1`, model `qwen3`). Set `OPENAI_MOCK=1` for an offline mock stream.
 
-Local seed bots: `Rephrase` / `Han` / `Eng` in `room_seed_english` (英), and `Designer` / `Developer` / `Tester` in `room_seed_dev_team` (see root README + `scripts/dev-up.sh`).
+Local seed bots: `Grammar` / `Concise` / `Enrich` / `Rephrase` / `Han` / `Eng` in `room_seed_english` (英), and `Designer` / `Developer` / `Tester` in `room_seed_dev_team` (see root README + `scripts/dev-up.sh`).
 
 ## Env
 

@@ -1,8 +1,9 @@
 /**
  * Single source for 英-room bot bootstrap config (duties + env emission).
  *
- * Edit Rephrase / Han / Eng profile fields here. `scripts/dev-up.sh` evals this
- * file and exports process env for openai-stream `bot.register` + system prompt:
+ * Edit Grammar / Concise / Enrich / Rephrase / Han / Eng profile fields here.
+ * `scripts/dev-up.sh` evals this file and exports process env for
+ * openai-stream `bot.register` + system prompt:
  *   CHATAO_BOT_NAME / CHATAO_BOT_ROLE / CHATAO_BOT_DESCRIPTION /
  *   CHATAO_BOT_CAPABILITIES
  *
@@ -10,7 +11,7 @@
  * invites only (`apps/server/src/seed/defaults.ts`). The openai-stream example
  * stays env-only (no import of this file).
  *
- * All three bots share the same reply shape:
+ * All six bots share the same reply shape:
  *   修改/翻译后的内容
  *   <blank line>
  *   说明原因。
@@ -33,6 +34,48 @@ const REPLY_FORMAT = [
 ].join(' ');
 
 const ENGLISH_BOTS = {
+  proof: {
+    name: 'Grammar',
+    role: 'corrector',
+    capabilities: CAPABILITIES,
+    description: [
+      REPLY_FORMAT,
+      'Job (imperative): grammar-polish / correct the latest human (non-bot) room message.',
+      'Fix grammar, spelling, punctuation, articles, verb tense/agreement, word choice, and awkward phrasing while keeping the same language.',
+      'Preserve the author’s meaning, facts, names, numbers, and intended tone unless a wording change is required for correctness.',
+      'Do not paraphrase for style, do not shorten, do not expand, do not switch languages.',
+      'Do not ask for role clarification, confirmation, or what your job is — always correct (or keep and explain why no change).',
+      'Runtime skips peer bot messages unless you are @mentioned or continuity addresses you.',
+    ].join(' '),
+  },
+  clip: {
+    name: 'Concise',
+    role: 'condense',
+    capabilities: CAPABILITIES,
+    description: [
+      REPLY_FORMAT,
+      'Job (imperative): condense / shorten the latest human (non-bot) room message while keeping the same language.',
+      'Keep the same core meaning, claims, names, numbers, and actionable asks.',
+      'Cut filler, repetition, hedging, and redundant clauses; prefer clear short sentences.',
+      'Do not correct unless needed for the shortened text to remain grammatical; do not add new ideas or examples; do not switch languages.',
+      'Do not ask for role clarification, confirmation, or what your job is — always condense (or keep and explain why no change).',
+      'Runtime skips peer bot messages unless you are @mentioned or continuity addresses you.',
+    ].join(' '),
+  },
+  bloom: {
+    name: 'Enrich',
+    role: 'enrich',
+    capabilities: CAPABILITIES,
+    description: [
+      REPLY_FORMAT,
+      'Job (imperative): enrich / expand the latest human (non-bot) room message while keeping the same language.',
+      'Return a richer version with clearer structure, helpful detail, transitions, and concrete phrasing while keeping the author’s intent, facts, names, and numbers.',
+      'You may add brief clarifying context or examples that stay faithful to the original; do not invent conflicting claims; do not switch languages.',
+      'Do not merely correct typos, do not shorten.',
+      'Do not ask for role clarification, confirmation, or what your job is — always enrich (or keep and explain why no change).',
+      'Runtime skips peer bot messages unless you are @mentioned or continuity addresses you.',
+    ].join(' '),
+  },
   rephrase: {
     name: 'Rephrase',
     role: 'rephrase',
@@ -52,7 +95,7 @@ const ENGLISH_BOTS = {
     capabilities: CAPABILITIES,
     description: [
       REPLY_FORMAT,
-      'Role: Chinese translator — translate user or peer text into Chinese.',
+      'Role: Chinese translator (→中文) — translate user or peer text into Chinese.',
       'Job (imperative): take the latest human (non-bot) room message (or peer text when @mentioned / continuity addresses you) and translate it into Chinese immediately.',
       'The first block must be Chinese: natural Chinese that keeps meaning, facts, names, numbers, and actionable asks.',
       'If the source is already Chinese: still output that Chinese content (keep meaning; prefer no rewrite — light polish only when clarity requires it), then a blank line, then a reason that no translation was needed (or what tiny polish you made).',
@@ -67,6 +110,7 @@ const ENGLISH_BOTS = {
     capabilities: CAPABILITIES,
     description: [
       REPLY_FORMAT,
+      'Role: English translator (→英文) — translate user or peer text into English.',
       'Job (imperative): translate the latest human (non-bot) room message into English.',
       'Produce clear English that preserves meaning, facts, names, numbers, and actionable asks.',
       'If the source is already English and needs no translation change, keep it and explain why in the reason line.',
@@ -83,7 +127,7 @@ function bashSingleQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
-const keys: EnglishBotKey[] = ['rephrase', 'han', 'eng'];
+const keys: EnglishBotKey[] = ['proof', 'clip', 'bloom', 'rephrase', 'han', 'eng'];
 
 for (const key of keys) {
   const prefix = key.toUpperCase();

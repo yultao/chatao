@@ -104,14 +104,28 @@ export function RoomList({
           borderRadius: 1.5,
           color: ink.sidebarBright,
           gap: 1,
+          // Always reserve the accent rail so selected/unselected names share one column.
+          borderLeft: '3px solid transparent',
           '&.Mui-selected': {
             bgcolor: ink.sidebarMuted,
-            borderLeft: `3px solid ${ink.accent}`,
+            borderLeftColor: ink.accent,
           },
           '&:hover': { bgcolor: 'rgba(45,212,191,0.08)' },
         }}
       >
-        <RoomVisibilityIcon room={room} viewerId={viewerId} viewerRole={viewerRole} />
+        <Box
+          component="span"
+          sx={{
+            width: 16,
+            minWidth: 16,
+            flexShrink: 0,
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <RoomVisibilityIcon room={room} viewerId={viewerId} viewerRole={viewerRole} />
+        </Box>
         <ListItemText
           primary={room.name}
           secondary={
