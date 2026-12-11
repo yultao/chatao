@@ -2,7 +2,7 @@ import {
   MessageTypes,
   PROTOCOL_VERSION,
   ProtocolLimits,
-  mentionsFromMessage,
+  enrichMentionsForSend,
   type BotConnectedPayload,
   type BotRegisteredPayload,
   type Envelope,
@@ -315,7 +315,8 @@ export class ChataoBot {
       throw new Error('Not connected');
     }
     const clientMessageId = input.clientMessageId ?? randomUUID();
-    const mentions = mentionsFromMessage({
+    // Post-process model/UI text into structured mentions[] before send.
+    const mentions = enrichMentionsForSend({
       text: input.text,
       mentions: input.mentions,
       members: this.roomContext.getMembers(input.roomId),
@@ -348,7 +349,8 @@ export class ChataoBot {
       return Promise.reject(new Error('Not connected'));
     }
     const clientMessageId = input.clientMessageId ?? randomUUID();
-    const mentions = mentionsFromMessage({
+    // Post-process model/UI text into structured mentions[] before send.
+    const mentions = enrichMentionsForSend({
       text: input.text,
       mentions: input.mentions,
       members: this.roomContext.getMembers(input.roomId),

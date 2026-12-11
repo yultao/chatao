@@ -34,6 +34,7 @@ export {
   parseRosterMentions,
   mergeMentions,
   mentionsFromMessage,
+  enrichMentionsForSend,
   type MentionKind,
   type MentionRosterMember,
   type MessageMention,

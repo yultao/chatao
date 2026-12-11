@@ -9,6 +9,7 @@ import {
   parseAnnotatedMentions,
   parseRosterMentions,
   mentionsFromMessage,
+  enrichMentionsForSend,
 } from './mentions.js';
 import { shouldAutoAct } from './routing.js';
 import type { ActorRef } from './actors.js';
@@ -34,7 +35,7 @@ const human: ActorRef = {
   displayName: 'G',
 };
 
-/** 研 roster used for bare-@Name enrich (server persist / SDK send). */
+/** 研 roster used for send-side bare-@Name enrich (SDK / UI). */
 const devTeamRoster: ActorRef[] = [designer, developer, tester, human];
 
 describe('parseAnnotatedMentions', () => {
@@ -75,7 +76,7 @@ describe('parseAnnotatedMentions', () => {
   });
 });
 
-describe('parseRosterMentions + mentionsFromMessage roster enrich', () => {
+describe('parseRosterMentions + enrichMentionsForSend (send-side only)', () => {
   it('resolves bare @Developer against room roster', () => {
     const text = '@Developer please implement the design';
     const parsed = parseRosterMentions(text, devTeamRoster);
@@ -85,13 +86,13 @@ describe('parseRosterMentions + mentionsFromMessage roster enrich', () => {
     assert.deepEqual(mentionedBotIds(parsed), ['bot_seed_developer']);
   });
 
-  it('mentionsFromMessage merges bare @Name when members provided', () => {
+  it('enrichMentionsForSend merges bare @Name when members provided', () => {
     const text = 'Design ready — @Developer implement this.';
-    const merged = mentionsFromMessage({ text, members: devTeamRoster });
+    const merged = enrichMentionsForSend({ text, members: devTeamRoster });
     assert.deepEqual(mentionedBotIds(merged), ['bot_seed_developer']);
   });
 
-  it('bare @Name without members stays empty (no false cascade)', () => {
+  it('mentionsFromMessage does not roster-guess bare @Name (wake path)', () => {
     assert.deepEqual(
       mentionedBotIds(mentionsFromMessage({ text: '@Developer please implement' })),
       [],
@@ -101,7 +102,7 @@ describe('parseRosterMentions + mentionsFromMessage roster enrich', () => {
   it('prefers longest display name (EchoBot over Echo)', () => {
     const echo: ActorRef = { id: 'bot_echo', kind: 'bot', displayName: 'Echo' };
     const echoBot: ActorRef = { id: 'bot_echobot', kind: 'bot', displayName: 'EchoBot' };
-    const merged = mentionsFromMessage({
+    const merged = enrichMentionsForSend({
       text: 'Hey @EchoBot run checks',
       members: [echo, echoBot],
     });
@@ -116,7 +117,7 @@ describe('parseRosterMentions + mentionsFromMessage roster enrich', () => {
   });
 });
 
-describe('shouldAutoAct peer cascade + annotated mentions', () => {
+describe('shouldAutoAct peer cascade + structured mentions', () => {
   it('open room: peer bot without mention does not cascade', () => {
     const decision = shouldAutoAct({
       botId: developer.id,
@@ -135,7 +136,7 @@ describe('shouldAutoAct peer cascade + annotated mentions', () => {
       botId: developer.id,
       sender: designer,
       text,
-      // No structured mentions[] — only annotated text (LLM handoff).
+      // No structured mentions[] — only annotated text (optional redundant signal).
       botAutoAct: 'mention',
       roomPolicy: 'open',
     });
@@ -232,41 +233,43 @@ describe('shouldAutoAct peer cascade + annotated mentions', () => {
     assert.deepEqual(decision, { act: true, via: 'continuation' });
   });
 
-  it('mention_only: bare peer @Developer with roster wakes Developer (Designer→Developer)', () => {
-    // Regression: LLM quiet-duty handoffs often emit bare @Name (no annotation,
-    // empty mentions[]). After peer continuity was removed, that was intermittent
-    // wake failure — roster enrich must make it reliable.
+  it('mention_only: bare peer @Developer without mentions[] does not wake', () => {
+    // Standard path: bare text alone is not a wake signal. Senders must
+    // enrichMentionsForSend → mentions[] before message.send.
     const text = '@Developer design is ready — please implement.';
     const decision = shouldAutoAct({
       botId: developer.id,
       sender: designer,
       text,
-      // No structured mentions[] — bare text + room roster only.
-      members: devTeamRoster,
-      botAutoAct: 'mention',
-      roomPolicy: 'mention_only',
-    });
-    assert.deepEqual(decision, { act: true, via: 'mention' });
-  });
-
-  it('bare peer @ without roster does not wake (anti-cascade)', () => {
-    const decision = shouldAutoAct({
-      botId: developer.id,
-      sender: designer,
-      text: '@Developer design is ready — please implement.',
       botAutoAct: 'mention',
       roomPolicy: 'mention_only',
     });
     assert.deepEqual(decision, { act: false, reason: 'not_mentioned' });
   });
 
-  it('bare A @ B with roster still does not wake prior speaker C', () => {
+  it('send-shaped: enrichMentionsForSend → shouldAutoAct via structured mentions[]', () => {
+    const text = '@Developer implement this design doc.';
+    const mentions = enrichMentionsForSend({ text, members: devTeamRoster });
+    assert.deepEqual(mentionedBotIds(mentions), ['bot_seed_developer']);
+    const decision = shouldAutoAct({
+      botId: developer.id,
+      sender: designer,
+      text,
+      mentions,
+      botAutoAct: 'mention',
+      roomPolicy: 'mention_only',
+    });
+    assert.deepEqual(decision, { act: true, via: 'mention' });
+  });
+
+  it('structured A @ B still does not wake prior speaker C', () => {
     const text = '@Tester implementation ready — please verify.';
+    const mentions = enrichMentionsForSend({ text, members: devTeamRoster });
     const designerDecision = shouldAutoAct({
       botId: designer.id,
       sender: developer,
       text,
-      members: devTeamRoster,
+      mentions,
       botAutoAct: 'mention',
       roomPolicy: 'mention_only',
       autoActContinuity: true,
@@ -276,7 +279,7 @@ describe('shouldAutoAct peer cascade + annotated mentions', () => {
       botId: tester.id,
       sender: developer,
       text,
-      members: devTeamRoster,
+      mentions,
       botAutoAct: 'mention',
       roomPolicy: 'mention_only',
       autoActContinuity: true,
@@ -284,21 +287,5 @@ describe('shouldAutoAct peer cascade + annotated mentions', () => {
     });
     assert.deepEqual(designerDecision, { act: false, reason: 'not_mentioned' });
     assert.deepEqual(testerDecision, { act: true, via: 'mention' });
-  });
-
-  it('server-shaped enrich: bare text → mentionsFromMessage(members) → shouldAutoAct', () => {
-    // End-to-end shape of WS/HTTP persist: enrich once, then fan-out mentions[].
-    const text = '@Developer implement this design doc.';
-    const enriched = mentionsFromMessage({ text, members: devTeamRoster });
-    assert.deepEqual(mentionedBotIds(enriched), ['bot_seed_developer']);
-    const decision = shouldAutoAct({
-      botId: developer.id,
-      sender: designer,
-      text,
-      mentions: enriched,
-      botAutoAct: 'mention',
-      roomPolicy: 'mention_only',
-    });
-    assert.deepEqual(decision, { act: true, via: 'mention' });
   });
 });

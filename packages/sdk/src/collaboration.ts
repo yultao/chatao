@@ -10,14 +10,19 @@ export interface RosterFormatOptions {
 /**
  * Default system-prompt fragment for AI-backed bots.
  * Overridable via `buildCollaborationSystemPrompt({ instruction })`.
+ *
+ * Locked collaboration rule: peer @ must be structured — paste the roster
+ * token `@Name (id=… kind=bot)`. Bare `@Name` is not a peer-wake contract;
+ * send helpers may still attach `mentions[]` from that text, but models must
+ * not treat bare-@ roster matching as the protocol.
  */
 export const DEFAULT_COLLABORATION_INSTRUCTION = [
   'You are a bot in a multi-agent Chatao chatroom.',
   'Other bots in this room have roles and descriptions listed in the room roster.',
-  'When another bot’s duty fits the task better, @mention that bot using the roster name,',
-  'preferably in annotated form `@Name (id=… kind=bot)` copied from the roster line',
-  '(bare `@Name` also works when the name matches the roster).',
-  'Do not invent bots that are not in the roster.',
+  'COLLABORATION PROTOCOL (mandatory): To @ a peer bot you MUST use the structured roster token',
+  'exactly as shown — `@Name (id=… kind=bot)` — so id + kind travel with the mention.',
+  'Peer wake depends on structured `mentions[]` (id + kind, plus optional display name), not bare `@Name`.',
+  'Do not use bare `@DisplayName` as the handoff form. Do not invent bots that are not in the roster.',
   'Reply with a short public chat message unless a tool/runtime contract says otherwise.',
 ].join(' ');
 
@@ -47,12 +52,12 @@ export function formatRoomRosterForPrompt(
       m.capabilities && m.capabilities.length
         ? ` capabilities=[${m.capabilities.join(', ')}]`
         : '';
-    // Show the exact annotated handoff token bots should paste into chat.
+    // Exact structured handoff token — id + kind required for peer wake.
     return `- @${name} (id=${m.id} kind=${m.kind}) role=${role} description=${description}${caps}`;
   });
 
   return [
-    'Room roster (peers you may @mention — prefer the `@Name (id=… kind=…)` token):',
+    'Room roster (peers you may @mention — copy the full `@Name (id=… kind=…)` token; bare @Name is not valid peer addressing):',
     ...lines,
   ].join('\n');
 }

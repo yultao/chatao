@@ -116,7 +116,6 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     sender: message.sender,
     text: message.text,
     ...(message.mentions ? { mentions: message.mentions } : {}),
-    members: bot.getRoomMembers(message.roomId),
     ...(collaborationDepth !== undefined ? { collaborationDepth } : {}),
     botAutoAct,
     roomPolicy: payload.roomAutoActPolicy ?? roomSettings?.autoActPolicy ?? 'default',

@@ -57,6 +57,7 @@ export {
   parseRosterMentions,
   mergeMentions,
   mentionsFromMessage,
+  enrichMentionsForSend,
   type AutoActMode,
   type AutoActContext,
   type RoomAutoActPolicy,

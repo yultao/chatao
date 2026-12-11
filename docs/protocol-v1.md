@@ -219,7 +219,8 @@ Mentions are **structured**, not string-only:
 ```
 
 - `id` is authoritative for routing and auto-act.
-- `displayName` / `@Name` in `text` are for humans; parsers MUST NOT be the sole routing source.
+- `displayName` / `@Name` in `text` are for humans; bare `@Name` MUST NOT be the wake/routing source (senders populate `mentions[]` before send).
+- Optional annotated text `@Name (id=… kind=bot)` is a redundant structured signal, not a substitute for omitting `mentions[]` on purpose.
 - `kind`: `bot` | `user` | `room`.
 - Schema: `packages/protocol/schemas/mention.schema.json`.
 
@@ -257,7 +258,7 @@ When `autoActContinuity` is true and the effective bot mode is `mention`, a **hu
 1. `replyToMessageId` points at that bot’s durable message → `autoActContext.replyToBotId`, or
 2. That bot is the **active interlocutor** for `(roomId, humanUserId)` → `autoActContext.activeBotId`
 
-**Peer bots never use continuity.** A bot message wakes another bot only via structured `@`: explicit `mentions[]`, id/kind-annotated text (`@Name (id=… kind=bot)`), or bare `@DisplayName` resolved against the room roster at persist/send. Reply-to / active-interlocutor must not re-wake a prior assigner when peer A `@`s peer B (e.g. Developer `@Tester` while replying to Designer — only Tester wakes).
+**Peer bots never use continuity.** A bot message wakes another bot only via structured `@`: explicit `mentions[]` (id + kind, optional display name) and optionally redundant id/kind-annotated text (`@Name (id=… kind=bot)`). Bare `@DisplayName` is **not** a wake signal — UI / SDK / taobot send helpers must populate `mentions[]` before `message.send` (server does not roster-guess). Reply-to / active-interlocutor must not re-wake a prior assigner when peer A `@`s peer B (e.g. Developer `@Tester` while replying to Designer — only Tester wakes).
 
 **Active interlocutor store** (server table `room_active_interlocutors`): one bot per `(room, human)`.
 

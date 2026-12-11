@@ -493,7 +493,6 @@ export function buildApiRouter(): Router {
       const resolvedMentions = mentionsFromMessage({
         text,
         mentions: Array.isArray(mentions) ? mentions : undefined,
-        members: membersToActors(roomId),
       });
       const message = insertMessage({
         roomId,

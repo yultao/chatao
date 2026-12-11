@@ -2,7 +2,8 @@ import {
   MessageTypes,
   PROTOCOL_VERSION,
   ProtocolLimits,
-  mentionsFromMessage,
+  enrichMentionsForSend,
+  type ActorRef,
   type BotConnectedPayload,
   type BotRegisteredPayload,
   type Envelope,
@@ -52,6 +53,8 @@ export class TaobotClient {
   private bootstrapComplete = false;
   /** Rooms we intend to stay joined to (re-joined after reconnect). */
   private readonly desiredRooms = new Set<string>();
+  /** Local room roster for send-side mentions[] enrich (from room.joined). */
+  private readonly roomMembers = new Map<string, ActorRef[]>();
   private readonly handlers: {
     [K in keyof TaobotClientEvents]?: Array<TaobotClientEvents[K]>;
   } = {};
@@ -178,9 +181,11 @@ export class TaobotClient {
     if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
       throw new Error('Not connected');
     }
-    const mentions = mentionsFromMessage({
+    // Populate structured mentions[] before send (wake does not roster-guess).
+    const mentions = enrichMentionsForSend({
       text: input.text,
       mentions: input.mentions,
+      members: this.roomMembers.get(input.roomId),
     });
     const payload: MessageSendPayload = {
       roomId: input.roomId,
@@ -302,6 +307,9 @@ export class TaobotClient {
 
       case MessageTypes.RoomJoined: {
         const payload = envelope.payload as RoomJoinedPayload;
+        if (payload.members?.length) {
+          this.roomMembers.set(payload.roomId, [...payload.members]);
+        }
         this.log(
           `room.joined roomId=${payload.roomId} members=${payload.members?.length ?? 0} history=${payload.history?.length ?? 0}`,
         );

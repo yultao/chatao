@@ -2,9 +2,13 @@
  * Structured mention — NEVER rely on string-only `@name` parsing for routing or auto-act.
  * Display text may still include `@Name` for humans; machines use this array.
  *
- * Exceptions that *are* structured data in text form:
- * 1. LLM annotated handoffs: `@Developer (id=bot_seed_developer kind=bot)`
- * 2. Bare `@DisplayName` when a room roster is supplied (longest-name match)
+ * Wake / persist recover only:
+ * 1. Explicit `mentions[]` on the wire (authoritative)
+ * 2. Optional redundant LLM annotations in text: `@Developer (id=… kind=bot)`
+ *
+ * Bare `@DisplayName` is NOT a wake signal. Senders (UI Composer, SDK/taobot
+ * send helpers) resolve bare names against the local roster into `mentions[]`
+ * *before* `message.send` via `enrichMentionsForSend` / `parseRosterMentions`.
  */
 export type MentionKind = 'bot' | 'user' | 'room';
 
@@ -52,8 +56,8 @@ export function mentionedBotIds(mentions: readonly MessageMention[] | undefined)
 
 /**
  * Parse id/kind-annotated @mentions from message text.
- * Bare `@Name` (no annotation) is intentionally ignored here — use
- * `parseRosterMentions` / `mentionsFromMessage({ members })` for that.
+ * Bare `@Name` (no annotation) is intentionally ignored here — senders must
+ * put those into structured `mentions[]` via `enrichMentionsForSend`.
  */
 export function parseAnnotatedMentions(text: string | undefined | null): MessageMention[] {
   if (!text) return [];
@@ -85,7 +89,7 @@ function asMentionKind(kind: string): MentionKind | undefined {
 function mentionBoundaryAfter(text: string, after: number): boolean {
   if (after >= text.length) return true;
   // Include ASCII + fullwidth open-paren so annotated `@Name（id=…）` still
-  // matches the bare-name span for roster enrich (mergeMentions dedupes).
+  // matches the bare-name span (mergeMentions dedupes with annotated parse).
   return /[\s,.!?;:)\]（(]/.test(text[after] ?? '');
 }
 
@@ -96,8 +100,8 @@ function mentionBoundaryBefore(text: string, idx: number): boolean {
 
 /**
  * Resolve bare `@DisplayName` against a room roster (longest name first).
- * Annotated forms are handled by `parseAnnotatedMentions`; this covers the
- * common LLM handoff that writes only `@Developer` after quiet-duty prompts.
+ * **Send-side only** — turn model `@Name` into structured `mentions[]` before
+ * `message.send`. Do not use this as the peer-wake / server persist primary.
  */
 export function parseRosterMentions(
   text: string | undefined | null,
@@ -182,19 +186,32 @@ export function mergeMentions(
 }
 
 /**
- * Structured mentions + id/kind annotations in `text` + optional roster
- * bare-@Name matches. Use before persist / send / shouldAutoAct so peer
- * handoffs wake bots whether the model wrote annotated or bare `@Name`.
+ * Wake/persist mention recovery: explicit `mentions[]` + optional id/kind
+ * annotations in `text`. Does **not** guess bare `@Name` from a roster.
  */
 export function mentionsFromMessage(opts: {
   text?: string | null;
   mentions?: readonly MessageMention[] | undefined;
-  /** Room roster — enables bare `@DisplayName` → structured mention. */
+}): MessageMention[] {
+  return mergeMentions(opts.mentions, parseAnnotatedMentions(opts.text));
+}
+
+/**
+ * Sender-side enrich for `message.send`: structured mentions + annotated text
+ * + bare `@DisplayName` resolved against the local room roster.
+ * Call from UI / SDK / taobot **before** sending — peer wake then relies on
+ * the resulting `mentions[]` (and optional annotations), not server roster guess.
+ */
+export function enrichMentionsForSend(opts: {
+  text?: string | null;
+  mentions?: readonly MessageMention[] | undefined;
   members?: readonly MentionRosterMember[] | undefined;
 }): MessageMention[] {
   return mergeMentions(
-    opts.mentions,
-    parseAnnotatedMentions(opts.text),
+    mentionsFromMessage({
+      ...(opts.text !== undefined ? { text: opts.text } : {}),
+      ...(opts.mentions !== undefined ? { mentions: opts.mentions } : {}),
+    }),
     parseRosterMentions(opts.text, opts.members),
   );
 }
