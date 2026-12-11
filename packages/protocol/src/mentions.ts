@@ -23,10 +23,11 @@ export interface MessageMention {
 
 /**
  * `@Name (id=… kind=bot|user|room)` — optional space before `(`.
+ * Also accepts fullwidth `（…）` (common LLM output).
  * Name is display-only; id + kind are authoritative.
  */
 const ANNOTATED_MENTION_RE =
-  /@([^\s(@]+)\s*\(\s*id=([^\s)]+)\s+kind=(bot|user|room)\s*\)/gi;
+  /@([^\s(@（]+)\s*[(（]\s*id=([^\s)）]+)\s+kind=(bot|user|room)\s*[)）]/gi;
 
 /**
  * Extract bot ids that should auto-act for a message.

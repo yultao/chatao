@@ -12,10 +12,33 @@ const MENTION_START = '\uE000';
 const MENTION_END = '\uE001';
 const MENTION_RE = /\uE000(\d+)\uE001/g;
 
+/**
+ * Trailing id/kind annotations bots embed for routing, ASCII or fullwidth parens:
+ * `@Developer (id=bot_seed_developer kind=bot)` / `@Developer（id=… kind=bot）`.
+ * Strip for display only — structured `mentions[]` stays authoritative for wake.
+ */
+const MENTION_ANNOTATION_RE =
+  /\s*[(（]\s*id=[^\s)）]+\s+kind=(?:bot|user|room)\s*[)）]/gi;
+
 type MentionSlot = {
   mention: MessageMention;
   label: string;
 };
+
+/** Visible chip text: `@Name` only (no id/kind annotation). */
+export function displayMentionLabel(mention: MessageMention, rawSlice: string): string {
+  const name = mention.displayName?.trim();
+  if (name) return `@${name}`;
+  const cleaned = rawSlice.replace(MENTION_ANNOTATION_RE, '').trim();
+  if (cleaned.startsWith('@')) return cleaned;
+  if (cleaned) return `@${cleaned}`;
+  return rawSlice.trim() || '@';
+}
+
+/** Remove orphan id/kind annotations from visible message text. */
+export function stripMentionAnnotations(text: string): string {
+  return text.replace(MENTION_ANNOTATION_RE, '');
+}
 
 const sanitizeSchema = {
   ...defaultSchema,
@@ -49,15 +72,16 @@ function encodeMentions(
   for (const r of ranges) {
     if (r.start < lastEnd) continue;
     if (r.start > text.length || r.end > text.length) continue;
-    markdown += text.slice(cursor, r.start);
-    const label = text.slice(r.start, r.end);
+    markdown += stripMentionAnnotations(text.slice(cursor, r.start));
+    const rawSlice = text.slice(r.start, r.end);
+    const label = displayMentionLabel(r.mention, rawSlice);
     const idx = slots.length;
     slots.push({ mention: r.mention, label });
     markdown += `${MENTION_START}${idx}${MENTION_END}`;
     cursor = r.end;
     lastEnd = r.end;
   }
-  markdown += text.slice(cursor);
+  markdown += stripMentionAnnotations(text.slice(cursor));
   return { markdown, slots };
 }
 

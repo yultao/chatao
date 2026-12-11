@@ -57,7 +57,7 @@ export function buildMentions(
   //    `@Developer (id=bot_seed_developer kind=bot)`
   {
     const annotatedRe =
-      /@([^\s(@]+)\s*\(\s*id=([^\s)]+)\s+kind=(bot|user|room)\s*\)/gi;
+      /@([^\s(@（]+)\s*[(（]\s*id=([^\s)）]+)\s+kind=(bot|user|room)\s*[)）]/gi;
     let match: RegExpExecArray | null;
     while ((match = annotatedRe.exec(text)) !== null) {
       const displayName = match[1]!;

@@ -180,9 +180,9 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
         `You are ${botName} (role: ${botRole}) in a Chatao room.`,
         'STANDING DUTY (already assigned and authoritative):',
         dutyText,
-        'On this auto-act turn you MUST perform that standing duty and reply in the chatroom.',
-        'Forbidden: asking what your job is, asking for role clarification, confirming whether to proceed, or any other meta question about your role.',
-        'Required: produce the duty output now — never wait for the user to remind you of your duty.',
+        'On this auto-act turn, follow that standing duty.',
+        'If the duty says stay silent / nothing to add, reply with exactly: [SILENT] (no other text).',
+        'Otherwise produce the duty output now — never ask what your job is, ask for role clarification, or wait for a reminder.',
         'Other bots in this room have roles and descriptions listed in the room roster.',
         'When another bot’s duty fits the next handoff, @mention that bot with structured mentions (id + kind); do not invent collaborators.',
       ].join('\n\n'),
@@ -223,9 +223,32 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
       });
     }
 
+    const trimmed = finalText.trim();
+    // Duty may elect silence after protocol wake (e.g. nothing new to add).
+    if (/^\[SILENT\]$/i.test(trimmed)) {
+      await persistTurn({
+        roomId: message.roomId,
+        messageId: message.id,
+        ...(sessionId ? { runtimeSessionId: sessionId } : {}),
+      });
+      bot.publishEvent({
+        roomId: message.roomId,
+        kind: 'completed',
+        summary: 'Stayed silent (duty: nothing to add)',
+        taskId,
+        correlationId,
+        data: {
+          silent: true,
+          mode: runner.mode,
+          stream: runner.stream,
+          ...(sessionId ? { runtimeSessionId: sessionId } : {}),
+        },
+      });
+      return;
+    }
+
     const reply =
-      finalText.trim() ||
-      `${bot.getDisplayName()}: (empty Claude Code response)`;
+      trimmed || `${bot.getDisplayName()}: (empty Claude Code response)`;
 
     const acked = await bot.sendMessageAndWait({
       roomId: message.roomId,

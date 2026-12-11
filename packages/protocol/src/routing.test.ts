@@ -51,6 +51,16 @@ describe('parseAnnotatedMentions', () => {
     assert.equal(parsed[0]?.kind, 'bot');
   });
 
+  it('resolves fullwidth （id=… kind=bot） annotations', () => {
+    const text = '@Developer（id=bot_seed_developer kind=bot） please implement';
+    const parsed = parseAnnotatedMentions(text);
+    assert.equal(parsed.length, 1);
+    assert.equal(parsed[0]?.id, 'bot_seed_developer');
+    assert.equal(parsed[0]?.kind, 'bot');
+    assert.equal(parsed[0]?.displayName, 'Developer');
+    assert.equal(parsed[0]?.range?.end, '@Developer（id=bot_seed_developer kind=bot）'.length);
+  });
+
   it('ignores bare @Name without id/kind annotation', () => {
     assert.deepEqual(parseAnnotatedMentions('@Developer please implement'), []);
   });
