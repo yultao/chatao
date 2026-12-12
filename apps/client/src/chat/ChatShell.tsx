@@ -337,6 +337,7 @@ export function ChatShell() {
       name?: string;
       visibility?: RoomVisibility;
       autoActPolicy?: RoomAutoActPolicy;
+      botSequence?: string[];
     },
   ) {
     try {
@@ -540,6 +541,7 @@ export function ChatShell() {
         <RoomSettingsDialog
           open={settingsOpen}
           room={activeRoom}
+          members={members}
           canEdit={Boolean(user && activeRoom.created_by === user.id)}
           canClear={Boolean(
             user &&

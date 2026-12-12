@@ -144,19 +144,42 @@ function ensurePublicRoom(
     name: string;
     visibility: 'public' | 'private';
     autoActPolicy: 'always' | 'mention' | 'decide';
+    /** When set, re-seed writes this order. Omitted leaves any saved sequence. */
+    botSequence?: readonly string[];
   },
   createdBy: string,
 ): void {
+  const sequenceJson = room.botSequence?.length ? JSON.stringify(room.botSequence) : null;
   const existing = getRoomById(room.id);
   if (!existing) {
     getDb()
       .prepare(
         `INSERT INTO rooms (
-           id, name, visibility, auto_act_policy, created_by, created_at
-         ) VALUES (?, ?, ?, ?, ?, ?)`,
+           id, name, visibility, auto_act_policy, bot_sequence_json, created_by, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(room.id, room.name, room.visibility, room.autoActPolicy, createdBy, nowIso());
+      .run(
+        room.id,
+        room.name,
+        room.visibility,
+        room.autoActPolicy,
+        sequenceJson,
+        createdBy,
+        nowIso(),
+      );
+  } else if (room.botSequence?.length) {
+    getDb()
+      .prepare(
+        `UPDATE rooms
+         SET name = ?,
+             visibility = ?,
+             auto_act_policy = ?,
+             bot_sequence_json = ?
+         WHERE id = ?`,
+      )
+      .run(room.name, room.visibility, room.autoActPolicy, sequenceJson, room.id);
   } else {
+    // Rooms without a seeded sequence keep a sequence the user saved.
     getDb()
       .prepare(
         `UPDATE rooms

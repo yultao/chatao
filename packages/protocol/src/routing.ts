@@ -14,8 +14,9 @@ import { ProtocolLimits } from './envelope.js';
  *   - `decide` — do not override; each bot uses its own setting
  *
  * `always` means every non-bot message, plus a peer `@`. It does not wake a
- * peer on plain text. Who a reply `@`-mentions is the bot's duty, not this
- * function.
+ * peer on plain text. Who a reply `@`-mentions is not decided here. A room
+ * bot sequence may replace those mentions before the message is stored
+ * (`applyRoomSequence`). Duty text does not name that next hop.
  *
  * Hard rules (always applied here, not in duty text):
  * 1. Continuity is human↔bot only. A bot message never continues a thread.
@@ -149,8 +150,8 @@ function mergeAutoActContext(input: ShouldAutoActInput): AutoActContext | undefi
  *
  * Who *auto-acts*: the bot's `autoAct` after the room override, plus the hard
  * rules. Callers must not reimplement per-room or per-runtime branches.
- * Duty text decides which peers a reply @-mentions; it does not decide these
- * gates, and this function does not strip @ targets.
+ * This function does not strip @ targets. When the room has a bot sequence,
+ * replacement happens before persist — not inside this gate, and not in duty text.
  */
 export function shouldAutoAct(input: ShouldAutoActInput): AutoActDecision {
   const { botId, sender } = input;

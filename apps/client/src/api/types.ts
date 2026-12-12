@@ -25,6 +25,11 @@ export interface Room {
    * `mention` forces mention-only. `decide` leaves each bot's own setting.
    */
   autoActPolicy?: RoomAutoActPolicy;
+  /**
+   * Ordered bot ids for handoff. Empty or omitted means no sequence:
+   * model mentions stand. Chain is seeded; other rooms start empty.
+   */
+  botSequence?: string[];
   created_by: string;
   created_at: string;
 }

@@ -72,12 +72,13 @@ No dotenv / `.env` / `openai.env` / `.env.local` for these. Local bots get proce
 | Docs bot name / role / description / capabilities | `scripts/emit-doc-analysis-bot-env.ts` → `dev-up.sh` → `CHATAO_BOT_*` → claude-code `bot.register` |
 | Bot `autoAct` (`mention` \| `always`) | Env `CHATAO_BOT_AUTO_ACT` → `bot.register` / bot profile. Bootstrap default `mention`; English processes are `always`. Not server-seeded. |
 | Room `autoActPolicy` (`always` \| `mention` \| `decide`) | Room row + settings UI. `always` forces every bot to always reply; `mention` forces mention-only; `decide` leaves each bot's own setting. Seed: English `always`, Hub / Chain / Dev Team / Docs `mention`. |
+| Room `botSequence` | Room row + settings UI. Ordered bot ids. Empty = no sequence (model mentions stand). Chain seed: Brief → Outline → Compose → Polish. Other rooms: none. On send, a bot on the sequence has its mentions replaced with the next bot; the last step clears peer mentions. |
 | `OPENAI_BASE_URL` / `OPENAI_MODEL` / `OPENAI_API_KEY` / `OPENAI_MOCK` | Editable block at top of `scripts/dev-up.sh` (exported to English / Hub / Chain openai-stream bots) |
 | Claude CLI workdir / stream | `CLAUDE_WORKDIR` / `CHATAO_WORKDIR` + `CLAUDE_STREAM=1` from `dev-up.sh` (cwd only — not duty text) |
 | Claude backend (`ollama` default \| `anthropic`) | `CHATAO_CLAUDE_PROVIDER` (+ `CHATAO_CLAUDE_MODEL` / `CHATAO_CLAUDE_OLLAMA_BASE_URL`) — editable block in `dev-up.sh`; applied by claude-code-bot for Dev Team + Docs bots |
 | Bot room pin | Env `CHATAO_ROOM_ID` only |
 
-Whether a bot replies is its own `autoAct` after the room override (`shouldAutoAct`). Continuity is human↔bot, one follow-up. A bot message does not continue a thread. Duty text chooses who a reply `@`-mentions. See `docs/protocol-v1.md` §7. Server seed sets room `autoActPolicy` plus token stubs and invites — bot name/role/description/autoAct still come from the process.
+Whether a bot replies is its own `autoAct` after the room override (`shouldAutoAct`). Continuity is human↔bot, one follow-up. A bot message does not continue a thread. Rooms without a sequence keep the model's mentions. A room sequence replaces them on send for bots on that list. Duty text describes the step, not the next hop. See `docs/protocol-v1.md` §7. Server seed sets room `autoActPolicy`, Chain `botSequence`, plus token stubs and invites — bot name/role/description/autoAct still come from the process.
 
 ### Manual terminals (optional)
 
@@ -98,7 +99,7 @@ On first boot the server seeds local-dev data (idempotent):
 | Bot stub | `bot_seed_proof` / `clip` / `bloom` / `rephrase` / `han` / `eng` | English invites; profile via openai-stream process |
 | Room | `room_seed_hub` (`Hub`) | `visibility=public`, `autoActPolicy=mention`; processes also `autoAct=mention` |
 | Bot stub | `bot_seed_lead` / `hub_scout` / `crafter` / `critic` | Hub invites; profile via openai-stream process |
-| Room | `room_seed_chain` (`Chain`) | `visibility=public`, `autoActPolicy=mention`; processes also `autoAct=mention` |
+| Room | `room_seed_chain` (`Chain`) | `visibility=public`, `autoActPolicy=mention`, `botSequence` Brief → Outline → Compose → Polish; processes also `autoAct=mention` |
 | Bot stub | `bot_seed_brief` / `outline` / `compose` / `polish` | Chain invites; profile via openai-stream process |
 | Room | `room_seed_dev_team` (`Dev Team`) | `visibility=public`, `autoActPolicy=mention`; processes also `autoAct=mention` |
 | Bot stub | `bot_seed_designer` / `developer` / `tester` | Dev Team invites; profile via claude-code process |
@@ -255,7 +256,7 @@ npm start -w @chatao/openai-stream-bot-example
 
 #### Chain (`room_seed_chain`) — openai-stream (sequential)
 
-Human `@Brief`; duty text hands off Brief → Outline → Compose → Polish. Room `autoActPolicy=mention` forces mention-only; processes also use `autoAct=mention`. Included in default `BOOTSTRAP_ROOMS=all` (or `BOOTSTRAP_ROOMS=chain` for Chain-only).
+Human `@Brief`. The room sequence hands off Brief → Outline → Compose → Polish (editable in room settings). Before a sequenced bot’s message is stored, its mentions become exactly the next bot; Polish clears peer mentions. Duty text is the stage’s work only. Room `autoActPolicy=mention` forces mention-only; processes also use `autoAct=mention`. Included in default `BOOTSTRAP_ROOMS=all` (or `BOOTSTRAP_ROOMS=chain` for Chain-only).
 
 **Brief** (`bot_seed_brief`) — intake:
 

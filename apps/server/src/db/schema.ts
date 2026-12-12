@@ -29,6 +29,8 @@ CREATE TABLE IF NOT EXISTS rooms (
   -- always forces every bot to always reply; mention forces mention-only;
   -- decide does not override (each bot uses its own always|mention).
   auto_act_policy TEXT NOT NULL DEFAULT 'decide',
+  -- Ordered bot ids (JSON array). NULL or empty = no sequence; model mentions stand.
+  bot_sequence_json TEXT,
   created_by TEXT NOT NULL REFERENCES users(id),
   created_at TEXT NOT NULL
 );

@@ -1,7 +1,6 @@
 import { Router } from 'express';
 import {
   MessageTypes,
-  mentionsFromMessage,
   ProtocolLimits,
   type RoomAutoActPolicy,
 } from '@chatao/protocol';
@@ -35,6 +34,7 @@ import {
   getMessageById,
 } from '../repos/messages.js';
 import { finalizeMessageNewPayload } from '../ws/message-new-payload.js';
+import { prepareDurableMessage } from '../ws/prepare-message.js';
 import {
   addRoomMember,
   canClearRoomHistory,
@@ -47,6 +47,7 @@ import {
   listRoomsForActor,
   listRoomsVisibleToUser,
   membersToActors,
+  parseBotSequenceInput,
   updateRoom,
   userOwnsRoom,
   type RoomVisibility,
@@ -300,6 +301,19 @@ export function buildApiRouter(): Router {
       body.visibility === 'public' || body.visibility === 'private';
     const policy = parsePublicRoomPolicy(body.autoActPolicy);
     const hasPolicy = body.autoActPolicy !== undefined;
+    const hasSequence = body.botSequence !== undefined;
+    let botSequence: string[] | undefined;
+    if (hasSequence) {
+      const parsed = parseBotSequenceInput(room.id, body.botSequence);
+      if (!parsed.ok) {
+        res.status(400).json({
+          error: 'invalid_payload',
+          message: parsed.message,
+        });
+        return;
+      }
+      botSequence = parsed.ids;
+    }
 
     if (body.visibility !== undefined && !hasVisibility) {
       res.status(400).json({
@@ -325,10 +339,10 @@ export function buildApiRouter(): Router {
       return;
     }
 
-    if (!hasName && !hasVisibility && !policy) {
+    if (!hasName && !hasVisibility && !policy && !hasSequence) {
       res.status(400).json({
         error: 'invalid_payload',
-        message: 'Provide name, visibility, and/or autoActPolicy',
+        message: 'Provide name, visibility, autoActPolicy, and/or botSequence',
       });
       return;
     }
@@ -337,6 +351,7 @@ export function buildApiRouter(): Router {
       ...(hasName ? { name: body.name as string } : {}),
       ...(hasVisibility ? { visibility: body.visibility as RoomVisibility } : {}),
       ...(policy ? { autoActPolicy: policy } : {}),
+      ...(hasSequence ? { botSequence: botSequence ?? [] } : {}),
     });
     if (!updated) {
       res.status(400).json({
@@ -499,15 +514,17 @@ export function buildApiRouter(): Router {
 
     try {
       const sender = userToActor(req.user!);
-      const resolvedMentions = mentionsFromMessage({
+      const prepared = prepareDurableMessage({
+        roomId,
+        sender,
         text,
-        mentions: Array.isArray(mentions) ? mentions : undefined,
+        ...(Array.isArray(mentions) ? { mentions } : {}),
       });
       const message = insertMessage({
         roomId,
         sender,
-        text,
-        ...(resolvedMentions.length ? { mentions: resolvedMentions } : {}),
+        text: prepared.text,
+        ...(prepared.mentions.length ? { mentions: prepared.mentions } : {}),
         ...(typeof replyToMessageId === 'string' ? { replyToMessageId } : {}),
         ...(typeof clientMessageId === 'string' ? { clientMessageId } : {}),
         ...(typeof correlationId === 'string' ? { correlationId } : {}),
