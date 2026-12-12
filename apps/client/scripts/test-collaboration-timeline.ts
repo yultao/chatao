@@ -9,6 +9,19 @@ const human: ActorRef = { id: 'user_1', kind: 'user', displayName: 'Ada' };
 const botA: ActorRef = { id: 'bot_a', kind: 'bot', displayName: 'Relay' };
 const botB: ActorRef = { id: 'bot_b', kind: 'bot', displayName: 'Echo' };
 
+const lead: ActorRef = { id: 'bot_lead', kind: 'bot', displayName: 'Lead' };
+const scout: ActorRef = { id: 'bot_scout', kind: 'bot', displayName: 'Scout' };
+const crafter: ActorRef = {
+  id: 'bot_crafter',
+  kind: 'bot',
+  displayName: 'Crafter',
+};
+const critic: ActorRef = {
+  id: 'bot_critic',
+  kind: 'bot',
+  displayName: 'Critic',
+};
+
 function msg(
   partial: Partial<RoomMessage> &
     Pick<RoomMessage, 'id' | 'sender' | 'text' | 'createdAt'>,
@@ -17,6 +30,20 @@ function msg(
     roomId: 'room_1',
     ...partial,
   };
+}
+
+function noOverlap(segments: { startMs: number; endMs: number }[]): void {
+  const sorted = [...segments].sort(
+    (a, b) => a.startMs - b.startMs || a.endMs - b.endMs,
+  );
+  for (let i = 1; i < sorted.length; i++) {
+    const prev = sorted[i - 1]!;
+    const cur = sorted[i]!;
+    assert.ok(
+      cur.startMs >= prev.endMs,
+      `overlapping segments: [${prev.startMs},${prev.endMs}] vs [${cur.startMs},${cur.endMs}]`,
+    );
+  }
 }
 
 const t0 = Date.parse('2026-03-01T10:00:00.000Z');
@@ -67,12 +94,11 @@ const timeline = buildCollaborationTimeline(
 
 // One row per actor — not one row per reply.
 assert.equal(timeline.rows.length, 3, 'human + Relay + Echo');
-const byActor = Object.fromEntries(
-  timeline.rows.map((r) => [r.actorId, r]),
-);
+const byActor = Object.fromEntries(timeline.rows.map((r) => [r.actorId, r]));
 assert.ok(byActor.user_1);
 assert.ok(byActor.bot_a);
 assert.ok(byActor.bot_b);
+assert.equal(timeline.rows.filter((r) => r.actorId === 'bot_a').length, 1);
 
 // Human root marker only.
 assert.equal(byActor.user_1.segments.length, 1);
@@ -92,6 +118,7 @@ assert.equal(relaySeg2.kind, 'active');
 assert.equal(relaySeg2.startMs, t2);
 assert.equal(relaySeg2.endMs, t3);
 assert.equal(relaySeg2.messageId, 'm_relay2');
+noOverlap(byActor.bot_a.segments);
 
 // Echo: one segment from Relay handoff → Echo @Relay.
 assert.equal(byActor.bot_b.segments.length, 1);
@@ -168,11 +195,160 @@ const parallel = buildCollaborationTimeline([
 assert.equal(parallel.rows.length, 3);
 assert.equal(parallel.rows.filter((r) => r.actorId === 'bot_a').length, 1);
 assert.equal(parallel.rows.filter((r) => r.actorId === 'bot_b').length, 1);
-assert.equal(parallel.rows.find((r) => r.actorId === 'bot_a')?.segments[0]?.startMs, t0);
-assert.equal(parallel.rows.find((r) => r.actorId === 'bot_a')?.segments[0]?.endMs, t1);
-assert.equal(parallel.rows.find((r) => r.actorId === 'bot_b')?.segments[0]?.startMs, t0);
-assert.equal(parallel.rows.find((r) => r.actorId === 'bot_b')?.segments[0]?.endMs, t2);
-assert.ok(parallel.edges.some((e) => e.fromActorId === 'user_1' && e.toActorId === 'bot_a'));
-assert.ok(parallel.edges.some((e) => e.fromActorId === 'user_1' && e.toActorId === 'bot_b'));
+assert.equal(
+  parallel.rows.find((r) => r.actorId === 'bot_a')?.segments[0]?.startMs,
+  t0,
+);
+assert.equal(
+  parallel.rows.find((r) => r.actorId === 'bot_a')?.segments[0]?.endMs,
+  t1,
+);
+assert.equal(
+  parallel.rows.find((r) => r.actorId === 'bot_b')?.segments[0]?.startMs,
+  t0,
+);
+assert.equal(
+  parallel.rows.find((r) => r.actorId === 'bot_b')?.segments[0]?.endMs,
+  t2,
+);
+assert.ok(
+  parallel.edges.some((e) => e.fromActorId === 'user_1' && e.toActorId === 'bot_a'),
+);
+assert.ok(
+  parallel.edges.some((e) => e.fromActorId === 'user_1' && e.toActorId === 'bot_b'),
+);
 
-console.log('OK — collaboration timeline one-row-per-bot + handoff edges');
+// ---------------------------------------------------------------------------
+// Hub-style: human → Lead → specialists (fan-out) → Lead synthesis
+// ---------------------------------------------------------------------------
+const h0 = Date.parse('2026-03-02T12:00:00.000Z');
+const h1 = h0 + 1500; // Lead fans out
+const h2 = h0 + 4000; // Scout returns
+const h3 = h0 + 5200; // Crafter returns
+const h4 = h0 + 6100; // Critic returns
+const h5 = h0 + 9000; // Lead synthesis
+
+const hubHuman = msg({
+  id: 'hub_root',
+  sender: human,
+  text: '@Lead plan a launch checklist',
+  createdAt: new Date(h0).toISOString(),
+  mentions: [{ id: 'bot_lead', kind: 'bot', displayName: 'Lead' }],
+  correlationId: 'hub_1',
+});
+
+const hubLeadFanout = msg({
+  id: 'hub_lead_fan',
+  sender: lead,
+  text: '@Scout facts @Crafter draft @Critic risks',
+  createdAt: new Date(h1).toISOString(),
+  mentions: [
+    { id: 'bot_scout', kind: 'bot', displayName: 'Scout' },
+    { id: 'bot_crafter', kind: 'bot', displayName: 'Crafter' },
+    { id: 'bot_critic', kind: 'bot', displayName: 'Critic' },
+  ],
+  correlationId: 'hub_1',
+  replyToMessageId: 'hub_root',
+});
+
+const hubScout = msg({
+  id: 'hub_scout',
+  sender: scout,
+  text: '@Lead findings: three constraints',
+  createdAt: new Date(h2).toISOString(),
+  mentions: [{ id: 'bot_lead', kind: 'bot', displayName: 'Lead' }],
+  correlationId: 'hub_1',
+});
+
+const hubCrafter = msg({
+  id: 'hub_crafter',
+  sender: crafter,
+  text: '@Lead draft checklist v1',
+  createdAt: new Date(h3).toISOString(),
+  mentions: [{ id: 'bot_lead', kind: 'bot', displayName: 'Lead' }],
+  correlationId: 'hub_1',
+});
+
+const hubCritic = msg({
+  id: 'hub_critic',
+  sender: critic,
+  text: '@Lead risks: missing rollback',
+  createdAt: new Date(h4).toISOString(),
+  mentions: [{ id: 'bot_lead', kind: 'bot', displayName: 'Lead' }],
+  correlationId: 'hub_1',
+});
+
+const hubLeadDone = msg({
+  id: 'hub_lead_done',
+  sender: lead,
+  text: 'Launch checklist: …',
+  createdAt: new Date(h5).toISOString(),
+  correlationId: 'hub_1',
+});
+
+const hub = buildCollaborationTimeline(
+  [hubHuman, hubLeadFanout, hubScout, hubCrafter, hubCritic, hubLeadDone],
+  { nowMs: h5 + 2000 },
+);
+
+const hubBy = Object.fromEntries(hub.rows.map((r) => [r.actorId, r]));
+
+// Exactly one row each — no duplicate Lead/specialist rows.
+assert.equal(hub.rows.length, 5, 'human + Lead + 3 specialists');
+assert.equal(hub.rows.filter((r) => r.actorId === 'bot_lead').length, 1);
+assert.equal(hub.rows.filter((r) => r.actorId === 'bot_scout').length, 1);
+assert.equal(hub.rows.filter((r) => r.actorId === 'bot_crafter').length, 1);
+assert.equal(hub.rows.filter((r) => r.actorId === 'bot_critic').length, 1);
+
+// Lead: wake→fan-out, then one absorbed return span until synthesis.
+assert.equal(hubBy.bot_lead.segments.length, 2, 'Lead: fan-out + return');
+const leadFan = hubBy.bot_lead.segments[0]!;
+const leadReturn = hubBy.bot_lead.segments[1]!;
+assert.equal(leadFan.startMs, h0);
+assert.equal(leadFan.endMs, h1);
+assert.equal(leadFan.messageId, 'hub_lead_fan');
+assert.equal(leadReturn.startMs, h2, 'Lead return starts at first specialist @');
+assert.equal(leadReturn.endMs, h5);
+assert.equal(leadReturn.messageId, 'hub_lead_done');
+noOverlap(hubBy.bot_lead.segments);
+
+// Specialists: one segment each, wake at fan-out → @Lead.
+for (const [id, end, mid] of [
+  ['bot_scout', h2, 'hub_scout'],
+  ['bot_crafter', h3, 'hub_crafter'],
+  ['bot_critic', h4, 'hub_critic'],
+] as const) {
+  const row = hubBy[id]!;
+  assert.equal(row.segments.length, 1, `${id} one segment`);
+  assert.equal(row.segments[0]?.startMs, h1);
+  assert.equal(row.segments[0]?.endMs, end);
+  assert.equal(row.segments[0]?.messageId, mid);
+}
+
+// Edges: human→Lead, Lead→each specialist, each specialist→Lead.
+const hubEdges = hub.edges.map((e) => `${e.fromActorId}->${e.toActorId}`);
+assert.ok(hubEdges.includes('user_1->bot_lead'));
+assert.ok(hubEdges.includes('bot_lead->bot_scout'));
+assert.ok(hubEdges.includes('bot_lead->bot_crafter'));
+assert.ok(hubEdges.includes('bot_lead->bot_critic'));
+assert.ok(hubEdges.includes('bot_scout->bot_lead'));
+assert.ok(hubEdges.includes('bot_crafter->bot_lead'));
+assert.ok(hubEdges.includes('bot_critic->bot_lead'));
+assert.equal(
+  hub.edges.filter((e) => e.fromActorId === 'bot_lead' && e.toActorId.startsWith('bot_')).length,
+  3,
+  'Lead fans out to three specialists',
+);
+
+// No specialist↔specialist edges in hub fixture.
+assert.ok(
+  !hub.edges.some(
+    (e) =>
+      e.fromActorId !== 'bot_lead' &&
+      e.fromActorId.startsWith('bot_') &&
+      e.toActorId !== 'bot_lead' &&
+      e.toActorId.startsWith('bot_'),
+  ),
+);
+
+console.log('OK — collaboration timeline one-row-per-actor + Hub Lead→specialists→Lead');
