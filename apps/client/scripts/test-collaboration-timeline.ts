@@ -65,33 +65,47 @@ const timeline = buildCollaborationTimeline(
   { nowMs: t3 + 1000 },
 );
 
-assert.equal(timeline.spans.length, 4, 'root + 3 replies');
+// One row per actor — not one row per reply.
+assert.equal(timeline.rows.length, 3, 'human + Relay + Echo');
+const byActor = Object.fromEntries(
+  timeline.rows.map((r) => [r.actorId, r]),
+);
+assert.ok(byActor.user_1);
+assert.ok(byActor.bot_a);
+assert.ok(byActor.bot_b);
 
-const byId = Object.fromEntries(timeline.spans.map((s) => [s.id, s]));
-assert.equal(byId.m_root?.kind, 'root');
-assert.equal(byId.m_root?.parentId, null);
-assert.equal(byId.m_root?.startMs, t0);
-assert.equal(byId.m_root?.endMs, t0);
+// Human root marker only.
+assert.equal(byActor.user_1.segments.length, 1);
+assert.equal(byActor.user_1.segments[0]?.kind, 'root');
+assert.equal(byActor.user_1.segments[0]?.id, 'm_root');
+assert.equal(byActor.user_1.segments[0]?.startMs, t0);
 
-assert.equal(byId.m_relay?.kind, 'reply');
-assert.equal(byId.m_relay?.parentId, 'm_root');
-assert.equal(byId.m_relay?.depth, 1);
-assert.equal(byId.m_relay?.startMs, t0);
-assert.equal(byId.m_relay?.endMs, t1);
+// Relay: wake→@Echo handoff, then Echo→Relay wake→done. Exactly one row, two segments.
+assert.equal(byActor.bot_a.segments.length, 2, 'Relay has two active segments');
+const relaySeg1 = byActor.bot_a.segments[0]!;
+const relaySeg2 = byActor.bot_a.segments[1]!;
+assert.equal(relaySeg1.kind, 'active');
+assert.equal(relaySeg1.startMs, t0);
+assert.equal(relaySeg1.endMs, t1);
+assert.equal(relaySeg1.messageId, 'm_relay');
+assert.equal(relaySeg2.kind, 'active');
+assert.equal(relaySeg2.startMs, t2);
+assert.equal(relaySeg2.endMs, t3);
+assert.equal(relaySeg2.messageId, 'm_relay2');
 
-assert.equal(byId.m_echo?.kind, 'reply');
-assert.equal(byId.m_echo?.parentId, 'm_relay');
-assert.equal(byId.m_echo?.depth, 2);
-assert.equal(byId.m_echo?.startMs, t1);
-assert.equal(byId.m_echo?.endMs, t2);
+// Echo: one segment from Relay handoff → Echo @Relay.
+assert.equal(byActor.bot_b.segments.length, 1);
+assert.equal(byActor.bot_b.segments[0]?.startMs, t1);
+assert.equal(byActor.bot_b.segments[0]?.endMs, t2);
+assert.equal(byActor.bot_b.segments[0]?.messageId, 'm_echo');
 
-assert.equal(byId.m_relay2?.kind, 'reply');
-assert.equal(byId.m_relay2?.parentId, 'm_echo');
-assert.equal(byId.m_relay2?.depth, 3);
-assert.equal(byId.m_relay2?.startMs, t2);
-assert.equal(byId.m_relay2?.endMs, t3);
+// Edges: caller → callee at each @ handoff.
+const edgePairs = timeline.edges.map((e) => `${e.fromActorId}->${e.toActorId}`);
+assert.ok(edgePairs.includes('user_1->bot_a'), 'human @ Relay');
+assert.ok(edgePairs.includes('bot_a->bot_b'), 'Relay @ Echo');
+assert.ok(edgePairs.includes('bot_b->bot_a'), 'Echo @ Relay');
 
-// Pending wake: mention with no reply yet.
+// Pending wake: mention with no reply yet — still one row for the bot.
 const pendingRoot = msg({
   id: 'm_pend',
   sender: human,
@@ -100,13 +114,16 @@ const pendingRoot = msg({
   mentions: [{ id: 'bot_a', kind: 'bot', displayName: 'Relay' }],
 });
 const pending = buildCollaborationTimeline([pendingRoot], { nowMs: t0 + 5000 });
-assert.equal(pending.spans.length, 2);
-const pendingSpan = pending.spans.find((s) => s.kind === 'pending');
-assert.ok(pendingSpan);
-assert.equal(pendingSpan?.parentId, 'm_pend');
-assert.equal(pendingSpan?.actor.id, 'bot_a');
-assert.equal(pendingSpan?.startMs, t0);
-assert.equal(pendingSpan?.endMs, t0 + 5000);
+assert.equal(pending.rows.length, 2);
+const pendingRelay = pending.rows.find((r) => r.actorId === 'bot_a');
+assert.ok(pendingRelay);
+assert.equal(pendingRelay?.segments.length, 1);
+assert.equal(pendingRelay?.segments[0]?.kind, 'pending');
+assert.equal(pendingRelay?.segments[0]?.startMs, t0);
+assert.equal(pendingRelay?.segments[0]?.endMs, t0 + 5000);
+assert.ok(
+  pending.edges.some((e) => e.fromActorId === 'user_1' && e.toActorId === 'bot_a'),
+);
 
 // Bare @Name without structured mentions[] does not create a chain.
 const bare = buildCollaborationTimeline([
@@ -117,9 +134,10 @@ const bare = buildCollaborationTimeline([
     createdAt: new Date(t0).toISOString(),
   }),
 ]);
-assert.equal(bare.spans.length, 0);
+assert.equal(bare.rows.length, 0);
+assert.equal(bare.edges.length, 0);
 
-// Parallel mentions from one human root.
+// Parallel mentions from one human root — two bot rows, no duplicate human rows.
 const parallel = buildCollaborationTimeline([
   msg({
     id: 'm_both',
@@ -147,10 +165,14 @@ const parallel = buildCollaborationTimeline([
     correlationId: 'corr_p',
   }),
 ]);
-assert.equal(parallel.spans.length, 3);
-assert.equal(parallel.spans.find((s) => s.id === 'm_a')?.parentId, 'm_both');
-assert.equal(parallel.spans.find((s) => s.id === 'm_b')?.parentId, 'm_both');
-assert.equal(parallel.spans.find((s) => s.id === 'm_a')?.depth, 1);
-assert.equal(parallel.spans.find((s) => s.id === 'm_b')?.depth, 1);
+assert.equal(parallel.rows.length, 3);
+assert.equal(parallel.rows.filter((r) => r.actorId === 'bot_a').length, 1);
+assert.equal(parallel.rows.filter((r) => r.actorId === 'bot_b').length, 1);
+assert.equal(parallel.rows.find((r) => r.actorId === 'bot_a')?.segments[0]?.startMs, t0);
+assert.equal(parallel.rows.find((r) => r.actorId === 'bot_a')?.segments[0]?.endMs, t1);
+assert.equal(parallel.rows.find((r) => r.actorId === 'bot_b')?.segments[0]?.startMs, t0);
+assert.equal(parallel.rows.find((r) => r.actorId === 'bot_b')?.segments[0]?.endMs, t2);
+assert.ok(parallel.edges.some((e) => e.fromActorId === 'user_1' && e.toActorId === 'bot_a'));
+assert.ok(parallel.edges.some((e) => e.fromActorId === 'user_1' && e.toActorId === 'bot_b'));
 
-console.log('OK — collaboration timeline spans');
+console.log('OK — collaboration timeline one-row-per-bot + handoff edges');
