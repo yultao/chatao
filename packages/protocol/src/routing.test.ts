@@ -11,7 +11,7 @@ import {
   mentionsFromMessage,
   enrichMentionsForSend,
 } from './mentions.js';
-import { shouldAutoAct } from './routing.js';
+import { parseAutoActMode, shouldAutoAct } from './routing.js';
 import type { ActorRef } from './actors.js';
 
 const designer: ActorRef = {
@@ -118,53 +118,112 @@ describe('parseRosterMentions + enrichMentionsForSend (send-side only)', () => {
 });
 
 describe('shouldAutoAct peer cascade + structured mentions', () => {
-  it('open room: peer bot without mention does not cascade', () => {
+  it('mention bot: peer message without @ does not continue the thread', () => {
     const decision = shouldAutoAct({
       botId: developer.id,
       sender: designer,
       text: 'Design is ready for implementation.',
       botAutoAct: 'mention',
-      roomPolicy: 'open',
     });
     assert.deepEqual(decision, { act: false, reason: 'not_mentioned' });
   });
 
-  it('open room: annotated @mention from peer bot wakes target', () => {
+  it('annotated @mention from a peer wakes the target', () => {
     const text =
       '@Developer (id=bot_seed_developer kind=bot) design is ready — please implement.';
     const decision = shouldAutoAct({
       botId: developer.id,
       sender: designer,
       text,
-      // No structured mentions[] — only annotated text (optional redundant signal).
       botAutoAct: 'mention',
-      roomPolicy: 'open',
     });
     assert.deepEqual(decision, { act: true, via: 'mention' });
   });
 
-  it('mention_only room: annotated peer @mention wakes target', () => {
+  it('always bot: peer @ wakes, peer text without @ does not', () => {
     const text =
       '@Developer (id=bot_seed_developer kind=bot) xxxx';
-    const decision = shouldAutoAct({
+    const mentioned = shouldAutoAct({
       botId: developer.id,
       sender: designer,
       text,
       botAutoAct: 'always',
-      roomPolicy: 'mention_only',
     });
-    assert.deepEqual(decision, { act: true, via: 'mention' });
+    const silent = shouldAutoAct({
+      botId: developer.id,
+      sender: designer,
+      text: 'no mention here',
+      botAutoAct: 'always',
+    });
+    assert.deepEqual(mentioned, { act: true, via: 'mention' });
+    assert.deepEqual(silent, { act: false, reason: 'not_mentioned' });
   });
 
-  it('open room: human still always-acts without @', () => {
+  it('always bot: human message without @ wakes', () => {
     const decision = shouldAutoAct({
       botId: developer.id,
       sender: human,
       text: 'please build this',
-      botAutoAct: 'mention',
-      roomPolicy: 'open',
+      botAutoAct: 'always',
     });
     assert.deepEqual(decision, { act: true, via: 'always' });
+  });
+
+  it('decide bot: human and peer @ wake; peer text without @ does not', () => {
+    const humanDecision = shouldAutoAct({
+      botId: developer.id,
+      sender: human,
+      text: 'please build this',
+      botAutoAct: 'decide',
+    });
+    const peerAt = shouldAutoAct({
+      botId: developer.id,
+      sender: designer,
+      text: '@Developer (id=bot_seed_developer kind=bot) go',
+      botAutoAct: 'decide',
+    });
+    const peerPlain = shouldAutoAct({
+      botId: developer.id,
+      sender: designer,
+      text: 'status update',
+      botAutoAct: 'decide',
+    });
+    assert.deepEqual(humanDecision, { act: true, via: 'decide' });
+    assert.deepEqual(peerAt, { act: true, via: 'decide' });
+    assert.deepEqual(peerPlain, { act: false, reason: 'not_mentioned' });
+  });
+
+  it('a bot never wakes on its own message, including a self-@', () => {
+    const text = '@Designer (id=bot_seed_designer kind=bot) done';
+    const self = shouldAutoAct({
+      botId: designer.id,
+      sender: designer,
+      text,
+      botAutoAct: 'always',
+    });
+    const other = shouldAutoAct({
+      botId: developer.id,
+      sender: designer,
+      text,
+      mentions: [
+        { id: designer.id, kind: 'bot', displayName: 'Designer' },
+        { id: developer.id, kind: 'bot', displayName: 'Developer' },
+      ],
+      botAutoAct: 'mention',
+    });
+    assert.deepEqual(self, { act: false, reason: 'self_trigger' });
+    assert.deepEqual(other, { act: true, via: 'mention' });
+  });
+
+  it('turn limit blocks another reply', () => {
+    const decision = shouldAutoAct({
+      botId: developer.id,
+      sender: human,
+      text: 'again',
+      botAutoAct: 'always',
+      collaborationDepth: 10,
+    });
+    assert.deepEqual(decision, { act: false, reason: 'collaboration_chain_limit' });
   });
 
   it('merges structured mentions with annotated text', () => {
@@ -189,8 +248,6 @@ describe('shouldAutoAct peer cascade + structured mentions', () => {
       sender: developer,
       text,
       botAutoAct: 'mention',
-      roomPolicy: 'mention_only',
-      autoActContinuity: true,
       autoActContext: { replyToBotId: designer.id },
     });
     const testerDecision = shouldAutoAct({
@@ -198,8 +255,6 @@ describe('shouldAutoAct peer cascade + structured mentions', () => {
       sender: developer,
       text,
       botAutoAct: 'mention',
-      roomPolicy: 'mention_only',
-      autoActContinuity: true,
       autoActContext: { replyToBotId: designer.id },
     });
     assert.deepEqual(designerDecision, { act: false, reason: 'not_mentioned' });
@@ -213,8 +268,6 @@ describe('shouldAutoAct peer cascade + structured mentions', () => {
       sender: developer,
       text: 'Working on the design now.',
       botAutoAct: 'mention',
-      roomPolicy: 'mention_only',
-      autoActContinuity: true,
       autoActContext: { replyToBotId: designer.id },
     });
     assert.deepEqual(decision, { act: false, reason: 'not_mentioned' });
@@ -226,14 +279,12 @@ describe('shouldAutoAct peer cascade + structured mentions', () => {
       sender: human,
       text: 'one more detail on the design',
       botAutoAct: 'mention',
-      roomPolicy: 'mention_only',
-      autoActContinuity: true,
       autoActContext: { replyToBotId: designer.id },
     });
     assert.deepEqual(decision, { act: true, via: 'continuation' });
   });
 
-  it('mention_only: bare peer @Developer without mentions[] does not wake', () => {
+  it('bare peer @Developer without mentions[] does not wake', () => {
     // Standard path: bare text alone is not a wake signal. Senders must
     // enrichMentionsForSend → mentions[] before message.send.
     const text = '@Developer design is ready — please implement.';
@@ -242,7 +293,6 @@ describe('shouldAutoAct peer cascade + structured mentions', () => {
       sender: designer,
       text,
       botAutoAct: 'mention',
-      roomPolicy: 'mention_only',
     });
     assert.deepEqual(decision, { act: false, reason: 'not_mentioned' });
   });
@@ -257,7 +307,6 @@ describe('shouldAutoAct peer cascade + structured mentions', () => {
       text,
       mentions,
       botAutoAct: 'mention',
-      roomPolicy: 'mention_only',
     });
     assert.deepEqual(decision, { act: true, via: 'mention' });
   });
@@ -271,8 +320,6 @@ describe('shouldAutoAct peer cascade + structured mentions', () => {
       text,
       mentions,
       botAutoAct: 'mention',
-      roomPolicy: 'mention_only',
-      autoActContinuity: true,
       autoActContext: { replyToBotId: designer.id },
     });
     const testerDecision = shouldAutoAct({
@@ -281,11 +328,20 @@ describe('shouldAutoAct peer cascade + structured mentions', () => {
       text,
       mentions,
       botAutoAct: 'mention',
-      roomPolicy: 'mention_only',
-      autoActContinuity: true,
       autoActContext: { replyToBotId: designer.id },
     });
     assert.deepEqual(designerDecision, { act: false, reason: 'not_mentioned' });
     assert.deepEqual(testerDecision, { act: true, via: 'mention' });
+  });
+});
+
+describe('parseAutoActMode', () => {
+  it('accepts always, mention, and decide', () => {
+    assert.equal(parseAutoActMode('always'), 'always');
+    assert.equal(parseAutoActMode('decide'), 'decide');
+    assert.equal(parseAutoActMode('mention'), 'mention');
+    assert.equal(parseAutoActMode('never'), 'mention');
+    assert.equal(parseAutoActMode('open'), 'mention');
+    assert.equal(parseAutoActMode(undefined), 'mention');
   });
 });

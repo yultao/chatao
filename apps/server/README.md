@@ -31,15 +31,15 @@ Unless `CHATAO_SEED=0`, boot ensures:
 | --- | --- | --- |
 | User | `admin` | role `admin`, password `1234` |
 | User | `guest` | role `user`, password `1234` |
-| Room | `room_seed_english` (`English`) | `visibility=public`, `autoActPolicy=open`, `autoActContinuity=true` |
+| Room | `room_seed_english` (`English`) | `visibility=public`; process `autoAct=always` |
 | Bot stub | `bot_seed_proof` / `clip` / `bloom` / `rephrase` / `han` / `eng` | tokens + English invites only; profile via bot process on `bot.register` |
-| Room | `room_seed_hub` (`Hub`) | `visibility=public`, `autoActPolicy=mention_only`, `autoActContinuity=true` |
+| Room | `room_seed_hub` (`Hub`) | `visibility=public`; process `autoAct=mention` |
 | Bot stub | `bot_seed_lead` / `hub_scout` / `crafter` / `critic` | Hub invites; profile via openai-stream `bot.register` |
-| Room | `room_seed_chain` (`Chain`) | `visibility=public`, `autoActPolicy=mention_only`, `autoActContinuity=true` |
+| Room | `room_seed_chain` (`Chain`) | `visibility=public`; process `autoAct=mention` |
 | Bot stub | `bot_seed_brief` / `outline` / `compose` / `polish` | Chain invites; profile via openai-stream `bot.register` |
-| Room | `room_seed_dev_team` (`Dev Team`) | `visibility=public`, `autoActPolicy=mention_only`, `autoActContinuity=true` |
+| Room | `room_seed_dev_team` (`Dev Team`) | `visibility=public`; process `autoAct=mention` |
 | Bot stub | `bot_seed_designer` / `developer` / `tester` | Dev Team invites; profile via claude-code `bot.register` |
-| Room | `room_seed_doc_analysis` (`Docs`) | `visibility=public`, `autoActPolicy=mention_only`, `autoActContinuity=true` |
+| Room | `room_seed_doc_analysis` (`Docs`) | `visibility=public`; process `autoAct=mention` |
 | Bot stub | `bot_seed_reader` / `questioner` | Docs invites; profile via claude-code `bot.register` |
 
 Deterministic bot tokens (local-only — **do not use in production**):
@@ -110,7 +110,7 @@ Manual UI path: room list **Ren** / **Del** (creator only, confirm on delete); *
 | PATCH | `/api/auth/me` | session | Update profile `{ avatarUrl?, currentPassword?, newPassword? }` |
 | GET/POST | `/api/rooms` | session | List (role-filtered) / create rooms `{ name, visibility? }` |
 | GET | `/api/rooms/:id` | session | Room + members |
-| PATCH/PUT | `/api/rooms/:id` | session (creator) | Update room `{ name?, visibility?, autoActPolicy?, autoActContinuity? }` |
+| PATCH/PUT | `/api/rooms/:id` | session (creator) | Update room `{ name?, visibility? }` |
 | DELETE | `/api/rooms/:id` | session (creator) | Delete room (cascades members/messages/bot_sessions) |
 | POST | `/api/rooms/:id/join` | session | Join room (durable membership) |
 | GET/POST | `/api/rooms/:id/messages` | session | Query / create durable messages |
@@ -132,9 +132,9 @@ Bot HTTP: `Authorization: Bearer chtb_…`.
 - **Humans:** authenticate via session cookie / `?token=` / Bearer on the upgrade — **no `user.connect` frame** (Protocol v1).
 - **Bots:** connect without a user session; first frame must be `bot.connect` with bot token → `bot.connected`. Profile updates use separate `bot.register` → `bot.registered` (name, role, description, capabilities, autoAct).
 - Soft reconnect: room subscriptions are **not** restored; re-`room.join` after reconnect.
-- `room.joined` includes room `autoActPolicy` / `autoActContinuity` so bots can feed `shouldAutoAct` before the next `message.new`.
+- `room.joined` includes members (each bot's `autoAct`) and, for the joining human, `activeBot` when a follow-up slot is open.
 - On `room.join`, after `room.joined`, the server syncs `presence.changed` (online) for every actor already subscribed in that room to the joining socket, then broadcasts the joiner as online. Durable `members` alone do not imply online.
-- `message.new` / `event.new`: delivered to **all current room subscribers** who have `room.join`'d (MVP). `message.new` also carries room auto-act policy flags + `autoActContext`.
+- `message.new` / `event.new`: delivered to **all current room subscribers** who have `room.join`'d (MVP). `message.new` carries `autoActContext` and `collaborationDepth`. A second bot reply to the same inbound message is `error` `reply_already_sent`.
 - Busy bot: `event.publish` while another task is in-flight returns `error` with code `in_flight_limit`.
 - **Agent discovery:** bot profile fields (including `autoAct`) are stored on the bot row and returned on `room.joined.members` / HTTP member lists. After `bot.register`, the server re-broadcasts `presence.changed` (with the updated `ActorRef`) into rooms the bot belongs to so peers refresh their roster. No directed mention routing.
 

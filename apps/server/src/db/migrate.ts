@@ -7,7 +7,7 @@ import { rows } from './sql.js';
  */
 export function migrateSchema(): void {
   migrateRoomVisibilityColumn();
-  migrateRoomAutoActColumns();
+  migrateDropRoomAutoActColumns();
   migrateBotAutoActColumn();
   migrateRetiredBotAutoActNever();
   migrateActiveInterlocutorsTable();
@@ -30,18 +30,15 @@ function migrateRoomVisibilityColumn(): void {
   );
 }
 
-function migrateRoomAutoActColumns(): void {
+/** Reply policy lives on the bot. Drop the retired room overlay columns. */
+function migrateDropRoomAutoActColumns(): void {
   const cols = rows<{ name: string }>(getDb().prepare(`PRAGMA table_info(rooms)`).all());
   const names = new Set(cols.map((c) => c.name));
-  if (!names.has('auto_act_policy')) {
-    getDb().exec(
-      `ALTER TABLE rooms ADD COLUMN auto_act_policy TEXT NOT NULL DEFAULT 'default'`,
-    );
+  if (names.has('auto_act_policy')) {
+    getDb().exec(`ALTER TABLE rooms DROP COLUMN auto_act_policy`);
   }
-  if (!names.has('auto_act_continuity')) {
-    getDb().exec(
-      `ALTER TABLE rooms ADD COLUMN auto_act_continuity INTEGER NOT NULL DEFAULT 1`,
-    );
+  if (names.has('auto_act_continuity')) {
+    getDb().exec(`ALTER TABLE rooms DROP COLUMN auto_act_continuity`);
   }
 }
 

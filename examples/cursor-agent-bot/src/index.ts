@@ -29,13 +29,14 @@
  *   CURSOR_STREAM_PARTIAL (default 1 with stream-json) → --stream-partial-output
  *   CURSOR_TIMEOUT_MS (default 600000)
  *   CURSOR_EXTRA_ARGS space-separated extra CLI args
- *   CHATAO_BOT_AUTO_ACT — mention|always (default mention + continuity)
+ *   CHATAO_BOT_AUTO_ACT — mention|always|decide (default mention)
  */
 import type { MessageNewPayload } from '@chatao/protocol';
 import {
   ChataoBot,
   getBotSession,
   httpUrlFromWsUrl,
+  isReplyAlreadySent,
   resolveBotAutoActFromEnv,
   shouldAutoAct,
   upsertBotSession,
@@ -120,8 +121,6 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
   if (!botId) return;
 
   const { message, collaborationDepth, autoActContext } = payload;
-  const roomSettings = bot.roomContext.getRoomAutoAct(message.roomId);
-  const continuity = payload.autoActContinuity ?? roomSettings?.autoActContinuity;
   const decision = shouldAutoAct({
     botId,
     sender: message.sender,
@@ -129,8 +128,6 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     ...(message.mentions ? { mentions: message.mentions } : {}),
     ...(collaborationDepth !== undefined ? { collaborationDepth } : {}),
     botAutoAct,
-    roomPolicy: payload.roomAutoActPolicy ?? roomSettings?.autoActPolicy ?? 'default',
-    ...(continuity !== undefined ? { autoActContinuity: continuity } : {}),
     ...(autoActContext ? { autoActContext } : {}),
   });
   if (!decision.act) {
@@ -293,6 +290,7 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
         },
       });
     } catch (err) {
+      if (isReplyAlreadySent(err)) return;
       console.error('[cursor-agent-bot] turn failed', err);
       try {
         bot.publishEvent({

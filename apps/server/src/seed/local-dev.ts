@@ -2,7 +2,6 @@
  * Idempotent local-dev seed: users, public rooms, TaoBots + tokens.
  * Disabled with CHATAO_SEED=0 (Render sets this). See seed/defaults.ts.
  */
-import type { RoomAutoActPolicy } from '@chatao/protocol';
 import { createHash } from 'node:crypto';
 import { getDb } from '../db/index.js';
 import { deleteBot, getBotById, getBotTokenById, listBots } from '../repos/bots.js';
@@ -144,40 +143,27 @@ function ensurePublicRoom(
     id: string;
     name: string;
     visibility: 'public' | 'private';
-    autoActPolicy: RoomAutoActPolicy;
-    autoActContinuity: boolean;
   },
   createdBy: string,
 ): void {
   const existing = getRoomById(room.id);
-  const continuity = room.autoActContinuity ? 1 : 0;
   if (!existing) {
     getDb()
       .prepare(
         `INSERT INTO rooms (
-           id, name, visibility, auto_act_policy, auto_act_continuity, created_by, created_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+           id, name, visibility, created_by, created_at
+         ) VALUES (?, ?, ?, ?, ?)`,
       )
-      .run(
-        room.id,
-        room.name,
-        room.visibility,
-        room.autoActPolicy,
-        continuity,
-        createdBy,
-        nowIso(),
-      );
+      .run(room.id, room.name, room.visibility, createdBy, nowIso());
   } else {
     getDb()
       .prepare(
         `UPDATE rooms
          SET name = ?,
-             visibility = ?,
-             auto_act_policy = ?,
-             auto_act_continuity = ?
+             visibility = ?
          WHERE id = ?`,
       )
-      .run(room.name, room.visibility, room.autoActPolicy, continuity, room.id);
+      .run(room.name, room.visibility, room.id);
   }
 }
 
@@ -323,7 +309,7 @@ export function seedLocalDev(): void {
 
   console.log(
     `[chatao-server] local-dev seed ready: users admin+guest (pw ${SEED_USERS.admin.password}), ` +
-      `rooms ${rooms.map((r) => `${r.name}=${r.id} policy=${r.autoActPolicy}`).join(', ')}, ` +
+      `rooms ${rooms.map((r) => `${r.name}=${r.id}`).join(', ')}, ` +
       `bot stubs ${bots.map((b) => b.id).join(', ')} (profile via bot.register) — tokens in README (not for production)`,
   );
 }

@@ -88,9 +88,7 @@ export type {
 export {
   shouldAutoAct,
   parseAutoActMode,
-  parseRoomAutoActPolicy,
   resolveBotAutoActFromEnv,
-  resolveEffectiveAutoAct,
   isContinuationAddressed,
   messageIdempotencyKey,
   nextCollaborationDepth,
@@ -99,5 +97,4 @@ export {
   type AutoActDecision,
   type AutoActMode,
   type AutoActContext,
-  type RoomAutoActPolicy,
 } from './routing.js';

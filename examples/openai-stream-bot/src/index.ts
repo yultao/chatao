@@ -22,11 +22,12 @@
  *   OPENAI_BASE_URL   (optional, default http://127.0.0.1:11434/v1)
  *   OPENAI_MODEL      (optional, default qwen3)
  *   OPENAI_MOCK=1     (force offline mock; overrides live Ollama/OpenAI)
- *   CHATAO_BOT_AUTO_ACT (optional: mention|always — default mention + continuity)
+ *   CHATAO_BOT_AUTO_ACT (optional: mention|always|decide — default mention)
  */
 import type { MessageNewPayload } from '@chatao/protocol';
 import {
   ChataoBot,
+  isReplyAlreadySent,
   resolveBotAutoActFromEnv,
   shouldAutoAct,
 } from '@chatao/sdk';
@@ -98,8 +99,6 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
   if (!botId) return;
 
   const { message, collaborationDepth, autoActContext } = payload;
-  const roomSettings = bot.roomContext.getRoomAutoAct(message.roomId);
-  const continuity = payload.autoActContinuity ?? roomSettings?.autoActContinuity;
   const decision = shouldAutoAct({
     botId,
     sender: message.sender,
@@ -107,8 +106,6 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     ...(message.mentions ? { mentions: message.mentions } : {}),
     ...(collaborationDepth !== undefined ? { collaborationDepth } : {}),
     botAutoAct,
-    roomPolicy: payload.roomAutoActPolicy ?? roomSettings?.autoActPolicy ?? 'default',
-    ...(continuity !== undefined ? { autoActContinuity: continuity } : {}),
     ...(autoActContext ? { autoActContext } : {}),
     hasInFlightTaskInRoom: inFlightRooms.has(message.roomId),
   });
@@ -228,6 +225,7 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
       data: { chars: reply.length, mode, model },
     });
   } catch (err) {
+    if (isReplyAlreadySent(err)) return;
     console.error('[openai-stream-bot] turn failed', err);
     try {
       bot.publishEvent({

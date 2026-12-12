@@ -10,11 +10,12 @@
  *   CHATAO_BOT_ROLE   (optional, default echo) — discovery duty label
  *   CHATAO_BOT_DESCRIPTION (optional)
  *   CHATAO_BOT_CAPABILITIES (optional, comma-separated)
- *   CHATAO_BOT_AUTO_ACT (optional: mention|always — default mention + continuity)
+ *   CHATAO_BOT_AUTO_ACT (optional: mention|always|decide — default mention)
  */
 import type { MessageNewPayload } from '@chatao/protocol';
 import {
   ChataoBot,
+  isReplyAlreadySent,
   resolveBotAutoActFromEnv,
   shouldAutoAct,
 } from '@chatao/sdk';
@@ -65,8 +66,6 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
   if (!botId) return;
 
   const { message, collaborationDepth, autoActContext } = payload;
-  const roomSettings = bot.roomContext.getRoomAutoAct(message.roomId);
-  const continuity = payload.autoActContinuity ?? roomSettings?.autoActContinuity;
   const decision = shouldAutoAct({
     botId,
     sender: message.sender,
@@ -74,8 +73,6 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     ...(message.mentions ? { mentions: message.mentions } : {}),
     ...(collaborationDepth !== undefined ? { collaborationDepth } : {}),
     botAutoAct,
-    roomPolicy: payload.roomAutoActPolicy ?? roomSettings?.autoActPolicy ?? 'default',
-    ...(continuity !== undefined ? { autoActContinuity: continuity } : {}),
     ...(autoActContext ? { autoActContext } : {}),
   });
   if (!decision.act) {
@@ -108,6 +105,7 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
       correlationId: message.correlationId ?? message.id,
     });
   } catch (err) {
+    if (isReplyAlreadySent(err)) return;
     console.error('[echo-bot] send failed', err);
     try {
       bot.publishEvent({

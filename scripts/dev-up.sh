@@ -14,7 +14,7 @@
 #   CHATAO_URL    HTTP origin (default: http://127.0.0.1:8787)
 #   CHATAO_WS_URL WS origin  (default: ws://127.0.0.1:8787/ws)
 #   OPENAI_*      openai-stream (English/Hub/Chain) — edit the block below (not .env files)
-#   CHATAO_BOT_AUTO_ACT — mention|always (default mention; bot profile; room policy is seeded)
+#   CHATAO_BOT_AUTO_ACT — mention|always|decide (default mention). English bots are always.
 #   CHATAO_CLAUDE_PROVIDER / MODEL / OLLAMA_BASE_URL — Dev Team + Docs (default ollama; edit block)
 #   CLAUDE_* / ANTHROPIC_* — inherited by claude-code bots when provider=anthropic
 #   BOOTSTRAP_ROOMS — all|english|devteam|docanalysis|hub|chain (default: all)
@@ -58,7 +58,7 @@ CHATAO_CLAUDE_MODEL="${CHATAO_CLAUDE_MODEL:-qwen3}"
 CHATAO_CLAUDE_OLLAMA_BASE_URL="${CHATAO_CLAUDE_OLLAMA_BASE_URL:-http://127.0.0.1:11434}"
 export CHATAO_CLAUDE_PROVIDER CHATAO_CLAUDE_MODEL CHATAO_CLAUDE_OLLAMA_BASE_URL
 
-# Prefer mention auto-act for all bootstrap bots (override with always if needed).
+# Default mention. English processes pass always explicitly (reply without @).
 CHATAO_BOT_AUTO_ACT="${CHATAO_BOT_AUTO_ACT:-mention}"
 export CHATAO_BOT_AUTO_ACT
 
@@ -386,6 +386,7 @@ start_bg client npm run dev:client
 # Profile + duty come from bot-side env only (no workdir / NOTES.md / server seed).
 start_openai() {
   local bot_id="$1" token="$2" name="$3" role="$4" description="$5" capabilities="$6" room_id="$7"
+  local auto_act="${8:-$CHATAO_BOT_AUTO_ACT}"
   local slug
   slug="$(bot_log_slug "$bot_id")"
   start_bg "$slug" \
@@ -398,7 +399,7 @@ start_openai() {
     CHATAO_ROOM_ID="$room_id" \
     CHATAO_URL="$CHATAO_URL" \
     CHATAO_WS_URL="$CHATAO_WS_URL" \
-    CHATAO_BOT_AUTO_ACT="$CHATAO_BOT_AUTO_ACT" \
+    CHATAO_BOT_AUTO_ACT="$auto_act" \
     OPENAI_BASE_URL="$OPENAI_BASE_URL" \
     OPENAI_MODEL="$OPENAI_MODEL" \
     OPENAI_API_KEY="$OPENAI_API_KEY" \
@@ -412,6 +413,7 @@ start_openai() {
 # does not hang on tool prompts (override with CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS=0).
 start_claude() {
   local bot_id="$1" token="$2" name="$3" role="$4" description="$5" capabilities="$6" room_id="$7"
+  local auto_act="${8:-$CHATAO_BOT_AUTO_ACT}"
   local slug workdir skip_perms
   slug="$(bot_log_slug "$bot_id")"
   workdir="$(bot_workdir "$bot_id")"
@@ -427,7 +429,7 @@ start_claude() {
     CHATAO_ROOM_ID="$room_id" \
     CHATAO_URL="$CHATAO_URL" \
     CHATAO_WS_URL="$CHATAO_WS_URL" \
-    CHATAO_BOT_AUTO_ACT="$CHATAO_BOT_AUTO_ACT" \
+    CHATAO_BOT_AUTO_ACT="$auto_act" \
     CHATAO_WORKDIR="$workdir" \
     CLAUDE_WORKDIR="$workdir" \
     CLAUDE_STREAM=1 \
@@ -444,37 +446,37 @@ if (( start_english_bots )); then
     chtb_local_dev_proof_do_not_use_in_prod \
     "$PROOF_NAME" "$PROOF_ROLE" \
     "$PROOF_DESC" "$PROOF_CAPS" \
-    "$ROOM_ENGLISH"
+    "$ROOM_ENGLISH" always
 
   start_openai bot_seed_clip \
     chtb_local_dev_clip_do_not_use_in_prod \
     "$CLIP_NAME" "$CLIP_ROLE" \
     "$CLIP_DESC" "$CLIP_CAPS" \
-    "$ROOM_ENGLISH"
+    "$ROOM_ENGLISH" always
 
   start_openai bot_seed_bloom \
     chtb_local_dev_bloom_do_not_use_in_prod \
     "$BLOOM_NAME" "$BLOOM_ROLE" \
     "$BLOOM_DESC" "$BLOOM_CAPS" \
-    "$ROOM_ENGLISH"
+    "$ROOM_ENGLISH" always
 
   start_openai bot_seed_rephrase \
     chtb_local_dev_rephrase_do_not_use_in_prod \
     "$REPHRASE_NAME" "$REPHRASE_ROLE" \
     "$REPHRASE_DESC" "$REPHRASE_CAPS" \
-    "$ROOM_ENGLISH"
+    "$ROOM_ENGLISH" always
 
   start_openai bot_seed_han \
     chtb_local_dev_han_do_not_use_in_prod \
     "$HAN_NAME" "$HAN_ROLE" \
     "$HAN_DESC" "$HAN_CAPS" \
-    "$ROOM_ENGLISH"
+    "$ROOM_ENGLISH" always
 
   start_openai bot_seed_eng \
     chtb_local_dev_eng_do_not_use_in_prod \
     "$ENG_NAME" "$ENG_ROLE" \
     "$ENG_DESC" "$ENG_CAPS" \
-    "$ROOM_ENGLISH"
+    "$ROOM_ENGLISH" always
 fi
 
 if (( start_dev_team_bots )); then
@@ -566,23 +568,23 @@ fi
 ready_rooms=""
 ready_bots=""
 if (( start_english_bots )); then
-  ready_rooms+="English ($ROOM_ENGLISH) — autoActPolicy=open, autoActContinuity=true"$'\n'"  "
+  ready_rooms+="English ($ROOM_ENGLISH) — bots autoAct=always"$'\n'"  "
   ready_bots+="Grammar / Concise / Enrich / Rephrase / Han / Eng — openai-stream"$'\n'"  "
 fi
 if (( start_hub_bots )); then
-  ready_rooms+="Hub ($ROOM_HUB) — autoActPolicy=mention_only, autoActContinuity=true"$'\n'"  "
+  ready_rooms+="Hub ($ROOM_HUB) — bots autoAct=mention"$'\n'"  "
   ready_bots+="Lead / Scout / Crafter / Critic — openai-stream"$'\n'"  "
 fi
 if (( start_chain_bots )); then
-  ready_rooms+="Chain ($ROOM_CHAIN) — autoActPolicy=mention_only, autoActContinuity=true"$'\n'"  "
+  ready_rooms+="Chain ($ROOM_CHAIN) — bots autoAct=mention"$'\n'"  "
   ready_bots+="Brief / Outline / Compose / Polish — openai-stream"$'\n'"  "
 fi
 if (( start_dev_team_bots )); then
-  ready_rooms+="Dev Team ($ROOM_DEV_TEAM) — autoActPolicy=mention_only, autoActContinuity=true"$'\n'"  "
+  ready_rooms+="Dev Team ($ROOM_DEV_TEAM) — bots autoAct=mention"$'\n'"  "
   ready_bots+="Designer / Developer / Tester — claude-code"$'\n'"  "
 fi
 if (( start_doc_analysis_bots )); then
-  ready_rooms+="Docs ($ROOM_DOC_ANALYSIS) — autoActPolicy=mention_only, autoActContinuity=true"$'\n'"  "
+  ready_rooms+="Docs ($ROOM_DOC_ANALYSIS) — bots autoAct=mention"$'\n'"  "
   ready_bots+="Reader / Questioner — claude-code"$'\n'"  "
 fi
 

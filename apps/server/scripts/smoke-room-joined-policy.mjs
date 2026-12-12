@@ -1,6 +1,6 @@
 /**
- * One-off smoke: room.joined carries autoActPolicy/autoActContinuity;
- * bot.register persists autoAct onto members.
+ * Smoke: room.joined does not carry a room reply policy.
+ * bot.register still persists autoAct onto members.
  */
 import { randomUUID } from 'node:crypto';
 import WebSocket from 'ws';
@@ -17,8 +17,7 @@ async function api(path, { method = 'GET', body, token } = {}) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(`${method} ${path} -> ${res.status} ${JSON.stringify(data)}`);
-  return data;
+  return { status: res.status, data };
 }
 
 function envelope(type, payload, extra = {}) {
@@ -53,35 +52,57 @@ function waitFor(ws, type, timeoutMs = 8000) {
   });
 }
 
-const { sessionToken } = await api('/api/auth/register', {
+const registered = await api('/api/auth/register', {
   method: 'POST',
   body: { username: `u_${suffix}`, password: 'pass1234', displayName: 'U' },
 });
-const { room } = await api('/api/rooms', {
+if (registered.status !== 201 && registered.status !== 200) {
+  throw new Error(`register user ${registered.status} ${JSON.stringify(registered.data)}`);
+}
+const sessionToken = registered.data.sessionToken;
+
+const created = await api('/api/rooms', {
   method: 'POST',
   token: sessionToken,
   body: { name: `Policy ${suffix}` },
 });
-await api(`/api/rooms/${room.id}`, {
+if (created.status !== 201) {
+  throw new Error(`create room ${created.status} ${JSON.stringify(created.data)}`);
+}
+const room = created.data.room;
+
+const rejected = await api(`/api/rooms/${room.id}`, {
   method: 'PATCH',
   token: sessionToken,
   body: { autoActPolicy: 'open', autoActContinuity: false },
 });
-const { bot, token: botToken } = await api('/api/bots', {
+if (rejected.status !== 400) {
+  throw new Error(`policy patch should be 400, got ${rejected.status}`);
+}
+
+const made = await api('/api/bots', {
   method: 'POST',
   token: sessionToken,
   body: { name: `Bot ${suffix}` },
 });
-await api(`/api/rooms/${room.id}/bots`, {
+if (made.status !== 201 && made.status !== 200) {
+  throw new Error(`create bot ${made.status} ${JSON.stringify(made.data)}`);
+}
+const { bot, token: botToken } = made.data;
+
+const invited = await api(`/api/rooms/${room.id}/bots`, {
   method: 'POST',
   token: sessionToken,
   body: { botId: bot.id },
 });
+if (invited.status >= 400) {
+  throw new Error(`invite ${invited.status} ${JSON.stringify(invited.data)}`);
+}
 
 const memberships = await api('/api/bots/me/rooms', { token: botToken });
-const mem = memberships.rooms.find((r) => r.id === room.id);
-if (!mem || mem.autoActPolicy !== 'open' || mem.autoActContinuity !== false) {
-  throw new Error(`memberships missing policy: ${JSON.stringify(mem)}`);
+const mem = memberships.data.rooms.find((r) => r.id === room.id);
+if (!mem || 'autoActPolicy' in mem || 'autoActContinuity' in mem) {
+  throw new Error(`memberships must not carry room policy: ${JSON.stringify(mem)}`);
 }
 
 const ws = new WebSocket(BASE.replace(/^http/, 'ws') + '/ws');
@@ -97,13 +118,13 @@ ws.send(
   JSON.stringify(
     envelope('bot.register', {
       name: `Bot ${suffix}`,
-      autoAct: 'always',
+      autoAct: 'decide',
     }),
   ),
 );
-const registered = await waitFor(ws, 'bot.registered');
-if (registered.payload?.bot?.autoAct !== 'always') {
-  throw new Error(`register missing autoAct: ${JSON.stringify(registered.payload)}`);
+const registeredBot = await waitFor(ws, 'bot.registered');
+if (registeredBot.payload?.bot?.autoAct !== 'decide') {
+  throw new Error(`register missing autoAct: ${JSON.stringify(registeredBot.payload)}`);
 }
 
 ws.send(
@@ -113,17 +134,15 @@ ws.send(
 );
 const joined = await waitFor(ws, 'room.joined');
 const p = joined.payload;
-if (p.autoActPolicy !== 'open' || p.autoActContinuity !== false) {
-  throw new Error(`room.joined missing policy: ${JSON.stringify(p)}`);
+if ('autoActPolicy' in p || 'autoActContinuity' in p) {
+  throw new Error(`room.joined must not carry policy: ${JSON.stringify(p)}`);
 }
 const member = (p.members || []).find((m) => m.id === bot.id);
-if (member?.autoAct !== 'always') {
+if (member?.autoAct !== 'decide') {
   throw new Error(`member autoAct missing: ${JSON.stringify(member)}`);
 }
 
 ws.close();
-console.log('SMOKE OK — room.joined policy + member autoAct', {
-  autoActPolicy: p.autoActPolicy,
-  autoActContinuity: p.autoActContinuity,
+console.log('SMOKE OK — room.joined has no reply policy; member autoAct=decide', {
   memberAutoAct: member.autoAct,
 });

@@ -88,8 +88,7 @@ async function main() {
     room: {
       id: string;
       name: string;
-      autoActPolicy: string;
-      autoActContinuity: boolean;
+      visibility: string;
     };
   }>(`/api/rooms/${roomId}`, {
     method: 'PATCH',
@@ -99,21 +98,11 @@ async function main() {
   assert(renameRoomStatus === 200, `room rename failed: ${renameRoomStatus}`);
   assert(renamedRoom.room.name === `Renamed ${suffix}`, 'room name not updated');
   assert(
-    renamedRoom.room.autoActPolicy === 'default',
-    `expected default autoActPolicy, got ${renamedRoom.room.autoActPolicy}`,
-  );
-  assert(
-    renamedRoom.room.autoActContinuity === true,
-    'expected autoActContinuity true by default',
+    !('autoActPolicy' in renamedRoom.room) && !('autoActContinuity' in renamedRoom.room),
+    'room reply policy must not be on the room',
   );
 
-  const { status: policyStatus, body: policyRoom } = await api<{
-    room: {
-      name: string;
-      autoActPolicy: string;
-      autoActContinuity: boolean;
-    };
-  }>(`/api/rooms/${roomId}`, {
+  const { status: policyStatus } = await api(`/api/rooms/${roomId}`, {
     method: 'PATCH',
     token: ownerToken,
     body: {
@@ -121,51 +110,38 @@ async function main() {
       autoActContinuity: false,
     },
   });
-  assert(policyStatus === 200, `room policy update failed: ${policyStatus}`);
-  assert(policyRoom.room.name === `Renamed ${suffix}`, 'policy update should keep name');
-  assert(
-    policyRoom.room.autoActPolicy === 'mention_only',
-    `expected mention_only, got ${policyRoom.room.autoActPolicy}`,
-  );
-  assert(
-    policyRoom.room.autoActContinuity === false,
-    'expected autoActContinuity false after update',
-  );
+  assert(policyStatus === 400, `room policy fields expected 400, got ${policyStatus}`);
 
   const { status: getStatus, body: gotRoom } = await api<{
-    room: { autoActPolicy: string; autoActContinuity: boolean };
+    room: { name: string; visibility: string };
   }>(`/api/rooms/${roomId}`, { token: ownerToken });
   assert(getStatus === 200, `get room failed: ${getStatus}`);
-  assert(gotRoom.room.autoActPolicy === 'mention_only', 'GET room policy not persisted');
-  assert(gotRoom.room.autoActContinuity === false, 'GET room continuity not persisted');
+  assert(gotRoom.room.name === `Renamed ${suffix}`, 'GET room name not persisted');
+  assert(
+    !('autoActPolicy' in gotRoom.room) && !('autoActContinuity' in gotRoom.room),
+    'GET room must not return reply policy',
+  );
 
-  const { status: otherPolicyStatus } = await api(`/api/rooms/${roomId}`, {
+  const { status: otherVisStatus } = await api(`/api/rooms/${roomId}`, {
     method: 'PATCH',
     token: otherToken,
-    body: { autoActPolicy: 'open' },
+    body: { visibility: 'private' },
   });
   assert(
-    otherPolicyStatus === 403,
-    `non-owner room policy expected 403, got ${otherPolicyStatus}`,
+    otherVisStatus === 403,
+    `non-owner room update expected 403, got ${otherVisStatus}`,
   );
 
   const { status: putRenameStatus, body: putRoom } = await api<{
-    room: { name: string; autoActPolicy: string; autoActContinuity: boolean };
+    room: { name: string; visibility: string };
   }>(`/api/rooms/${roomId}`, {
     method: 'PUT',
     token: ownerToken,
-    body: { name: `Put ${suffix}` },
+    body: { name: `Put ${suffix}`, visibility: 'private' },
   });
   assert(putRenameStatus === 200, `room PUT rename failed: ${putRenameStatus}`);
   assert(putRoom.room.name === `Put ${suffix}`, 'room PUT name not updated');
-  assert(
-    putRoom.room.autoActPolicy === 'mention_only',
-    'PUT name-only should keep prior policy',
-  );
-  assert(
-    putRoom.room.autoActContinuity === false,
-    'PUT name-only should keep prior continuity',
-  );
+  assert(putRoom.room.visibility === 'private', 'room PUT visibility not updated');
 
   // --- Bot rename / delete --------------------------------------------------
   const { status: createBotStatus, body: createdBot } = await api<{

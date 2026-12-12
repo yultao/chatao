@@ -5,16 +5,14 @@ import {
   type AutoActDecision,
   type AutoActMode,
   type MessageNewPayload,
-  type RoomAutoActPolicy,
   type RoomMessage,
 } from '@chatao/protocol';
 
 /**
  * Shared auto-act gate for taobot handlers.
  *
- * **Only** delegates to protocol `shouldAutoAct` (bot profile + room policy +
- * mentions + continuity). Optional text `@Name` fallback is Echo-smoke only.
- * Room policy comes from `message.new` / `room.joined` — not from env.
+ * **Only** delegates to protocol `shouldAutoAct` (bot `autoAct` + hard rules).
+ * Optional text `@Name` fallback is Echo-smoke only.
  */
 export function decideAutoAct(opts: {
   botId: string;
@@ -25,13 +23,10 @@ export function decideAutoAct(opts: {
   textMentionFallback?: boolean;
   displayName?: string;
   botAutoAct?: AutoActMode;
-  roomPolicy?: RoomAutoActPolicy;
-  autoActContinuity?: boolean;
   autoActContext?: AutoActContext;
 }): AutoActDecision & { viaTextFallback?: boolean } {
   const { botId, message } = opts;
   const botAutoAct = opts.botAutoAct ?? resolveBotAutoActFromEnv(process.env);
-  const roomPolicy = opts.roomPolicy ?? 'default';
 
   if (message.sender.id === botId) {
     return { act: false, reason: 'self_trigger' };
@@ -45,10 +40,6 @@ export function decideAutoAct(opts: {
     collaborationDepth: opts.collaborationDepth ?? 0,
     hasInFlightTaskInRoom: opts.hasInFlightTaskInRoom,
     botAutoAct,
-    roomPolicy,
-    ...(opts.autoActContinuity !== undefined
-      ? { autoActContinuity: opts.autoActContinuity }
-      : {}),
     ...(opts.autoActContext ? { autoActContext: opts.autoActContext } : {}),
   });
 
@@ -86,10 +77,6 @@ export function autoActInputFromPayload(
       ? { hasInFlightTaskInRoom: extra.hasInFlightTaskInRoom }
       : {}),
     botAutoAct: extra?.botAutoAct ?? resolveBotAutoActFromEnv(process.env),
-    roomPolicy: payload.roomAutoActPolicy ?? 'default',
-    ...(payload.autoActContinuity !== undefined
-      ? { autoActContinuity: payload.autoActContinuity }
-      : {}),
     ...(payload.autoActContext ? { autoActContext: payload.autoActContext } : {}),
   };
 }

@@ -103,7 +103,7 @@ Discovery fields (`role`, `description`, `capabilities`, `runtime`) are stored o
 | Type | Direction | Purpose |
 | --- | --- | --- |
 | `room.join` | Client\|Bot → Server | Join / subscribe; may request history bootstrap. |
-| `room.joined` | Server → Client\|Bot | Confirmed; may include `members`, recent `history`, in-flight `activeEvents` (thinking/status chrome), and room `autoActPolicy` / `autoActContinuity`. |
+| `room.joined` | Server → Client\|Bot | Confirmed; may include `members`, recent `history`, in-flight `activeEvents` (thinking/status chrome), and the joining human's `activeBot`. |
 | `room.leave` | Client\|Bot → Server | Leave the room. |
 | `room.left` | Server → Client\|Bot | Leave confirmed or forced. |
 
@@ -188,8 +188,8 @@ Bots MUST NOT emit `message.new` or `event.new` directly; they send `message.sen
 | --- | --- |
 | Room subscription | Only actors that have successfully `room.join`'d receive room-scoped fan-out for that room. |
 | `message.new` delivery | **All** current room subscribers (humans and bots) receive public room messages. |
-| Auto-act | Unified in `shouldAutoAct()` only (bot profile + room policy + continuity). Receiving ≠ acting. No runtime/room special cases. |
-| Server authority | Server validates sender, room membership, payload shape, tracks each human’s active bot, advertises policy on `message.new`. |
+| Auto-act | Unified in `shouldAutoAct()` only (bot `autoAct` + hard rules). Receiving ≠ acting. No runtime/room special cases. |
+| Server authority | Server validates sender, room membership, payload shape, tracks each human’s active bot, and claims one reply per bot per inbound message. |
 | Correlation | When a bot continues a chain, it SHOULD reuse the root `correlationId` on envelopes, durable replies, and events. |
 
 See §7 for the full auto-act scheme.
@@ -240,28 +240,19 @@ Mentions are **structured**, not string-only:
 
 ### 7.1 Bot profile `autoAct` (default `mention`)
 
-| Value | Behavior |
-| --- | --- |
-| `mention` | Structured `@` **or** continuity (when room allows) |
-| `always` | Every durable room message (still subject to anti-noise) |
-
-Set via `ActorRef.autoAct` / `bot.register.autoAct` / env `CHATAO_BOT_AUTO_ACT`. Persisted on the bot profile and returned on room member lists. **Not** a room-page setting. Legacy `never` / `off` / `none` parse as `mention`.
-
-### 7.2 Room policy `autoActPolicy` (optional overlay)
-
-Stored on the room (`rooms.auto_act_policy`); advertised on `room.joined.autoActPolicy` and `message.new.roomAutoActPolicy`. Creators edit via HTTP `PATCH /api/rooms/:id` / client room Settings.
+Reply policy lives only on the bot. The room does not define a collaboration flow. Who a reply `@`-mentions is that bot's duty.
 
 | Value | Behavior |
 | --- | --- |
-| `default` / `bots_decide` | Each bot’s own `autoAct` wins |
-| `mention_only` | Force mention-gated (+ continuity if enabled); ignore bot `always` |
-| `open` | Treat all bots as `always` for **non-bot** senders. Peer bot messages still require `@` (anti-cascade; **no** peer continuity). |
+| `mention` | Structured `@`, or one human follow-up without `@` |
+| `always` | Every non-bot message, plus a peer `@` |
+| `decide` | Same wake set as `always`. The bot chooses whether to post |
 
-Room flag `autoActContinuity` (default `true`, column `auto_act_continuity`): when false, mention-effective bots require a structured `@` (no reply-to / one-follow-up shortcut). `always` for human senders is unaffected.
+Set via `ActorRef.autoAct` / `bot.register.autoAct` / env `CHATAO_BOT_AUTO_ACT`. Persisted on the bot profile and returned on room member lists. **Not** a room-page setting. Legacy `never` / `off` / `none` parse as `mention`. Room words (`open`, `mention_only`, `default`, `bots_decide`) are not bot modes.
 
-### 7.3 Continuity (human-only, one follow-up)
+### 7.2 Continuity (human-only, one follow-up)
 
-When `autoActContinuity` is true and the effective bot mode is `mention`, a **human** message addresses a bot without `@` if:
+For a `mention` bot, a **human** message addresses that bot without `@` if:
 
 1. `replyToMessageId` points at that bot’s durable message → `autoActContext.replyToBotId`, or
 2. That bot is the human’s **active bot** for `(roomId, humanUserId)` → `autoActContext.activeBotId`
@@ -289,24 +280,20 @@ When `autoActContinuity` is true and the effective bot mode is `mention`, a **hu
 
 ```json
 {
-  "autoActContext": { "replyToBotId": "bot_…", "activeBotId": "bot_…" },
-  "roomAutoActPolicy": "default",
-  "autoActContinuity": true
+  "autoActContext": { "replyToBotId": "bot_…", "activeBotId": "bot_…" }
 }
 ```
 
 `activeBotId` is the prior active bot (snapshot **before** this message’s updates).
 
-### 7.4 `shouldAutoAct` inputs (canonical)
+### 7.3 `shouldAutoAct` inputs (canonical)
 
 ```ts
 shouldAutoAct({
   botId,
   sender,
   mentions,
-  botAutoAct,           // mention | always
-  roomPolicy,           // default | bots_decide | mention_only | open
-  autoActContinuity,    // default true
+  botAutoAct,           // mention | always | decide
   autoActContext,       // { replyToBotId?, activeBotId? }
   // or flat: replyToBotId, activeInterlocutorBotId
   collaborationDepth,
@@ -314,7 +301,7 @@ shouldAutoAct({
 })
 ```
 
-Anti-noise (always applied): no self-trigger; peer bots never take the `always`/`open` shortcut and never use continuity (need `@` only); in-flight 1/bot/room; collaboration chain depth cap.
+Hard rules (always applied, not written into duty text): continuity is human↔bot only; a bot never wakes itself (own message, and a sender's `@` of itself is ignored); collaboration chain depth cap; one durable reply per bot per inbound message (claimed at send). `always` and `decide` do not treat a peer message without `@` as a continuation.
 
 ```
 Human sends message with mentions: [Claude]
@@ -340,9 +327,10 @@ Acceptance scene target: Room "Architecture Review" — Human @Claude → Claude
 
 | Rule | Default |
 | --- | --- |
-| No self-trigger | A bot MUST NOT auto-act on its own durable `message.new`. |
+| No self-trigger | A bot MUST NOT auto-act on its own durable `message.new`, and a sender's `@` of itself is ignored. |
 | One in-flight task per bot per room | Cap = `1` (`ProtocolLimits.maxInFlightTasksPerBotPerRoom`). Further mentions while busy → ignore or `error` `in_flight_limit` (server policy). |
 | Collaboration chain cap | Max ~**10** bot↔bot auto-act hops under one `correlationId` (`maxCollaborationChainDepth`). Beyond that: stop auto-act; optional `error` `collaboration_chain_limit`. |
+| One reply per inbound message | Before persisting a bot reply, the server atomically claims `(bot id, replyToMessageId)`. Claim won → send. Claim lost → `error` `reply_already_sent` and the bot stops. A failed insert rolls the claim back so a retry can proceed. Restarts and duplicate delivery hit the same claim. Same `clientMessageId` is still a silent replay (`idempotency_conflict`), checked before the claim. |
 | Message id idempotency | Retries of `message.send` with the same `clientMessageId` (or envelope `id` if omitted) in a room MUST NOT create duplicate durable messages. Conflict → `idempotency_conflict` or silent replay of the original `message.new`. |
 
 Depth counting: root human (or non-auto) message = depth `0`. Each bot reply that causes another bot to auto-act increments depth by 1 along that correlation chain.

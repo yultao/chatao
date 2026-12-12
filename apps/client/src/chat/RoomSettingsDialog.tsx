@@ -8,23 +8,15 @@ import {
   DialogContent,
   DialogTitle,
   FormControl,
-  FormControlLabel,
   FormHelperText,
   InputLabel,
   MenuItem,
   Select,
   Stack,
-  Switch,
   TextField,
   Typography,
 } from '@mui/material';
-import type { RoomAutoActPolicy } from '@chatao/protocol';
 import type { Room, RoomVisibility } from '../api/types';
-import {
-  ROOM_AUTO_ACT_CONTINUITY,
-  ROOM_AUTO_ACT_POLICY_OPTIONS,
-  roomPolicyHint,
-} from './autoActCopy';
 import { roomVisibility } from './roomVisibility';
 
 type Props = {
@@ -34,12 +26,7 @@ type Props = {
   /** Owner or admin — clear history only. */
   canClear: boolean;
   onClose: () => void;
-  onSave: (input: {
-    name?: string;
-    visibility?: RoomVisibility;
-    autoActPolicy?: RoomAutoActPolicy;
-    autoActContinuity?: boolean;
-  }) => Promise<void>;
+  onSave: (input: { name?: string; visibility?: RoomVisibility }) => Promise<void>;
   onClearHistory: () => Promise<void>;
   onDelete: () => Promise<void>;
 };
@@ -56,10 +43,6 @@ export function RoomSettingsDialog({
 }: Props) {
   const [name, setName] = useState(room.name);
   const [visibility, setVisibility] = useState<RoomVisibility>(roomVisibility(room));
-  const [policy, setPolicy] = useState<RoomAutoActPolicy>(
-    room.autoActPolicy ?? 'default',
-  );
-  const [continuity, setContinuity] = useState(room.autoActContinuity !== false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -69,14 +52,10 @@ export function RoomSettingsDialog({
     if (!open) return;
     setName(room.name);
     setVisibility(roomVisibility(room));
-    setPolicy(room.autoActPolicy ?? 'default');
-    setContinuity(room.autoActContinuity !== false);
     setError(null);
     setConfirmClear(false);
     setConfirmDelete(false);
   }, [open, room]);
-
-  const policyHint = roomPolicyHint(policy);
 
   async function handleSave(e: FormEvent) {
     e.preventDefault();
@@ -92,15 +71,9 @@ export function RoomSettingsDialog({
       const patch: {
         name?: string;
         visibility?: RoomVisibility;
-        autoActPolicy?: RoomAutoActPolicy;
-        autoActContinuity?: boolean;
       } = {};
       if (trimmed !== room.name) patch.name = trimmed;
       if (visibility !== roomVisibility(room)) patch.visibility = visibility;
-      if (policy !== (room.autoActPolicy ?? 'default')) patch.autoActPolicy = policy;
-      if (continuity !== (room.autoActContinuity !== false)) {
-        patch.autoActContinuity = continuity;
-      }
       if (Object.keys(patch).length === 0) {
         onClose();
         return;
@@ -179,52 +152,6 @@ export function RoomSettingsDialog({
             </FormHelperText>
           </FormControl>
 
-          <Box>
-            <Typography variant="overline" color="text.secondary" sx={{ letterSpacing: '0.08em' }}>
-              Auto-act (room)
-            </Typography>
-            <FormControl fullWidth size="small" sx={{ mt: 1 }} disabled={!canEdit || busy}>
-              <InputLabel id="room-auto-act-policy-label">Policy</InputLabel>
-              <Select
-                labelId="room-auto-act-policy-label"
-                label="Policy"
-                value={policy}
-                onChange={(e) => setPolicy(e.target.value as RoomAutoActPolicy)}
-                renderValue={(value) =>
-                  ROOM_AUTO_ACT_POLICY_OPTIONS.find((o) => o.value === value)?.label ?? value
-                }
-              >
-                {ROOM_AUTO_ACT_POLICY_OPTIONS.map((opt) => (
-                  <MenuItem key={opt.value} value={opt.value} sx={{ alignItems: 'flex-start' }}>
-                    <Box sx={{ py: 0.25, whiteSpace: 'normal' }}>
-                      <Typography variant="body2">{opt.label}</Typography>
-                      <Typography variant="caption" color="text.secondary" display="block">
-                        {opt.hint}
-                      </Typography>
-                    </Box>
-                  </MenuItem>
-                ))}
-              </Select>
-              <FormHelperText>{policyHint}</FormHelperText>
-            </FormControl>
-
-            <FormControlLabel
-              sx={{ mt: 1.5, ml: 0 }}
-              control={
-                <Switch
-                  checked={continuity}
-                  onChange={(e) => setContinuity(e.target.checked)}
-                  disabled={!canEdit || busy}
-                />
-              }
-              label={ROOM_AUTO_ACT_CONTINUITY.label}
-            />
-            <Typography variant="caption" color="text.secondary" display="block" sx={{ ml: 0.5 }}>
-              {ROOM_AUTO_ACT_CONTINUITY.hint} Bot auto-act strategy is set on the bot (env /
-              register) — not edited here.
-            </Typography>
-          </Box>
-
           <Typography
             variant="caption"
             color="text.secondary"
@@ -236,7 +163,7 @@ export function RoomSettingsDialog({
           {!canEdit ? (
             <Alert severity="info">
               {canClear
-                ? 'Only the room creator can edit name and auto-act. You can clear history.'
+                ? 'Only the room creator can edit name and visibility. You can clear history.'
                 : 'Only the room creator can change these settings.'}
             </Alert>
           ) : null}

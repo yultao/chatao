@@ -1,10 +1,4 @@
-import type {
-  ActorRef,
-  PresenceStatus,
-  RoomAutoActPolicy,
-  RoomJoinedPayload,
-} from '@chatao/protocol';
-import { parseRoomAutoActPolicy } from '@chatao/protocol';
+import type { ActorRef, PresenceStatus, RoomJoinedPayload } from '@chatao/protocol';
 
 /**
  * Merge participant snapshots, preferring newer non-empty discovery fields.
@@ -40,20 +34,13 @@ export interface RoomParticipant extends ActorRef {
   presence?: PresenceStatus;
 }
 
-/** Room-level auto-act settings from `room.joined` (and membership list). */
-export interface RoomAutoActSettings {
-  autoActPolicy: RoomAutoActPolicy;
-  autoActContinuity: boolean;
-}
-
 /**
  * Local per-room roster maintained by the SDK from `room.joined` and
  * `presence.changed` (which also carries discovery profile refreshes).
- * Also caches room `autoActPolicy` / `autoActContinuity` for `shouldAutoAct`.
+ * Reply policy lives on each bot (`autoAct`), not on the room.
  */
 export class RoomContext {
   private readonly rooms = new Map<string, Map<string, RoomParticipant>>();
-  private readonly roomSettings = new Map<string, RoomAutoActSettings>();
 
   /** Replace or seed the full member list for a room (typically from room.joined). */
   setMembers(roomId: string, members: ActorRef[]): void {
@@ -64,29 +51,11 @@ export class RoomContext {
     this.rooms.set(roomId, map);
   }
 
-  /**
-   * Apply `room.joined` members + room auto-act settings in one shot.
-   * Prefer this over calling `setMembers` alone so `shouldAutoAct` can read policy.
-   */
+  /** Apply `room.joined` members. Reply policy is on each bot, not the room. */
   applyRoomJoined(payload: RoomJoinedPayload): void {
     if (payload.members) {
       this.setMembers(payload.roomId, payload.members);
     }
-    this.setRoomAutoAct(payload.roomId, {
-      autoActPolicy: parseRoomAutoActPolicy(payload.autoActPolicy),
-      autoActContinuity: payload.autoActContinuity !== false,
-    });
-  }
-
-  setRoomAutoAct(roomId: string, settings: RoomAutoActSettings): void {
-    this.roomSettings.set(roomId, {
-      autoActPolicy: parseRoomAutoActPolicy(settings.autoActPolicy),
-      autoActContinuity: settings.autoActContinuity !== false,
-    });
-  }
-
-  getRoomAutoAct(roomId: string): RoomAutoActSettings | undefined {
-    return this.roomSettings.get(roomId);
   }
 
   /** Upsert one participant (join / presence / profile refresh). */
@@ -116,7 +85,6 @@ export class RoomContext {
 
   clearRoom(roomId: string): void {
     this.rooms.delete(roomId);
-    this.roomSettings.delete(roomId);
   }
 
   getMembers(roomId: string): RoomParticipant[] {

@@ -16,7 +16,6 @@
  * (or a fresh `CHATAO_DB`) remains the nuclear reset path.
  */
 
-import type { RoomAutoActPolicy } from '@chatao/protocol';
 import type { UserRole } from '../repos/users.js';
 
 /** Shared local-dev password for seeded humans (admin + guest). */
@@ -41,47 +40,35 @@ export const SEED_USERS = {
 
 /** Stable public rooms — everyone can join; private rooms are typed for ACL. */
 export const SEED_PUBLIC_ROOMS = {
-  /** OpenAI language helpers (Grammar / Concise / Enrich / Rephrase / Han / Eng). */
+  /** OpenAI language helpers. Each process sets CHATAO_BOT_AUTO_ACT=always. */
   english: {
     id: 'room_seed_english',
     name: 'English',
     visibility: 'public' as const,
-    /** Bots reply to humans without @mention. Peer bots still need @. */
-    autoActPolicy: 'open' as RoomAutoActPolicy,
-    /** One human follow-up without @ after @ / reply-to (mention-mode rooms). */
-    autoActContinuity: true,
   },
-  /** Design → implement → test handoffs via @mention (human continuity on). */
+  /** Design → implement → test. Bots stay on mention; duty chooses @ targets. */
   devTeam: {
     id: 'room_seed_dev_team',
     name: 'Dev Team',
     visibility: 'public' as const,
-    autoActPolicy: 'mention_only' as RoomAutoActPolicy,
-    autoActContinuity: true,
   },
-  /** Read → question handoffs via @mention (human continuity on). */
+  /** Read → question. Bots stay on mention; duty chooses @ targets. */
   docAnalysis: {
     id: 'room_seed_doc_analysis',
     name: 'Docs',
     visibility: 'public' as const,
-    autoActPolicy: 'mention_only' as RoomAutoActPolicy,
-    autoActContinuity: true,
   },
-  /** Hub-spoke orchestrator demo (OpenAI): human @Lead; specialists report only to Lead. */
+  /** Hub-spoke demo. Bots stay on mention; duty chooses @ targets. */
   hub: {
     id: 'room_seed_hub',
     name: 'Hub',
     visibility: 'public' as const,
-    autoActPolicy: 'mention_only' as RoomAutoActPolicy,
-    autoActContinuity: true,
   },
-  /** Sequential handoff demo (OpenAI): Brief → Outline → Compose → Polish. */
+  /** Brief → Outline → Compose → Polish. Bots stay on mention; duty chooses @ targets. */
   chain: {
     id: 'room_seed_chain',
     name: 'Chain',
     visibility: 'public' as const,
-    autoActPolicy: 'mention_only' as RoomAutoActPolicy,
-    autoActContinuity: true,
   },
 } as const;
 

@@ -8,7 +8,6 @@ import type {
   PublicBotToken,
   PublicUser,
   Room,
-  RoomAutoActPolicy,
   RoomVisibility,
 } from './types';
 
@@ -131,8 +130,6 @@ export const api = {
     input: {
       name?: string;
       visibility?: RoomVisibility;
-      autoActPolicy?: RoomAutoActPolicy;
-      autoActContinuity?: boolean;
     },
   ): Promise<{ room: Room }> {
     return request(`/api/rooms/${encodeURIComponent(roomId)}`, {

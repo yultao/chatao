@@ -45,6 +45,29 @@ export class IdempotencyConflictError extends Error {
   }
 }
 
+/** This bot already stored a reply to the inbound message. Stop; do not post again. */
+export class ReplyAlreadySentError extends Error {
+  constructor() {
+    super('reply_already_sent');
+    this.name = 'ReplyAlreadySentError';
+  }
+}
+
+function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+function isUniqueConstraint(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const code = (err as { code?: string; errcode?: number }).code;
+  const errcode = (err as { errcode?: number }).errcode;
+  if (errcode === 19) return true;
+  if (code === 'ERR_SQLITE_CONSTRAINT_UNIQUE' || code === 'SQLITE_CONSTRAINT_UNIQUE') {
+    return true;
+  }
+  return /UNIQUE constraint failed/i.test(errorText(err));
+}
+
 function mentionRows(messageId: string): MessageMentionRow[] {
   return rows<MessageMentionRow>(
     getDb().prepare(`SELECT * FROM message_mentions WHERE message_id = ?`).all(messageId),
@@ -112,8 +135,21 @@ export function insertMessage(input: InsertMessageInput): RoomMessage {
   const id = input.messageId ?? newId('msg');
   const createdAt = nowIso();
   const db = getDb();
+  // One reply per bot per inbound message. Same transaction as the insert so a
+  // failed send (constraint, crash) rolls the claim back and a retry can proceed.
+  const claim =
+    input.sender.kind === 'bot' && input.replyToMessageId
+      ? { botId: input.sender.id, inboundMessageId: input.replyToMessageId }
+      : undefined;
 
   try {
+    db.exec('BEGIN IMMEDIATE');
+    if (claim) {
+      db.prepare(
+        `INSERT INTO bot_reply_claims (bot_id, inbound_message_id, created_at)
+         VALUES (?, ?, ?)`,
+      ).run(claim.botId, claim.inboundMessageId, createdAt);
+    }
     db.prepare(
       `INSERT INTO messages (
          id, room_id, sender_id, sender_kind, sender_display_name, text,
@@ -131,31 +167,38 @@ export function insertMessage(input: InsertMessageInput): RoomMessage {
       input.clientMessageId ?? null,
       createdAt,
     );
+    if (input.mentions?.length) {
+      const stmt = db.prepare(
+        `INSERT INTO message_mentions (
+           message_id, mention_id, mention_kind, display_name, range_start, range_end
+         ) VALUES (?, ?, ?, ?, ?, ?)`,
+      );
+      for (const m of input.mentions) {
+        stmt.run(
+          id,
+          m.id,
+          m.kind,
+          m.displayName ?? null,
+          m.range?.start ?? null,
+          m.range?.end ?? null,
+        );
+      }
+    }
+    db.exec('COMMIT');
   } catch (err) {
-    // Race on unique idempotency index
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // Transaction already closed.
+    }
+    if (isUniqueConstraint(err) && errorText(err).includes('bot_reply_claims')) {
+      throw new ReplyAlreadySentError();
+    }
     if (input.clientMessageId) {
       const existing = findByClientMessageId(input.roomId, input.clientMessageId);
       if (existing) throw new IdempotencyConflictError(existing);
     }
     throw err;
-  }
-
-  if (input.mentions?.length) {
-    const stmt = db.prepare(
-      `INSERT INTO message_mentions (
-         message_id, mention_id, mention_kind, display_name, range_start, range_end
-       ) VALUES (?, ?, ?, ?, ?, ?)`,
-    );
-    for (const m of input.mentions) {
-      stmt.run(
-        id,
-        m.id,
-        m.kind,
-        m.displayName ?? null,
-        m.range?.start ?? null,
-        m.range?.end ?? null,
-      );
-    }
   }
 
   return getMessageById(id)!;
