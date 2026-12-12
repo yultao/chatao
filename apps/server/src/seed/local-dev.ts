@@ -3,8 +3,10 @@
  * Disabled with CHATAO_SEED=0 (Render sets this). See seed/defaults.ts.
  */
 import { createHash } from 'node:crypto';
+import { emptyFlowGraph } from '@chatao/protocol';
 import { getDb } from '../db/index.js';
 import { deleteBot, getBotById, getBotTokenById, listBots } from '../repos/bots.js';
+import { upsertFlow } from '../repos/flows.js';
 import {
   addRoomMember,
   deleteRoom,
@@ -24,6 +26,7 @@ import {
   RETIRED_SEED_BOT_IDS,
   RETIRED_SEED_ROOM_IDS,
   SEED_BOTS,
+  SEED_CHAIN_FLOW,
   SEED_PUBLIC_ROOMS,
   SEED_USERS,
 } from './defaults.js';
@@ -144,18 +147,17 @@ function ensurePublicRoom(
     name: string;
     visibility: 'public' | 'private';
     autoActPolicy: 'always' | 'mention' | 'decide';
-    /** When set, re-seed writes this order. Omitted leaves any saved sequence. */
-    botSequence?: readonly string[];
+    /** When set, re-seed assigns this flow. Omitted leaves any saved assignment. */
+    flowId?: string;
   },
   createdBy: string,
 ): void {
-  const sequenceJson = room.botSequence?.length ? JSON.stringify(room.botSequence) : null;
   const existing = getRoomById(room.id);
   if (!existing) {
     getDb()
       .prepare(
         `INSERT INTO rooms (
-           id, name, visibility, auto_act_policy, bot_sequence_json, created_by, created_at
+           id, name, visibility, auto_act_policy, flow_id, created_by, created_at
          ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
@@ -163,23 +165,23 @@ function ensurePublicRoom(
         room.name,
         room.visibility,
         room.autoActPolicy,
-        sequenceJson,
+        room.flowId ?? null,
         createdBy,
         nowIso(),
       );
-  } else if (room.botSequence?.length) {
+  } else if (room.flowId) {
     getDb()
       .prepare(
         `UPDATE rooms
          SET name = ?,
              visibility = ?,
              auto_act_policy = ?,
-             bot_sequence_json = ?
+             flow_id = ?
          WHERE id = ?`,
       )
-      .run(room.name, room.visibility, room.autoActPolicy, sequenceJson, room.id);
+      .run(room.name, room.visibility, room.autoActPolicy, room.flowId, room.id);
   } else {
-    // Rooms without a seeded sequence keep a sequence the user saved.
+    // Rooms without a seeded flow keep a flow the user assigned.
     getDb()
       .prepare(
         `UPDATE rooms
@@ -309,6 +311,14 @@ export function seedLocalDev(): void {
 
   retireLegacy(admin.id);
 
+  upsertFlow({
+    id: SEED_CHAIN_FLOW.id,
+    name: SEED_CHAIN_FLOW.name,
+    impl: SEED_CHAIN_FLOW.impl,
+    graph: emptyFlowGraph(),
+    createdBy: admin.id,
+  });
+
   const rooms = Object.values(SEED_PUBLIC_ROOMS);
   const bots = Object.values(SEED_BOTS);
 
@@ -335,6 +345,7 @@ export function seedLocalDev(): void {
   console.log(
     `[chatao-server] local-dev seed ready: users admin+guest (pw ${SEED_USERS.admin.password}), ` +
       `rooms ${rooms.map((r) => `${r.name}=${r.id}`).join(', ')}, ` +
-      `bot stubs ${bots.map((b) => b.id).join(', ')} (profile via bot.register) — tokens in README (not for production)`,
+      `bot stubs ${bots.map((b) => b.id).join(', ')} (profile via bot.register), ` +
+      `flow ${SEED_CHAIN_FLOW.name}=${SEED_CHAIN_FLOW.id} on Chain — tokens in README (not for production)`,
   );
 }

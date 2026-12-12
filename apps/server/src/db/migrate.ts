@@ -8,18 +8,125 @@ import { rows } from './sql.js';
 export function migrateSchema(): void {
   migrateRoomVisibilityColumn();
   migrateRoomAutoActPolicy();
-  migrateRoomBotSequence();
+  migrateRoomFlows();
   migrateBotAutoActColumn();
   migrateRetiredBotAutoActNever();
   migrateActiveInterlocutorsTable();
   migrateUserRoleColumn();
 }
 
-/** Ordered bot handoff. NULL = no sequence (model mentions stand). */
-function migrateRoomBotSequence(): void {
+const EMPTY_GRAPH_JSON = '{"nodes":[],"edges":[]}';
+
+/**
+ * Reusable flows. A room stores `flow_id` only (NULL = no flow).
+ * A leftover ordered `bot_sequence_json` becomes a graph flow, then the
+ * column is dropped. Chain is the code flow `flow_seed_chain`, not that list.
+ */
+function migrateRoomFlows(): void {
+  getDb().exec(`
+    CREATE TABLE IF NOT EXISTS flows (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      graph_json TEXT NOT NULL,
+      created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+  `);
+  ensureFlowImplColumn();
   const cols = rows<{ name: string }>(getDb().prepare(`PRAGMA table_info(rooms)`).all());
-  if (cols.some((c) => c.name === 'bot_sequence_json')) return;
-  getDb().exec(`ALTER TABLE rooms ADD COLUMN bot_sequence_json TEXT`);
+  const names = new Set(cols.map((c) => c.name));
+  if (!names.has('flow_id')) {
+    getDb().exec(
+      `ALTER TABLE rooms ADD COLUMN flow_id TEXT REFERENCES flows(id) ON DELETE SET NULL`,
+    );
+  }
+  if (!names.has('bot_sequence_json')) {
+    markChainFlow();
+    return;
+  }
+
+  const legacy = rows<Record<string, unknown>>(
+    getDb()
+      .prepare(
+        `SELECT id, name, created_by, bot_sequence_json, flow_id FROM rooms`,
+      )
+      .all(),
+  );
+  const insert = getDb().prepare(
+    `INSERT INTO flows (id, name, impl, graph_json, created_by, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO NOTHING`,
+  );
+  const assign = getDb().prepare(
+    `UPDATE rooms SET flow_id = ? WHERE id = ? AND flow_id IS NULL`,
+  );
+  const now = new Date().toISOString();
+  for (const room of legacy) {
+    if (room.flow_id) continue;
+    const ids = legacyBotSequence(room.bot_sequence_json);
+    if (!ids.length || typeof room.created_by !== 'string') continue;
+    const roomId = String(room.id);
+    const chainRoom = roomId === 'room_seed_chain';
+    const flowId = chainRoom ? 'flow_seed_chain' : `flow_migrated_${roomId}`;
+    const name = chainRoom ? 'Chain' : `${String(room.name)} flow`;
+    const impl = chainRoom ? 'chain' : 'graph';
+    const graph = chainRoom
+      ? EMPTY_GRAPH_JSON
+      : JSON.stringify({
+          nodes: ids.map((id) => ({ id, kind: 'bot' as const })),
+          edges: ids.slice(0, -1).map((from, index) => ({ from, to: ids[index + 1]! })),
+        });
+    try {
+      insert.run(flowId, name, impl, graph, room.created_by, now, now);
+      assign.run(flowId, roomId);
+    } catch (err) {
+      console.warn(`[chatao-server] skipped flow migration for room ${roomId}`, err);
+    }
+  }
+  getDb().exec(`ALTER TABLE rooms DROP COLUMN bot_sequence_json`);
+  markChainFlow();
+}
+
+function ensureFlowImplColumn(): void {
+  const cols = rows<{ name: string }>(getDb().prepare(`PRAGMA table_info(flows)`).all());
+  if (!cols.length || cols.some((col) => col.name === 'impl')) return;
+  getDb().exec(`ALTER TABLE flows ADD COLUMN impl TEXT NOT NULL DEFAULT 'graph'`);
+}
+
+/** Chain's rewrite is its code. A stored graph is not the handoff. */
+function markChainFlow(): void {
+  const cols = rows<{ name: string }>(getDb().prepare(`PRAGMA table_info(flows)`).all());
+  if (!cols.some((col) => col.name === 'impl')) return;
+  getDb()
+    .prepare(
+      `UPDATE flows SET impl = 'chain', graph_json = ? WHERE id = 'flow_seed_chain'`,
+    )
+    .run(EMPTY_GRAPH_JSON);
+}
+
+/** Ordered bot ids from the retired room column. */
+function legacyBotSequence(raw: unknown): string[] {
+  if (raw == null || raw === '') return [];
+  let value: unknown = raw;
+  if (typeof raw === 'string') {
+    try {
+      value = JSON.parse(raw) as unknown;
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(value)) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const item of value) {
+    if (typeof item !== 'string') continue;
+    const id = item.trim();
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+  }
+  return out;
 }
 
 function migrateUserRoleColumn(): void {

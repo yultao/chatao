@@ -1,10 +1,17 @@
-import type { ActorRef, MessageMention, RoomAutoActPolicy, RoomMessage } from '@chatao/protocol';
+import type {
+  ActorRef,
+  FlowGraph,
+  MessageMention,
+  RoomAutoActPolicy,
+  RoomMessage,
+} from '@chatao/protocol';
 import { apiUrl } from '../config';
 import type {
   AuthResponse,
   BotListItem,
   CreateBotResponse,
   CreateTokenResponse,
+  Flow,
   PublicBotToken,
   PublicUser,
   Room,
@@ -131,7 +138,7 @@ export const api = {
       name?: string;
       visibility?: RoomVisibility;
       autoActPolicy?: RoomAutoActPolicy;
-      botSequence?: string[];
+      flowId?: string | null;
     },
   ): Promise<{ room: Room }> {
     return request(`/api/rooms/${encodeURIComponent(roomId)}`, {
@@ -192,6 +199,33 @@ export const api = {
     return request(`/api/rooms/${encodeURIComponent(roomId)}/messages`, {
       method: 'POST',
       body: JSON.stringify(input),
+    });
+  },
+
+  listFlows(): Promise<{ flows: Flow[] }> {
+    return request('/api/flows');
+  },
+
+  createFlow(input: { name: string; graph?: FlowGraph }): Promise<{ flow: Flow }> {
+    return request('/api/flows', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  updateFlow(
+    flowId: string,
+    input: { name?: string; graph?: FlowGraph },
+  ): Promise<{ flow: Flow }> {
+    return request(`/api/flows/${encodeURIComponent(flowId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  },
+
+  deleteFlow(flowId: string): Promise<{ ok: boolean; flowId: string }> {
+    return request(`/api/flows/${encodeURIComponent(flowId)}`, {
+      method: 'DELETE',
     });
   },
 

@@ -1,17 +1,13 @@
-import {
-  applyRoomSequence,
-  mentionsFromMessage,
-  type ActorRef,
-  type MessageMention,
-} from '@chatao/protocol';
+import { mentionsFromMessage, type ActorRef, type MessageMention } from '@chatao/protocol';
+import { rewriteWithFlow } from '../repos/flows.js';
 import { getRoomById, membersToActors } from '../repos/rooms.js';
 
 /**
  * Mentions for a durable send.
  *
- * Model mentions stand unless the room has a bot sequence and this sender is
- * a bot on it. Then mentions become exactly the next bot, or peer mentions
- * are cleared when the sender is the last step.
+ * The room contributes only its selected flow id. That flow's code rewrites
+ * mentions, or the model's mentions stand when the room has no flow.
+ * This function does not track steps or choose edges.
  */
 export function prepareDurableMessage(opts: {
   roomId: string;
@@ -23,15 +19,12 @@ export function prepareDurableMessage(opts: {
     text: opts.text,
     ...(opts.mentions ? { mentions: opts.mentions } : {}),
   });
-  const room = getRoomById(opts.roomId);
-  const sequence = room?.botSequence ?? [];
-  const onSequence = opts.sender.kind === 'bot' && sequence.includes(opts.sender.id);
-  const applied = applyRoomSequence({
+  const flowId = getRoomById(opts.roomId)?.flowId;
+  if (!flowId) return { text: opts.text, mentions: resolved };
+  return rewriteWithFlow(flowId, {
     sender: opts.sender,
-    sequence,
     text: opts.text,
     mentions: resolved,
-    ...(onSequence ? { members: membersToActors(opts.roomId) } : {}),
+    members: membersToActors(opts.roomId),
   });
-  return { text: applied.text, mentions: applied.mentions };
 }

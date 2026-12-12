@@ -1,5 +1,5 @@
 import type { ActorKind, ActorRef, RoomAutoActPolicy } from '@chatao/protocol';
-import { parseRoomAutoActPolicy, parseStoredRoomBotSequence } from '@chatao/protocol';
+import { parseRoomAutoActPolicy } from '@chatao/protocol';
 import { getDb } from '../db/index.js';
 import { row, rows } from '../db/sql.js';
 import { newId, nowIso } from '../util/ids.js';
@@ -21,11 +21,8 @@ export interface RoomRow {
   visibility: RoomVisibility;
   /** Room reply override: always | mention | decide. */
   autoActPolicy: RoomAutoActPolicy;
-  /**
-   * Ordered bot ids. Empty means this room has no sequence and model
-   * mentions stand. Chain is seeded; other rooms start empty.
-   */
-  botSequence: string[];
+  /** Assigned flow id. Null means no flow and model mentions stand. */
+  flowId: string | null;
   created_by: string;
   created_at: string;
 }
@@ -51,7 +48,7 @@ function mapRoom(raw: Record<string, unknown> | undefined): RoomRow | undefined 
     autoActPolicy: parseRoomAutoActPolicy(
       typeof raw.auto_act_policy === 'string' ? raw.auto_act_policy : undefined,
     ),
-    botSequence: parseStoredRoomBotSequence(raw.bot_sequence_json),
+    flowId: typeof raw.flow_id === 'string' && raw.flow_id ? raw.flow_id : null,
     created_by: String(raw.created_by),
     created_at: String(raw.created_at),
   };
@@ -168,8 +165,11 @@ export function updateRoom(
     name?: string;
     visibility?: RoomVisibility;
     autoActPolicy?: RoomAutoActPolicy;
-    /** Replace the ordered bot list. Empty clears the sequence. */
-    botSequence?: string[];
+    /**
+     * Replace the assigned flow. `null` clears it. Omit to leave it.
+     * The caller checks that a non-null id exists.
+     */
+    flowId?: string | null;
   },
 ): RoomRow | undefined {
   const existing = getRoomById(roomId);
@@ -188,8 +188,7 @@ export function updateRoom(
       : existing.visibility;
 
   const autoActPolicy = input.autoActPolicy ?? existing.autoActPolicy;
-  const botSequence = input.botSequence ?? existing.botSequence;
-  const sequenceJson = botSequence.length ? JSON.stringify(botSequence) : null;
+  const flowId = input.flowId !== undefined ? input.flowId : existing.flowId;
 
   getDb()
     .prepare(
@@ -197,48 +196,12 @@ export function updateRoom(
        SET name = ?,
            visibility = ?,
            auto_act_policy = ?,
-           bot_sequence_json = ?
+           flow_id = ?
        WHERE id = ?`,
     )
-    .run(name, visibility, autoActPolicy, sequenceJson, roomId);
+    .run(name, visibility, autoActPolicy, flowId, roomId);
 
   return getRoomById(roomId)!;
-}
-
-export type BotSequenceInput =
-  | { ok: true; ids: string[] }
-  | { ok: false; message: string };
-
-/**
- * Client-supplied sequence. Every id must be a bot currently in the room.
- * Empty is valid and means no sequence. Duplicates are rejected.
- */
-export function parseBotSequenceInput(roomId: string, raw: unknown): BotSequenceInput {
-  if (!Array.isArray(raw)) {
-    return { ok: false, message: 'botSequence must be an array of bot ids' };
-  }
-  const memberIds = new Set(
-    listRoomMembers(roomId)
-      .filter((member) => member.actor_kind === 'bot')
-      .map((member) => member.actor_id),
-  );
-  const ids: string[] = [];
-  const seen = new Set<string>();
-  for (const item of raw) {
-    if (typeof item !== 'string' || !item.trim()) {
-      return { ok: false, message: 'botSequence entries must be bot ids' };
-    }
-    const id = item.trim();
-    if (seen.has(id)) {
-      return { ok: false, message: 'botSequence cannot repeat a bot' };
-    }
-    if (!memberIds.has(id)) {
-      return { ok: false, message: 'botSequence can only include bots in this room' };
-    }
-    seen.add(id);
-    ids.push(id);
-  }
-  return { ok: true, ids };
 }
 
 /**
@@ -305,7 +268,7 @@ export function listRoomsForActor(actorId: string): Array<RoomRow & { joined_at:
   return rows<Record<string, unknown>>(
     getDb()
       .prepare(
-        `SELECT r.id, r.name, r.visibility, r.auto_act_policy, r.bot_sequence_json,
+        `SELECT r.id, r.name, r.visibility, r.auto_act_policy, r.flow_id,
                 r.created_by, r.created_at, rm.joined_at
          FROM rooms r
          INNER JOIN room_members rm ON rm.room_id = r.id

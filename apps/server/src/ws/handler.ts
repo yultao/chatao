@@ -447,7 +447,7 @@ function handleMessageSend(state: ConnectionState, envelope: ProtocolMessage): v
   // Prefer client correlation; fall back to envelope id so chains stay linkable.
   const correlationId = envelope.correlationId ?? envelope.id;
 
-  // Model mentions stand unless this room's bot sequence replaces them.
+  // Model mentions stand unless this room's flow replaces them.
   // Bare @Name is not a wake signal — senders populate mentions[] before send.
   const prepared = prepareDurableMessage({
     roomId,

@@ -1,9 +1,9 @@
 /**
  * Single source for Chain-room bot bootstrap config (duties + env emission).
  *
- * Each duty is what that stage produces. The room sequence (seeded
- * Brief → Outline → Compose → Polish, editable in room settings) attaches
- * the next structured mention when a sequenced bot sends. Do not name the
+ * Each duty is what that stage produces. The seeded Chain flow
+ * (Brief → Outline → Compose → Polish, assigned to the Chain room) attaches
+ * the next structured mention when a bot on that flow sends. Do not name the
  * next hop here.
  *
  * Edit Brief / Outline / Compose / Polish profile fields here. `scripts/dev-up.sh`
@@ -13,7 +13,7 @@
  *   CHATAO_BOT_CAPABILITIES
  *
  * Server seed must NOT import this module — seed keeps token stubs + room
- * invites + the Chain bot sequence only (`apps/server/src/seed/defaults.ts`).
+ * invites + the Chain flow only (`apps/server/src/seed/defaults.ts`).
  *
  * Usage (from repo root):
  *   eval "$(npx --yes tsx scripts/emit-chain-bot-env.ts)"
@@ -22,7 +22,7 @@
 const CAPABILITIES = ['openai', 'stream'] as const;
 
 /**
- * Shared Chain room facts. The next hop is the room sequence, not this text.
+ * Shared Chain room facts. The next hop is the assigned flow, not this text.
  */
 const ROOM_INTERACTION = `Room interaction (all Chain bots)
 

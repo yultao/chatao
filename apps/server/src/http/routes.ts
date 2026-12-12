@@ -36,18 +36,26 @@ import {
 import { finalizeMessageNewPayload } from '../ws/message-new-payload.js';
 import { prepareDurableMessage } from '../ws/prepare-message.js';
 import {
+  createFlow,
+  deleteFlow,
+  getFlowById,
+  listFlows,
+  parseFlowGraphInput,
+  updateFlow,
+} from '../repos/flows.js';
+import {
   addRoomMember,
   canClearRoomHistory,
   canJoinRoom,
   createRoom,
   deleteRoom,
   getRoomById,
+  isAdminUser,
   isRoomMember,
   listRoomMembers,
   listRoomsForActor,
   listRoomsVisibleToUser,
   membersToActors,
-  parseBotSequenceInput,
   updateRoom,
   userOwnsRoom,
   type RoomVisibility,
@@ -301,18 +309,28 @@ export function buildApiRouter(): Router {
       body.visibility === 'public' || body.visibility === 'private';
     const policy = parsePublicRoomPolicy(body.autoActPolicy);
     const hasPolicy = body.autoActPolicy !== undefined;
-    const hasSequence = body.botSequence !== undefined;
-    let botSequence: string[] | undefined;
-    if (hasSequence) {
-      const parsed = parseBotSequenceInput(room.id, body.botSequence);
-      if (!parsed.ok) {
+    if ('botSequence' in body) {
+      res.status(400).json({
+        error: 'invalid_payload',
+        message: 'botSequence is not a room setting; assign a flow',
+      });
+      return;
+    }
+    const hasFlow = Object.prototype.hasOwnProperty.call(body, 'flowId');
+    let flowId: string | null | undefined;
+    if (hasFlow) {
+      const raw = body.flowId;
+      if (raw === null || raw === '') {
+        flowId = null;
+      } else if (typeof raw === 'string' && getFlowById(raw.trim())) {
+        flowId = raw.trim();
+      } else {
         res.status(400).json({
           error: 'invalid_payload',
-          message: parsed.message,
+          message: 'flowId must be an existing flow id or null',
         });
         return;
       }
-      botSequence = parsed.ids;
     }
 
     if (body.visibility !== undefined && !hasVisibility) {
@@ -339,10 +357,10 @@ export function buildApiRouter(): Router {
       return;
     }
 
-    if (!hasName && !hasVisibility && !policy && !hasSequence) {
+    if (!hasName && !hasVisibility && !policy && !hasFlow) {
       res.status(400).json({
         error: 'invalid_payload',
-        message: 'Provide name, visibility, autoActPolicy, and/or botSequence',
+        message: 'Provide name, visibility, autoActPolicy, and/or flowId',
       });
       return;
     }
@@ -351,7 +369,7 @@ export function buildApiRouter(): Router {
       ...(hasName ? { name: body.name as string } : {}),
       ...(hasVisibility ? { visibility: body.visibility as RoomVisibility } : {}),
       ...(policy ? { autoActPolicy: policy } : {}),
-      ...(hasSequence ? { botSequence: botSequence ?? [] } : {}),
+      ...(hasFlow ? { flowId: flowId ?? null } : {}),
     });
     if (!updated) {
       res.status(400).json({
@@ -568,6 +586,115 @@ export function buildApiRouter(): Router {
       return;
     }
     res.json({ message });
+  });
+
+  // --- Flows -----------------------------------------------------------------
+
+  api.get('/flows', requireUser, (_req, res) => {
+    res.json({ flows: listFlows() });
+  });
+
+  api.post('/flows', requireUser, (req: AuthedRequest, res) => {
+    const body = req.body ?? {};
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    if (!name) {
+      res.status(400).json({ error: 'invalid_payload', message: 'name required' });
+      return;
+    }
+    const parsed = parseFlowGraphInput(body.graph ?? { nodes: [], edges: [] });
+    if (!parsed.ok) {
+      res.status(400).json({ error: 'invalid_payload', message: parsed.message });
+      return;
+    }
+    const flow = createFlow({ name, graph: parsed.graph, createdBy: req.user!.id });
+    res.status(201).json({ flow });
+  });
+
+  api.get('/flows/:flowId', requireUser, (req, res) => {
+    const flow = getFlowById(req.params.flowId!);
+    if (!flow) {
+      res.status(404).json({ error: 'not_found', message: 'Flow not found' });
+      return;
+    }
+    res.json({ flow });
+  });
+
+  api.patch('/flows/:flowId', requireUser, (req: AuthedRequest, res) => {
+    const flow = getFlowById(req.params.flowId!);
+    if (!flow) {
+      res.status(404).json({ error: 'not_found', message: 'Flow not found' });
+      return;
+    }
+    if (flow.impl === 'chain') {
+      res.status(400).json({
+        error: 'invalid_payload',
+        message: 'Chain rewrites mentions in its own code',
+      });
+      return;
+    }
+    if (flow.created_by !== req.user!.id && !isAdminUser(req.user!)) {
+      res.status(403).json({
+        error: 'forbidden',
+        message: 'Only the flow creator or an admin can edit this flow',
+      });
+      return;
+    }
+    const body = req.body ?? {};
+    const hasName = typeof body.name === 'string';
+    const hasGraph = body.graph !== undefined;
+    if (!hasName && !hasGraph) {
+      res.status(400).json({
+        error: 'invalid_payload',
+        message: 'Provide name and/or graph',
+      });
+      return;
+    }
+    const name = hasName ? body.name.trim() : undefined;
+    if (hasName && !name) {
+      res.status(400).json({ error: 'invalid_payload', message: 'name required' });
+      return;
+    }
+    let graph: ReturnType<typeof parseFlowGraphInput> | undefined;
+    if (hasGraph) {
+      graph = parseFlowGraphInput(body.graph);
+      if (!graph.ok) {
+        res.status(400).json({ error: 'invalid_payload', message: graph.message });
+        return;
+      }
+    }
+    const updated = updateFlow(flow.id, {
+      ...(name ? { name } : {}),
+      ...(graph && graph.ok ? { graph: graph.graph } : {}),
+    });
+    if (!updated) {
+      res.status(400).json({ error: 'invalid_payload', message: 'invalid flow update' });
+      return;
+    }
+    res.json({ flow: updated });
+  });
+
+  api.delete('/flows/:flowId', requireUser, (req: AuthedRequest, res) => {
+    const flow = getFlowById(req.params.flowId!);
+    if (!flow) {
+      res.status(404).json({ error: 'not_found', message: 'Flow not found' });
+      return;
+    }
+    if (flow.impl === 'chain') {
+      res.status(400).json({
+        error: 'invalid_payload',
+        message: 'Chain rewrites mentions in its own code',
+      });
+      return;
+    }
+    if (flow.created_by !== req.user!.id && !isAdminUser(req.user!)) {
+      res.status(403).json({
+        error: 'forbidden',
+        message: 'Only the flow creator or an admin can delete this flow',
+      });
+      return;
+    }
+    deleteFlow(flow.id);
+    res.json({ ok: true, flowId: flow.id });
   });
 
   // --- Bots ------------------------------------------------------------------

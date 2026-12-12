@@ -35,7 +35,7 @@ Unless `CHATAO_SEED=0`, boot ensures:
 | Bot stub | `bot_seed_proof` / `clip` / `bloom` / `rephrase` / `han` / `eng` | tokens + English invites only; profile via bot process on `bot.register` |
 | Room | `room_seed_hub` (`Hub`) | `visibility=public`, `autoActPolicy=mention`; process `autoAct=mention` |
 | Bot stub | `bot_seed_lead` / `hub_scout` / `crafter` / `critic` | Hub invites; profile via openai-stream `bot.register` |
-| Room | `room_seed_chain` (`Chain`) | `visibility=public`, `autoActPolicy=mention`; process `autoAct=mention` |
+| Room | `room_seed_chain` (`Chain`) | `visibility=public`, `autoActPolicy=mention`, flow id `flow_seed_chain` (Chain code rewrites Brief → Outline → Compose → Polish); process `autoAct=mention` |
 | Bot stub | `bot_seed_brief` / `outline` / `compose` / `polish` | Chain invites; profile via openai-stream `bot.register` |
 | Room | `room_seed_dev_team` (`Dev Team`) | `visibility=public`, `autoActPolicy=mention`; process `autoAct=mention` |
 | Bot stub | `bot_seed_designer` / `developer` / `tester` | Dev Team invites; profile via claude-code `bot.register` |
