@@ -59,7 +59,7 @@ export const SEED_PUBLIC_ROOMS = {
     autoActPolicy: 'mention_only' as RoomAutoActPolicy,
     autoActContinuity: true,
   },
-  /** Read → analyze → question handoffs via @mention (human continuity on). */
+  /** Read → question handoffs via @mention (human continuity on). */
   docAnalysis: {
     id: 'room_seed_doc_analysis',
     name: '文',
@@ -137,6 +137,7 @@ export const RETIRED_SEED_BOT_IDS = [
   'bot_seed_starch',
   'bot_seed_soft',
   'bot_seed_prism',
+  'bot_seed_analyst',
 ] as const;
 
 /**
@@ -205,12 +206,6 @@ export const SEED_BOTS = {
     id: 'bot_seed_reader',
     tokenId: 'tok_seed_reader',
     token: 'chtb_local_dev_reader_do_not_use_in_prod',
-    rooms: ['docAnalysis'] as const,
-  },
-  analyst: {
-    id: 'bot_seed_analyst',
-    tokenId: 'tok_seed_analyst',
-    token: 'chtb_local_dev_analyst_do_not_use_in_prod',
     rooms: ['docAnalysis'] as const,
   },
   questioner: {

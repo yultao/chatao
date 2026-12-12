@@ -35,7 +35,7 @@ Auth is whatever the Cursor CLI already uses (`agent login` / `CURSOR_API_KEY`);
 
 ## Run (local)
 
-Local seed includes Doc Analysis Cursor bots (`Reader` / `Analyst` / `Questioner` in `room_seed_doc_analysis`). Prefer `npm run bootstrap:local` (or `BOOTSTRAP_ROOMS=docanalysis`). Manual start:
+Local seed includes Doc Analysis Cursor bots (`Reader` / `Questioner` in `room_seed_doc_analysis`). Prefer `npm run bootstrap:local` (or `BOOTSTRAP_ROOMS=docanalysis`). Manual start:
 
 ```bash
 # terminal 1

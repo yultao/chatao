@@ -36,7 +36,7 @@ See [`docs/protocol-v1.md`](docs/protocol-v1.md) and [`packages/protocol`](packa
 
 ## Quick start (one command)
 
-Install, build, then start **server + client + twelve bots** (英 openai-stream, Dev Team claude-code, Doc Analysis cursor-agent):
+Install, build, then start **server + client + eleven bots** (英 openai-stream, Dev Team claude-code, Doc Analysis cursor-agent):
 
 ```bash
 npm run bootstrap:local
@@ -50,7 +50,7 @@ npm run bootstrap:local
 - Logs: `~/Taobots/logs/`
 - English bots use `examples/openai-stream-bot` (defaults: Ollama `http://127.0.0.1:11434/v1` + `qwen3`; `OPENAI_MOCK=1` offline)
 - Dev Team bots use `examples/claude-code-bot` (`CHATAO_CLAUDE_PROVIDER` defaults to `ollama` in `dev-up.sh`; mock when `claude` missing)
-- Doc Analysis bots use `examples/cursor-agent-bot` (needs `agent` / `cursor-agent` on `PATH`; workdirs under `~/Taobots/taobot_{reader,analyst,questioner}/`)
+- Doc Analysis bots use `examples/cursor-agent-bot` (needs `agent` / `cursor-agent` on `PATH`; workdirs under `~/Taobots/taobot_{reader,questioner}/`)
 - Bootstrap defaults `CHATAO_BOT_AUTO_ACT=mention`
 - Ctrl-C stops everything
 
@@ -95,7 +95,7 @@ On first boot the server seeds local-dev data (idempotent):
 | Room | `room_seed_dev_team` (`研`) | `visibility=public`, `autoActPolicy=mention_only`, `autoActContinuity=true` |
 | Bot stub | `bot_seed_designer` / `developer` / `tester` | 研 invites; profile via claude-code process |
 | Room | `room_seed_doc_analysis` (`文`) | `visibility=public`, `autoActPolicy=mention_only`, `autoActContinuity=true` |
-| Bot stub | `bot_seed_reader` / `analyst` / `questioner` | 文 invites; profile via cursor-agent process |
+| Bot stub | `bot_seed_reader` / `questioner` | 文 invites; profile via cursor-agent process |
 
 ```bash
 npm run dev:server       # :8787
@@ -110,7 +110,7 @@ rm -f apps/server/data/chatao.sqlite
 # or: CHATAO_DB=/tmp/chatao-fresh.sqlite npm run dev:server
 ```
 
-Boot retires prior seed room/bot ids **and** leftover non-seed users listed in `RETIRED_LEGACY_USERNAMES` (currently `yultao`) plus rooms/bots they own — so re-bootstrap without a manual sqlite wipe still cleans those leftovers. Admin + guest + 英 / 研 / 文 rooms + twelve bot token stubs stay. A clean wipe remains the nuclear reset path.
+Boot retires prior seed room/bot ids **and** leftover non-seed users listed in `RETIRED_LEGACY_USERNAMES` (currently `yultao`) plus rooms/bots they own — so re-bootstrap without a manual sqlite wipe still cleans those leftovers. Admin + guest + 英 / 研 / 文 rooms + eleven bot token stubs stay. A clean wipe remains the nuclear reset path.
 
 #### Terminal 2 — client
 
@@ -288,24 +288,6 @@ CHATAO_ROOM_ID=room_seed_doc_analysis \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 CURSOR_WORKDIR="$HOME/Taobots/taobot_reader" \
-CURSOR_FORCE=1 \
-npm start -w @chatao/cursor-agent-bot-example
-```
-
-**Analyst** (`bot_seed_analyst`):
-
-```bash
-eval "$(npx tsx scripts/emit-doc-analysis-bot-env.ts)"
-CHATAO_BOT_TOKEN=chtb_local_dev_analyst_do_not_use_in_prod \
-CHATAO_BOT_NAME="$ANALYST_NAME" \
-CHATAO_BOT_ROLE="$ANALYST_ROLE" \
-CHATAO_BOT_DESCRIPTION="$ANALYST_DESC" \
-CHATAO_BOT_CAPABILITIES="$ANALYST_CAPS" \
-CHATAO_BOT_AUTO_ACT=mention \
-CHATAO_ROOM_ID=room_seed_doc_analysis \
-CHATAO_URL=http://127.0.0.1:8787 \
-CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
-CURSOR_WORKDIR="$HOME/Taobots/taobot_analyst" \
 CURSOR_FORCE=1 \
 npm start -w @chatao/cursor-agent-bot-example
 ```

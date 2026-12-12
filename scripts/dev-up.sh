@@ -128,7 +128,6 @@ load_doc_analysis_bot_duties() {
   # shellcheck disable=SC1090
   eval "$(npx --no-install tsx "$ROOT/scripts/emit-doc-analysis-bot-env.ts")"
   : "${READER_NAME:?}" "${READER_ROLE:?}" "${READER_DESC:?}" "${READER_CAPS:?}"
-  : "${ANALYST_NAME:?}" "${ANALYST_ROLE:?}" "${ANALYST_DESC:?}" "${ANALYST_CAPS:?}"
   : "${QUESTIONER_NAME:?}" "${QUESTIONER_ROLE:?}" "${QUESTIONER_DESC:?}" "${QUESTIONER_CAPS:?}"
 }
 
@@ -412,12 +411,6 @@ if (( start_doc_analysis_bots )); then
     "$READER_DESC" "$READER_CAPS" \
     "$ROOM_DOC_ANALYSIS"
 
-  start_cursor bot_seed_analyst \
-    chtb_local_dev_analyst_do_not_use_in_prod \
-    "$ANALYST_NAME" "$ANALYST_ROLE" \
-    "$ANALYST_DESC" "$ANALYST_CAPS" \
-    "$ROOM_DOC_ANALYSIS"
-
   start_cursor bot_seed_questioner \
     chtb_local_dev_questioner_do_not_use_in_prod \
     "$QUESTIONER_NAME" "$QUESTIONER_ROLE" \
@@ -437,7 +430,7 @@ if (( start_dev_team_bots )); then
 fi
 if (( start_doc_analysis_bots )); then
   ready_rooms+="文 ($ROOM_DOC_ANALYSIS) — autoActPolicy=mention_only, autoActContinuity=true"$'\n'"  "
-  ready_bots+="Reader / Analyst / Questioner — cursor-agent"$'\n'"  "
+  ready_bots+="Reader / Questioner — cursor-agent"$'\n'"  "
 fi
 
 openai_line="OpenAI:   (not started — BOOTSTRAP_ROOMS=$BOOTSTRAP_ROOMS)"
@@ -454,7 +447,7 @@ fi
 
 cursor_line=""
 if (( start_doc_analysis_bots )); then
-  cursor_line="Cursor:   workdirs $TAOBOT_HOME/taobot_{reader,analyst,questioner}/"
+  cursor_line="Cursor:   workdirs $TAOBOT_HOME/taobot_{reader,questioner}/"
 fi
 
 cat <<EOF
