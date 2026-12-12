@@ -36,7 +36,7 @@ Unless `CHATAO_SEED=0`, boot ensures:
 | Room | `room_seed_dev_team` (`研`) | `visibility=public`, `autoActPolicy=mention_only`, `autoActContinuity=true` |
 | Bot stub | `bot_seed_designer` / `developer` / `tester` | 研 invites; profile via claude-code `bot.register` |
 | Room | `room_seed_doc_analysis` (`文`) | `visibility=public`, `autoActPolicy=mention_only`, `autoActContinuity=true` |
-| Bot stub | `bot_seed_reader` / `questioner` | 文 invites; profile via cursor-agent `bot.register` |
+| Bot stub | `bot_seed_reader` / `questioner` | 文 invites; profile via claude-code `bot.register` |
 
 Deterministic bot tokens (local-only — **do not use in production**):
 

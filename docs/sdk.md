@@ -84,7 +84,7 @@ TaoBot: `CHATAO_BOT_ROLE` selects the handler (`echo|relay|agentao|claude`) and 
 
 ## 6. Run the example
 
-Local-dev seed (default on server boot) provisions `admin` (role admin) + `guest` (role user) + 英 (`room_seed_english`, `autoActPolicy=open`) + 研 (`room_seed_dev_team`, `mention_only` + continuity) + 文 (`room_seed_doc_analysis`, `mention_only` + continuity) + eleven bot **token stubs** invited into those rooms. Password for both seed users is `1234`. Bot name/role/description/capabilities/autoAct are not seeded — set them via env so `bot.register` publishes the profile. 英 bots run openai-stream; 研 bots run claude-code; 文 bots run cursor-agent. **Seed tokens are local-only; never use them in production.** Wipe `apps/server/data/chatao.sqlite` after catalog changes.
+Local-dev seed (default on server boot) provisions `admin` (role admin) + `guest` (role user) + 英 (`room_seed_english`, `autoActPolicy=open`) + 研 (`room_seed_dev_team`, `mention_only` + continuity) + 文 (`room_seed_doc_analysis`, `mention_only` + continuity) + eleven bot **token stubs** invited into those rooms. Password for both seed users is `1234`. Bot name/role/description/capabilities/autoAct are not seeded — set them via env so `bot.register` publishes the profile. 英 bots run openai-stream; 研 and 文 bots run claude-code. **Seed tokens are local-only; never use them in production.** Wipe `apps/server/data/chatao.sqlite` after catalog changes.
 
 ```bash
 npm run build -w @chatao/protocol -w @chatao/sdk
@@ -105,14 +105,14 @@ CHATAO_BOT_AUTO_ACT=mention CHATAO_ROOM_ID=room_seed_dev_team \
 CLAUDE_STREAM=1 npm start -w @chatao/claude-code-bot-example
 
 
-# Doc Analysis Cursor bots (seeded tokens):
+# Doc Analysis Claude Code bots (seeded tokens):
 eval "$(npx tsx scripts/emit-doc-analysis-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_reader_do_not_use_in_prod \
 CHATAO_BOT_NAME="$READER_NAME" CHATAO_BOT_ROLE="$READER_ROLE" \
 CHATAO_BOT_DESCRIPTION="$READER_DESC" CHATAO_BOT_CAPABILITIES="$READER_CAPS" \
 CHATAO_ROOM_ID=room_seed_doc_analysis \
-CURSOR_FORCE=1 \
-npm start -w @chatao/cursor-agent-bot-example
+CLAUDE_STREAM=1 \
+npm start -w @chatao/claude-code-bot-example
 
 # Echo / Cursor examples: mint a token in the UI (not seeded), then:
 CHATAO_BOT_TOKEN=chtb_… CHATAO_BOT_NAME=echo \

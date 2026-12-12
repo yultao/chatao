@@ -9,7 +9,7 @@
  * invited into those rooms. Bot behavioral config (name / role / description /
  * capabilities / autoAct) is NOT seeded — the bot process sets it on
  * `bot.register` via env from `scripts/dev-up.sh` / emit-*-bot-env.ts
- * (英 → openai-stream; 研 → claude-code; 文 → cursor-agent).
+ * (英 → openai-stream; 研 → claude-code; 文 → claude-code).
  *
  * Boot retires prior seed room/bot ids and leftover non-seed users (see
  * `RETIRED_LEGACY_USERNAMES`). A full wipe of `apps/server/data/chatao.sqlite`
@@ -201,7 +201,7 @@ export const SEED_BOTS = {
     token: 'chtb_local_dev_tester_do_not_use_in_prod',
     rooms: ['devTeam'] as const,
   },
-  // —— 文 (`room_seed_doc_analysis`) — cursor-agent ——
+  // —— 文 (`room_seed_doc_analysis`) — claude-code ——
   reader: {
     id: 'bot_seed_reader',
     tokenId: 'tok_seed_reader',

@@ -24,7 +24,7 @@ Uses `@chatao/sdk` only — no server changes required. For the fuller host adap
 
 Install the [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) so `claude` is on `PATH` (or set `CLAUDE_BIN` / `CLAUDE_CODE_BIN`).
 
-**Provider** is a single env switch (`CHATAO_CLAUDE_PROVIDER`) — no `.env` / NOTES fallbacks. `scripts/dev-up.sh` defaults to **ollama** for Designer / Developer / Tester.
+**Provider** is a single env switch (`CHATAO_CLAUDE_PROVIDER`) — no `.env` / NOTES fallbacks. `scripts/dev-up.sh` defaults to **ollama** for Dev Team (Designer / Developer / Tester) and Doc Analysis (Reader / Questioner).
 
 | Mode | How |
 | --- | --- |
@@ -37,7 +37,7 @@ Without the binary, the process still starts in **mock** mode (`CLAUDE_MOCK` imp
 
 | Variable | Required | Notes |
 | --- | --- | --- |
-| `CHATAO_BOT_TOKEN` | yes | Local seed: Designer/Developer/Tester tokens, or mint via UI / `POST /api/bots` |
+| `CHATAO_BOT_TOKEN` | yes | Local seed: Designer/Developer/Tester/Reader/Questioner tokens, or mint via UI / `POST /api/bots` |
 | `CHATAO_BOT_NAME` | no | Display name |
 | `CHATAO_BOT_DESCRIPTION` | no | Standing duty injected into the Claude prompt (authoritative) |
 | `CHATAO_ROOM_ID` | no | Optional; durable invite memberships are auto-joined |
@@ -59,7 +59,7 @@ Without the binary, the process still starts in **mock** mode (`CLAUDE_MOCK` imp
 
 ## Run (local)
 
-Local bootstrap seeds **Designer / Developer / Tester** into `room_seed_dev_team` and starts them via `scripts/dev-up.sh`. Manual run:
+Local bootstrap seeds **Designer / Developer / Tester** into `room_seed_dev_team` and **Reader / Questioner** into `room_seed_doc_analysis`, and starts them via `scripts/dev-up.sh`. Manual Dev Team run:
 
 ```bash
 # terminal 1
@@ -74,6 +74,23 @@ CHATAO_BOT_DESCRIPTION="$DESIGNER_DESC" \
 CHATAO_BOT_CAPABILITIES="$DESIGNER_CAPS" \
 CHATAO_BOT_AUTO_ACT=mention \
 CHATAO_ROOM_ID=room_seed_dev_team \
+CHATAO_URL=http://127.0.0.1:8787 \
+CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
+CLAUDE_STREAM=1 \
+npm start -w @chatao/claude-code-bot-example
+```
+
+Manual Doc Analysis (`Reader`):
+
+```bash
+eval "$(npx tsx scripts/emit-doc-analysis-bot-env.ts)"
+CHATAO_BOT_TOKEN=chtb_local_dev_reader_do_not_use_in_prod \
+CHATAO_BOT_NAME="$READER_NAME" \
+CHATAO_BOT_ROLE="$READER_ROLE" \
+CHATAO_BOT_DESCRIPTION="$READER_DESC" \
+CHATAO_BOT_CAPABILITIES="$READER_CAPS" \
+CHATAO_BOT_AUTO_ACT=mention \
+CHATAO_ROOM_ID=room_seed_doc_analysis \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 CLAUDE_STREAM=1 \

@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Local bootstrap: install, build, then start server + client +
-# English openai-stream bots + Dev Team claude-code bots +
-# Doc Analysis cursor-agent bots.
+# English openai-stream bots + Dev Team + Doc Analysis claude-code bots.
 # Duty comes from CHATAO_BOT_DESCRIPTION only (no NOTES.md / CLAUDE.md).
 # Ctrl-C stops the whole process group.
 #
@@ -11,14 +10,13 @@
 #   ./scripts/dev-up.sh
 #
 # Env overrides:
-#   TAOBOT_HOME   logs + Claude/Cursor workdirs root (default: $HOME/Taobots)
+#   TAOBOT_HOME   logs + Claude workdirs root (default: $HOME/Taobots)
 #   CHATAO_URL    HTTP origin (default: http://127.0.0.1:8787)
 #   CHATAO_WS_URL WS origin  (default: ws://127.0.0.1:8787/ws)
 #   OPENAI_*      English openai-stream — edit the block below (not .env files)
 #   CHATAO_BOT_AUTO_ACT — mention|always (default mention; bot profile; room policy is seeded)
-#   CHATAO_CLAUDE_PROVIDER / MODEL / OLLAMA_BASE_URL — Dev Team (default ollama; edit block)
-#   CLAUDE_* / ANTHROPIC_* — inherited by Dev Team when provider=anthropic
-#   CURSOR_*      optional Cursor CLI overrides for Doc Analysis bots
+#   CHATAO_CLAUDE_PROVIDER / MODEL / OLLAMA_BASE_URL — Dev Team + Doc Analysis (default ollama; edit block)
+#   CLAUDE_* / ANTHROPIC_* — inherited by claude-code bots when provider=anthropic
 #   BOOTSTRAP_ROOMS — all|english|devteam|docanalysis (default: all)
 #   SKIP_INSTALL=1  skip npm install
 #   SKIP_BUILD=1    skip npm run build
@@ -26,7 +24,7 @@
 # Bot process config (name/role/description/capabilities):
 #   English → scripts/emit-english-bot-env.ts → openai-stream
 #   Dev Team → scripts/emit-dev-team-bot-env.ts → claude-code-bot
-#   Doc Analysis → scripts/emit-doc-analysis-bot-env.ts → cursor-agent-bot
+#   Doc Analysis → scripts/emit-doc-analysis-bot-env.ts → claude-code-bot
 # Server seed keeps token stubs + room invites only — no behavioral profile.
 # Reset seed DB (required after catalog changes / to drop guest + old rooms):
 #   rm -f apps/server/data/chatao.sqlite
@@ -48,10 +46,10 @@ OPENAI_MOCK="${OPENAI_MOCK:-}"
 export OPENAI_BASE_URL OPENAI_MODEL OPENAI_API_KEY
 [[ -n "$OPENAI_MOCK" ]] && export OPENAI_MOCK
 
-# —— Claude / Dev Team claude-code bots (edit these; exported to start_claude) ——
+# —— Claude / Dev Team + Doc Analysis claude-code bots (edit these; exported to start_claude) ——
 # Single switch — no NOTES/.env priority stacks. See examples/claude-code-bot/README.md.
 #   ollama (default): bot sets ANTHROPIC_BASE_URL + AUTH_TOKEN=ollama + empty API_KEY and --model
-#                     so Claude Code skips /login (Designer + Developer + Tester share this)
+#                     so Claude Code skips /login (研 + 文 bots share this)
 #   anthropic: normal claude CLI; inherits ANTHROPIC_* / claude login
 CHATAO_CLAUDE_PROVIDER="${CHATAO_CLAUDE_PROVIDER:-ollama}"
 CHATAO_CLAUDE_MODEL="${CHATAO_CLAUDE_MODEL:-qwen3}"
@@ -238,7 +236,7 @@ if (( start_dev_team_bots )); then
 fi
 if (( start_doc_analysis_bots )); then
   load_doc_analysis_bot_duties
-  log "Doc Analysis bot config from scripts/emit-doc-analysis-bot-env.ts (cursor-agent)"
+  log "Doc Analysis bot config from scripts/emit-doc-analysis-bot-env.ts (claude-code)"
 fi
 log "CHATAO_BOT_AUTO_ACT=$CHATAO_BOT_AUTO_ACT"
 
@@ -259,7 +257,7 @@ log "logs → $LOG_DIR"
 if (( start_english_bots )); then
   log "OpenAI → base=$OPENAI_BASE_URL model=$OPENAI_MODEL mock=${OPENAI_MOCK:-0}"
 fi
-if (( start_dev_team_bots )); then
+if (( start_dev_team_bots || start_doc_analysis_bots )); then
   log "Claude → provider=$CHATAO_CLAUDE_PROVIDER model=$CHATAO_CLAUDE_MODEL base=$CHATAO_CLAUDE_OLLAMA_BASE_URL"
 fi
 log "BOOTSTRAP_ROOMS=$BOOTSTRAP_ROOMS"
@@ -292,8 +290,8 @@ start_openai() {
     npm --prefix "$ROOT" start -w @chatao/openai-stream-bot-example
 }
 
-# Dev Team: claude-code-bot. Duty = CHATAO_BOT_DESCRIPTION; workdir is CLI cwd only.
-# Same CHATAO_CLAUDE_* for Designer, Developer, and Tester (provider from block above).
+# Dev Team + Doc Analysis: claude-code-bot. Duty = CHATAO_BOT_DESCRIPTION; workdir is CLI cwd only.
+# Same CHATAO_CLAUDE_* for Designer / Developer / Tester / Reader / Questioner (provider from block above).
 start_claude() {
   local bot_id="$1" token="$2" name="$3" role="$4" description="$5" capabilities="$6" room_id="$7"
   local slug workdir
@@ -318,32 +316,6 @@ start_claude() {
     CHATAO_CLAUDE_MODEL="$CHATAO_CLAUDE_MODEL" \
     CHATAO_CLAUDE_OLLAMA_BASE_URL="$CHATAO_CLAUDE_OLLAMA_BASE_URL" \
     npm --prefix "$ROOT" start -w @chatao/claude-code-bot-example
-}
-
-# Doc Analysis: cursor-agent-bot. Duty = CHATAO_BOT_DESCRIPTION; per-bot CURSOR_WORKDIR.
-start_cursor() {
-  local bot_id="$1" token="$2" name="$3" role="$4" description="$5" capabilities="$6" room_id="$7"
-  local slug workdir
-  slug="$(bot_log_slug "$bot_id")"
-  workdir="$(bot_workdir "$bot_id")"
-  mkdir -p "$workdir"
-  start_bg "$slug" \
-    env \
-    CHATAO_BOT_TOKEN="$token" \
-    CHATAO_BOT_NAME="$name" \
-    CHATAO_BOT_ROLE="$role" \
-    CHATAO_BOT_DESCRIPTION="$description" \
-    CHATAO_BOT_CAPABILITIES="$capabilities" \
-    CHATAO_ROOM_ID="$room_id" \
-    CHATAO_URL="$CHATAO_URL" \
-    CHATAO_WS_URL="$CHATAO_WS_URL" \
-    CHATAO_BOT_AUTO_ACT="$CHATAO_BOT_AUTO_ACT" \
-    CHATAO_WORKDIR="$workdir" \
-    CURSOR_WORKDIR="$workdir" \
-    CURSOR_FORCE="${CURSOR_FORCE:-1}" \
-    ${CURSOR_AGENT_BIN:+CURSOR_AGENT_BIN="$CURSOR_AGENT_BIN"} \
-    ${CURSOR_MODEL:+CURSOR_MODEL="$CURSOR_MODEL"} \
-    npm --prefix "$ROOT" start -w @chatao/cursor-agent-bot-example
 }
 
 if (( start_english_bots )); then
@@ -405,13 +377,13 @@ if (( start_dev_team_bots )); then
 fi
 
 if (( start_doc_analysis_bots )); then
-  start_cursor bot_seed_reader \
+  start_claude bot_seed_reader \
     chtb_local_dev_reader_do_not_use_in_prod \
     "$READER_NAME" "$READER_ROLE" \
     "$READER_DESC" "$READER_CAPS" \
     "$ROOM_DOC_ANALYSIS"
 
-  start_cursor bot_seed_questioner \
+  start_claude bot_seed_questioner \
     chtb_local_dev_questioner_do_not_use_in_prod \
     "$QUESTIONER_NAME" "$QUESTIONER_ROLE" \
     "$QUESTIONER_DESC" "$QUESTIONER_CAPS" \
@@ -430,7 +402,7 @@ if (( start_dev_team_bots )); then
 fi
 if (( start_doc_analysis_bots )); then
   ready_rooms+="文 ($ROOM_DOC_ANALYSIS) — autoActPolicy=mention_only, autoActContinuity=true"$'\n'"  "
-  ready_bots+="Reader / Questioner — cursor-agent"$'\n'"  "
+  ready_bots+="Reader / Questioner — claude-code"$'\n'"  "
 fi
 
 openai_line="OpenAI:   (not started — BOOTSTRAP_ROOMS=$BOOTSTRAP_ROOMS)"
@@ -440,14 +412,17 @@ if (( start_english_bots )); then
 fi
 
 claude_line=""
+claude_workdirs=""
 if (( start_dev_team_bots )); then
-  claude_line="Claude:   provider=$CHATAO_CLAUDE_PROVIDER model=$CHATAO_CLAUDE_MODEL base=$CHATAO_CLAUDE_OLLAMA_BASE_URL
-            workdirs $TAOBOT_HOME/taobot_{designer,developer,tester}/ (CLI cwd only)"
+  claude_workdirs+="designer,developer,tester"
 fi
-
-cursor_line=""
 if (( start_doc_analysis_bots )); then
-  cursor_line="Cursor:   workdirs $TAOBOT_HOME/taobot_{reader,questioner}/"
+  [[ -n "$claude_workdirs" ]] && claude_workdirs+=","
+  claude_workdirs+="reader,questioner"
+fi
+if (( start_dev_team_bots || start_doc_analysis_bots )); then
+  claude_line="Claude:   provider=$CHATAO_CLAUDE_PROVIDER model=$CHATAO_CLAUDE_MODEL base=$CHATAO_CLAUDE_OLLAMA_BASE_URL
+            workdirs $TAOBOT_HOME/taobot_{${claude_workdirs}}/ (CLI cwd only)"
 fi
 
 cat <<EOF
@@ -461,7 +436,6 @@ cat <<EOF
   Select:   BOOTSTRAP_ROOMS=all|english|devteam|docanalysis (current: $BOOTSTRAP_ROOMS)
   Logs:     $LOG_DIR/<taobot_<slug>|server|client>.log
   ${claude_line}
-  ${cursor_line}
   $openai_line
   Reset:    rm -f apps/server/data/chatao.sqlite   # then re-run bootstrap
 
