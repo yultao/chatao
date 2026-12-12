@@ -14,6 +14,8 @@ import { MessageMarkdown } from './MessageMarkdown';
 type Props = {
   roomName: string;
   roomId?: string;
+  /** Current active bot display name for this viewer; empty when none. */
+  activeBotName?: string | null;
   messages: RoomMessage[];
   liveEvents: EventNewPayload[];
   onOpenSettings?: () => void;
@@ -40,6 +42,7 @@ function formatTime(iso: string): string {
 export function MessageTimeline({
   roomName,
   roomId,
+  activeBotName,
   messages,
   liveEvents,
   onOpenSettings,
@@ -55,6 +58,8 @@ export function MessageTimeline({
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages.length, liveStreamSig]);
 
+  const botLabel = activeBotName?.trim() ? activeBotName.trim() : null;
+
   return (
     <Box
       sx={{
@@ -66,12 +71,12 @@ export function MessageTimeline({
         overflow: 'hidden',
       }}
     >
-      <Stack
-        direction="row"
-        alignItems="center"
-        justifyContent="space-between"
-        spacing={1}
+      <Box
         sx={{
+          display: 'grid',
+          gridTemplateColumns: '1fr auto 1fr',
+          alignItems: 'center',
+          columnGap: 1,
           px: 2.5,
           py: 1.75,
           borderBottom: '1px solid',
@@ -94,14 +99,35 @@ export function MessageTimeline({
             </Typography>
           ) : null}
         </Box>
-        <Stack direction="row" alignItems="center" spacing={1} sx={{ flexShrink: 0 }}>
+        <Typography
+          variant="subtitle1"
+          fontWeight={600}
+          noWrap
+          sx={{
+            justifySelf: 'center',
+            maxWidth: { xs: '36vw', sm: '40vw' },
+            letterSpacing: '-0.01em',
+            color: botLabel ? 'text.primary' : 'transparent',
+            userSelect: botLabel ? 'auto' : 'none',
+          }}
+          aria-label={botLabel ? `Active bot ${botLabel}` : undefined}
+          title={botLabel ?? undefined}
+        >
+          {botLabel ?? '\u00a0'}
+        </Typography>
+        <Stack
+          direction="row"
+          alignItems="center"
+          spacing={1}
+          sx={{ justifySelf: 'end', flexShrink: 0 }}
+        >
           {onOpenSettings ? (
             <Button size="small" onClick={onOpenSettings} sx={{ minWidth: 0, px: 1 }}>
               Settings
             </Button>
           ) : null}
         </Stack>
-      </Stack>
+      </Box>
 
       <Box
         sx={{

@@ -1,17 +1,23 @@
 /**
- * Build `message.new.autoActContext` and update the room's active interlocutor.
+ * Build `message.new.autoActContext` and update the room's active bot for
+ * human↔bot continuity.
  *
- * Room-scoped continuity (complements BotSession product fields; one active bot
- * per human per room so @other-bot switches cleanly). Used only via
- * `shouldAutoAct` + `finalizeMessageNewPayload` — not room/runtime special cases.
+ * Rules (human-only; peers wake on structured mentions[] only):
+ * 1. One active bot per (room, human).
+ * 2. Human @bot or reply-to-bot → that bot becomes active (one follow-up granted).
+ * 3. Human plain message → advertise prior activeBotId (for the one follow-up),
+ *    then clear (hard cap: one follow-up without @).
+ * 4. Someone else speaking (another human, or a bot that is not this human's
+ *    active bot) → clear that human's active bot.
+ * 5. Bot replies do not grant or refresh follow-ups.
  *
- * 1. Snapshot prior active bot for (room, human) → activeBotId on this message.new
- * 2. replyToBotId when reply-to sender is a bot
- * 3. Then update store: human @ → first mentioned; human reply-to bot; bot reply-to human
+ * Snapshot order: read prior active → put on message.new → then update store.
  */
 import { mentionedBotIds, type ActorRef, type MessageMention, type RoomMessage } from '@chatao/protocol';
 import {
+  clearActiveInterlocutor,
   getActiveInterlocutor,
+  listActiveInterlocutorsForRoom,
   setActiveInterlocutor,
 } from '../repos/active-interlocutor.js';
 import { getMessageById } from '../repos/messages.js';
@@ -20,6 +26,35 @@ export type AutoActContextPayload = {
   replyToBotId?: string;
   activeBotId?: string;
 };
+
+/**
+ * Whether this room message should clear another human's active bot.
+ * Own-row updates and the active bot speaking do not clear.
+ */
+export function shouldBreakContinuityForSpeaker(opts: {
+  activeUserId: string;
+  activeBotId: string;
+  senderId: string;
+  senderKind: ActorRef['kind'];
+}): boolean {
+  if (opts.senderKind === 'user' && opts.senderId === opts.activeUserId) {
+    return false;
+  }
+  if (opts.senderKind === 'bot' && opts.senderId === opts.activeBotId) {
+    return false;
+  }
+  return true;
+}
+
+/** Next active bot id after a human message, or null to clear. */
+export function nextActiveBotAfterHumanMessage(opts: {
+  mentionedBotIds: readonly string[];
+  replyToBotId?: string;
+}): string | null {
+  if (opts.mentionedBotIds.length >= 1) return opts.mentionedBotIds[0]!;
+  if (opts.replyToBotId) return opts.replyToBotId;
+  return null;
+}
 
 export function buildAutoActContextForMessage(message: RoomMessage): AutoActContextPayload {
   const ctx: AutoActContextPayload = {};
@@ -35,34 +70,45 @@ export function buildAutoActContextForMessage(message: RoomMessage): AutoActCont
   return ctx;
 }
 
-/** After persist + context snapshot, update interlocutor state for the next turn. */
+/** After persist + context snapshot, update active-bot state for the next turn. */
 export function updateActiveInterlocutorAfterMessage(message: RoomMessage): void {
+  clearInterruptedContinuity(message);
+
   if (message.sender.kind === 'user') {
     updateFromHumanMessage(message);
-    return;
   }
-  if (message.sender.kind === 'bot') {
-    updateFromBotMessage(message);
+  // Bot messages never grant continuity — only humans @ / reply-to do.
+}
+
+function clearInterruptedContinuity(message: RoomMessage): void {
+  for (const row of listActiveInterlocutorsForRoom(message.roomId)) {
+    if (
+      !shouldBreakContinuityForSpeaker({
+        activeUserId: row.user_id,
+        activeBotId: row.bot_id,
+        senderId: message.sender.id,
+        senderKind: message.sender.kind,
+      })
+    ) {
+      continue;
+    }
+    clearActiveInterlocutor(row.room_id, row.user_id);
   }
 }
 
 function updateFromHumanMessage(message: RoomMessage): void {
   const bots = mentionedBotIds(message.mentions);
-  if (bots.length >= 1) {
-    setActiveInterlocutor(message.roomId, message.sender.id, bots[0]!);
+  const replyToBotId = resolveReplyToBotId(message.replyToMessageId);
+  const next = nextActiveBotAfterHumanMessage({
+    mentionedBotIds: bots,
+    ...(replyToBotId ? { replyToBotId } : {}),
+  });
+  if (next) {
+    setActiveInterlocutor(message.roomId, message.sender.id, next);
     return;
   }
-  const replyToBotId = resolveReplyToBotId(message.replyToMessageId);
-  if (replyToBotId) {
-    setActiveInterlocutor(message.roomId, message.sender.id, replyToBotId);
-  }
-}
-
-function updateFromBotMessage(message: RoomMessage): void {
-  if (!message.replyToMessageId) return;
-  const parent = getMessageById(message.replyToMessageId);
-  if (!parent || parent.sender.kind !== 'user') return;
-  setActiveInterlocutor(message.roomId, parent.sender.id, message.sender.id);
+  // Plain message: consume the single follow-up slot.
+  clearActiveInterlocutor(message.roomId, message.sender.id);
 }
 
 function resolveReplyToBotId(replyToMessageId: string | undefined): string | undefined {

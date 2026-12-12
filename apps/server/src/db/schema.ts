@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS rooms (
   visibility TEXT NOT NULL DEFAULT 'public' CHECK (visibility IN ('public', 'private')),
   -- Auto-act room overlay: default|bots_decide|mention_only|open
   auto_act_policy TEXT NOT NULL DEFAULT 'default',
-  -- 1 = allow continuity (reply-to / active interlocutor) under mention mode
+  -- 1 = allow one human follow-up without @ (active bot) under mention mode
   auto_act_continuity INTEGER NOT NULL DEFAULT 1,
   created_by TEXT NOT NULL REFERENCES users(id),
   created_at TEXT NOT NULL
@@ -123,7 +123,7 @@ CREATE TABLE IF NOT EXISTS bot_sessions (
 CREATE INDEX IF NOT EXISTS idx_bot_sessions_room
   ON bot_sessions(room_id);
 
--- Active human↔bot interlocutor per room (conversation continuity / auto-act).
+-- Active human↔bot partner per room (one follow-up without @).
 CREATE TABLE IF NOT EXISTS room_active_interlocutors (
   room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

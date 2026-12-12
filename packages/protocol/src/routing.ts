@@ -11,7 +11,8 @@ import { ProtocolLimits } from './envelope.js';
  * 1. **Bot profile `autoAct`** (default `mention`): `mention` | `always`
  * 2. **Room policy `autoActPolicy`** (optional): `default` | `bots_decide` | `mention_only` | `open`
  * 3. **Continuity** when room `autoActContinuity` is true (default true):
- *    for **human** senders only — reply-to that bot, or room active-interlocutor
+ *    for **human** senders only — reply-to that bot, or that human's active bot
+ *    (server grants **one** plain follow-up without @; then require @ again)
  *
  * Examples / SDK / taobot MUST call only `shouldAutoAct(...)` with these inputs.
  */
@@ -37,8 +38,8 @@ export interface AutoActContext {
   /** Bot id of the durable message this one replies to, when that sender is a bot. */
   replyToBotId?: string;
   /**
-   * Active interlocutor for this human sender in this room
-   * (last @mentioned by them, or last bot that replied to them).
+   * This human's active bot in the room (set when they @ or reply to a bot).
+   * Server clears after one plain follow-up, or if someone else speaks.
    */
   activeBotId?: string;
 }
@@ -72,7 +73,8 @@ export interface ShouldAutoActInput {
   roomAutoActPolicy?: RoomAutoActPolicy;
   /**
    * When true (default), `mention`-effective bots may act via continuity on
-   * **human** messages (reply-to / active interlocutor) without a fresh @.
+   * **human** messages (reply-to / active bot) without a fresh @.
+   * Server enforces a **one follow-up** cap on active-bot continuity.
    * Peer bot messages never use continuity — only structured @ wakes them
    * (so A @ B does not re-wake prior assigner C via reply-to).
    * Room flag `autoActContinuity`; set false to require structured mentions
@@ -86,7 +88,7 @@ export interface ShouldAutoActInput {
   autoActContext?: AutoActContext;
   /** Flat: bot id of reply-to message sender when that sender is a bot. */
   replyToBotId?: string;
-  /** Flat: room active interlocutor bot id for this human sender. */
+  /** Flat: this human's active bot id in the room. */
   activeInterlocutorBotId?: string;
   /**
    * Current collaboration depth for this correlation chain (0 = human/root message).
@@ -150,7 +152,7 @@ function mergeAutoActContext(input: ShouldAutoActInput): AutoActContext | undefi
  *
  * Anti-cascade: `open` / bot `always` means reply to **humans** without `@`.
  * Peer bot messages never take the `always` shortcut and never use continuity
- * (reply-to / active interlocutor). Only structured `mentions[]` (or optional
+ * (reply-to / active bot). Only structured `mentions[]` (or optional
  * id/kind-annotated text) wakes a peer — so Developer @ Tester does not re-wake
  * Designer just because the message replies to Designer's prior post.
  */

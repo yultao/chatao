@@ -1,14 +1,16 @@
 /**
- * Per-(room, human user) active bot interlocutor.
+ * Per-(room, human user) active bot for continuity.
  *
- * Used for conversation continuity: after a human @mentions a bot (or a bot
- * replies to that human), follow-up messages from that human in the same room
- * may auto-act that bot without a fresh @mention.
+ * After a human @mentions a bot (or replies to one), that human may send
+ * **one** plain follow-up in the same room without @. Then the row is cleared
+ * and they must @ again. Someone else speaking in the room also clears it.
  *
- * Server is authoritative; advertised on `message.new.autoActContext.activeBotId`.
+ * Peer bots never use this store — they wake only on structured mentions[].
+ * Server is authoritative; advertised on `message.new.autoActContext.activeBotId`
+ * and `room.joined.activeBot` for the joining human.
  */
 import { getDb } from '../db/index.js';
-import { row } from '../db/sql.js';
+import { row, rows } from '../db/sql.js';
 import { nowIso } from '../util/ids.js';
 
 export interface ActiveInterlocutorRow {
@@ -28,6 +30,16 @@ export function getActiveInterlocutor(
         `SELECT * FROM room_active_interlocutors WHERE room_id = ? AND user_id = ?`,
       )
       .get(roomId, userId),
+  );
+}
+
+export function listActiveInterlocutorsForRoom(
+  roomId: string,
+): ActiveInterlocutorRow[] {
+  return rows<ActiveInterlocutorRow>(
+    getDb()
+      .prepare(`SELECT * FROM room_active_interlocutors WHERE room_id = ?`)
+      .all(roomId),
   );
 }
 

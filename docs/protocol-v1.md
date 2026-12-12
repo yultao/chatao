@@ -183,7 +183,7 @@ Bots MUST NOT emit `message.new` or `event.new` directly; they send `message.sen
 | Room subscription | Only actors that have successfully `room.join`'d receive room-scoped fan-out for that room. |
 | `message.new` delivery | **All** current room subscribers (humans and bots) receive public room messages. |
 | Auto-act | Unified in `shouldAutoAct()` only (bot profile + room policy + continuity). Receiving ≠ acting. No runtime/room special cases. |
-| Server authority | Server validates sender, room membership, payload shape, tracks active interlocutor, advertises policy on `message.new`. |
+| Server authority | Server validates sender, room membership, payload shape, tracks each human’s active bot, advertises policy on `message.new`. |
 | Correlation | When a bot continues a chain, it SHOULD reuse the root `correlationId` on envelopes, durable replies, and events. |
 
 See §7 for the full auto-act scheme.
@@ -249,27 +249,33 @@ Stored on the room (`rooms.auto_act_policy`); advertised on `room.joined.autoAct
 | `mention_only` | Force mention-gated (+ continuity if enabled); ignore bot `always` |
 | `open` | Treat all bots as `always` for **non-bot** senders. Peer bot messages still require `@` (anti-cascade; **no** peer continuity). |
 
-Room flag `autoActContinuity` (default `true`, column `auto_act_continuity`): when false, mention-effective bots require a structured `@` (no reply-to / active-interlocutor shortcut). `always` for human senders is unaffected.
+Room flag `autoActContinuity` (default `true`, column `auto_act_continuity`): when false, mention-effective bots require a structured `@` (no reply-to / one-follow-up shortcut). `always` for human senders is unaffected.
 
-### 7.3 Continuity (room-scoped, explicit)
+### 7.3 Continuity (human-only, one follow-up)
 
 When `autoActContinuity` is true and the effective bot mode is `mention`, a **human** message addresses a bot without `@` if:
 
 1. `replyToMessageId` points at that bot’s durable message → `autoActContext.replyToBotId`, or
-2. That bot is the **active interlocutor** for `(roomId, humanUserId)` → `autoActContext.activeBotId`
+2. That bot is the human’s **active bot** for `(roomId, humanUserId)` → `autoActContext.activeBotId`
 
-**Peer bots never use continuity.** A bot message wakes another bot only via structured `@`: explicit `mentions[]` (id + kind, optional display name) and optionally redundant id/kind-annotated text (`@Name (id=… kind=bot)`). Bare `@DisplayName` is **not** a wake signal — UI / SDK / taobot send helpers must populate `mentions[]` before `message.send` (server does not roster-guess). Reply-to / active-interlocutor must not re-wake a prior assigner when peer A `@`s peer B (e.g. Developer `@Tester` while replying to Designer — only Tester wakes).
+**Hard cap — one plain follow-up.** After a human `@`s a bot (or replies to a bot message), they may send **one** plain message without `@` that still wakes that bot via `activeBotId`. The server then clears the active bot; further plain messages need a fresh `@` (or reply). There is no TTL; the cap is message-count, not time.
 
-**Active interlocutor store** (server table `room_active_interlocutors`): one bot per `(room, human)`.
+**Breaks.** Continuity for that human clears if someone else speaks in the room (another human, or a bot that is not their active bot), or if they `@` a different bot (switches).
+
+**Peer bots never use continuity.** A bot message wakes another bot only via structured `@`: explicit `mentions[]` (id + kind, optional display name) and optionally redundant id/kind-annotated text (`@Name (id=… kind=bot)`). Bare `@DisplayName` is **not** a wake signal — UI / SDK / taobot send helpers must populate `mentions[]` before `message.send` (server does not roster-guess). Reply-to / active-bot must not re-wake a prior assigner when peer A `@`s peer B (e.g. Developer `@Tester` while replying to Designer — only Tester wakes).
+
+**Active bot store** (server table `room_active_interlocutors`): one bot per `(room, human)`.
 
 | Event | Update |
 | --- | --- |
-| Human @mentions bot(s) | Active ← first mentioned bot (switches away from any prior bot) |
-| Human replies to a bot message (no bot @) | Active ← that bot |
-| Bot replies to a human message | Active ← that bot for that human |
-| Human @mentions a different bot | Active switches (prior bot no longer continues) |
+| Human @mentions bot(s) | Active ← first mentioned bot (one follow-up granted) |
+| Human replies to a bot message (no bot @) | Active ← that bot (one follow-up granted) |
+| Human plain message (no bot @ / reply-to) | Advertise prior `activeBotId` on this `message.new`, then **clear** (consumes the one follow-up) |
+| Bot posts in the room | Does **not** grant or refresh follow-ups; leaves its human’s active row alone if it is that active bot; otherwise clears other humans’ rows when it is “someone else” |
+| Someone else speaks | Clear interrupted humans’ active bots |
+| Human @mentions a different bot | Active switches |
 
-Timeout: not enforced in MVP (document: operators may clear rows or set `autoActContinuity=0` on the room). Future: TTL on `updated_at`.
+`room.joined` may include `activeBot: { id, displayName? }` for the joining human when a follow-up slot is still open.
 
 `message.new` carries:
 

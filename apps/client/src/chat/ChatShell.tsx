@@ -36,6 +36,7 @@ function applyActiveEvents(
   }
   return { liveEvents, botStatus };
 }
+import { nextActiveBotLabel, type ActiveBotLabel } from './activeBot';
 import { BotDetailDialog } from './BotDetailDialog';
 import { BotPanel } from './BotPanel';
 import { Composer } from './Composer';
@@ -104,8 +105,16 @@ export function ChatShell() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [botDetail, setBotDetail] = useState<ActorRef | null>(null);
+  /** Viewer's active bot in the current room (one follow-up without @). */
+  const [activeBot, setActiveBot] = useState<ActiveBotLabel | null>(null);
 
   const socketRef = useRef<RoomSocket | null>(null);
+  const activeBotRef = useRef<ActiveBotLabel | null>(null);
+  const membersRef = useRef<ActorRef[]>(members);
+  const messagesRef = useRef<RoomMessage[]>(messages);
+  activeBotRef.current = activeBot;
+  membersRef.current = members;
+  messagesRef.current = messages;
   const completedClearTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   /** Per-room in-flight thinking/status chrome — survives room switch in this session. */
   const roomRuntimeRef = useRef<Map<string, RoomRuntimeChrome>>(new Map());
@@ -194,6 +203,9 @@ export function ChatShell() {
       }
     }
 
+    setActiveBot(null);
+    activeBotRef.current = null;
+
     void openRoom(roomId);
 
     const socket = new RoomSocket();
@@ -216,6 +228,18 @@ export function ChatShell() {
             roomRuntimeRef.current.delete(roomId);
           }
         }
+        // Server's active bot for this human (one follow-up slot still open).
+        if (payload.activeBot?.id) {
+          const label: ActiveBotLabel = {
+            id: payload.activeBot.id,
+            displayName: payload.activeBot.displayName ?? payload.activeBot.id,
+          };
+          setActiveBot(label);
+          activeBotRef.current = label;
+        } else {
+          setActiveBot(null);
+          activeBotRef.current = null;
+        }
         // Optimistic self-online; server also syncs peers via presence.changed on join.
         if (user) {
           setPresence((prev) => ({ ...prev, [user.id]: 'online' }));
@@ -224,6 +248,21 @@ export function ChatShell() {
       onMessageNew: (payload) => {
         setMessages((prev) => mergeMessages(prev, [payload.message]));
         setMembers((prev) => mergeMembers(prev, [payload.message.sender]));
+        if (user) {
+          const replyParent = payload.message.replyToMessageId
+            ? messagesRef.current.find((m) => m.id === payload.message.replyToMessageId) ??
+              null
+            : null;
+          const next = nextActiveBotLabel({
+            prev: activeBotRef.current,
+            message: payload.message,
+            viewerId: user.id,
+            members: membersRef.current,
+            replyParent,
+          });
+          setActiveBot(next);
+          activeBotRef.current = next;
+        }
       },
       onEventNew: (payload) => {
         setLiveEvents((prev) => mergeLiveBotEvents(prev, payload));
@@ -369,6 +408,20 @@ export function ChatShell() {
         clientMessageId,
       });
       setMessages((prev) => mergeMessages(prev, [message]));
+      if (user) {
+        const replyParent = message.replyToMessageId
+          ? messagesRef.current.find((m) => m.id === message.replyToMessageId) ?? null
+          : null;
+        const next = nextActiveBotLabel({
+          prev: activeBotRef.current,
+          message,
+          viewerId: user.id,
+          members: membersRef.current,
+          replyParent,
+        });
+        setActiveBot(next);
+        activeBotRef.current = next;
+      }
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to send message');
@@ -433,6 +486,7 @@ export function ChatShell() {
         <MessageTimeline
           roomName={activeRoom.name}
           roomId={activeRoom.id}
+          activeBotName={activeBot?.displayName ?? null}
           messages={messages}
           liveEvents={liveEvents}
           onOpenSettings={() => setSettingsOpen(true)}

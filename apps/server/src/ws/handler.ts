@@ -15,6 +15,7 @@ import {
   type RoomLeavePayload,
 } from '@chatao/protocol';
 import type { WebSocket } from 'ws';
+import { getActiveInterlocutor } from '../repos/active-interlocutor.js';
 import {
   authenticateBotToken,
   botCapabilities,
@@ -332,6 +333,18 @@ function handleRoomJoin(state: ConnectionState, envelope: ProtocolMessage): void
 
   const activeEvents = hub.listActiveEvents(roomId);
 
+  /** Human's current active bot (one follow-up without @), if any. */
+  let activeBot: { id: string; displayName?: string } | undefined;
+  if (state.kind === 'user') {
+    const row = getActiveInterlocutor(roomId, state.actor.id);
+    if (row?.bot_id) {
+      const bot = getBotById(row.bot_id);
+      if (bot) {
+        activeBot = { id: bot.id, displayName: bot.name };
+      }
+    }
+  }
+
   hub.send(
     state.id,
     makeEnvelope(
@@ -344,6 +357,7 @@ function handleRoomJoin(state: ConnectionState, envelope: ProtocolMessage): void
         activeEvents,
         autoActPolicy: room.autoActPolicy,
         autoActContinuity: room.autoActContinuity,
+        ...(activeBot ? { activeBot } : {}),
       },
       { roomId, senderId: state.actor.id },
     ),

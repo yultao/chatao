@@ -48,7 +48,7 @@ export const SEED_PUBLIC_ROOMS = {
     visibility: 'public' as const,
     /** Bots reply to humans without @mention. Peer bots still need @. */
     autoActPolicy: 'open' as RoomAutoActPolicy,
-    /** Continuity on (reply-to / active interlocutor) for mention-mode rooms. */
+    /** One human follow-up without @ after @ / reply-to (mention-mode rooms). */
     autoActContinuity: true,
   },
   /** Design → implement → test handoffs via @mention (human continuity on). */
