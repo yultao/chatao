@@ -143,6 +143,7 @@ function ensurePublicRoom(
     id: string;
     name: string;
     visibility: 'public' | 'private';
+    autoActPolicy: 'always' | 'mention' | 'decide';
   },
   createdBy: string,
 ): void {
@@ -151,19 +152,20 @@ function ensurePublicRoom(
     getDb()
       .prepare(
         `INSERT INTO rooms (
-           id, name, visibility, created_by, created_at
-         ) VALUES (?, ?, ?, ?, ?)`,
+           id, name, visibility, auto_act_policy, created_by, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?)`,
       )
-      .run(room.id, room.name, room.visibility, createdBy, nowIso());
+      .run(room.id, room.name, room.visibility, room.autoActPolicy, createdBy, nowIso());
   } else {
     getDb()
       .prepare(
         `UPDATE rooms
          SET name = ?,
-             visibility = ?
+             visibility = ?,
+             auto_act_policy = ?
          WHERE id = ?`,
       )
-      .run(room.name, room.visibility, room.id);
+      .run(room.name, room.visibility, room.autoActPolicy, room.id);
   }
 }
 

@@ -3,6 +3,7 @@ import {
   MessageTypes,
   mentionsFromMessage,
   ProtocolLimits,
+  type RoomAutoActPolicy,
 } from '@chatao/protocol';
 import {
   botSessionToPublic,
@@ -50,6 +51,15 @@ import {
   userOwnsRoom,
   type RoomVisibility,
 } from '../repos/rooms.js';
+
+const PUBLIC_ROOM_POLICIES = new Set<RoomAutoActPolicy>(['always', 'mention', 'decide']);
+
+/** Public room override names only. Leftover stored strings are not accepted here. */
+function parsePublicRoomPolicy(raw: unknown): RoomAutoActPolicy | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const value = raw.trim() as RoomAutoActPolicy;
+  return PUBLIC_ROOM_POLICIES.has(value) ? value : undefined;
+}
 import {
   authenticateUser,
   createSession,
@@ -220,7 +230,7 @@ export function buildApiRouter(): Router {
   });
 
   api.post('/rooms', requireUser, (req: AuthedRequest, res) => {
-    const { name, visibility } = req.body ?? {};
+    const { name, visibility, autoActPolicy } = req.body ?? {};
     if (typeof name !== 'string' || !name.trim()) {
       res.status(400).json({ error: 'invalid_payload', message: 'name required' });
       return;
@@ -236,10 +246,20 @@ export function buildApiRouter(): Router {
       }
       roomVisibility = visibility;
     }
+    if (autoActPolicy !== undefined && !parsePublicRoomPolicy(autoActPolicy)) {
+      res.status(400).json({
+        error: 'invalid_payload',
+        message: 'autoActPolicy must be always, mention, or decide',
+      });
+      return;
+    }
     const room = createRoom({
       name,
       createdBy: req.user!.id,
       ...(roomVisibility ? { visibility: roomVisibility } : {}),
+      ...(parsePublicRoomPolicy(autoActPolicy)
+        ? { autoActPolicy: parsePublicRoomPolicy(autoActPolicy)! }
+        : {}),
     });
     res.status(201).json({ room });
   });
@@ -278,6 +298,8 @@ export function buildApiRouter(): Router {
     const hasName = typeof body.name === 'string';
     const hasVisibility =
       body.visibility === 'public' || body.visibility === 'private';
+    const policy = parsePublicRoomPolicy(body.autoActPolicy);
+    const hasPolicy = body.autoActPolicy !== undefined;
 
     if (body.visibility !== undefined && !hasVisibility) {
       res.status(400).json({
@@ -287,10 +309,26 @@ export function buildApiRouter(): Router {
       return;
     }
 
-    if (!hasName && !hasVisibility) {
+    if (hasPolicy && !policy) {
       res.status(400).json({
         error: 'invalid_payload',
-        message: 'Provide name and/or visibility',
+        message: 'autoActPolicy must be always, mention, or decide',
+      });
+      return;
+    }
+
+    if ('autoActContinuity' in body) {
+      res.status(400).json({
+        error: 'invalid_payload',
+        message: 'autoActContinuity is not a room setting',
+      });
+      return;
+    }
+
+    if (!hasName && !hasVisibility && !policy) {
+      res.status(400).json({
+        error: 'invalid_payload',
+        message: 'Provide name, visibility, and/or autoActPolicy',
       });
       return;
     }
@@ -298,6 +336,7 @@ export function buildApiRouter(): Router {
     const updated = updateRoom(room.id, {
       ...(hasName ? { name: body.name as string } : {}),
       ...(hasVisibility ? { visibility: body.visibility as RoomVisibility } : {}),
+      ...(policy ? { autoActPolicy: policy } : {}),
     });
     if (!updated) {
       res.status(400).json({
@@ -734,6 +773,7 @@ export function buildApiRouter(): Router {
       id: r.id,
       name: r.name,
       joinedAt: r.joined_at,
+      autoActPolicy: r.autoActPolicy,
     }));
     res.json({ rooms });
   });

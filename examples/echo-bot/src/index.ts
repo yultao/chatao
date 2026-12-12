@@ -10,7 +10,7 @@
  *   CHATAO_BOT_ROLE   (optional, default echo) — discovery duty label
  *   CHATAO_BOT_DESCRIPTION (optional)
  *   CHATAO_BOT_CAPABILITIES (optional, comma-separated)
- *   CHATAO_BOT_AUTO_ACT (optional: mention|always|decide — default mention)
+ *   CHATAO_BOT_AUTO_ACT (optional: mention|always — default mention). Room policy can override.
  */
 import type { MessageNewPayload } from '@chatao/protocol';
 import {
@@ -65,7 +65,7 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
   const botId = bot.getBotId();
   if (!botId) return;
 
-  const { message, collaborationDepth, autoActContext } = payload;
+  const { message, collaborationDepth, autoActContext, roomAutoActPolicy } = payload;
   const decision = shouldAutoAct({
     botId,
     sender: message.sender,
@@ -73,6 +73,7 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     ...(message.mentions ? { mentions: message.mentions } : {}),
     ...(collaborationDepth !== undefined ? { collaborationDepth } : {}),
     botAutoAct,
+    ...(roomAutoActPolicy ? { roomPolicy: roomAutoActPolicy } : {}),
     ...(autoActContext ? { autoActContext } : {}),
   });
   if (!decision.act) {

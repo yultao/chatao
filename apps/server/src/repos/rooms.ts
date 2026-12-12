@@ -1,4 +1,5 @@
-import type { ActorKind, ActorRef } from '@chatao/protocol';
+import type { ActorKind, ActorRef, RoomAutoActPolicy } from '@chatao/protocol';
+import { parseRoomAutoActPolicy } from '@chatao/protocol';
 import { getDb } from '../db/index.js';
 import { row, rows } from '../db/sql.js';
 import { newId, nowIso } from '../util/ids.js';
@@ -18,6 +19,8 @@ export interface RoomRow {
   id: string;
   name: string;
   visibility: RoomVisibility;
+  /** Room reply override: always | mention | decide. */
+  autoActPolicy: RoomAutoActPolicy;
   created_by: string;
   created_at: string;
 }
@@ -40,6 +43,9 @@ function mapRoom(raw: Record<string, unknown> | undefined): RoomRow | undefined 
     id: String(raw.id),
     name: String(raw.name),
     visibility: normalizeVisibility(raw.visibility),
+    autoActPolicy: parseRoomAutoActPolicy(
+      typeof raw.auto_act_policy === 'string' ? raw.auto_act_policy : undefined,
+    ),
     created_by: String(raw.created_by),
     created_at: String(raw.created_at),
   };
@@ -49,15 +55,19 @@ export function createRoom(input: {
   name: string;
   createdBy: string;
   visibility?: RoomVisibility;
+  /** Default `decide`: do not override each bot's own always/mention. */
+  autoActPolicy?: RoomAutoActPolicy;
 }): RoomRow {
   const id = newId('room');
   const createdAt = nowIso();
   const visibility = input.visibility ?? 'public';
+  const autoActPolicy = input.autoActPolicy ?? 'decide';
   const db = getDb();
 
   db.prepare(
-    `INSERT INTO rooms (id, name, visibility, created_by, created_at) VALUES (?, ?, ?, ?, ?)`,
-  ).run(id, input.name.trim(), visibility, input.createdBy, createdAt);
+    `INSERT INTO rooms (id, name, visibility, auto_act_policy, created_by, created_at)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  ).run(id, input.name.trim(), visibility, autoActPolicy, input.createdBy, createdAt);
 
   const user = getUserById(input.createdBy);
   db.prepare(
@@ -151,6 +161,7 @@ export function updateRoom(
   input: {
     name?: string;
     visibility?: RoomVisibility;
+    autoActPolicy?: RoomAutoActPolicy;
   },
 ): RoomRow | undefined {
   const existing = getRoomById(roomId);
@@ -168,14 +179,17 @@ export function updateRoom(
       ? normalizeVisibility(input.visibility)
       : existing.visibility;
 
+  const autoActPolicy = input.autoActPolicy ?? existing.autoActPolicy;
+
   getDb()
     .prepare(
       `UPDATE rooms
        SET name = ?,
-           visibility = ?
+           visibility = ?,
+           auto_act_policy = ?
        WHERE id = ?`,
     )
-    .run(name, visibility, roomId);
+    .run(name, visibility, autoActPolicy, roomId);
 
   return getRoomById(roomId)!;
 }
@@ -244,7 +258,7 @@ export function listRoomsForActor(actorId: string): Array<RoomRow & { joined_at:
   return rows<Record<string, unknown>>(
     getDb()
       .prepare(
-        `SELECT r.id, r.name, r.visibility, r.created_by, r.created_at,
+        `SELECT r.id, r.name, r.visibility, r.auto_act_policy, r.created_by, r.created_at,
                 rm.joined_at
          FROM rooms r
          INNER JOIN room_members rm ON rm.room_id = r.id

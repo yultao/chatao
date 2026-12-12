@@ -178,6 +178,9 @@ async function handleMessage(
     hasInFlightTaskInRoom: opts.inFlight.has(message.roomId),
     textMentionFallback: opts.textFallback,
     displayName: client.getDisplayName(),
+    ...(opts.payload.roomAutoActPolicy
+      ? { roomPolicy: opts.payload.roomAutoActPolicy }
+      : {}),
     ...(opts.payload.autoActContext
       ? { autoActContext: opts.payload.autoActContext }
       : {}),

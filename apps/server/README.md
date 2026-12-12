@@ -31,15 +31,15 @@ Unless `CHATAO_SEED=0`, boot ensures:
 | --- | --- | --- |
 | User | `admin` | role `admin`, password `1234` |
 | User | `guest` | role `user`, password `1234` |
-| Room | `room_seed_english` (`English`) | `visibility=public`; process `autoAct=always` |
+| Room | `room_seed_english` (`English`) | `visibility=public`, `autoActPolicy=always`; process `autoAct=always` |
 | Bot stub | `bot_seed_proof` / `clip` / `bloom` / `rephrase` / `han` / `eng` | tokens + English invites only; profile via bot process on `bot.register` |
-| Room | `room_seed_hub` (`Hub`) | `visibility=public`; process `autoAct=mention` |
+| Room | `room_seed_hub` (`Hub`) | `visibility=public`, `autoActPolicy=mention`; process `autoAct=mention` |
 | Bot stub | `bot_seed_lead` / `hub_scout` / `crafter` / `critic` | Hub invites; profile via openai-stream `bot.register` |
-| Room | `room_seed_chain` (`Chain`) | `visibility=public`; process `autoAct=mention` |
+| Room | `room_seed_chain` (`Chain`) | `visibility=public`, `autoActPolicy=mention`; process `autoAct=mention` |
 | Bot stub | `bot_seed_brief` / `outline` / `compose` / `polish` | Chain invites; profile via openai-stream `bot.register` |
-| Room | `room_seed_dev_team` (`Dev Team`) | `visibility=public`; process `autoAct=mention` |
+| Room | `room_seed_dev_team` (`Dev Team`) | `visibility=public`, `autoActPolicy=mention`; process `autoAct=mention` |
 | Bot stub | `bot_seed_designer` / `developer` / `tester` | Dev Team invites; profile via claude-code `bot.register` |
-| Room | `room_seed_doc_analysis` (`Docs`) | `visibility=public`; process `autoAct=mention` |
+| Room | `room_seed_doc_analysis` (`Docs`) | `visibility=public`, `autoActPolicy=mention`; process `autoAct=mention` |
 | Bot stub | `bot_seed_reader` / `questioner` | Docs invites; profile via claude-code `bot.register` |
 
 Deterministic bot tokens (local-only — **do not use in production**):

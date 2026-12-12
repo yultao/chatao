@@ -361,6 +361,7 @@ function handleRoomJoin(state: ConnectionState, envelope: ProtocolMessage): void
         // Always include (may be []) so clients clear stale chrome after finish-while-away.
         activeEvents,
         ...(activeBot ? { activeBot } : {}),
+        autoActPolicy: room.autoActPolicy,
       },
       { roomId, senderId: state.actor.id },
     ),
@@ -508,9 +509,11 @@ function handleMessageSend(state: ConnectionState, envelope: ProtocolMessage): v
         err.existing.correlationId ?? envelope.correlationId ?? err.existing.id;
       const replayDepth = collaboration.getDepth(replayCorrelation) ?? 0;
       // Do not re-update interlocutor on idempotent replay.
+      const replayRoom = getRoomById(roomId);
       const replayPayload = {
         message: err.existing,
         collaborationDepth: replayDepth,
+        ...(replayRoom ? { roomAutoActPolicy: replayRoom.autoActPolicy } : {}),
       };
       const out = makeEnvelope(MessageTypes.MessageNew, replayPayload, {
         roomId,

@@ -1,9 +1,34 @@
-import type { ActorAutoAct } from '@chatao/protocol';
+import type { ActorAutoAct, RoomAutoActPolicy } from '@chatao/protocol';
 
 /**
- * Bot auto-act copy. Reply policy lives on the bot, not the room.
- * English to match the rest of the client.
+ * Reply-policy copy. The room value is an override. The bot value is
+ * `always` or `mention` only. English to match the rest of the client.
  */
+
+export type RoomPolicyOption = {
+  value: RoomAutoActPolicy;
+  label: string;
+  hint: string;
+};
+
+/** Room `autoActPolicy` choices shown in Settings. */
+export const ROOM_AUTO_ACT_POLICY_OPTIONS: RoomPolicyOption[] = [
+  {
+    value: 'decide',
+    label: 'Decide',
+    hint: 'Do not override. Each bot uses its own always or mention setting.',
+  },
+  {
+    value: 'always',
+    label: 'Always',
+    hint: 'Force every bot in this room to reply to human messages without @. Other bots still need @.',
+  },
+  {
+    value: 'mention',
+    label: 'Mention',
+    hint: 'Force every bot in this room down to mention-only, plus one human follow-up without @.',
+  },
+];
 
 export type BotAutoActOption = {
   value: ActorAutoAct;
@@ -16,17 +41,12 @@ export const BOT_AUTO_ACT_OPTIONS: BotAutoActOption[] = [
   {
     value: 'mention',
     label: 'Mention',
-    hint: 'Replies when @mentioned, or on one human follow-up without @.',
+    hint: 'Replies when @mentioned, or on one human follow-up without @. A room set to always overrides this.',
   },
   {
     value: 'always',
     label: 'Always',
-    hint: 'Replies to human messages without @. Other bots only when @mentioned.',
-  },
-  {
-    value: 'decide',
-    label: 'Decide',
-    hint: 'Wakes on human messages and on @ from other bots. The bot chooses whether to post. Duty chooses who it @mentions.',
+    hint: 'Replies to human messages without @. A room set to mention overrides this.',
   },
 ];
 
@@ -40,4 +60,8 @@ export function botAutoActCopy(autoAct: ActorAutoAct | undefined | null): BotAut
     return BOT_AUTO_ACT_BY_VALUE[autoAct];
   }
   return BOT_AUTO_ACT_BY_VALUE.mention;
+}
+
+export function roomPolicyHint(policy: RoomAutoActPolicy): string {
+  return ROOM_AUTO_ACT_POLICY_OPTIONS.find((o) => o.value === policy)?.hint ?? '';
 }

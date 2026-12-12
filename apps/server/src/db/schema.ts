@@ -25,6 +25,10 @@ CREATE TABLE IF NOT EXISTS rooms (
   name TEXT NOT NULL,
   -- public: anyone may join; private: membership required (ACL stub for later).
   visibility TEXT NOT NULL DEFAULT 'public' CHECK (visibility IN ('public', 'private')),
+  -- Room reply override: always | mention | decide.
+  -- always forces every bot to always reply; mention forces mention-only;
+  -- decide does not override (each bot uses its own always|mention).
+  auto_act_policy TEXT NOT NULL DEFAULT 'decide',
   created_by TEXT NOT NULL REFERENCES users(id),
   created_at TEXT NOT NULL
 );
@@ -49,7 +53,7 @@ CREATE TABLE IF NOT EXISTS bots (
   role TEXT,
   description TEXT,
   capabilities_json TEXT NOT NULL DEFAULT '[]',
-  -- Bot auto-act preference: mention|always|decide (announced on register / members)
+  -- Bot auto-act preference: mention|always (announced on register / members)
   auto_act TEXT NOT NULL DEFAULT 'mention',
   -- Safe runtime identity from bot.register (implementation/model/provider/params JSON)
   runtime_json TEXT,

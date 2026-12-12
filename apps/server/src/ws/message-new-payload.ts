@@ -3,6 +3,7 @@
  * context from the durable room + continuity store.
  */
 import type { MessageNewPayload, RoomMessage } from '@chatao/protocol';
+import { getRoomById } from '../repos/rooms.js';
 import {
   buildAutoActContextForMessage,
   updateActiveInterlocutorAfterMessage,
@@ -15,12 +16,16 @@ export function finalizeMessageNewPayload(
   const autoActContext = buildAutoActContextForMessage(message);
   updateActiveInterlocutorAfterMessage(message);
 
+  const room = getRoomById(message.roomId);
   const payload: MessageNewPayload = {
     message,
     collaborationDepth,
   };
   if (Object.keys(autoActContext).length) {
     payload.autoActContext = autoActContext;
+  }
+  if (room) {
+    payload.roomAutoActPolicy = room.autoActPolicy;
   }
   return payload;
 }

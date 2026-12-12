@@ -76,9 +76,8 @@ export interface ChataoBotConfig {
   capabilities?: string[];
   /**
    * Bot auto-act preference announced on `bot.register` / member roster.
-   * `mention` (default) | `always` | `decide`. Typically from
-   * `CHATAO_BOT_AUTO_ACT` via `resolveBotAutoActFromEnv`.
-   * Not a room setting.
+   * `mention` (default) | `always`. Typically from `CHATAO_BOT_AUTO_ACT`
+   * via `resolveBotAutoActFromEnv`. A room `autoActPolicy` can override it.
    */
   autoAct?: AutoActMode;
   /**
@@ -538,7 +537,7 @@ export class ChataoBot {
         const payload = envelope.payload as RoomJoinedPayload;
         this.roomContext.applyRoomJoined(payload);
         this.log(
-          `room.joined roomId=${payload.roomId} members=${payload.members?.length ?? 0} history=${payload.history?.length ?? 0}`,
+          `room.joined roomId=${payload.roomId} members=${payload.members?.length ?? 0} history=${payload.history?.length ?? 0} policy=${payload.autoActPolicy ?? 'decide'}`,
         );
         this.emit('roomJoined', payload);
         const waiters = this.roomJoinWaiters.get(payload.roomId);
@@ -553,6 +552,9 @@ export class ChataoBot {
         const payload = envelope.payload as MessageNewPayload;
         if (payload.message?.sender) {
           this.roomContext.upsertParticipant(payload.message.roomId, payload.message.sender);
+        }
+        if (payload.roomAutoActPolicy && payload.message?.roomId) {
+          this.roomContext.setRoomAutoAct(payload.message.roomId, payload.roomAutoActPolicy);
         }
         const clientMessageId = payload.message.clientMessageId;
         if (clientMessageId && this.ackWaiters.has(clientMessageId)) {
@@ -661,6 +663,9 @@ export class ChataoBot {
       const rooms = await listBotRooms(this.config.httpUrl, this.config.botToken);
       for (const room of rooms) {
         this.desiredRooms.add(room.id);
+        if (room.autoActPolicy) {
+          this.roomContext.setRoomAutoAct(room.id, room.autoActPolicy);
+        }
       }
       this.log(
         `memberships discovered=${rooms.length} desiredRooms=${[...this.desiredRooms].join(',') || '(none)'}`,

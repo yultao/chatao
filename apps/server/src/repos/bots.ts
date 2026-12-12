@@ -14,7 +14,7 @@ export interface BotRow {
   role: string | null;
   description: string | null;
   capabilities_json: string;
-  /** Bot auto-act preference (mention|always|decide). */
+  /** Bot auto-act preference (mention|always). Room policy can override it. */
   auto_act: string;
   /** Safe runtime identity JSON from bot.register (or null). */
   runtime_json: string | null;

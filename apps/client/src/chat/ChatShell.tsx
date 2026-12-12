@@ -5,6 +5,7 @@ import type {
   EventNewPayload,
   MessageMention,
   PresenceStatus,
+  RoomAutoActPolicy,
   RoomMessage,
 } from '@chatao/protocol';
 import { api } from '../api/http';
@@ -335,6 +336,7 @@ export function ChatShell() {
     input: {
       name?: string;
       visibility?: RoomVisibility;
+      autoActPolicy?: RoomAutoActPolicy;
     },
   ) {
     try {

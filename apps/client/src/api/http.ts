@@ -1,4 +1,4 @@
-import type { ActorRef, MessageMention, RoomMessage } from '@chatao/protocol';
+import type { ActorRef, MessageMention, RoomAutoActPolicy, RoomMessage } from '@chatao/protocol';
 import { apiUrl } from '../config';
 import type {
   AuthResponse,
@@ -130,6 +130,7 @@ export const api = {
     input: {
       name?: string;
       visibility?: RoomVisibility;
+      autoActPolicy?: RoomAutoActPolicy;
     },
   ): Promise<{ room: Room }> {
     return request(`/api/rooms/${encodeURIComponent(roomId)}`, {

@@ -51,7 +51,7 @@ Without the binary, the process still starts in **mock** mode (`CLAUDE_MOCK` imp
 | `CLAUDE_STREAM=1` | no | Prefer `--output-format stream-json --include-partial-messages` + live `event.publish` thinking/status/tool deltas; else one-shot `json`. Thinking **body** still requires model `thinking_delta` / `thinking` blocks (see above). |
 | `CLAUDE_VERBOSE` | no | Pass `--verbose` (default **on** for stream-json — Claude Code requires it with `--print --output-format stream-json`; set `0` to disable) |
 | `CLAUDE_TIMEOUT_MS` | no | Kill hung child (default `120000`) |
-| `CHATAO_BOT_AUTO_ACT` | no | `mention` (default) \| `always` \| `decide` |
+| `CHATAO_BOT_AUTO_ACT` | no | `mention` (default) \| `always`. A room `autoActPolicy` can override this. |
 | `CLAUDE_ALLOWED_TOOLS` | no | Space/comma list → `--allowedTools …` |
 | `CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS=1` | no | **Dangerous:** adds `--dangerously-skip-permissions` (bypasses tool prompts). Use only in an isolated sandbox / trusted workdir. |
 | `CLAUDE_MOCK=1` | no | Force offline mock even when `claude` is installed |

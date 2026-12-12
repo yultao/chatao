@@ -40,35 +40,40 @@ export const SEED_USERS = {
 
 /** Stable public rooms — everyone can join; private rooms are typed for ACL. */
 export const SEED_PUBLIC_ROOMS = {
-  /** OpenAI language helpers. Each process sets CHATAO_BOT_AUTO_ACT=always. */
+  /** OpenAI language helpers. Room `always` forces every bot to always reply. */
   english: {
     id: 'room_seed_english',
     name: 'English',
     visibility: 'public' as const,
+    autoActPolicy: 'always' as const,
   },
-  /** Design → implement → test. Bots stay on mention; duty chooses @ targets. */
+  /** Design → implement → test. Room `mention` forces mention-only. Duty chooses @ targets. */
   devTeam: {
     id: 'room_seed_dev_team',
     name: 'Dev Team',
     visibility: 'public' as const,
+    autoActPolicy: 'mention' as const,
   },
-  /** Read → question. Bots stay on mention; duty chooses @ targets. */
+  /** Read → question. Room `mention` forces mention-only. Duty chooses @ targets. */
   docAnalysis: {
     id: 'room_seed_doc_analysis',
     name: 'Docs',
     visibility: 'public' as const,
+    autoActPolicy: 'mention' as const,
   },
-  /** Hub-spoke demo. Bots stay on mention; duty chooses @ targets. */
+  /** Hub-spoke demo. Room `mention` forces mention-only. Duty chooses @ targets. */
   hub: {
     id: 'room_seed_hub',
     name: 'Hub',
     visibility: 'public' as const,
+    autoActPolicy: 'mention' as const,
   },
-  /** Brief → Outline → Compose → Polish. Bots stay on mention; duty chooses @ targets. */
+  /** Brief → Outline → Compose → Polish. Room `mention` forces mention-only. Duty chooses @ targets. */
   chain: {
     id: 'room_seed_chain',
     name: 'Chain',
     visibility: 'public' as const,
+    autoActPolicy: 'mention' as const,
   },
 } as const;
 
