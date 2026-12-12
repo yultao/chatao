@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Avatar, Box, Button, Stack, Typography } from '@mui/material';
 import type { EventNewPayload, RoomMessage } from '@chatao/protocol';
 import { ink } from '../theme';
@@ -9,6 +9,7 @@ import {
   statusLabel,
   streamTextFromEvent,
 } from './botStatus';
+import { CollaborationTimelineDialog } from './CollaborationTimelineDialog';
 import { MessageMarkdown } from './MessageMarkdown';
 
 type Props = {
@@ -48,6 +49,7 @@ export function MessageTimeline({
   onOpenSettings,
 }: Props) {
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const [collabOpen, setCollabOpen] = useState(false);
   const activeEvents = liveEvents.filter((e) => isActiveKind(e.kind));
   // Re-scroll as thinking/status bodies grow (event count alone may stay flat).
   const liveStreamSig = activeEvents
@@ -118,9 +120,16 @@ export function MessageTimeline({
         <Stack
           direction="row"
           alignItems="center"
-          spacing={1}
+          spacing={0.5}
           sx={{ justifySelf: 'end', flexShrink: 0 }}
         >
+          <Button
+            size="small"
+            onClick={() => setCollabOpen(true)}
+            sx={{ minWidth: 0, px: 1 }}
+          >
+            协作时间线
+          </Button>
           {onOpenSettings ? (
             <Button size="small" onClick={onOpenSettings} sx={{ minWidth: 0, px: 1 }}>
               Settings
@@ -128,6 +137,13 @@ export function MessageTimeline({
           ) : null}
         </Stack>
       </Box>
+
+      <CollaborationTimelineDialog
+        open={collabOpen}
+        roomName={roomName}
+        messages={messages}
+        onClose={() => setCollabOpen(false)}
+      />
 
       <Box
         sx={{
