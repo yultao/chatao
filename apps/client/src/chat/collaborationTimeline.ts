@@ -1,13 +1,15 @@
 /**
- * Room collaboration waterfall — derive a one-row-per-actor trace from
- * durable messages only.
+ * Room collaboration waterfall — one row per actor, Jaeger-lite spans.
  *
  * Rules:
- * - Human root starts the chain (marker).
- * - Each bot is exactly one row (multiple segments allowed on that row).
- * - When A structured-@s B, A's open segment ends at that handoff and B's
- *   segment starts; an edge A→B is recorded.
- * - Parent edges come from structured `mentions[]` (bot ids), not bare `@Name`.
+ * - Exactly one horizontal row per actor (human + each participating bot).
+ * - A bot span is continuous work from wake (@) until that bot @-hands off
+ *   to someone else, or finishes without a further @.
+ * - On A @ B: A's open bar ends at A's message time; B's bar starts then;
+ *   an edge A→B is recorded.
+ * - At most one open span per bot — extra wakes while already open are
+ *   absorbed (no overlapping bars). Same bot woken again later → new segment.
+ * - Edges come from structured `mentions[]` bot ids, not bare `@Name`.
  */
 import type { ActorRef, RoomMessage } from '@chatao/protocol';
 import { mentionedBotIds } from '@chatao/protocol';
@@ -15,14 +17,14 @@ import { mentionedBotIds } from '@chatao/protocol';
 export type CollabSegmentKind = 'root' | 'active' | 'pending';
 
 export type CollabSegment = {
-  /** Stable segment id (message id, or `pending:<parentId>:<botId>`). */
+  /** Stable segment id. */
   id: string;
   kind: CollabSegmentKind;
-  /** Short preview of the closing / pending text. */
+  /** Short preview of closing / pending text. */
   label: string;
   /** Wake / receive time (ms). For roots, equals endMs. */
   startMs: number;
-  /** Handoff or reply send time (ms). For pending, equals timeline end. */
+  /** Handoff or finish time (ms). For pending, equals timeline end. */
   endMs: number;
   /** Durable message that closed this segment (active/root). */
   messageId?: string;
@@ -33,30 +35,21 @@ export type CollabSegment = {
 };
 
 export type CollabRow = {
-  /** Actor id — one row per actor. */
   actorId: string;
   actor: Pick<ActorRef, 'id' | 'kind'> & { displayName: string };
-  /** Chronological segments on this row. */
   segments: CollabSegment[];
-  /** Earliest segment start (for row ordering). */
   firstStartMs: number;
-  /** Max depth among segments (for indent / waterfall order). */
   maxDepth: number;
 };
 
 export type CollabEdge = {
   id: string;
-  /** Caller actor (row). */
   fromActorId: string;
-  /** Callee actor (row). */
   toActorId: string;
-  /** Segment that ends at the handoff. */
   fromSegmentId: string;
-  /** Segment that starts at the handoff (may be pending). */
   toSegmentId: string;
   /** Handoff time (caller message createdAt). */
   atMs: number;
-  /** Durable message that carried the @mention. */
   messageId: string;
 };
 
@@ -67,22 +60,14 @@ export type CollabTimeline = {
   tMax: number;
 };
 
-type PendingWake = {
-  parent: RoomMessage;
-  botId: string;
-  displayName: string;
-  /** Segment id of the caller's handoff segment (for edges). */
-  fromSegmentId: string;
-  fromActorId: string;
-};
-
 type OpenSeg = {
-  segmentId: string;
+  id: string;
   startMs: number;
   wakeMessageId: string;
   depth: number;
-  /** True until the bot posts a durable reply that closes/extends it. */
-  awaitingReply: boolean;
+  /** Bot has posted at least one durable message in this span. */
+  replied: boolean;
+  label: string;
 };
 
 function actorName(actor: ActorRef): string {
@@ -100,30 +85,8 @@ function messageTime(m: RoomMessage): number {
   return Number.isFinite(t) ? t : 0;
 }
 
-/**
- * Match a bot reply to the best pending wake for that bot.
- * Prefer `replyToMessageId`, then same `correlationId`, else oldest wake.
- */
-function takeWakeForReply(
-  queue: PendingWake[],
-  reply: RoomMessage,
-): PendingWake | undefined {
-  if (!queue.length) return undefined;
-
-  if (reply.replyToMessageId) {
-    const idx = queue.findIndex((w) => w.parent.id === reply.replyToMessageId);
-    if (idx >= 0) return queue.splice(idx, 1)[0];
-  }
-
-  const replyCorr = reply.correlationId;
-  if (replyCorr) {
-    const idx = queue.findIndex(
-      (w) => (w.parent.correlationId ?? w.parent.id) === replyCorr,
-    );
-    if (idx >= 0) return queue.splice(idx, 1)[0];
-  }
-
-  return queue.shift();
+function outboundBotIds(m: RoomMessage): string[] {
+  return mentionedBotIds(m.mentions).filter((id) => id !== m.sender.id);
 }
 
 /**
@@ -137,13 +100,17 @@ export function buildCollaborationTimeline(
     (a, b) => messageTime(a) - messageTime(b) || a.id.localeCompare(b.id),
   );
 
-  const pendingByBot = new Map<string, PendingWake[]>();
   const rowsByActor = new Map<string, CollabRow>();
   const openByBot = new Map<string, OpenSeg>();
   const edges: CollabEdge[] = [];
   const depthByMessageId = new Map<string, number>();
-  /** Messages already represented as a root or closing segment. */
   const closedMessageIds = new Set<string>();
+  let segSeq = 0;
+
+  function nextSegId(prefix: string): string {
+    segSeq += 1;
+    return `${prefix}:${segSeq}`;
+  }
 
   function ensureRow(
     actor: Pick<ActorRef, 'id' | 'kind'> & { displayName: string },
@@ -174,209 +141,212 @@ export function buildCollaborationTimeline(
     row.maxDepth = Math.max(row.maxDepth, seg.depth);
   }
 
-  function ensureHumanRoot(parent: RoomMessage): string {
-    if (closedMessageIds.has(parent.id)) {
-      // Already a root segment id === message id.
-      return parent.id;
-    }
-    // Bot parents are closed as active segments separately.
-    if (parent.sender.kind === 'bot') {
-      return parent.id;
-    }
-    const start = messageTime(parent);
-    const name = actorName(parent.sender);
+  function ensureHumanRoot(m: RoomMessage): string {
+    if (closedMessageIds.has(m.id)) return m.id;
+    if (m.sender.kind === 'bot') return m.id;
+
+    const start = messageTime(m);
     const row = ensureRow({
-      id: parent.sender.id,
-      kind: parent.sender.kind,
-      displayName: name,
+      id: m.sender.id,
+      kind: m.sender.kind,
+      displayName: actorName(m.sender),
     });
-    const seg: CollabSegment = {
-      id: parent.id,
+    pushSegment(row, {
+      id: m.id,
       kind: 'root',
-      label: previewText(parent.text),
+      label: previewText(m.text),
       startMs: start,
       endMs: start,
-      messageId: parent.id,
+      messageId: m.id,
       depth: 0,
-    };
-    pushSegment(row, seg);
-    closedMessageIds.add(parent.id);
-    depthByMessageId.set(parent.id, 0);
-    return parent.id;
+    });
+    closedMessageIds.add(m.id);
+    depthByMessageId.set(m.id, 0);
+    return m.id;
   }
 
   /**
-   * Close (or create) the caller's segment at `m`, then enqueue wakes + edges
-   * for each mentioned bot.
+   * Close the caller's open bot segment at `atMs`, or create a point handoff
+   * when the bot fans out without a prior open wake.
    */
+  function closeCallerAt(
+    m: RoomMessage,
+    atMs: number,
+    callerDepth: number,
+  ): string {
+    if (m.sender.kind !== 'bot') {
+      return ensureHumanRoot(m);
+    }
+
+    const row = ensureRow({
+      id: m.sender.id,
+      kind: 'bot',
+      displayName: actorName(m.sender),
+    });
+    const open = openByBot.get(m.sender.id);
+
+    if (open) {
+      const seg: CollabSegment = {
+        id: open.id,
+        kind: 'active',
+        label: previewText(m.text) || open.label,
+        startMs: open.startMs,
+        endMs: Math.max(atMs, open.startMs),
+        messageId: m.id,
+        wakeMessageId: open.wakeMessageId,
+        depth: open.depth,
+      };
+      pushSegment(row, seg);
+      openByBot.delete(m.sender.id);
+      closedMessageIds.add(m.id);
+      depthByMessageId.set(m.id, open.depth);
+      return open.id;
+    }
+
+    // Orphan handoff (no matched open wake): zero-width marker at handoff.
+    const id = m.id;
+    if (!closedMessageIds.has(id)) {
+      pushSegment(row, {
+        id,
+        kind: 'active',
+        label: previewText(m.text),
+        startMs: atMs,
+        endMs: atMs,
+        messageId: m.id,
+        depth: callerDepth,
+      });
+      closedMessageIds.add(id);
+      depthByMessageId.set(m.id, callerDepth);
+    }
+    return id;
+  }
+
+  /**
+   * Start (or absorb into) callee work at wake time. Returns the open/active
+   * segment id used as the edge target.
+   */
+  function wakeBot(optsWake: {
+    botId: string;
+    displayName: string;
+    wakeMessage: RoomMessage;
+    atMs: number;
+    parentDepth: number;
+  }): string {
+    const { botId, displayName, wakeMessage, atMs, parentDepth } = optsWake;
+    ensureRow({ id: botId, kind: 'bot', displayName });
+
+    const existing = openByBot.get(botId);
+    if (existing) {
+      // Already working — absorb; keep earliest start, no overlapping bar.
+      return existing.id;
+    }
+
+    const depth = parentDepth + 1;
+    const id = nextSegId(`seg:${botId}`);
+    openByBot.set(botId, {
+      id,
+      startMs: atMs,
+      wakeMessageId: wakeMessage.id,
+      depth,
+      replied: false,
+      label: 'Waiting for reply…',
+    });
+    depthByMessageId.set(wakeMessage.id, parentDepth);
+    return id;
+  }
+
+  function addEdge(edge: Omit<CollabEdge, 'id'> & { id?: string }): void {
+    edges.push({
+      id:
+        edge.id ??
+        `edge:${edge.messageId}:${edge.fromActorId}:${edge.toActorId}:${edge.toSegmentId}`,
+      fromActorId: edge.fromActorId,
+      toActorId: edge.toActorId,
+      fromSegmentId: edge.fromSegmentId,
+      toSegmentId: edge.toSegmentId,
+      atMs: edge.atMs,
+      messageId: edge.messageId,
+    });
+  }
+
   function registerHandoffs(m: RoomMessage, callerDepth: number): void {
-    const botIds = mentionedBotIds(m.mentions).filter(
-      (id) => id !== m.sender.id,
-    );
+    const botIds = outboundBotIds(m);
     if (!botIds.length) return;
 
     const atMs = messageTime(m);
-    let fromSegmentId: string;
-
-    if (m.sender.kind === 'bot') {
-      const open = openByBot.get(m.sender.id);
-      const row = ensureRow({
-        id: m.sender.id,
-        kind: 'bot',
-        displayName: actorName(m.sender),
-      });
-
-      if (open) {
-        // End open work at this handoff message.
-        const seg: CollabSegment = {
-          id: m.id,
-          kind: 'active',
-          label: previewText(m.text),
-          startMs: open.startMs,
-          endMs: Math.max(atMs, open.startMs),
-          messageId: m.id,
-          wakeMessageId: open.wakeMessageId,
-          depth: open.depth,
-        };
-        pushSegment(row, seg);
-        openByBot.delete(m.sender.id);
-        fromSegmentId = m.id;
-      } else if (!closedMessageIds.has(m.id)) {
-        // Bot spoke / handed off without a matched wake — point segment.
-        const seg: CollabSegment = {
-          id: m.id,
-          kind: 'active',
-          label: previewText(m.text),
-          startMs: atMs,
-          endMs: atMs,
-          messageId: m.id,
-          depth: callerDepth,
-        };
-        pushSegment(row, seg);
-        fromSegmentId = m.id;
-      } else {
-        fromSegmentId = m.id;
-      }
-      closedMessageIds.add(m.id);
-      depthByMessageId.set(m.id, callerDepth);
-    } else {
-      fromSegmentId = ensureHumanRoot(m);
-    }
+    const fromSegmentId = closeCallerAt(m, atMs, callerDepth);
+    const parentDepth =
+      m.sender.kind === 'bot'
+        ? (depthByMessageId.get(m.id) ?? callerDepth)
+        : 0;
 
     for (const botId of botIds) {
       const mention = m.mentions?.find((x) => x.id === botId && x.kind === 'bot');
       const displayName = (mention?.displayName ?? '').trim() || botId;
-      // Pre-create callee row so edges have a destination even while pending.
-      ensureRow({ id: botId, kind: 'bot', displayName });
-
-      const queue = pendingByBot.get(botId) ?? [];
-      queue.push({
-        parent: m,
+      const toSegmentId = wakeBot({
         botId,
         displayName,
-        fromSegmentId,
-        fromActorId: m.sender.id,
+        wakeMessage: m,
+        atMs,
+        parentDepth,
       });
-      pendingByBot.set(botId, queue);
+      addEdge({
+        fromActorId: m.sender.id,
+        toActorId: botId,
+        fromSegmentId,
+        toSegmentId,
+        atMs,
+        messageId: m.id,
+      });
     }
   }
 
   for (const m of ordered) {
-    let callerDepth = 0;
+    const outbound = outboundBotIds(m);
 
-    // Complete a wake before registering new peer wakes from this same message.
     if (m.sender.kind === 'bot') {
-      const queue = pendingByBot.get(m.sender.id);
-      if (queue?.length) {
-        const wake = takeWakeForReply(queue, m);
-        if (wake) {
-          if (wake.parent.sender.kind !== 'bot') {
-            ensureHumanRoot(wake.parent);
-          }
-          const parentDepth =
-            depthByMessageId.get(wake.parent.id) ??
-            (wake.parent.sender.kind === 'bot' ? 1 : 0);
-          const depth = parentDepth + 1;
-          const start = messageTime(wake.parent);
-          openByBot.set(m.sender.id, {
-            segmentId: m.id,
-            startMs: start,
-            wakeMessageId: wake.parent.id,
-            depth,
-            awaitingReply: true,
+      const open = openByBot.get(m.sender.id);
+      if (open) {
+        open.replied = true;
+        open.label = previewText(m.text) || open.label;
+        depthByMessageId.set(m.id, open.depth);
+
+        if (outbound.length) {
+          registerHandoffs(m, open.depth);
+        } else {
+          // Terminal finish — close continuous work, no further @.
+          const end = messageTime(m);
+          const row = ensureRow({
+            id: m.sender.id,
+            kind: 'bot',
+            displayName: actorName(m.sender),
           });
-          depthByMessageId.set(m.id, depth);
-          callerDepth = depth;
-
-          // Edge from caller handoff → this reply segment (created on close
-          // below, or immediately if this message has no outbound @).
-          const outbound = mentionedBotIds(m.mentions).filter(
-            (id) => id !== m.sender.id,
-          );
-          if (!outbound.length) {
-            // Terminal reply: close segment now.
-            const end = messageTime(m);
-            const row = ensureRow({
-              id: m.sender.id,
-              kind: 'bot',
-              displayName: actorName(m.sender) || wake.displayName,
-            });
-            const seg: CollabSegment = {
-              id: m.id,
-              kind: 'active',
-              label: previewText(m.text),
-              startMs: start,
-              endMs: Math.max(end, start),
-              messageId: m.id,
-              wakeMessageId: wake.parent.id,
-              depth,
-            };
-            pushSegment(row, seg);
-            openByBot.delete(m.sender.id);
-            closedMessageIds.add(m.id);
-
-            edges.push({
-              id: `edge:${wake.parent.id}:${m.sender.id}:${m.id}`,
-              fromActorId: wake.fromActorId,
-              toActorId: m.sender.id,
-              fromSegmentId: wake.fromSegmentId,
-              toSegmentId: m.id,
-              atMs: messageTime(wake.parent),
-              messageId: wake.parent.id,
-            });
-          } else {
-            // Will close in registerHandoffs; still record the wake edge to
-            // the segment that will be created with id === m.id.
-            edges.push({
-              id: `edge:${wake.parent.id}:${m.sender.id}:${m.id}`,
-              fromActorId: wake.fromActorId,
-              toActorId: m.sender.id,
-              fromSegmentId: wake.fromSegmentId,
-              toSegmentId: m.id,
-              atMs: messageTime(wake.parent),
-              messageId: wake.parent.id,
-            });
-          }
+          pushSegment(row, {
+            id: open.id,
+            kind: 'active',
+            label: previewText(m.text) || open.label,
+            startMs: open.startMs,
+            endMs: Math.max(end, open.startMs),
+            messageId: m.id,
+            wakeMessageId: open.wakeMessageId,
+            depth: open.depth,
+          });
+          openByBot.delete(m.sender.id);
+          closedMessageIds.add(m.id);
         }
-      } else if (!mentionedBotIds(m.mentions).filter((id) => id !== m.sender.id).length) {
-        // Unmatched bot chatter with no outbound @ — skip (not part of a chain).
+        continue;
       }
+
+      // No open span: only chain-relevant if this message @-hands off.
+      if (outbound.length) {
+        registerHandoffs(m, 1);
+      }
+      continue;
     }
 
-    // Human/bot messages that @ bots open/extend the chain.
-    const outboundIds = mentionedBotIds(m.mentions).filter(
-      (id) => id !== m.sender.id,
-    );
-    if (outboundIds.length) {
-      if (m.sender.kind !== 'bot') {
-        callerDepth = 0;
-      } else if (!depthByMessageId.has(m.id)) {
-        // Bot handoff without a matched inbound wake.
-        callerDepth = 1;
-      } else {
-        callerDepth = depthByMessageId.get(m.id) ?? 1;
-      }
-      registerHandoffs(m, callerDepth);
+    // Human (or non-bot) message with structured bot @s.
+    if (outbound.length) {
+      registerHandoffs(m, 0);
     }
   }
 
@@ -391,74 +361,19 @@ export function buildCollaborationTimeline(
     }
   }
 
-  // Pending wakes: open bars on callee rows; edges from caller.
-  for (const [, queue] of pendingByBot) {
-    for (const wake of queue) {
-      if (wake.parent.sender.kind !== 'bot') {
-        ensureHumanRoot(wake.parent);
-      }
-      const parentDepth =
-        depthByMessageId.get(wake.parent.id) ??
-        (wake.parent.sender.kind === 'bot' ? 1 : 0);
-      const depth = parentDepth + 1;
-      const start = messageTime(wake.parent);
-      const end = Math.max(
-        nowMs,
-        start,
-        tMax === Number.NEGATIVE_INFINITY ? start : tMax,
-      );
-      const id = `pending:${wake.parent.id}:${wake.botId}`;
-      const row = ensureRow({
-        id: wake.botId,
-        kind: 'bot',
-        displayName: wake.displayName,
-      });
-      const seg: CollabSegment = {
-        id,
-        kind: 'pending',
-        label: 'Waiting for reply…',
-        startMs: start,
-        endMs: end,
-        wakeMessageId: wake.parent.id,
-        depth,
-      };
-      pushSegment(row, seg);
-      depthByMessageId.set(id, depth);
-
-      edges.push({
-        id: `edge:${wake.parent.id}:${wake.botId}:${id}`,
-        fromActorId: wake.fromActorId,
-        toActorId: wake.botId,
-        fromSegmentId: wake.fromSegmentId,
-        toSegmentId: id,
-        atMs: start,
-        messageId: wake.parent.id,
-      });
-
-      tMin = Math.min(tMin, start);
-      tMax = Math.max(tMax, end);
-    }
-  }
-
-  // Drop open segments that never closed and never pending — shouldn't happen
-  // for matched wakes that handed off; orphan opens with no durable close:
+  // Still-open spans → pending (or active-looking open) bars to now.
   for (const [botId, open] of openByBot) {
-    // Still awaiting a closing message that never arrived in history — treat
-    // as pending-style open bar from wake to now (no extra edge; wake edge
-    // already recorded when the open was created only if reply existed).
-    // These are bots that matched a wake but we somehow left them open without
-    // a terminal or handoff message — should be rare. Materialize as pending.
     const row = rowsByActor.get(botId);
     if (!row) continue;
-    if (row.segments.some((s) => s.wakeMessageId === open.wakeMessageId)) {
-      continue;
-    }
-    const end = Math.max(nowMs, open.startMs);
-    const id = `open:${open.wakeMessageId}:${botId}`;
+    const end = Math.max(
+      nowMs,
+      open.startMs,
+      tMax === Number.NEGATIVE_INFINITY ? open.startMs : tMax,
+    );
     pushSegment(row, {
-      id,
-      kind: 'pending',
-      label: 'Waiting for reply…',
+      id: open.id,
+      kind: open.replied ? 'active' : 'pending',
+      label: open.replied ? open.label : 'Waiting for reply…',
       startMs: open.startMs,
       endMs: end,
       wakeMessageId: open.wakeMessageId,
@@ -475,7 +390,6 @@ export function buildCollaborationTimeline(
 
   if (tMax <= tMin) tMax = tMin + 1;
 
-  // Waterfall order: first activity time, then depth, then name.
   const rows = [...rowsByActor.values()].sort(
     (a, b) =>
       a.firstStartMs - b.firstStartMs ||
@@ -490,9 +404,7 @@ export function buildCollaborationTimeline(
     );
   }
 
-  edges.sort(
-    (a, b) => a.atMs - b.atMs || a.id.localeCompare(b.id),
-  );
+  edges.sort((a, b) => a.atMs - b.atMs || a.id.localeCompare(b.id));
 
   return { rows, edges, tMin, tMax };
 }
