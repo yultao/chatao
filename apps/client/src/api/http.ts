@@ -131,6 +131,7 @@ export const api = {
       name?: string;
       visibility?: RoomVisibility;
       autoActPolicy?: RoomAutoActPolicy;
+      botSequence?: string[];
     },
   ): Promise<{ room: Room }> {
     return request(`/api/rooms/${encodeURIComponent(roomId)}`, {

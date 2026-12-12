@@ -16,7 +16,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import type { RoomAutoActPolicy } from '@chatao/protocol';
+import type { ActorRef, RoomAutoActPolicy } from '@chatao/protocol';
 import type { Room, RoomVisibility } from '../api/types';
 import { ROOM_AUTO_ACT_POLICY_OPTIONS, roomPolicyHint } from './autoActCopy';
 import { roomVisibility } from './roomVisibility';
@@ -24,6 +24,8 @@ import { roomVisibility } from './roomVisibility';
 type Props = {
   open: boolean;
   room: Room;
+  /** Current room members. Sequence add-list is the bots among these. */
+  members: ActorRef[];
   canEdit: boolean;
   /** Owner or admin — clear history only. */
   canClear: boolean;
@@ -32,14 +34,20 @@ type Props = {
     name?: string;
     visibility?: RoomVisibility;
     autoActPolicy?: RoomAutoActPolicy;
+    botSequence?: string[];
   }) => Promise<void>;
   onClearHistory: () => Promise<void>;
   onDelete: () => Promise<void>;
 };
 
+function sameSequence(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((id, index) => id === b[index]);
+}
+
 export function RoomSettingsDialog({
   open,
   room,
+  members,
   canEdit,
   canClear,
   onClose,
@@ -50,6 +58,8 @@ export function RoomSettingsDialog({
   const [name, setName] = useState(room.name);
   const [visibility, setVisibility] = useState<RoomVisibility>(roomVisibility(room));
   const [policy, setPolicy] = useState<RoomAutoActPolicy>(room.autoActPolicy ?? 'decide');
+  const [sequence, setSequence] = useState<string[]>(room.botSequence ?? []);
+  const [addBotId, setAddBotId] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -60,6 +70,8 @@ export function RoomSettingsDialog({
     setName(room.name);
     setVisibility(roomVisibility(room));
     setPolicy(room.autoActPolicy ?? 'decide');
+    setSequence(room.botSequence ?? []);
+    setAddBotId('');
     setError(null);
     setConfirmClear(false);
     setConfirmDelete(false);
@@ -80,10 +92,12 @@ export function RoomSettingsDialog({
         name?: string;
         visibility?: RoomVisibility;
         autoActPolicy?: RoomAutoActPolicy;
+        botSequence?: string[];
       } = {};
       if (trimmed !== room.name) patch.name = trimmed;
       if (visibility !== roomVisibility(room)) patch.visibility = visibility;
       if (policy !== (room.autoActPolicy ?? 'decide')) patch.autoActPolicy = policy;
+      if (!sameSequence(sequence, room.botSequence ?? [])) patch.botSequence = sequence;
       if (Object.keys(patch).length === 0) {
         onClose();
         return;
@@ -111,6 +125,35 @@ export function RoomSettingsDialog({
     } finally {
       setBusy(false);
     }
+  }
+
+  const roomBots = members.filter((member) => member.kind === 'bot');
+  const availableBots = roomBots.filter((bot) => !sequence.includes(bot.id));
+
+  function botLabel(id: string): string {
+    return members.find((member) => member.id === id)?.displayName?.trim() || id;
+  }
+
+  function moveBot(index: number, delta: number) {
+    setSequence((prev) => {
+      const target = index + delta;
+      if (target < 0 || target >= prev.length) return prev;
+      const next = [...prev];
+      const [item] = next.splice(index, 1);
+      if (!item) return prev;
+      next.splice(target, 0, item);
+      return next;
+    });
+  }
+
+  function removeBot(id: string) {
+    setSequence((prev) => prev.filter((botId) => botId !== id));
+  }
+
+  function addBot() {
+    if (!addBotId || sequence.includes(addBotId)) return;
+    setSequence((prev) => [...prev, addBotId]);
+    setAddBotId('');
   }
 
   async function handleDelete() {
@@ -187,6 +230,106 @@ export function RoomSettingsDialog({
             <FormHelperText>{roomPolicyHint(policy)}</FormHelperText>
           </FormControl>
 
+          <Box>
+            <Typography variant="subtitle2">Sequence</Typography>
+            <FormHelperText sx={{ mx: 0, mt: 0.5 }}>
+              Ordered handoff. Before a bot on this list sends, its mentions become exactly the
+              next bot. The last bot’s peer mentions are cleared. Bots not on the list keep their
+              model’s mentions. Empty means this room has no sequence.
+            </FormHelperText>
+            <Stack spacing={1} sx={{ mt: 1.25 }}>
+              {sequence.length === 0 ? (
+                <Typography variant="body2" color="text.secondary">
+                  No sequence
+                </Typography>
+              ) : (
+                sequence.map((id, index) => (
+                  <Stack key={id} spacing={0.25}>
+                    <Stack direction="row" spacing={1} alignItems="baseline">
+                      <Typography
+                        variant="body2"
+                        color="text.secondary"
+                        sx={{ width: 20, flexShrink: 0 }}
+                      >
+                        {index + 1}
+                      </Typography>
+                      <Typography variant="body2" sx={{ flex: 1, minWidth: 0, wordBreak: 'break-all' }}>
+                        {botLabel(id)}
+                      </Typography>
+                    </Stack>
+                    <Stack direction="row" spacing={0.5} sx={{ pl: 3.5 }}>
+                      <Button
+                        type="button"
+                        size="small"
+                        disabled={!canEdit || busy || index === 0}
+                        onClick={() => moveBot(index, -1)}
+                      >
+                        Up
+                      </Button>
+                      <Button
+                        type="button"
+                        size="small"
+                        disabled={!canEdit || busy || index === sequence.length - 1}
+                        onClick={() => moveBot(index, 1)}
+                      >
+                        Down
+                      </Button>
+                      <Button
+                        type="button"
+                        size="small"
+                        disabled={!canEdit || busy}
+                        onClick={() => removeBot(id)}
+                      >
+                        Remove
+                      </Button>
+                    </Stack>
+                  </Stack>
+                ))
+              )}
+              {canEdit ? (
+                <Stack direction="row" spacing={1} alignItems="center">
+                  <FormControl
+                    size="small"
+                    disabled={busy || availableBots.length === 0}
+                    sx={{ flex: 1, minWidth: 0 }}
+                  >
+                    <InputLabel id="room-sequence-add-label" shrink>
+                      Add bot
+                    </InputLabel>
+                    <Select
+                      labelId="room-sequence-add-label"
+                      label="Add bot"
+                      value={addBotId}
+                      displayEmpty
+                      notched
+                      onChange={(e) => setAddBotId(e.target.value)}
+                    >
+                      <MenuItem value="">
+                        <em>
+                          {availableBots.length ? 'Choose a bot' : 'No bots left'}
+                        </em>
+                      </MenuItem>
+                      {availableBots.map((bot) => (
+                        <MenuItem key={bot.id} value={bot.id}>
+                          {bot.displayName?.trim() || bot.id}
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </FormControl>
+                  <Button
+                    type="button"
+                    variant="outlined"
+                    disabled={busy || !addBotId}
+                    onClick={addBot}
+                    sx={{ flexShrink: 0 }}
+                  >
+                    Add
+                  </Button>
+                </Stack>
+              ) : null}
+            </Stack>
+          </Box>
+
           <Typography
             variant="caption"
             color="text.secondary"
@@ -198,7 +341,7 @@ export function RoomSettingsDialog({
           {!canEdit ? (
             <Alert severity="info">
               {canClear
-                ? 'Only the room creator can edit name, visibility, and reply policy. You can clear history.'
+                ? 'Only the room creator can edit name, visibility, reply policy, and sequence. You can clear history.'
                 : 'Only the room creator can change these settings.'}
             </Alert>
           ) : null}

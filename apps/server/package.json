@@ -15,6 +15,7 @@
     "smoke:rename-delete": "tsx scripts/smoke-rename-delete.ts",
     "smoke:room-policy": "tsx scripts/smoke-room-joined-policy.mjs",
     "test:reply-claim": "tsx scripts/test-reply-claim.ts",
+    "test:room-sequence": "tsx scripts/test-room-sequence.ts",
     "smoke:presence": "tsx scripts/smoke-presence-sync.ts",
     "clean": "rm -rf dist data"
   },

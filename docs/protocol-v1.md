@@ -240,7 +240,7 @@ Mentions are **structured**, not string-only:
 
 ### 7.1 Bot profile `autoAct` (default `mention`) and room override
 
-Whether a bot replies is the bot's own `autoAct`, unless the room override says otherwise. Who a reply `@`-mentions stays that bot's duty. The gate does not strip `@` targets.
+Whether a bot replies is the bot's own `autoAct`, unless the room override says otherwise. `shouldAutoAct` does not strip `@` targets. A room `botSequence`, when set, replaces mentions before the message is stored (§7.4). Duty text does not name that next hop.
 
 | Bot `autoAct` | Behavior when the room is `decide` |
 | --- | --- |
@@ -336,6 +336,25 @@ Server persists RoomMessage → broadcasts message.new
 ```
 
 Acceptance scene target: Room "Architecture Review" — Human @Claude → Claude @Echo → Echo validates Envelope → Claude continues. All public.
+
+### 7.4 Room sequence (ordered handoff)
+
+A room may store `botSequence`: an ordered list of bot ids, editable in room settings. Empty means no sequence.
+
+When the server accepts a bot `message.send`, before the message is stored:
+
+| Sender | Result |
+| --- | --- |
+| On the sequence, not last | Mentions become exactly the next bot (one structured mention). |
+| Last step on the sequence | Peer (bot) mentions are cleared. User and room mentions stay. |
+| Not on the sequence | Model mentions stand. |
+| Any sender, room has no sequence | Model mentions stand. |
+
+Human sends are unchanged. This does not change whether a bot replies (`autoAct` / `autoActPolicy`) and does not change the four hard rules: human↔bot continuity only, a bot never wakes itself, the turn/depth cap, and one reply per bot per inbound message.
+
+Duty text describes what the step does. The global collaboration instruction does not name the next hop.
+
+Seed: Chain is Brief → Outline → Compose → Polish (`bot_seed_brief`, `bot_seed_outline`, `bot_seed_compose`, `bot_seed_polish`). English, Hub, Dev Team, and Docs start with no sequence.
 
 ---
 

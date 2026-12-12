@@ -101,3 +101,12 @@ export {
   type AutoActContext,
   type RoomAutoActPolicy,
 } from './routing.js';
+
+export {
+  applyRoomSequence,
+  normalizeRoomBotSequence,
+  parseStoredRoomBotSequence,
+  type ApplyRoomSequenceInput,
+  type ApplyRoomSequenceResult,
+  type RoomSequenceMember,
+} from './sequence.js';

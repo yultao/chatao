@@ -68,14 +68,26 @@ export const SEED_PUBLIC_ROOMS = {
     visibility: 'public' as const,
     autoActPolicy: 'mention' as const,
   },
-  /** Brief → Outline → Compose → Polish. Room `mention` forces mention-only. Duty chooses @ targets. */
+  /**
+   * Brief → Outline → Compose → Polish. Room `mention` forces mention-only.
+   * `botSequence` is the ordered handoff. Duty text does not name the next hop.
+   */
   chain: {
     id: 'room_seed_chain',
     name: 'Chain',
     visibility: 'public' as const,
     autoActPolicy: 'mention' as const,
+    botSequence: [
+      'bot_seed_brief',
+      'bot_seed_outline',
+      'bot_seed_compose',
+      'bot_seed_polish',
+    ] as const,
   },
 } as const;
+
+/** Chain room seed order. Other seeded rooms have no sequence. */
+export const CHAIN_BOT_SEQUENCE = SEED_PUBLIC_ROOMS.chain.botSequence;
 
 /** @deprecated Prefer `SEED_PUBLIC_ROOMS.english` — kept for call-site compatibility. */
 export const SEED_PUBLIC_ROOM = SEED_PUBLIC_ROOMS.english;

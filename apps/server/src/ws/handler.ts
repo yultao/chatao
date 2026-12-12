@@ -3,7 +3,6 @@ import {
   PROTOCOL_VERSION,
   ProtocolLimits,
   messageIdempotencyKey,
-  mentionsFromMessage,
   type ActorAutoAct,
   type ActorRef,
   type BotConnectPayload,
@@ -17,6 +16,7 @@ import {
 } from '@chatao/protocol';
 import type { WebSocket } from 'ws';
 import { getActiveInterlocutor } from '../repos/active-interlocutor.js';
+import { prepareDurableMessage } from './prepare-message.js';
 import {
   authenticateBotToken,
   botCapabilities,
@@ -447,12 +447,15 @@ function handleMessageSend(state: ConnectionState, envelope: ProtocolMessage): v
   // Prefer client correlation; fall back to envelope id so chains stay linkable.
   const correlationId = envelope.correlationId ?? envelope.id;
 
-  // Wake/persist: explicit mentions[] + optional id/kind annotations in text.
-  // Bare @Name is not resolved here — senders populate mentions[] before send.
-  const mentions = mentionsFromMessage({
+  // Model mentions stand unless this room's bot sequence replaces them.
+  // Bare @Name is not a wake signal — senders populate mentions[] before send.
+  const prepared = prepareDurableMessage({
+    roomId,
+    sender: state.actor,
     text: payload.text,
-    mentions: payload.mentions,
+    ...(payload.mentions ? { mentions: payload.mentions } : {}),
   });
+  const mentions = prepared.mentions;
 
   // Soft warning before persist when this bot hop would leave @bots unable to auto-act.
   if (state.kind === 'bot') {
@@ -483,7 +486,7 @@ function handleMessageSend(state: ConnectionState, envelope: ProtocolMessage): v
     const message = insertMessage({
       roomId,
       sender: state.actor,
-      text: payload.text,
+      text: prepared.text,
       ...(mentions.length ? { mentions } : {}),
       ...(payload.replyToMessageId ? { replyToMessageId: payload.replyToMessageId } : {}),
       correlationId,

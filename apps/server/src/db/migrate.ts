@@ -8,10 +8,18 @@ import { rows } from './sql.js';
 export function migrateSchema(): void {
   migrateRoomVisibilityColumn();
   migrateRoomAutoActPolicy();
+  migrateRoomBotSequence();
   migrateBotAutoActColumn();
   migrateRetiredBotAutoActNever();
   migrateActiveInterlocutorsTable();
   migrateUserRoleColumn();
+}
+
+/** Ordered bot handoff. NULL = no sequence (model mentions stand). */
+function migrateRoomBotSequence(): void {
+  const cols = rows<{ name: string }>(getDb().prepare(`PRAGMA table_info(rooms)`).all());
+  if (cols.some((c) => c.name === 'bot_sequence_json')) return;
+  getDb().exec(`ALTER TABLE rooms ADD COLUMN bot_sequence_json TEXT`);
 }
 
 function migrateUserRoleColumn(): void {
