@@ -221,7 +221,7 @@ export function buildCollaborationTimeline(
           kind: 'bot',
           displayName: wake.displayName,
         },
-        label: '等待回复…',
+        label: 'Waiting for reply…',
         startMs: start,
         endMs: end,
         wakeMessageId: parentId,

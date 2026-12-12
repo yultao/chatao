@@ -243,9 +243,30 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
       if (result.chatId) chatId = result.chatId;
       finalText = result.text || finalText;
 
-      const reply =
-        finalText.trim() ||
-        `${bot.getDisplayName()}: (empty Cursor Agent response)`;
+      const trimmed = finalText.trim();
+      // Duty may elect silence; also stay silent on empty / whitespace-only output.
+      if (!trimmed || /^\[SILENT\]$/i.test(trimmed)) {
+        await upsertBotSession(httpUrl, botToken, message.roomId, {
+          runtimeSessionId: chatId,
+          lastSeenMessageId: message.id,
+        });
+        bot.publishEvent({
+          roomId: message.roomId,
+          kind: 'completed',
+          summary: trimmed
+            ? 'Stayed silent (duty: nothing to add)'
+            : 'Stayed silent (empty Cursor Agent response)',
+          taskId,
+          correlationId,
+          data: {
+            silent: true,
+            runtimeSessionId: chatId,
+          },
+        });
+        return;
+      }
+
+      const reply = trimmed;
 
       const acked = await bot.sendMessageAndWait({
         roomId: message.roomId,

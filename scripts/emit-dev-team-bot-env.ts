@@ -20,15 +20,15 @@
 const CAPABILITIES = ['claude-code', 'cli'] as const;
 
 /**
- * Shared room rules for 研 (Dev Team). Just-enough speech (刚刚好): required
- * handoffs and results only — not mute-by-default, not status spam.
+ * Shared room rules for Dev Team. Just-enough speech: required handoffs and
+ * results only — not mute-by-default, not status spam.
  * Protocol wakes peers only on @mention (not reply-to continuity).
  */
-const ROOM_INTERACTION = `Room interaction (all Dev Team bots) — just enough (刚刚好)
+const ROOM_INTERACTION = `Room interaction (all Dev Team bots) — just enough
 
 * Protocol wakes you on peer @mention, or on one human follow-up without @ after they @ or reply to you. Peer handoffs never re-wake prior assigners via reply-to.
 * Speak when you have a required handoff, a concrete result, or a real answer to an @/human ask. Do not optimize for silence; do not pad with status, plans, or “still working” narration.
-* [SILENT] only when woken and you truly have nothing to add (runtime posts nothing). Never use [SILENT] to skip a required handoff or result.
+* When you truly have nothing to add after a wake: reply with exactly [SILENT] and nothing else (runtime posts no chat message). Never use [SILENT] to skip a required handoff or result. Never post blank-only replies or text that only describes empty lines.
 * When your required post for this turn is done: stop. Do not keep posting without new human or @ input.
 * Handoff: structured roster @mention — copy \`@Name (id=… kind=bot)\` from the room roster (id + kind required; bare \`@Name\` is not valid peer addressing) — with one concrete ask. Post each required peer handoff once; do not re-@ the same peer for the same ask; do not announce that someone else’s work is done.
 * No meta role questions, no confirmation theater. Stay in your role; do not take over another role’s deliverable.`;

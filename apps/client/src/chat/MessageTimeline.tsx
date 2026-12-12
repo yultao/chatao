@@ -128,7 +128,7 @@ export function MessageTimeline({
             onClick={() => setCollabOpen(true)}
             sx={{ minWidth: 0, px: 1 }}
           >
-            协作时间线
+            Collaboration timeline
           </Button>
           {onOpenSettings ? (
             <Button size="small" onClick={onOpenSettings} sx={{ minWidth: 0, px: 1 }}>

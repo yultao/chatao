@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Local bootstrap: install, build, then start server + client +
-# English openai-stream bots + Dev Team + Doc Analysis claude-code bots.
+# English / Hub / Chain openai-stream bots + Dev Team + Docs claude-code bots.
 # Duty comes from CHATAO_BOT_DESCRIPTION only (no NOTES.md / CLAUDE.md).
 # Ctrl-C stops the whole process group.
 #
@@ -13,18 +13,20 @@
 #   TAOBOT_HOME   logs + Claude workdirs root (default: $HOME/Taobots)
 #   CHATAO_URL    HTTP origin (default: http://127.0.0.1:8787)
 #   CHATAO_WS_URL WS origin  (default: ws://127.0.0.1:8787/ws)
-#   OPENAI_*      English openai-stream — edit the block below (not .env files)
+#   OPENAI_*      openai-stream (English/Hub/Chain) — edit the block below (not .env files)
 #   CHATAO_BOT_AUTO_ACT — mention|always (default mention; bot profile; room policy is seeded)
-#   CHATAO_CLAUDE_PROVIDER / MODEL / OLLAMA_BASE_URL — Dev Team + Doc Analysis (default ollama; edit block)
+#   CHATAO_CLAUDE_PROVIDER / MODEL / OLLAMA_BASE_URL — Dev Team + Docs (default ollama; edit block)
 #   CLAUDE_* / ANTHROPIC_* — inherited by claude-code bots when provider=anthropic
-#   BOOTSTRAP_ROOMS — all|english|devteam|docanalysis (default: all)
+#   BOOTSTRAP_ROOMS — all|english|devteam|docanalysis|hub|chain (default: all)
 #   SKIP_INSTALL=1  skip npm install
 #   SKIP_BUILD=1    skip npm run build
 #
 # Bot process config (name/role/description/capabilities):
 #   English → scripts/emit-english-bot-env.ts → openai-stream
+#   Hub → scripts/emit-hub-bot-env.ts → openai-stream
+#   Chain → scripts/emit-chain-bot-env.ts → openai-stream
 #   Dev Team → scripts/emit-dev-team-bot-env.ts → claude-code-bot
-#   Doc Analysis → scripts/emit-doc-analysis-bot-env.ts → claude-code-bot
+#   Docs → scripts/emit-doc-analysis-bot-env.ts → claude-code-bot
 # Server seed keeps token stubs + room invites only — no behavioral profile.
 # Reset seed DB (required after catalog changes / to drop guest + old rooms):
 #   rm -f apps/server/data/chatao.sqlite
@@ -46,10 +48,10 @@ OPENAI_MOCK="${OPENAI_MOCK:-}"
 export OPENAI_BASE_URL OPENAI_MODEL OPENAI_API_KEY
 [[ -n "$OPENAI_MOCK" ]] && export OPENAI_MOCK
 
-# —— Claude / Dev Team + Doc Analysis claude-code bots (edit these; exported to start_claude) ——
+# —— Claude / Dev Team + Docs claude-code bots (edit these; exported to start_claude) ——
 # Single switch — no NOTES/.env priority stacks. See examples/claude-code-bot/README.md.
 #   ollama (default): bot sets ANTHROPIC_BASE_URL + AUTH_TOKEN=ollama + empty API_KEY and --model
-#                     so Claude Code skips /login (研 + 文 bots share this)
+#                     so Claude Code skips /login (Dev Team + Docs bots share this)
 #   anthropic: normal claude CLI; inherits ANTHROPIC_* / claude login
 CHATAO_CLAUDE_PROVIDER="${CHATAO_CLAUDE_PROVIDER:-ollama}"
 CHATAO_CLAUDE_MODEL="${CHATAO_CLAUDE_MODEL:-qwen3}"
@@ -71,11 +73,13 @@ PIDS=()
 ROOM_ENGLISH=room_seed_english
 ROOM_DEV_TEAM=room_seed_dev_team
 ROOM_DOC_ANALYSIS=room_seed_doc_analysis
+ROOM_HUB=room_seed_hub
+ROOM_CHAIN=room_seed_chain
 
 case "$BOOTSTRAP_ROOMS" in
-  all|english|devteam|docanalysis) ;;
+  all|english|devteam|docanalysis|hub|chain) ;;
   *)
-    printf '[bootstrap] invalid BOOTSTRAP_ROOMS=%s (use all|english|devteam|docanalysis)\n' "$BOOTSTRAP_ROOMS" >&2
+    printf '[bootstrap] invalid BOOTSTRAP_ROOMS=%s (use all|english|devteam|docanalysis|hub|chain)\n' "$BOOTSTRAP_ROOMS" >&2
     exit 1
     ;;
 esac
@@ -83,11 +87,15 @@ esac
 start_english_bots=0
 start_dev_team_bots=0
 start_doc_analysis_bots=0
+start_hub_bots=0
+start_chain_bots=0
 case "$BOOTSTRAP_ROOMS" in
   all)
     start_english_bots=1
     start_dev_team_bots=1
     start_doc_analysis_bots=1
+    start_hub_bots=1
+    start_chain_bots=1
     ;;
   english)
     start_english_bots=1
@@ -97,6 +105,12 @@ case "$BOOTSTRAP_ROOMS" in
     ;;
   docanalysis)
     start_doc_analysis_bots=1
+    ;;
+  hub)
+    start_hub_bots=1
+    ;;
+  chain)
+    start_chain_bots=1
     ;;
 esac
 
@@ -129,6 +143,24 @@ load_doc_analysis_bot_duties() {
   : "${QUESTIONER_NAME:?}" "${QUESTIONER_ROLE:?}" "${QUESTIONER_DESC:?}" "${QUESTIONER_CAPS:?}"
 }
 
+load_hub_bot_duties() {
+  # shellcheck disable=SC1090
+  eval "$(npx --no-install tsx "$ROOT/scripts/emit-hub-bot-env.ts")"
+  : "${LEAD_NAME:?}" "${LEAD_ROLE:?}" "${LEAD_DESC:?}" "${LEAD_CAPS:?}"
+  : "${SCOUT_NAME:?}" "${SCOUT_ROLE:?}" "${SCOUT_DESC:?}" "${SCOUT_CAPS:?}"
+  : "${CRAFTER_NAME:?}" "${CRAFTER_ROLE:?}" "${CRAFTER_DESC:?}" "${CRAFTER_CAPS:?}"
+  : "${CRITIC_NAME:?}" "${CRITIC_ROLE:?}" "${CRITIC_DESC:?}" "${CRITIC_CAPS:?}"
+}
+
+load_chain_bot_duties() {
+  # shellcheck disable=SC1090
+  eval "$(npx --no-install tsx "$ROOT/scripts/emit-chain-bot-env.ts")"
+  : "${BRIEF_NAME:?}" "${BRIEF_ROLE:?}" "${BRIEF_DESC:?}" "${BRIEF_CAPS:?}"
+  : "${OUTLINE_NAME:?}" "${OUTLINE_ROLE:?}" "${OUTLINE_DESC:?}" "${OUTLINE_CAPS:?}"
+  : "${COMPOSE_NAME:?}" "${COMPOSE_ROLE:?}" "${COMPOSE_DESC:?}" "${COMPOSE_CAPS:?}"
+  : "${POLISH_NAME:?}" "${POLISH_ROLE:?}" "${POLISH_DESC:?}" "${POLISH_CAPS:?}"
+}
+
 log() { printf '[bootstrap] %s\n' "$*"; }
 
 # Health-check local Ollama when using the default base URL (or explicit :11434).
@@ -156,7 +188,7 @@ maybe_fallback_openai_mock() {
   log "      Start Ollama (or set OPENAI_BASE_URL / OPENAI_API_KEY for real OpenAI) to use a live model."
 }
 
-# Same idea for Dev Team / Doc Analysis claude-code bots when provider=ollama.
+# Same idea for Dev Team / Docs claude-code bots when provider=ollama.
 # Without this, a present `claude` binary + dead Ollama → live spawn fails and
 # looked like silent bots (failed Runtime Event only). Never force mock when
 # provider=anthropic or CLAUDE_MOCK is already set.
@@ -252,13 +284,21 @@ if (( start_english_bots )); then
   load_english_bot_duties
   log "English bot config from scripts/emit-english-bot-env.ts"
 fi
+if (( start_hub_bots )); then
+  load_hub_bot_duties
+  log "Hub bot config from scripts/emit-hub-bot-env.ts (openai-stream)"
+fi
+if (( start_chain_bots )); then
+  load_chain_bot_duties
+  log "Chain bot config from scripts/emit-chain-bot-env.ts (openai-stream)"
+fi
 if (( start_dev_team_bots )); then
   load_dev_team_bot_duties
   log "Dev Team bot config from scripts/emit-dev-team-bot-env.ts (claude-code)"
 fi
 if (( start_doc_analysis_bots )); then
   load_doc_analysis_bot_duties
-  log "Doc Analysis bot config from scripts/emit-doc-analysis-bot-env.ts (claude-code)"
+  log "Docs bot config from scripts/emit-doc-analysis-bot-env.ts (claude-code)"
 fi
 log "CHATAO_BOT_AUTO_ACT=$CHATAO_BOT_AUTO_ACT"
 
@@ -271,7 +311,7 @@ fi
 
 mkdir -p "$LOG_DIR"
 
-if (( start_english_bots )); then
+if (( start_english_bots || start_hub_bots || start_chain_bots )); then
   maybe_fallback_openai_mock
 fi
 if (( start_dev_team_bots || start_doc_analysis_bots )); then
@@ -279,7 +319,7 @@ if (( start_dev_team_bots || start_doc_analysis_bots )); then
 fi
 
 log "logs → $LOG_DIR"
-if (( start_english_bots )); then
+if (( start_english_bots || start_hub_bots || start_chain_bots )); then
   log "OpenAI → base=$OPENAI_BASE_URL model=$OPENAI_MODEL mock=${OPENAI_MOCK:-0}"
 fi
 if (( start_dev_team_bots || start_doc_analysis_bots )); then
@@ -315,7 +355,7 @@ start_openai() {
     npm --prefix "$ROOT" start -w @chatao/openai-stream-bot-example
 }
 
-# Dev Team + Doc Analysis: claude-code-bot. Duty = CHATAO_BOT_DESCRIPTION; workdir is CLI cwd only.
+# Dev Team + Docs: claude-code-bot. Duty = CHATAO_BOT_DESCRIPTION; workdir is CLI cwd only.
 # Same CHATAO_CLAUDE_* for Designer / Developer / Tester / Reader / Questioner (provider from block above).
 # Sandbox workdirs under $TAOBOT_HOME → default skip-permissions so non-interactive -p
 # does not hang on tool prompts (override with CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS=0).
@@ -420,23 +460,83 @@ if (( start_doc_analysis_bots )); then
     "$ROOM_DOC_ANALYSIS"
 fi
 
+if (( start_hub_bots )); then
+  start_openai bot_seed_lead \
+    chtb_local_dev_lead_do_not_use_in_prod \
+    "$LEAD_NAME" "$LEAD_ROLE" \
+    "$LEAD_DESC" "$LEAD_CAPS" \
+    "$ROOM_HUB"
+
+  start_openai bot_seed_hub_scout \
+    chtb_local_dev_hub_scout_do_not_use_in_prod \
+    "$SCOUT_NAME" "$SCOUT_ROLE" \
+    "$SCOUT_DESC" "$SCOUT_CAPS" \
+    "$ROOM_HUB"
+
+  start_openai bot_seed_crafter \
+    chtb_local_dev_crafter_do_not_use_in_prod \
+    "$CRAFTER_NAME" "$CRAFTER_ROLE" \
+    "$CRAFTER_DESC" "$CRAFTER_CAPS" \
+    "$ROOM_HUB"
+
+  start_openai bot_seed_critic \
+    chtb_local_dev_critic_do_not_use_in_prod \
+    "$CRITIC_NAME" "$CRITIC_ROLE" \
+    "$CRITIC_DESC" "$CRITIC_CAPS" \
+    "$ROOM_HUB"
+fi
+
+if (( start_chain_bots )); then
+  start_openai bot_seed_brief \
+    chtb_local_dev_brief_do_not_use_in_prod \
+    "$BRIEF_NAME" "$BRIEF_ROLE" \
+    "$BRIEF_DESC" "$BRIEF_CAPS" \
+    "$ROOM_CHAIN"
+
+  start_openai bot_seed_outline \
+    chtb_local_dev_outline_do_not_use_in_prod \
+    "$OUTLINE_NAME" "$OUTLINE_ROLE" \
+    "$OUTLINE_DESC" "$OUTLINE_CAPS" \
+    "$ROOM_CHAIN"
+
+  start_openai bot_seed_compose \
+    chtb_local_dev_compose_do_not_use_in_prod \
+    "$COMPOSE_NAME" "$COMPOSE_ROLE" \
+    "$COMPOSE_DESC" "$COMPOSE_CAPS" \
+    "$ROOM_CHAIN"
+
+  start_openai bot_seed_polish \
+    chtb_local_dev_polish_do_not_use_in_prod \
+    "$POLISH_NAME" "$POLISH_ROLE" \
+    "$POLISH_DESC" "$POLISH_CAPS" \
+    "$ROOM_CHAIN"
+fi
+
 ready_rooms=""
 ready_bots=""
 if (( start_english_bots )); then
-  ready_rooms+="英 ($ROOM_ENGLISH) — autoActPolicy=open, autoActContinuity=true"$'\n'"  "
+  ready_rooms+="English ($ROOM_ENGLISH) — autoActPolicy=open, autoActContinuity=true"$'\n'"  "
   ready_bots+="Grammar / Concise / Enrich / Rephrase / Han / Eng — openai-stream"$'\n'"  "
 fi
+if (( start_hub_bots )); then
+  ready_rooms+="Hub ($ROOM_HUB) — autoActPolicy=mention_only, autoActContinuity=true"$'\n'"  "
+  ready_bots+="Lead / Scout / Crafter / Critic — openai-stream"$'\n'"  "
+fi
+if (( start_chain_bots )); then
+  ready_rooms+="Chain ($ROOM_CHAIN) — autoActPolicy=mention_only, autoActContinuity=true"$'\n'"  "
+  ready_bots+="Brief / Outline / Compose / Polish — openai-stream"$'\n'"  "
+fi
 if (( start_dev_team_bots )); then
-  ready_rooms+="研 ($ROOM_DEV_TEAM) — autoActPolicy=mention_only, autoActContinuity=true"$'\n'"  "
+  ready_rooms+="Dev Team ($ROOM_DEV_TEAM) — autoActPolicy=mention_only, autoActContinuity=true"$'\n'"  "
   ready_bots+="Designer / Developer / Tester — claude-code"$'\n'"  "
 fi
 if (( start_doc_analysis_bots )); then
-  ready_rooms+="文 ($ROOM_DOC_ANALYSIS) — autoActPolicy=mention_only, autoActContinuity=true"$'\n'"  "
+  ready_rooms+="Docs ($ROOM_DOC_ANALYSIS) — autoActPolicy=mention_only, autoActContinuity=true"$'\n'"  "
   ready_bots+="Reader / Questioner — claude-code"$'\n'"  "
 fi
 
 openai_line="OpenAI:   (not started — BOOTSTRAP_ROOMS=$BOOTSTRAP_ROOMS)"
-if (( start_english_bots )); then
+if (( start_english_bots || start_hub_bots || start_chain_bots )); then
   openai_line="OpenAI:   ${OPENAI_BASE_URL} model ${OPENAI_MODEL} mock=${OPENAI_MOCK:-0}
             (edit OPENAI_* at top of scripts/dev-up.sh; unreachable local Ollama → OPENAI_MOCK=1)"
 fi
@@ -463,7 +563,7 @@ cat <<EOF
   Rooms:    ${ready_rooms}
   Bots:     ${ready_bots}profile via bot env (register), not server seed
   Config:   CHATAO_BOT_NAME/ROLE/DESCRIPTION/CAPABILITIES + AUTO_ACT=$CHATAO_BOT_AUTO_ACT
-  Select:   BOOTSTRAP_ROOMS=all|english|devteam|docanalysis (current: $BOOTSTRAP_ROOMS)
+  Select:   BOOTSTRAP_ROOMS=all|english|hub|chain|devteam|docanalysis (current: $BOOTSTRAP_ROOMS)
   Logs:     $LOG_DIR/<taobot_<slug>|server|client>.log
   ${claude_line}
   $openai_line

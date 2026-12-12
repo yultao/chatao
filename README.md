@@ -20,9 +20,11 @@ chatao/
 │   └── claude-code-bot/       # Claude Code CLI via SDK
 ├── scripts/
 │   ├── dev-up.sh                       # One-command local bootstrap
-│   ├── emit-english-bot-env.ts         # 英-room bot bootstrap duties
+│   ├── emit-english-bot-env.ts         # English-room bot bootstrap duties
+│   ├── emit-hub-bot-env.ts             # Hub orchestrator openai-stream duties
+│   ├── emit-chain-bot-env.ts           # Chain sequential openai-stream duties
 │   ├── emit-dev-team-bot-env.ts        # Dev Team Claude bot duties
-│   └── emit-doc-analysis-bot-env.ts    # Doc Analysis Claude Code bot duties
+│   └── emit-doc-analysis-bot-env.ts    # Docs Claude Code bot duties
 ├── docs/
 ├── docker-compose.yml
 └── package.json
@@ -36,24 +38,26 @@ See [`docs/protocol-v1.md`](docs/protocol-v1.md) and [`packages/protocol`](packa
 
 ## Quick start (one command)
 
-Install, build, then start **server + client + eleven bots** (英 openai-stream; Dev Team + Doc Analysis claude-code):
+Install, build, then start **server + client + nineteen bots** (English / Hub / Chain openai-stream; Dev Team + Docs claude-code):
 
 ```bash
 npm run bootstrap:local
 # same as: bash scripts/dev-up.sh
 # English only: BOOTSTRAP_ROOMS=english bash scripts/dev-up.sh
+# Hub only: BOOTSTRAP_ROOMS=hub bash scripts/dev-up.sh
+# Chain only: BOOTSTRAP_ROOMS=chain bash scripts/dev-up.sh
 # Dev Team only: BOOTSTRAP_ROOMS=devteam bash scripts/dev-up.sh
-# Doc Analysis only: BOOTSTRAP_ROOMS=docanalysis bash scripts/dev-up.sh
+# Docs only: BOOTSTRAP_ROOMS=docanalysis bash scripts/dev-up.sh
 ```
 
 - UI: http://127.0.0.1:5173 — login `admin` / `1234` (or `guest` / `1234`)
 - Logs: `~/Taobots/logs/`
-- English bots use `examples/openai-stream-bot` (defaults: Ollama `http://127.0.0.1:11434/v1` + `qwen3`; `OPENAI_MOCK=1` offline)
-- Dev Team + Doc Analysis bots use `examples/claude-code-bot` (`CHATAO_CLAUDE_PROVIDER` defaults to `ollama` in `dev-up.sh`; mock when `claude` missing; workdirs under `~/Taobots/taobot_{designer,developer,tester,reader,questioner}/`)
+- English / Hub / Chain bots use `examples/openai-stream-bot` (defaults: Ollama `http://127.0.0.1:11434/v1` + `qwen3`; `OPENAI_MOCK=1` offline)
+- Dev Team + Docs bots use `examples/claude-code-bot` (`CHATAO_CLAUDE_PROVIDER` defaults to `ollama` in `dev-up.sh`; mock when `claude` missing; workdirs under `~/Taobots/taobot_{designer,developer,tester,reader,questioner}/`)
 - Bootstrap defaults `CHATAO_BOT_AUTO_ACT=mention`
 - Ctrl-C stops everything
 
-Skip steps with `SKIP_INSTALL=1` / `SKIP_BUILD=1`. Override log home with `TAOBOT_HOME=…`. Select rooms with `BOOTSTRAP_ROOMS=all|english|devteam|docanalysis` (default `all`).
+Skip steps with `SKIP_INSTALL=1` / `SKIP_BUILD=1`. Override log home with `TAOBOT_HOME=…`. Select rooms with `BOOTSTRAP_ROOMS=all|english|hub|chain|devteam|docanalysis` (default `all`).
 
 ### Config map (one knob → one place)
 
@@ -61,17 +65,19 @@ No dotenv / `.env` / `openai.env` / `.env.local` for these. Local bots get proce
 
 | Knob | Single place |
 | --- | --- |
-| 英-room bot name / role / description / capabilities | `scripts/emit-english-bot-env.ts` → `dev-up.sh` → `CHATAO_BOT_*` → openai-stream `bot.register` |
+| English-room bot name / role / description / capabilities | `scripts/emit-english-bot-env.ts` → `dev-up.sh` → `CHATAO_BOT_*` → openai-stream `bot.register` |
+| Hub-room bot name / role / description / capabilities | `scripts/emit-hub-bot-env.ts` → `dev-up.sh` → `CHATAO_BOT_*` → openai-stream `bot.register` |
+| Chain-room bot name / role / description / capabilities | `scripts/emit-chain-bot-env.ts` → `dev-up.sh` → `CHATAO_BOT_*` → openai-stream `bot.register` |
 | Dev Team bot name / role / description / capabilities | `scripts/emit-dev-team-bot-env.ts` → `dev-up.sh` → `CHATAO_BOT_*` → claude-code `bot.register` |
-| Doc Analysis bot name / role / description / capabilities | `scripts/emit-doc-analysis-bot-env.ts` → `dev-up.sh` → `CHATAO_BOT_*` → claude-code `bot.register` |
+| Docs bot name / role / description / capabilities | `scripts/emit-doc-analysis-bot-env.ts` → `dev-up.sh` → `CHATAO_BOT_*` → claude-code `bot.register` |
 | Bot `autoAct` (`mention` \| `always`) | Env `CHATAO_BOT_AUTO_ACT` (bootstrap default `mention`) → `bot.register` / bot profile (not room Settings; not server seed) |
-| `OPENAI_BASE_URL` / `OPENAI_MODEL` / `OPENAI_API_KEY` / `OPENAI_MOCK` | Editable block at top of `scripts/dev-up.sh` (exported to 英 openai-stream bots) |
+| `OPENAI_BASE_URL` / `OPENAI_MODEL` / `OPENAI_API_KEY` / `OPENAI_MOCK` | Editable block at top of `scripts/dev-up.sh` (exported to English / Hub / Chain openai-stream bots) |
 | Claude CLI workdir / stream | `CLAUDE_WORKDIR` / `CHATAO_WORKDIR` + `CLAUDE_STREAM=1` from `dev-up.sh` (cwd only — not duty text) |
-| Claude backend (`ollama` default \| `anthropic`) | `CHATAO_CLAUDE_PROVIDER` (+ `CHATAO_CLAUDE_MODEL` / `CHATAO_CLAUDE_OLLAMA_BASE_URL`) — editable block in `dev-up.sh`; applied by claude-code-bot for Dev Team + Doc Analysis bots |
+| Claude backend (`ollama` default \| `anthropic`) | `CHATAO_CLAUDE_PROVIDER` (+ `CHATAO_CLAUDE_MODEL` / `CHATAO_CLAUDE_OLLAMA_BASE_URL`) — editable block in `dev-up.sh`; applied by claude-code-bot for Dev Team + Docs bots |
 | Room `autoActPolicy` / `autoActContinuity` | Seed initial in `SEED_PUBLIC_ROOMS`; ongoing edits in client room **Settings** → `PATCH /api/rooms/:id` → `message.new` / `room.joined` (no env override) |
 | Bot room pin | Env `CHATAO_ROOM_ID` only |
 
-Auto-act decisions use `shouldAutoAct` (bot profile + room policy from the wire + continuity). Seeded 英 (`room_seed_english`) starts `autoActPolicy=open`; 研 and 文 start `mention_only` with continuity on. See `docs/protocol-v1.md` §7. Server seed has token stubs + room invites only — no behavioral profile.
+Auto-act decisions use `shouldAutoAct` (bot profile + room policy from the wire + continuity). Seeded English (`room_seed_english`) starts `autoActPolicy=open`; Dev Team, Docs, Hub, and Chain start `mention_only` with continuity on. See `docs/protocol-v1.md` §7. Server seed has token stubs + room invites only — no behavioral profile.
 
 ### Manual terminals (optional)
 
@@ -88,12 +94,16 @@ On first boot the server seeds local-dev data (idempotent):
 | --- | --- | --- |
 | User | `admin` | role `admin`, password `1234` |
 | User | `guest` | role `user`, password `1234` (public rooms + own private only) |
-| Room | `room_seed_english` (`英`) | `visibility=public`, `autoActPolicy=open`, `autoActContinuity=true` |
-| Bot stub | `bot_seed_proof` / `clip` / `bloom` / `rephrase` / `han` / `eng` | 英 invites; profile via openai-stream process |
-| Room | `room_seed_dev_team` (`研`) | `visibility=public`, `autoActPolicy=mention_only`, `autoActContinuity=true` |
-| Bot stub | `bot_seed_designer` / `developer` / `tester` | 研 invites; profile via claude-code process |
-| Room | `room_seed_doc_analysis` (`文`) | `visibility=public`, `autoActPolicy=mention_only`, `autoActContinuity=true` |
-| Bot stub | `bot_seed_reader` / `questioner` | 文 invites; profile via claude-code process |
+| Room | `room_seed_english` (`English`) | `visibility=public`, `autoActPolicy=open`, `autoActContinuity=true` |
+| Bot stub | `bot_seed_proof` / `clip` / `bloom` / `rephrase` / `han` / `eng` | English invites; profile via openai-stream process |
+| Room | `room_seed_hub` (`Hub`) | `visibility=public`, `autoActPolicy=mention_only`, `autoActContinuity=true` |
+| Bot stub | `bot_seed_lead` / `hub_scout` / `crafter` / `critic` | Hub invites; profile via openai-stream process |
+| Room | `room_seed_chain` (`Chain`) | `visibility=public`, `autoActPolicy=mention_only`, `autoActContinuity=true` |
+| Bot stub | `bot_seed_brief` / `outline` / `compose` / `polish` | Chain invites; profile via openai-stream process |
+| Room | `room_seed_dev_team` (`Dev Team`) | `visibility=public`, `autoActPolicy=mention_only`, `autoActContinuity=true` |
+| Bot stub | `bot_seed_designer` / `developer` / `tester` | Dev Team invites; profile via claude-code process |
+| Room | `room_seed_doc_analysis` (`Docs`) | `visibility=public`, `autoActPolicy=mention_only`, `autoActContinuity=true` |
+| Bot stub | `bot_seed_reader` / `questioner` | Docs invites; profile via claude-code process |
 
 ```bash
 npm run dev:server       # :8787
@@ -108,7 +118,7 @@ rm -f apps/server/data/chatao.sqlite
 # or: CHATAO_DB=/tmp/chatao-fresh.sqlite npm run dev:server
 ```
 
-Boot retires prior seed room/bot ids **and** leftover non-seed users listed in `RETIRED_LEGACY_USERNAMES` (currently `yultao`) plus rooms/bots they own — so re-bootstrap without a manual sqlite wipe still cleans those leftovers. Admin + guest + 英 / 研 / 文 rooms + eleven bot token stubs stay. A clean wipe remains the nuclear reset path.
+Boot retires prior seed room/bot ids **and** leftover non-seed users listed in `RETIRED_LEGACY_USERNAMES` (currently `yultao`) plus rooms/bots they own — so re-bootstrap without a manual sqlite wipe still cleans those leftovers. Admin + guest + English / Hub / Chain / Dev Team / Docs rooms + nineteen bot token stubs stay. A clean wipe remains the nuclear reset path.
 
 #### Terminal 2 — client
 
@@ -116,15 +126,15 @@ Boot retires prior seed room/bot ids **and** leftover non-seed users listed in `
 npm run dev:client       # :5173 (proxies /api + /ws)
 ```
 
-Log in as `admin` / `1234` (or `guest` / `1234`), open **英**, **研**, or **文** (or rename in Settings).
+Log in as `admin` / `1234` (or `guest` / `1234`), open **English**, **Hub**, **Chain**, **Dev Team**, or **Docs** (or rename in Settings).
 
 ### Bot terminals (copy-paste)
 
 Tokens are fixed for local clone→run (no UI bot create required). Seed invites stubs into their rooms; pin `CHATAO_ROOM_ID` when you want that room only. Prefer `npm run bootstrap:local` so bot profile/`OPENAI_*` come from one place. Manual starts must set `CHATAO_BOT_*` from the matching emit script.
 
-#### 英 (`room_seed_english`) — openai-stream
+#### English (`room_seed_english`) — openai-stream
 
-Shared reply shape in each duty: `修改/翻译后的内容` then a blank line then `说明原因。`
+Shared reply shape in each duty: modified/translated content, then one empty separator line, then a short reason. Duties must not ask the model to literally write “blank line”.
 
 **Grammar** (`bot_seed_proof`) — grammar polish, same language:
 
@@ -216,6 +226,48 @@ CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 npm start -w @chatao/openai-stream-bot-example
 ```
 
+#### Hub (`room_seed_hub`) — openai-stream (orchestrator)
+
+Human `@Lead`; Lead fans out to Scout / Crafter / Critic; specialists reply only to Lead (never peer@ each other). Room `autoActPolicy=mention_only`. Prefer `BOOTSTRAP_ROOMS=hub`.
+
+**Lead** (`bot_seed_lead`) — orchestrator:
+
+```bash
+eval "$(npx tsx scripts/emit-hub-bot-env.ts)"
+CHATAO_BOT_TOKEN=chtb_local_dev_lead_do_not_use_in_prod \
+CHATAO_BOT_NAME="$LEAD_NAME" \
+CHATAO_BOT_ROLE="$LEAD_ROLE" \
+CHATAO_BOT_DESCRIPTION="$LEAD_DESC" \
+CHATAO_BOT_CAPABILITIES="$LEAD_CAPS" \
+CHATAO_ROOM_ID=room_seed_hub \
+CHATAO_URL=http://127.0.0.1:8787 \
+CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
+npm start -w @chatao/openai-stream-bot-example
+```
+
+**Scout** (`bot_seed_hub_scout`) / **Crafter** (`bot_seed_crafter`) / **Critic** (`bot_seed_critic`) — same pattern with `chtb_local_dev_hub_scout_do_not_use_in_prod`, `chtb_local_dev_crafter_do_not_use_in_prod`, `chtb_local_dev_critic_do_not_use_in_prod` and `$SCOUT_*` / `$CRAFTER_*` / `$CRITIC_*`.
+
+#### Chain (`room_seed_chain`) — openai-stream (sequential)
+
+Human `@Brief`; handoff order Brief → Outline → Compose → Polish (exactly one next hop). Room `autoActPolicy=mention_only`. Prefer `BOOTSTRAP_ROOMS=chain`.
+
+**Brief** (`bot_seed_brief`) — intake:
+
+```bash
+eval "$(npx tsx scripts/emit-chain-bot-env.ts)"
+CHATAO_BOT_TOKEN=chtb_local_dev_brief_do_not_use_in_prod \
+CHATAO_BOT_NAME="$BRIEF_NAME" \
+CHATAO_BOT_ROLE="$BRIEF_ROLE" \
+CHATAO_BOT_DESCRIPTION="$BRIEF_DESC" \
+CHATAO_BOT_CAPABILITIES="$BRIEF_CAPS" \
+CHATAO_ROOM_ID=room_seed_chain \
+CHATAO_URL=http://127.0.0.1:8787 \
+CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
+npm start -w @chatao/openai-stream-bot-example
+```
+
+**Outline** / **Compose** / **Polish** — same pattern with `chtb_local_dev_{outline,compose,polish}_do_not_use_in_prod` and `$OUTLINE_*` / `$COMPOSE_*` / `$POLISH_*`.
+
 #### Dev Team (`room_seed_dev_team`) — claude-code
 
 **Designer** (`bot_seed_designer`):
@@ -270,7 +322,7 @@ npm start -w @chatao/claude-code-bot-example
 ```
 
 
-#### Doc Analysis (`room_seed_doc_analysis`) — claude-code
+#### Docs (`room_seed_doc_analysis`) — claude-code
 
 **Reader** (`bot_seed_reader`):
 

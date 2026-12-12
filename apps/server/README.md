@@ -31,12 +31,16 @@ Unless `CHATAO_SEED=0`, boot ensures:
 | --- | --- | --- |
 | User | `admin` | role `admin`, password `1234` |
 | User | `guest` | role `user`, password `1234` |
-| Room | `room_seed_english` (`英`) | `visibility=public`, `autoActPolicy=open`, `autoActContinuity=true` |
-| Bot stub | `bot_seed_proof` / `clip` / `bloom` / `rephrase` / `han` / `eng` | tokens + 英 invites only; profile via bot process on `bot.register` |
-| Room | `room_seed_dev_team` (`研`) | `visibility=public`, `autoActPolicy=mention_only`, `autoActContinuity=true` |
-| Bot stub | `bot_seed_designer` / `developer` / `tester` | 研 invites; profile via claude-code `bot.register` |
-| Room | `room_seed_doc_analysis` (`文`) | `visibility=public`, `autoActPolicy=mention_only`, `autoActContinuity=true` |
-| Bot stub | `bot_seed_reader` / `questioner` | 文 invites; profile via claude-code `bot.register` |
+| Room | `room_seed_english` (`English`) | `visibility=public`, `autoActPolicy=open`, `autoActContinuity=true` |
+| Bot stub | `bot_seed_proof` / `clip` / `bloom` / `rephrase` / `han` / `eng` | tokens + English invites only; profile via bot process on `bot.register` |
+| Room | `room_seed_hub` (`Hub`) | `visibility=public`, `autoActPolicy=mention_only`, `autoActContinuity=true` |
+| Bot stub | `bot_seed_lead` / `hub_scout` / `crafter` / `critic` | Hub invites; profile via openai-stream `bot.register` |
+| Room | `room_seed_chain` (`Chain`) | `visibility=public`, `autoActPolicy=mention_only`, `autoActContinuity=true` |
+| Bot stub | `bot_seed_brief` / `outline` / `compose` / `polish` | Chain invites; profile via openai-stream `bot.register` |
+| Room | `room_seed_dev_team` (`Dev Team`) | `visibility=public`, `autoActPolicy=mention_only`, `autoActContinuity=true` |
+| Bot stub | `bot_seed_designer` / `developer` / `tester` | Dev Team invites; profile via claude-code `bot.register` |
+| Room | `room_seed_doc_analysis` (`Docs`) | `visibility=public`, `autoActPolicy=mention_only`, `autoActContinuity=true` |
+| Bot stub | `bot_seed_reader` / `questioner` | Docs invites; profile via claude-code `bot.register` |
 
 Deterministic bot tokens (local-only — **do not use in production**):
 
@@ -47,6 +51,14 @@ chtb_local_dev_bloom_do_not_use_in_prod
 chtb_local_dev_rephrase_do_not_use_in_prod
 chtb_local_dev_han_do_not_use_in_prod
 chtb_local_dev_eng_do_not_use_in_prod
+chtb_local_dev_lead_do_not_use_in_prod
+chtb_local_dev_hub_scout_do_not_use_in_prod
+chtb_local_dev_crafter_do_not_use_in_prod
+chtb_local_dev_critic_do_not_use_in_prod
+chtb_local_dev_brief_do_not_use_in_prod
+chtb_local_dev_outline_do_not_use_in_prod
+chtb_local_dev_compose_do_not_use_in_prod
+chtb_local_dev_polish_do_not_use_in_prod
 chtb_local_dev_designer_do_not_use_in_prod
 chtb_local_dev_developer_do_not_use_in_prod
 chtb_local_dev_tester_do_not_use_in_prod
@@ -54,7 +66,7 @@ chtb_local_dev_reader_do_not_use_in_prod
 chtb_local_dev_questioner_do_not_use_in_prod
 ```
 
-One-command local start: `npm run bootstrap:local` (see root README). Copy-paste bot commands set `CHATAO_BOT_NAME` / `ROLE` / `DESCRIPTION` / `CAPABILITIES` (+ optional `AUTO_ACT`) from `scripts/emit-english-bot-env.ts` / `scripts/emit-dev-team-bot-env.ts` / `scripts/emit-doc-analysis-bot-env.ts` — server seed does not define behavioral profile.
+One-command local start: `npm run bootstrap:local` (see root README). Copy-paste bot commands set `CHATAO_BOT_NAME` / `ROLE` / `DESCRIPTION` / `CAPABILITIES` (+ optional `AUTO_ACT`) from `scripts/emit-english-bot-env.ts` / `scripts/emit-hub-bot-env.ts` / `scripts/emit-chain-bot-env.ts` / `scripts/emit-dev-team-bot-env.ts` / `scripts/emit-doc-analysis-bot-env.ts` — server seed does not define behavioral profile.
 
 **Reset after catalog changes:** wipe the SQLite file so old rooms/bots disappear:
 
@@ -63,7 +75,7 @@ rm -f apps/server/data/chatao.sqlite
 # or: CHATAO_DB=/tmp/chatao-fresh.sqlite npm run dev:server
 ```
 
-Boot retires prior seed room/bot ids and leftover non-seed users (`RETIRED_LEGACY_USERNAMES`, currently `yultao`) plus their owned rooms/bots/memberships. Admin + guest + 英 / 研 / 文 rooms + eleven bot token stubs remain. A clean wipe is still the nuclear reset. Rooms have a `visibility` column (`public` | `private`); users see public + own private, admins see all.
+Boot retires prior seed room/bot ids and leftover non-seed users (`RETIRED_LEGACY_USERNAMES`, currently `yultao`) plus their owned rooms/bots/memberships. Admin + guest + English / Hub / Chain / Dev Team / Docs rooms + nineteen bot token stubs remain. A clean wipe is still the nuclear reset. Rooms have a `visibility` column (`public` | `private`); users see public + own private, admins see all.
 
 Production (Render): set `CHATAO_SEED=0`, `CHATAO_CORS_ORIGINS` to the Static Site origin, `COOKIE_SECURE=1`, and preferably `COOKIE_SAMESITE=none`. Clients should use Bearer `sessionToken` cross-origin. Deploy guide: [`docs/deploy-render.md`](../../docs/deploy-render.md).
 

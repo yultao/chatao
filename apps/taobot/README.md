@@ -30,7 +30,7 @@ Independent Taobot process that speaks **Protocol v1** against Chatao Server. Sh
 ## Run locally
 
 ```bash
-# terminal 1 — server (seeds admin + 英 room + Grammar/Concise/Enrich/Rephrase/Han/Eng)
+# terminal 1 — server (seeds admin + English / Hub / Chain / Dev Team / Docs rooms + bot stubs)
 npm install
 npm run build
 npm run dev:server

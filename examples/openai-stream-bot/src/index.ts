@@ -155,6 +155,8 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
         'On this auto-act turn you MUST perform that standing duty against the latest human (non-bot) message text and reply in the duty’s required shape.',
         'Forbidden: asking what your job is, asking for role clarification, confirming whether to proceed, or any other meta question about your role.',
         'Required: produce the duty output now — never wait for the user to remind you of your duty.',
+        'If the duty says stay silent / nothing to add, reply with exactly: [SILENT] (no other text).',
+        'Never post whitespace-only replies. Never write instructions about blank/empty lines as the message body.',
       ].join('\n\n'),
     });
 
@@ -190,9 +192,25 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
       });
     }
 
-    const reply =
-      finalText.trim() ||
-      `${bot.getDisplayName()}: (empty model response)`;
+    const trimmed = finalText.trim();
+    // Duty may elect silence after protocol wake (e.g. nothing new to add).
+    // Also stay silent on empty / whitespace-only model output — do not post a
+    // literal empty-line or “(empty model response)” chat message.
+    if (!trimmed || /^\[SILENT\]$/i.test(trimmed)) {
+      bot.publishEvent({
+        roomId: message.roomId,
+        kind: 'completed',
+        summary: trimmed
+          ? 'Stayed silent (duty: nothing to add)'
+          : 'Stayed silent (empty model response)',
+        taskId,
+        correlationId,
+        data: { silent: true, mode, model },
+      });
+      return;
+    }
+
+    const reply = trimmed;
 
     const acked = await bot.sendMessageAndWait({
       roomId: message.roomId,

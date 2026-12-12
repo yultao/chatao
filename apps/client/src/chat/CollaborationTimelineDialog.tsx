@@ -174,16 +174,17 @@ export function CollaborationTimelineDialog({
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="md" scroll="paper">
       <DialogTitle sx={{ fontFamily: '"Syne", sans-serif', pr: 2 }}>
         <Stack spacing={0.25}>
-          <Box component="span">协作时间线</Box>
+          <Box component="span">Collaboration timeline</Box>
           <Typography variant="caption" color="text.secondary" fontWeight={500}>
-            {roomName} · 从房间消息还原的 @ 唤醒瀑布
+            {roomName} · @-wake waterfall reconstructed from room messages
           </Typography>
         </Stack>
       </DialogTitle>
       <DialogContent dividers>
         {!hasSpans ? (
           <Typography color="text.secondary" sx={{ py: 2 }}>
-            暂无协作链。在消息里用结构化 @提及机器人后，这里会按唤醒→回复画出时间跨度。
+            No collaboration chain yet. After you @mention bots with structured
+            mentions, this view draws wake→reply time spans.
           </Typography>
         ) : (
           <Stack spacing={0.25}>
@@ -212,13 +213,14 @@ export function CollaborationTimelineDialog({
               color="text.secondary"
               sx={{ pt: 1.5, display: 'block' }}
             >
-              跨度粗略：起点为父消息发送时间（唤醒），终点为机器人回复发送时间。无需额外追踪协议。
+              Spans are approximate: start is the parent message send time
+              (wake), end is the bot reply send time. No extra tracing protocol.
             </Typography>
           </Stack>
         )}
       </DialogContent>
       <DialogActions sx={{ px: 3, py: 1.5 }}>
-        <Button onClick={onClose}>关闭</Button>
+        <Button onClick={onClose}>Close</Button>
       </DialogActions>
     </Dialog>
   );

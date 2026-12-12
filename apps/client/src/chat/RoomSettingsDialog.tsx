@@ -260,7 +260,7 @@ export function RoomSettingsDialog({
                         setConfirmClear(true);
                       }}
                     >
-                      Clear history / 清空记录…
+                      Clear history…
                     </Button>
                   ) : (
                     <Stack spacing={1}>

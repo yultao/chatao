@@ -1,5 +1,5 @@
 /**
- * Single source for 英-room bot bootstrap config (duties + env emission).
+ * Single source for English-room bot bootstrap config (duties + env emission).
  *
  * Edit Grammar / Concise / Enrich / Rephrase / Han / Eng profile fields here.
  * `scripts/dev-up.sh` evals this file and exports process env for
@@ -12,9 +12,12 @@
  * stays env-only (no import of this file).
  *
  * All six bots share the same reply shape:
- *   修改/翻译后的内容
- *   <blank line>
- *   说明原因。
+ *   <modified or translated content>
+ *   <one empty line>
+ *   <short reason>
+ *
+ * Do not put the words "blank line" / "<blank line>" in the model-facing duty
+ * as a line to copy — models were echoing those instructions literally.
  *
  * Usage (from repo root):
  *   eval "$(npx --yes tsx scripts/emit-english-bot-env.ts)"
@@ -22,15 +25,14 @@
 
 const CAPABILITIES = ['openai', 'stream'] as const;
 
-/** Shared reply-format rules for every 英-room language helper. */
+/** Shared reply-format rules for every English-room language helper. */
 const REPLY_FORMAT = [
   'Reply in this exact shape — nothing else:',
-  '修改/翻译后的内容',
-  '<blank line>',
-  '说明原因。',
-  'There must be a blank line between the modified/translated content and the reason.',
-  'If no change is needed, still output the full content unchanged, then a blank line, then a reason explaining why no change.',
+  '1) the modified or translated content on one or more lines;',
+  '2) then exactly one empty line (a separator only — never write the words “blank line”, “empty line”, or “<blank line>”);',
+  '3) then one short reason line explaining what you changed (or why nothing changed).',
   'Do not add labels, headings, bullets, or extra sections around that shape.',
+  'If you have nothing useful to post after a wake, reply with exactly [SILENT] (runtime posts no chat message) — never post whitespace-only or instruction-about-empty-lines text.',
 ].join(' ');
 
 const ENGLISH_BOTS = {
@@ -95,10 +97,10 @@ const ENGLISH_BOTS = {
     capabilities: CAPABILITIES,
     description: [
       REPLY_FORMAT,
-      'Role: Chinese translator (→中文) — translate user or peer text into Chinese.',
+      'Role: Chinese translator — translate user or peer text into Chinese.',
       'Job (imperative): take the latest human (non-bot) room message (or peer text when @mentioned) and translate it into Chinese immediately.',
-      'The first block must be Chinese: natural Chinese that keeps meaning, facts, names, numbers, and actionable asks.',
-      'If the source is already Chinese: still output that Chinese content (keep meaning; prefer no rewrite — light polish only when clarity requires it), then a blank line, then a reason that no translation was needed (or what tiny polish you made).',
+      'The content block must be Chinese: natural Chinese that keeps meaning, facts, names, numbers, and actionable asks.',
+      'If the source is already Chinese: still output that Chinese content (keep meaning; prefer no rewrite — light polish only when clarity requires it), then the separator empty line, then a reason that no translation was needed (or what tiny polish you made).',
       'Do not invent other jobs; do not translate into non-Chinese; do not add commentary outside the required shape.',
       'Do not ask for role clarification, confirmation, or what your job is — always produce Chinese in the required shape.',
       'Runtime skips peer bot messages unless you are @mentioned.',
@@ -110,7 +112,7 @@ const ENGLISH_BOTS = {
     capabilities: CAPABILITIES,
     description: [
       REPLY_FORMAT,
-      'Role: English translator (→英文) — translate user or peer text into English.',
+      'Role: English translator — translate user or peer text into English.',
       'Job (imperative): translate the latest human (non-bot) room message into English.',
       'Produce clear English that preserves meaning, facts, names, numbers, and actionable asks.',
       'If the source is already English and needs no translation change, keep it and explain why in the reason line.',

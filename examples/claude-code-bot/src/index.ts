@@ -350,7 +350,9 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
 
     const trimmed = finalText.trim();
     // Duty may elect silence after protocol wake (e.g. nothing new to add).
-    if (/^\[SILENT\]$/i.test(trimmed)) {
+    // Also stay silent on empty / whitespace-only output — do not post a
+    // literal empty-line or “(empty …)” chat message.
+    if (!trimmed || /^\[SILENT\]$/i.test(trimmed)) {
       await persistTurn({
         roomId: message.roomId,
         messageId: message.id,
@@ -359,7 +361,9 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
       bot.publishEvent({
         roomId: message.roomId,
         kind: 'completed',
-        summary: 'Stayed silent (duty: nothing to add)',
+        summary: trimmed
+          ? 'Stayed silent (duty: nothing to add)'
+          : 'Stayed silent (empty Claude Code response)',
         taskId,
         correlationId,
         data: {
@@ -372,8 +376,7 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
       return;
     }
 
-    const reply =
-      trimmed || `${bot.getDisplayName()}: (empty Claude Code response)`;
+    const reply = trimmed;
 
     const acked = await bot.sendMessageAndWait({
       roomId: message.roomId,
