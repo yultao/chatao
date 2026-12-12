@@ -256,6 +256,7 @@ function handleBotRegister(state: ConnectionState, envelope: ProtocolMessage): v
     ...(payload.description !== undefined ? { description: payload.description } : {}),
     ...(payload.capabilities !== undefined ? { capabilities: payload.capabilities } : {}),
     ...(payload.autoAct !== undefined ? { autoAct: payload.autoAct } : {}),
+    ...(payload.runtime !== undefined ? { runtime: payload.runtime } : {}),
   });
 
   const actor = botToActor(updated);
@@ -266,6 +267,7 @@ function handleBotRegister(state: ConnectionState, envelope: ProtocolMessage): v
     description?: string;
     capabilities?: string[];
     autoAct?: 'mention' | 'always';
+    runtime?: NonNullable<ActorRef['runtime']>;
   } = {
     bot: actor,
   };
@@ -274,6 +276,7 @@ function handleBotRegister(state: ConnectionState, envelope: ProtocolMessage): v
   const caps = botCapabilities(updated);
   if (caps.length) registeredPayload.capabilities = caps;
   if (actor.autoAct) registeredPayload.autoAct = actor.autoAct;
+  if (actor.runtime) registeredPayload.runtime = actor.runtime;
 
   hub.send(
     state.id,

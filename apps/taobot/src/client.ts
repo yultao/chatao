@@ -368,6 +368,7 @@ export class TaobotClient {
         description: this.config.botDescription,
         capabilities: this.config.capabilities,
         autoAct: this.config.autoAct,
+        runtime: this.config.runtime,
       }),
     );
 

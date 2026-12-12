@@ -55,6 +55,8 @@ CREATE TABLE IF NOT EXISTS bots (
   capabilities_json TEXT NOT NULL DEFAULT '[]',
   -- Bot auto-act preference: mention|always (announced on register / members)
   auto_act TEXT NOT NULL DEFAULT 'mention',
+  -- Safe runtime identity from bot.register (implementation/model/provider/params JSON)
+  runtime_json TEXT,
   created_by TEXT REFERENCES users(id),
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL

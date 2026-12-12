@@ -56,6 +56,7 @@ const bot = new ChataoBot({
   botDescription,
   capabilities,
   autoAct: botAutoAct,
+  runtime: { implementation: 'echo' },
   ...(roomId ? { roomIds: [roomId] } : {}),
 });
 

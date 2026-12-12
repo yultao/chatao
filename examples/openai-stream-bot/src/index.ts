@@ -30,7 +30,7 @@ import {
   resolveBotAutoActFromEnv,
   shouldAutoAct,
 } from '@chatao/sdk';
-import { createOpenAiStreamer } from './stream.js';
+import { createOpenAiStreamer, resolveOpenAiConfig } from './stream.js';
 
 function requireEnv(name: string): string {
   const v = process.env[name]?.trim();
@@ -62,6 +62,9 @@ const capabilities = parseCapabilities(process.env.CHATAO_BOT_CAPABILITIES, [
 ]);
 
 const { stream: completionStream, mode, model } = createOpenAiStreamer();
+const openAiCfg = resolveOpenAiConfig();
+const runtimeProvider =
+  mode === 'mock' ? 'mock' : openAiCfg.usingOllamaDefault ? 'ollama' : 'openai';
 
 const botAutoAct = resolveBotAutoActFromEnv(process.env);
 
@@ -74,6 +77,12 @@ const bot = new ChataoBot({
   botDescription,
   capabilities,
   autoAct: botAutoAct,
+  runtime: {
+    implementation: 'openai',
+    model,
+    provider: runtimeProvider,
+    params: { mode },
+  },
   ...(roomId ? { roomIds: [roomId] } : {}),
 });
 

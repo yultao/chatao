@@ -68,8 +68,8 @@ Receiving `message.new` ≠ acting. Use `shouldAutoAct({ botId, sender, mentions
 
 ChatAo stores/broadcasts participant capability fields only. Collaboration strategy lives in the SDK / TaoBot:
 
-- Configure `botRole` / `botDescription` / `capabilities` on `ChataoBot` (env: `CHATAO_BOT_ROLE`, `CHATAO_BOT_DESCRIPTION`, `CHATAO_BOT_CAPABILITIES`).
-- On `bot.register`, the server persists those fields; peers see them on `room.joined.members`, HTTP member lists, and `presence.changed.actor` (profile refresh reuses presence fan-out).
+- Configure `botRole` / `botDescription` / `capabilities` / `runtime` on `ChataoBot` (env: `CHATAO_BOT_ROLE`, `CHATAO_BOT_DESCRIPTION`, `CHATAO_BOT_CAPABILITIES`; runtime is code-reported — implementation / model / provider / safe params, no secrets or local paths).
+- On `bot.register`, the server persists those fields; peers see them on `room.joined.members`, HTTP member lists, and `presence.changed.actor` (profile refresh reuses presence fan-out). Client bot detail shows `runtime` read-only.
 - `bot.roomContext` / `getRoomBots(roomId)` keep a local Room Context.
 - AI bots: `buildRoomCollaborationPrompt(roomId)` (or `formatRoomRosterForPrompt` + `DEFAULT_COLLABORATION_INSTRUCTION`) injects the roster and **locks** the collaboration protocol: peer `@` must use the structured roster token `@Name (id=… kind=bot)`; bare `@Name` is not valid peer addressing.
 

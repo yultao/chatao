@@ -68,12 +68,14 @@ function mergeActor(prev: ActorRef | undefined, next: ActorRef): ActorRef {
       ? next.capabilities
       : prev.capabilities;
   const autoAct = next.autoAct ?? prev.autoAct;
+  const runtime = next.runtime ?? prev.runtime;
   if (displayName !== undefined) merged.displayName = displayName;
   if (avatarUrl !== undefined) merged.avatarUrl = avatarUrl;
   if (role !== undefined) merged.role = role;
   if (description !== undefined) merged.description = description;
   if (capabilities !== undefined) merged.capabilities = capabilities;
   if (autoAct !== undefined) merged.autoAct = autoAct;
+  if (runtime !== undefined) merged.runtime = runtime;
   return merged;
 }
 

@@ -75,7 +75,7 @@ Human clients use a separate auth path (e.g. HTTP session / cookie then WS upgra
 
 | Type | Direction | Purpose |
 | --- | --- | --- |
-| `bot.register` | Bot → Server | Register or update profile (name, avatar, role, description, capabilities). |
+| `bot.register` | Bot → Server | Register or update profile (name, avatar, role, description, capabilities, runtime). |
 | `bot.registered` | Server → Bot | Ack with canonical `ActorRef` (`kind: "bot"`) including discovery fields. |
 
 **`bot.register` payload**
@@ -86,11 +86,17 @@ Human clients use a separate auth path (e.g. HTTP session / cookie then WS upgra
   "role": "echo",
   "description": "Repeats mentioned messages for protocol tests",
   "capabilities": ["echo"],
-  "avatarUrl": "optional"
+  "avatarUrl": "optional",
+  "runtime": {
+    "implementation": "echo",
+    "model": "optional",
+    "provider": "optional",
+    "params": { "mode": "live" }
+  }
 }
 ```
 
-Discovery fields (`role`, `description`, `capabilities`) are stored on the bot profile and returned on room member lists / `room.joined`. After a successful register, the server also re-fans `presence.changed` into rooms the bot already belongs to so peers refresh their local roster.
+Discovery fields (`role`, `description`, `capabilities`, `runtime`) are stored on the bot profile and returned on room member lists / `room.joined`. After a successful register, the server also re-fans `presence.changed` into rooms the bot already belongs to so peers refresh their local roster. `runtime` is bot-reported identity only (implementation / model / provider / safe params) — omit secrets, API keys, and local paths; the UI shows it read-only.
 
 ### 3.3 Rooms
 
@@ -200,8 +206,10 @@ See §7 for the full auto-act scheme.
 | `role` | bot (optional) | Short duty label |
 | `description` | bot (optional) | What the bot can do (primary discovery text) |
 | `capabilities` | bot (optional) | Free-form tags |
+| `autoAct` | bot (optional) | `mention` \| `always` |
+| `runtime` | bot (optional) | Safe runtime identity (`implementation`, `model`, `provider`, `params`) |
 
-Humans typically omit discovery fields. Bots set them via `bot.register`.
+Humans typically omit discovery fields. Bots set them via `bot.register`. Runtime is not editable via room/server settings.
 
 ---
 

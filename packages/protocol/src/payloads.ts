@@ -1,4 +1,4 @@
-import type { ActorRef, PresenceStatus } from './actors.js';
+import type { ActorRef, BotRuntimeIdentity, PresenceStatus } from './actors.js';
 import type { MessageMention } from './mentions.js';
 import type { ProtocolVersion } from './envelope.js';
 
@@ -46,6 +46,11 @@ export interface BotRegisterPayload {
    * `mention` (default) | `always`. Peers may read it from ActorRef.
    */
   autoAct?: 'mention' | 'always';
+  /**
+   * Safe runtime identity (implementation / model / provider / params).
+   * Bot-side report only — omit secrets, API keys, and local paths.
+   */
+  runtime?: BotRuntimeIdentity;
 }
 
 export interface BotRegisteredPayload {
@@ -55,6 +60,8 @@ export interface BotRegisteredPayload {
   capabilities?: string[];
   /** Echo of registered `autoAct` when set. */
   autoAct?: 'mention' | 'always';
+  /** Echo of registered safe runtime identity when set. */
+  runtime?: BotRuntimeIdentity;
 }
 
 // --- Rooms ------------------------------------------------------------------

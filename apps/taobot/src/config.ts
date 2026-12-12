@@ -17,7 +17,7 @@
  *   AGENTAO_API_KEY / AGENTAO_API_BASE_URL / AGENTAO_AGENT_ID
  *   CLAUDE_CODE_BIN / CLAUDE_CODE_ARGS / ANTHROPIC_API_KEY
  */
-import type { AutoActMode } from '@chatao/protocol';
+import type { AutoActMode, BotRuntimeIdentity } from '@chatao/protocol';
 import { resolveBotAutoActFromEnv } from '@chatao/protocol';
 import type { RuntimeId } from './runtimes/types.js';
 
@@ -39,6 +39,8 @@ export interface TaobotConfig {
   capabilities: string[];
   /** Bot auto-act preference announced on register (`ActorRef.autoAct`). */
   autoAct: AutoActMode;
+  /** Safe runtime identity announced on bot.register. */
+  runtime: BotRuntimeIdentity;
   /**
    * Extra rooms from CHATAO_ROOM_ID (optional). Durable invite memberships are
    * discovered after connect via GET /api/bots/me/rooms and also re-joined.
@@ -102,6 +104,14 @@ export function roleToRuntimeId(role: TaobotRole): RuntimeId | null {
   }
 }
 
+/** Safe runtime identity for bot.register (no secrets / paths). */
+export function roleToRuntimeIdentity(role: TaobotRole): BotRuntimeIdentity {
+  const runtimeId = roleToRuntimeId(role);
+  return {
+    implementation: runtimeId ?? 'relay',
+  };
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): TaobotConfig {
   const httpUrl = (env.CHATAO_URL ?? 'http://127.0.0.1:8787').replace(/\/$/, '');
   const wsUrl =
@@ -150,6 +160,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): TaobotConfig {
     botDescription: env.CHATAO_BOT_DESCRIPTION?.trim() || defaultDescription,
     capabilities: parseCapabilities(env.CHATAO_BOT_CAPABILITIES ?? defaultCaps),
     autoAct: resolveBotAutoActFromEnv(env),
+    runtime: roleToRuntimeIdentity(role),
     roomIds: parseRoomIds(env.CHATAO_ROOM_ID),
     role,
     ...(peerBotId ? { peerBotId } : {}),

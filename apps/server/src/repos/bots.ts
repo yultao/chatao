@@ -1,5 +1,5 @@
-import type { ActorAutoAct, ActorRef } from '@chatao/protocol';
-import { parseAutoActMode } from '@chatao/protocol';
+import type { ActorAutoAct, ActorRef, BotRuntimeIdentity } from '@chatao/protocol';
+import { parseAutoActMode, sanitizeBotRuntimeIdentity } from '@chatao/protocol';
 import { createHash } from 'node:crypto';
 import { getDb } from '../db/index.js';
 import { row, rows } from '../db/sql.js';
@@ -16,6 +16,8 @@ export interface BotRow {
   capabilities_json: string;
   /** Bot auto-act preference (mention|always). */
   auto_act: string;
+  /** Safe runtime identity JSON from bot.register (or null). */
+  runtime_json: string | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -76,6 +78,16 @@ export function migrateBotDiscoveryColumns(): void {
   if (!names.has('role')) {
     getDb().exec(`ALTER TABLE bots ADD COLUMN role TEXT`);
   }
+}
+
+/**
+ * Add runtime identity column for bot.register reports.
+ * Safe to call on every startup (SQLite ALTER is additive).
+ */
+export function migrateBotRuntimeColumn(): void {
+  const cols = rows<{ name: string }>(getDb().prepare(`PRAGMA table_info(bots)`).all());
+  if (cols.some((c) => c.name === 'runtime_json')) return;
+  getDb().exec(`ALTER TABLE bots ADD COLUMN runtime_json TEXT`);
 }
 
 /**
@@ -252,11 +264,15 @@ export function updateBotProfile(
     description?: string;
     capabilities?: string[];
     autoAct?: ActorAutoAct;
+    /** Bot-reported runtime identity (sanitized). Omit to leave unchanged. */
+    runtime?: BotRuntimeIdentity;
   },
 ): BotRow {
   const now = nowIso();
   const autoAct =
     input.autoAct !== undefined ? parseAutoActMode(input.autoAct) : undefined;
+  const runtime =
+    input.runtime !== undefined ? sanitizeBotRuntimeIdentity(input.runtime) : undefined;
   getDb()
     .prepare(
       `UPDATE bots
@@ -266,6 +282,7 @@ export function updateBotProfile(
            description = COALESCE(?, description),
            capabilities_json = COALESCE(?, capabilities_json),
            auto_act = COALESCE(?, auto_act),
+           runtime_json = COALESCE(?, runtime_json),
            updated_at = ?
        WHERE id = ?`,
     )
@@ -276,6 +293,7 @@ export function updateBotProfile(
       input.description ?? null,
       input.capabilities ? JSON.stringify(input.capabilities) : null,
       autoAct ?? null,
+      runtime ? JSON.stringify(runtime) : null,
       now,
       botId,
     );
@@ -348,6 +366,8 @@ export function botToActor(bot: BotRow): ActorRef & { kind: 'bot' } {
   if (bot.description) actor.description = bot.description;
   const caps = botCapabilities(bot);
   if (caps.length) actor.capabilities = caps;
+  const runtime = botRuntime(bot);
+  if (runtime) actor.runtime = runtime;
   return actor;
 }
 
@@ -357,6 +377,16 @@ export function botCapabilities(bot: BotRow): string[] {
     return Array.isArray(parsed) ? parsed.map(String) : [];
   } catch {
     return [];
+  }
+}
+
+/** Parse + sanitize persisted runtime identity from the bot row. */
+export function botRuntime(bot: BotRow): BotRuntimeIdentity | undefined {
+  if (!bot.runtime_json) return undefined;
+  try {
+    return sanitizeBotRuntimeIdentity(JSON.parse(bot.runtime_json) as unknown);
+  } catch {
+    return undefined;
   }
 }
 

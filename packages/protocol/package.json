@@ -19,7 +19,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "npm run build && node --test dist/routing.test.js",
+    "test": "npm run build && node --test dist/routing.test.js dist/runtime.test.js",
     "clean": "rm -rf dist"
   },
   "devDependencies": {

@@ -76,6 +76,15 @@ const bot = new ChataoBot({
   botDescription,
   capabilities,
   autoAct: botAutoAct,
+  runtime: {
+    implementation: 'claude-code',
+    provider: runner.provider,
+    ...(runner.model ? { model: runner.model } : {}),
+    params: {
+      mode: runner.mode,
+      stream: runner.stream,
+    },
+  },
   ...(roomId ? { roomIds: [roomId] } : {}),
 });
 

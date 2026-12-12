@@ -5,6 +5,7 @@ import {
   enrichMentionsForSend,
   type BotConnectedPayload,
   type BotRegisteredPayload,
+  type BotRuntimeIdentity,
   type Envelope,
   type ErrorPayload,
   type EventPublishPayload,
@@ -66,6 +67,11 @@ export interface ChataoBotConfig {
    */
   autoAct?: 'mention' | 'always';
   /**
+   * Safe runtime identity announced on `bot.register` (implementation / model /
+   * provider / params). Bot-side report only — omit secrets and local paths.
+   */
+  runtime?: BotRuntimeIdentity;
+  /**
    * Extra rooms to join (and re-join after reconnect).
    * Durable memberships from GET /api/bots/me/rooms are also auto-joined unless
    * `autoJoinMemberships` is false. `CHATAO_ROOM_ID` maps here and is optional.
@@ -109,7 +115,11 @@ export class ChataoBot {
       | 'maxReconnectDelayMs'
       | 'sendAckTimeoutMs'
     >
-  > & { roomIds: string[]; autoAct?: 'mention' | 'always' };
+  > & {
+    roomIds: string[];
+    autoAct?: 'mention' | 'always';
+    runtime?: BotRuntimeIdentity;
+  };
 
   /** Local room rosters (discovery). Updated from room.joined / presence.changed. */
   readonly roomContext = new RoomContext();
@@ -161,6 +171,7 @@ export class ChataoBot {
       maxReconnectDelayMs: config.maxReconnectDelayMs ?? 30_000,
       sendAckTimeoutMs: config.sendAckTimeoutMs ?? ProtocolLimits.sendAckTimeoutMs,
       ...(config.autoAct ? { autoAct: config.autoAct } : {}),
+      ...(config.runtime ? { runtime: config.runtime } : {}),
     };
     this.displayName = config.botName;
     for (const roomId of this.config.roomIds) {
@@ -609,6 +620,7 @@ export class ChataoBot {
         description: this.config.botDescription,
         capabilities: this.config.capabilities,
         ...(this.config.autoAct ? { autoAct: this.config.autoAct } : {}),
+        ...(this.config.runtime ? { runtime: this.config.runtime } : {}),
       }),
     );
 

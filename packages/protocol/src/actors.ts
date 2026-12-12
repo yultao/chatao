@@ -8,6 +8,25 @@ export type ActorKind = 'user' | 'bot' | 'system';
 export type ActorAutoAct = 'mention' | 'always';
 
 /**
+ * Safe runtime identity reported by the bot on `bot.register`.
+ * Read-only for UI / peers — bot-side report only, not an editable
+ * room/server source of truth. Omit secrets, API keys, and local paths.
+ */
+export interface BotRuntimeIdentity {
+  /** Implementation type, e.g. "claude-code" | "openai" | "echo" | "cursor-agent". */
+  implementation: string;
+  /** Model id/name when the runtime uses one. */
+  model?: string;
+  /** Backend provider when relevant (e.g. "anthropic", "ollama", "openai"). */
+  provider?: string;
+  /**
+   * Additional safe launch/runtime params (booleans, numbers, short strings).
+   * Server strips secret-like keys and path-like values.
+   */
+  params?: Record<string, string | number | boolean>;
+}
+
+/**
  * Public identity for room members, message senders, and presence fan-out.
  * Bots SHOULD populate discovery fields (`role`, `description`, `capabilities`)
  * via `bot.register` so peers can build a room roster without knowing the runtime.
@@ -28,6 +47,11 @@ export interface ActorRef {
    * `mention` (default) | `always`. See `shouldAutoAct`.
    */
   autoAct?: ActorAutoAct;
+  /**
+   * Bot-only: safe runtime identity from `bot.register`
+   * (implementation / model / provider / params). UI shows read-only.
+   */
+  runtime?: BotRuntimeIdentity;
 }
 
 export type PresenceStatus = 'online' | 'offline' | 'away';

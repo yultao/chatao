@@ -52,8 +52,13 @@ export function formatRoomRosterForPrompt(
       m.capabilities && m.capabilities.length
         ? ` capabilities=[${m.capabilities.join(', ')}]`
         : '';
+    const runtime = m.runtime
+      ? ` runtime=${m.runtime.implementation}${
+          m.runtime.model ? ` model=${m.runtime.model}` : ''
+        }${m.runtime.provider ? ` provider=${m.runtime.provider}` : ''}`
+      : '';
     // Exact structured handoff token — id + kind required for peer wake.
-    return `- @${name} (id=${m.id} kind=${m.kind}) role=${role} description=${description}${caps}`;
+    return `- @${name} (id=${m.id} kind=${m.kind}) role=${role} description=${description}${caps}${runtime}`;
   });
 
   return [

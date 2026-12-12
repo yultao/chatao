@@ -3,7 +3,11 @@ import { config } from './config.js';
 import { closeDb, initDb } from './db/index.js';
 import { migrateSchema } from './db/migrate.js';
 import { createApp } from './http/app.js';
-import { migrateBotDiscoveryColumns, migrateLegacyBotTokens } from './repos/bots.js';
+import {
+  migrateBotDiscoveryColumns,
+  migrateBotRuntimeColumn,
+  migrateLegacyBotTokens,
+} from './repos/bots.js';
 import { seedLocalDev } from './seed/local-dev.js';
 import { hub } from './ws/hub.js';
 import { attachWebSocketServer } from './ws/server.js';
@@ -11,6 +15,7 @@ import { attachWebSocketServer } from './ws/server.js';
 initDb();
 migrateSchema();
 migrateBotDiscoveryColumns();
+migrateBotRuntimeColumn();
 migrateLegacyBotTokens();
 seedLocalDev();
 

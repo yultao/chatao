@@ -26,6 +26,10 @@ export function BotDetailDialog({ open, bot, onClose }: Props) {
   const role = bot?.role?.trim() || null;
   const caps = bot?.capabilities?.filter(Boolean) ?? [];
   const autoAct = botAutoActCopy(bot?.autoAct);
+  const runtime = bot?.runtime;
+  const runtimeParams = runtime?.params
+    ? Object.entries(runtime.params).filter(([, v]) => v !== undefined && v !== '')
+    : [];
 
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm" scroll="paper">
@@ -74,6 +78,50 @@ export function BotDetailDialog({ open, bot, onClose }: Props) {
                 </Typography>
               </Box>
             ) : null}
+
+            <Box>
+              <Typography
+                variant="overline"
+                color="text.secondary"
+                sx={{ letterSpacing: '0.08em' }}
+              >
+                Runtime
+              </Typography>
+              {runtime?.implementation ? (
+                <Stack spacing={0.75} sx={{ mt: 0.75 }}>
+                  <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
+                    <Chip size="small" label={runtime.implementation} variant="outlined" />
+                    {runtime.provider ? (
+                      <Chip size="small" label={`provider · ${runtime.provider}`} variant="outlined" />
+                    ) : null}
+                    {runtime.model ? (
+                      <Chip size="small" label={`model · ${runtime.model}`} variant="outlined" />
+                    ) : null}
+                  </Stack>
+                  {runtimeParams.length ? (
+                    <Stack spacing={0.25}>
+                      {runtimeParams.map(([key, value]) => (
+                        <Typography
+                          key={key}
+                          variant="caption"
+                          color="text.secondary"
+                          sx={{ fontFamily: 'ui-monospace, monospace' }}
+                        >
+                          {key}: {String(value)}
+                        </Typography>
+                      ))}
+                    </Stack>
+                  ) : null}
+                  <Typography variant="caption" color="text.secondary">
+                    Reported by the bot process on register — not editable here.
+                  </Typography>
+                </Stack>
+              ) : (
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>
+                  No runtime identity reported yet (bot must register while online).
+                </Typography>
+              )}
+            </Box>
 
             <Box>
               <Typography

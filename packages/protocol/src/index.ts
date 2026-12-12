@@ -24,9 +24,12 @@ export type {
   ActorKind,
   ActorRef,
   ActorAutoAct,
+  BotRuntimeIdentity,
   PresenceStatus,
   PresenceState,
 } from './actors.js';
+
+export { sanitizeBotRuntimeIdentity } from './runtime.js';
 
 export {
   mentionedBotIds,

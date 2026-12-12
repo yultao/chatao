@@ -58,9 +58,11 @@ export {
   mergeMentions,
   mentionsFromMessage,
   enrichMentionsForSend,
+  sanitizeBotRuntimeIdentity,
   type AutoActMode,
   type AutoActContext,
   type RoomAutoActPolicy,
   type AutoActDecision,
   type ShouldAutoActInput,
+  type BotRuntimeIdentity,
 } from '@chatao/protocol';

@@ -98,6 +98,17 @@ const bot = new ChataoBot({
   botDescription,
   capabilities,
   autoAct: botAutoAct,
+  runtime: {
+    implementation: 'cursor-agent',
+    ...(cli.model ? { model: cli.model } : {}),
+    params: {
+      outputFormat: cli.outputFormat,
+      streamPartial: cli.streamPartial,
+      force: cli.force,
+      yolo: cli.yolo,
+      trust: cli.trust,
+    },
+  },
   ...(roomId ? { roomIds: [roomId] } : {}),
 });
 

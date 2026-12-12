@@ -487,6 +487,15 @@ export function BotPanel({ open, onClose, activeRoomId }: Props) {
                           Role · {selected.role}
                         </Typography>
                       ) : null}
+                      {selected.runtime?.implementation ? (
+                        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                          Runtime · {selected.runtime.implementation}
+                          {selected.runtime.provider
+                            ? ` · ${selected.runtime.provider}`
+                            : ''}
+                          {selected.runtime.model ? ` · ${selected.runtime.model}` : ''}
+                        </Typography>
+                      ) : null}
                     </>
                   )}
                 </Box>
