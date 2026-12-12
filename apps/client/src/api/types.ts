@@ -1,4 +1,10 @@
-import type { ActorRef, MessageMention, RoomAutoActPolicy, RoomMessage } from '@chatao/protocol';
+import type {
+  ActorRef,
+  FlowGraph,
+  MessageMention,
+  RoomAutoActPolicy,
+  RoomMessage,
+} from '@chatao/protocol';
 
 /** App role — admin sees all rooms; user sees public + own private. */
 export type UserRole = 'admin' | 'user';
@@ -26,10 +32,10 @@ export interface Room {
    */
   autoActPolicy?: RoomAutoActPolicy;
   /**
-   * Ordered bot ids for handoff. Empty or omitted means no sequence:
-   * model mentions stand. Chain is seeded; other rooms start empty.
+   * Assigned flow. Null or omitted means no flow: model mentions stand.
+   * Chain is seeded with the Chain flow; other rooms start with none.
    */
-  botSequence?: string[];
+  flowId?: string | null;
   created_by: string;
   created_at: string;
 }
@@ -71,4 +77,15 @@ export interface CreateTokenResponse {
   warning: string;
 }
 
-export type { ActorRef, MessageMention, RoomMessage };
+export interface Flow {
+  id: string;
+  name: string;
+  /** `chain` rewrites mentions in its own code. `graph` uses `graph`. */
+  impl: 'chain' | 'graph';
+  graph: FlowGraph;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export type { ActorRef, FlowGraph, MessageMention, RoomMessage };

@@ -16,6 +16,7 @@
  * (or a fresh `CHATAO_DB`) remains the nuclear reset path.
  */
 
+import { CHAIN_FLOW_ID } from '@chatao/protocol';
 import type { UserRole } from '../repos/users.js';
 
 /** Shared local-dev password for seeded humans (admin + guest). */
@@ -70,24 +71,27 @@ export const SEED_PUBLIC_ROOMS = {
   },
   /**
    * Brief → Outline → Compose → Polish. Room `mention` forces mention-only.
-   * `botSequence` is the ordered handoff. Duty text does not name the next hop.
+   * The room only stores the Chain flow id. That flow's code rewrites mentions.
+   * Duty text does not name the next hop.
    */
   chain: {
     id: 'room_seed_chain',
     name: 'Chain',
     visibility: 'public' as const,
     autoActPolicy: 'mention' as const,
-    botSequence: [
-      'bot_seed_brief',
-      'bot_seed_outline',
-      'bot_seed_compose',
-      'bot_seed_polish',
-    ] as const,
+    flowId: CHAIN_FLOW_ID,
   },
 } as const;
 
-/** Chain room seed order. Other seeded rooms have no sequence. */
-export const CHAIN_BOT_SEQUENCE = SEED_PUBLIC_ROOMS.chain.botSequence;
+/**
+ * Seeded Chain flow. Other seeded rooms have no flow.
+ * Behavior is `applyChainFlow`, not a graph stored on the room.
+ */
+export const SEED_CHAIN_FLOW = {
+  id: CHAIN_FLOW_ID,
+  name: 'Chain',
+  impl: 'chain' as const,
+} as const;
 
 /** @deprecated Prefer `SEED_PUBLIC_ROOMS.english` — kept for call-site compatibility. */
 export const SEED_PUBLIC_ROOM = SEED_PUBLIC_ROOMS.english;

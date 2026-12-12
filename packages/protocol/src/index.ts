@@ -103,10 +103,21 @@ export {
 } from './routing.js';
 
 export {
-  applyRoomSequence,
-  normalizeRoomBotSequence,
-  parseStoredRoomBotSequence,
-  type ApplyRoomSequenceInput,
-  type ApplyRoomSequenceResult,
-  type RoomSequenceMember,
-} from './sequence.js';
+  applyChainFlow,
+  applyGraphFlow,
+  emptyFlowGraph,
+  parseStoredFlowGraph,
+  runFlow,
+  validateFlowGraph,
+  CHAIN_BOT_IDS,
+  CHAIN_FLOW_ID,
+  HUMAN_NODE_ID,
+  type ApplyFlowInput,
+  type ApplyFlowResult,
+  type FlowEdge,
+  type FlowGraph,
+  type FlowGraphValidation,
+  type FlowImpl,
+  type FlowMember,
+  type FlowNode,
+} from './flow.js';

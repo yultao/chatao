@@ -27,6 +27,8 @@ type Props = {
   onCreate: (name: string, visibility: RoomVisibility) => Promise<void>;
   onJoinById?: (roomId: string) => Promise<void>;
   onOpenBots?: () => void;
+  onOpenFlows?: () => void;
+  flowsActive?: boolean;
   onOpenProfile?: () => void;
   userLabel: string;
   viewerId?: string;
@@ -40,6 +42,8 @@ export function RoomList({
   onCreate,
   onJoinById,
   onOpenBots,
+  onOpenFlows,
+  flowsActive = false,
   onOpenProfile,
   userLabel,
   viewerId,
@@ -326,21 +330,40 @@ export function RoomList({
         )}
       </List>
 
-      {onOpenBots ? (
-        <Box sx={{ px: 2, py: 1.5, borderTop: '1px solid rgba(197,208,219,0.12)' }}>
-          <Button
-            fullWidth
-            size="small"
-            onClick={onOpenBots}
-            sx={{
-              color: ink.botAmber,
-              justifyContent: 'flex-start',
-              fontWeight: 700,
-            }}
-          >
-            My bots
-          </Button>
-        </Box>
+      {onOpenFlows || onOpenBots ? (
+        <Stack
+          spacing={0.5}
+          sx={{ px: 2, py: 1.5, borderTop: '1px solid rgba(197,208,219,0.12)' }}
+        >
+          {onOpenFlows ? (
+            <Button
+              fullWidth
+              size="small"
+              onClick={onOpenFlows}
+              sx={{
+                color: flowsActive ? ink.accent : ink.sidebarBright,
+                justifyContent: 'flex-start',
+                fontWeight: 700,
+              }}
+            >
+              Flows
+            </Button>
+          ) : null}
+          {onOpenBots ? (
+            <Button
+              fullWidth
+              size="small"
+              onClick={onOpenBots}
+              sx={{
+                color: ink.botAmber,
+                justifyContent: 'flex-start',
+                fontWeight: 700,
+              }}
+            >
+              My bots
+            </Button>
+          ) : null}
+        </Stack>
       ) : null}
     </Box>
   );

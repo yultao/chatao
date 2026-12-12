@@ -20,6 +20,18 @@ CREATE TABLE IF NOT EXISTS sessions (
 
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 
+-- A room points at one flow, or none. impl selects that flow's code.
+-- graph_json is read only by graph flows. Chain ignores it.
+CREATE TABLE IF NOT EXISTS flows (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  impl TEXT NOT NULL DEFAULT 'graph' CHECK (impl IN ('chain', 'graph')),
+  graph_json TEXT NOT NULL,
+  created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS rooms (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -29,8 +41,8 @@ CREATE TABLE IF NOT EXISTS rooms (
   -- always forces every bot to always reply; mention forces mention-only;
   -- decide does not override (each bot uses its own always|mention).
   auto_act_policy TEXT NOT NULL DEFAULT 'decide',
-  -- Ordered bot ids (JSON array). NULL or empty = no sequence; model mentions stand.
-  bot_sequence_json TEXT,
+  -- Assigned flow. NULL = no flow; model mentions stand.
+  flow_id TEXT REFERENCES flows(id) ON DELETE SET NULL,
   created_by TEXT NOT NULL REFERENCES users(id),
   created_at TEXT NOT NULL
 );

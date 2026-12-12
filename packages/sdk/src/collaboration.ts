@@ -16,8 +16,8 @@ export interface RosterFormatOptions {
  * send helpers may still attach `mentions[]` from that text, but models must
  * not treat bare-@ roster matching as the protocol.
  *
- * Do not put a room's next hop in this instruction. Ordered handoff is the
- * room's bot sequence, applied on the server before the message is stored.
+ * Do not put a room's next hop in this instruction. Handoff is the room's
+ * assigned flow, applied on the server before the message is stored.
  * Duty text stays what this step does.
  */
 export const DEFAULT_COLLABORATION_INSTRUCTION = [

@@ -9,7 +9,7 @@ import type {
   RoomMessage,
 } from '@chatao/protocol';
 import { api } from '../api/http';
-import type { Room, RoomVisibility } from '../api/types';
+import type { Flow, Room, RoomVisibility } from '../api/types';
 import { RoomSocket, type WsStatus } from '../api/ws';
 import { useAuth } from '../auth/AuthContext';
 import {
@@ -43,6 +43,7 @@ import { Composer } from './Composer';
 import { InviteBotDialog } from './InviteBotDialog';
 import { MemberList } from './MemberList';
 import { MessageTimeline } from './MessageTimeline';
+import { FlowsPage } from './FlowsPage';
 import { RoomList } from './RoomList';
 import { RoomSettingsDialog } from './RoomSettingsDialog';
 import { UserProfileDialog } from './UserProfileDialog';
@@ -92,6 +93,9 @@ export function ChatShell() {
   const isNarrow = useMediaQuery(theme.breakpoints.down('md'));
 
   const [rooms, setRooms] = useState<Room[]>([]);
+  const [flows, setFlows] = useState<Flow[]>([]);
+  const [flowsOpen, setFlowsOpen] = useState(false);
+  const [selectedFlowId, setSelectedFlowId] = useState<string | null>(null);
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
   const [members, setMembers] = useState<ActorRef[]>([]);
   const [messages, setMessages] = useState<RoomMessage[]>([]);
@@ -130,6 +134,12 @@ export function ChatShell() {
     [rooms, activeRoomId],
   );
 
+  useEffect(() => {
+    if (!flowsOpen) return;
+    if (selectedFlowId && flows.some((flow) => flow.id === selectedFlowId)) return;
+    setSelectedFlowId(flows[0]?.id ?? null);
+  }, [flowsOpen, flows, selectedFlowId]);
+
   // Keep the active room's chrome snapshot fresh while streaming.
   useEffect(() => {
     if (!activeRoomId) return;
@@ -150,11 +160,24 @@ export function ChatShell() {
     return list;
   }, []);
 
+  const refreshFlows = useCallback(async () => {
+    const { flows: list } = await api.listFlows();
+    setFlows(list);
+    return list;
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     async function boot() {
       try {
         const list = await refreshRooms();
+        if (!cancelled) {
+          try {
+            await refreshFlows();
+          } catch {
+            /* room list still works if flows fail to load */
+          }
+        }
         if (!cancelled && list.length && !activeRoomId) {
           setActiveRoomId(list[0]!.id);
         }
@@ -168,7 +191,7 @@ export function ChatShell() {
     return () => {
       cancelled = true;
     };
-  }, [refreshRooms]);
+  }, [refreshRooms, refreshFlows]);
 
   useEffect(() => {
     if (!activeRoomId) return;
@@ -337,7 +360,7 @@ export function ChatShell() {
       name?: string;
       visibility?: RoomVisibility;
       autoActPolicy?: RoomAutoActPolicy;
-      botSequence?: string[];
+      flowId?: string | null;
     },
   ) {
     try {
@@ -432,6 +455,7 @@ export function ChatShell() {
   }
 
   function selectRoom(roomId: string) {
+    setFlowsOpen(false);
     setActiveRoomId(roomId);
     if (isNarrow) setMobilePane('chat');
   }
@@ -461,6 +485,8 @@ export function ChatShell() {
       onCreate={handleCreateRoom}
       onJoinById={handleJoinById}
       onOpenBots={() => setBotsOpen(true)}
+      onOpenFlows={() => setFlowsOpen((open) => !open)}
+      flowsActive={flowsOpen}
       onOpenProfile={() => setProfileOpen(true)}
       userLabel={user?.displayName ?? user?.username ?? ''}
       viewerId={user?.id}
@@ -491,7 +517,10 @@ export function ChatShell() {
           activeBotName={activeBot?.displayName ?? null}
           messages={messages}
           liveEvents={liveEvents}
-          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenSettings={() => {
+            setSettingsOpen(true);
+            void refreshFlows().catch(() => undefined);
+          }}
         />
       </Box>
       <Composer members={members} disabled={!activeRoomId} onSend={handleSend} />
@@ -501,6 +530,21 @@ export function ChatShell() {
       <Typography color="text.secondary">Select or create a room to start chatting.</Typography>
     </Box>
   );
+
+  const flowsPane = user ? (
+    <FlowsPage
+      flows={flows}
+      selectedId={selectedFlowId}
+      onSelect={setSelectedFlowId}
+      onChanged={async () => {
+        await refreshFlows();
+        await refreshRooms();
+      }}
+      viewerId={user.id}
+      viewerIsAdmin={user.role === 'admin'}
+      onBack={isNarrow ? () => setFlowsOpen(false) : undefined}
+    />
+  ) : null;
 
   const memberPane = (
     <MemberList
@@ -541,7 +585,7 @@ export function ChatShell() {
         <RoomSettingsDialog
           open={settingsOpen}
           room={activeRoom}
-          members={members}
+          flows={flows.map((flow) => ({ id: flow.id, name: flow.name }))}
           canEdit={Boolean(user && activeRoom.created_by === user.id)}
           canClear={Boolean(
             user &&
@@ -564,6 +608,17 @@ export function ChatShell() {
       ) : null}
     </>
   );
+
+  if (isNarrow && flowsOpen) {
+    return (
+      <>
+        <Box sx={{ flex: 1, minHeight: 0, width: '100%', height: '100%', overflow: 'hidden' }}>
+          {flowsPane}
+        </Box>
+        {overlays}
+      </>
+    );
+  }
 
   if (isNarrow) {
     return (
@@ -635,7 +690,9 @@ export function ChatShell() {
           width: '100%',
           height: '100%',
           display: 'grid',
-          gridTemplateColumns: '260px minmax(0, 1fr) 260px',
+          gridTemplateColumns: flowsOpen
+            ? '260px minmax(0, 1fr)'
+            : '260px minmax(0, 1fr) 260px',
           gridTemplateRows: 'minmax(0, 1fr)',
           overflow: 'hidden',
           bgcolor: 'background.paper',
@@ -643,8 +700,8 @@ export function ChatShell() {
         }}
       >
         {roomPane}
-        {chatPane}
-        {memberPane}
+        {flowsOpen ? flowsPane : chatPane}
+        {flowsOpen ? null : memberPane}
       </Box>
       {overlays}
     </>
