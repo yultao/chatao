@@ -5,6 +5,14 @@ export interface RosterFormatOptions {
   includeHumans?: boolean;
   /** Exclude this actor id (usually self). */
   excludeActorId?: string;
+  /**
+   * Include each peer's description body (default true).
+   * Sequential rooms set false so one stage's handoff instructions are not
+   * copied into every other stage's prompt.
+   */
+  includeDescriptions?: boolean;
+  /** Replaces the default roster header. Unset keeps the fan-out wording. */
+  preamble?: string;
 }
 
 /**
@@ -47,7 +55,10 @@ export function formatRoomRosterForPrompt(
   const lines = rows.map((m) => {
     const name = m.displayName ?? m.id;
     const role = m.role?.trim() || '(no role)';
-    const description = m.description?.trim() || '(no description)';
+    const description =
+      opts.includeDescriptions === false
+        ? ''
+        : ` description=${m.description?.trim() || '(no description)'}`;
     const caps =
       m.capabilities && m.capabilities.length
         ? ` capabilities=[${m.capabilities.join(', ')}]`
@@ -58,13 +69,14 @@ export function formatRoomRosterForPrompt(
         }${m.runtime.provider ? ` provider=${m.runtime.provider}` : ''}`
       : '';
     // Exact structured handoff token — id + kind required for peer wake.
-    return `- @${name} (id=${m.id} kind=${m.kind}) role=${role} description=${description}${caps}${runtime}`;
+    return `- @${name} (id=${m.id} kind=${m.kind}) role=${role}${description}${caps}${runtime}`;
   });
 
-  return [
-    'Room roster (peers you may @mention — copy the full `@Name (id=… kind=…)` token; bare @Name is not valid peer addressing):',
-    ...lines,
-  ].join('\n');
+  const preamble =
+    opts.preamble?.trim() ||
+    'Room roster (peers you may @mention — copy the full `@Name (id=… kind=…)` token; bare @Name is not valid peer addressing):';
+
+  return [preamble, ...lines].join('\n');
 }
 
 export interface CollaborationPromptInput {

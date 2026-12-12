@@ -38,6 +38,7 @@ export {
   mergeMentions,
   mentionsFromMessage,
   enrichMentionsForSend,
+  stripDisallowedPeerMentions,
   type MentionKind,
   type MentionRosterMember,
   type MessageMention,

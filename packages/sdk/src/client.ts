@@ -239,6 +239,10 @@ export class ChataoBot {
     opts?: Omit<CollaborationPromptInput, 'members' | 'rosterOptions'> & {
       includeHumans?: boolean;
       includeSelf?: boolean;
+      /** Default true. Sequential handoff sets false so peer duties are not inlined. */
+      includeDescriptions?: boolean;
+      /** Replaces the default "peers you may @mention" roster header. */
+      rosterPreamble?: string;
     },
   ): string {
     const excludeActorId =
@@ -250,6 +254,8 @@ export class ChataoBot {
       rosterOptions: {
         includeHumans: opts?.includeHumans === true,
         ...(excludeActorId ? { excludeActorId } : {}),
+        ...(opts?.includeDescriptions === false ? { includeDescriptions: false } : {}),
+        ...(opts?.rosterPreamble ? { preamble: opts.rosterPreamble } : {}),
       },
     });
   }

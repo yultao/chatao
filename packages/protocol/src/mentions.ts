@@ -215,3 +215,116 @@ export function enrichMentionsForSend(opts: {
     parseRosterMentions(opts.text, opts.members),
   );
 }
+
+function mergeRanges(
+  ranges: readonly { start: number; end: number }[],
+): { start: number; end: number }[] {
+  const sorted = [...ranges].sort((a, b) => a.start - b.start || a.end - b.end);
+  const out: { start: number; end: number }[] = [];
+  for (const range of sorted) {
+    const prev = out[out.length - 1];
+    if (!prev || range.start > prev.end) out.push({ start: range.start, end: range.end });
+    else if (range.end > prev.end) prev.end = range.end;
+  }
+  return out;
+}
+
+/** Drop a leading "and" / "then" / comma that only introduced a removed @mention. */
+function expandConnector(text: string, start: number): number {
+  const prefix = text.slice(0, start);
+  const match = prefix.match(/(?:[ \t]+(?:and|then)[ \t]*|[,;][ \t]*)$/i);
+  if (!match || match.index === undefined) return start;
+  return match.index;
+}
+
+function tidyStrippedMentions(text: string): string {
+  return text
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+/**
+ * Send-side rewrite. Remove @mentions of roster bots whose display name is
+ * not in `allowDisplayNames` (case-insensitive). An empty allow list removes
+ * every bot @mention. Human mentions and non-roster text stay.
+ *
+ * Does **not** change `enrichMentionsForSend`. Fan-out rooms must not call
+ * this. Chain uses it so a reply wakes only the immediate next bot, from
+ * the one message the bot already sent — no second handoff post.
+ *
+ * A short disallowed trailer (the mention through the end of its line, when
+ * no allowed @mention follows on that line) is removed with the token so
+ * "… @Outline … @Compose …" does not keep a leftover Compose clause.
+ */
+export function stripDisallowedPeerMentions(
+  text: string | undefined | null,
+  members: readonly MentionRosterMember[] | undefined | null,
+  allowDisplayNames: readonly string[],
+): string {
+  if (!text) return '';
+  const allow = new Set(
+    allowDisplayNames.map((name) => name.trim().toLowerCase()).filter((name) => name.length > 0),
+  );
+  const bots = (members ?? []).filter(
+    (member) => String(member.kind).toLowerCase() === 'bot' && member.id,
+  );
+  const byId = new Map(bots.map((member) => [member.id, member]));
+
+  type Span = { start: number; end: number; allowed: boolean };
+  const spans: Span[] = [];
+  const consider = (mention: MessageMention) => {
+    if (mention.kind !== 'bot' || !mention.range) return;
+    const member = byId.get(mention.id);
+    const memberName = (member?.displayName ?? '').trim().toLowerCase();
+    const mentionName = (mention.displayName ?? '').trim().toLowerCase();
+    const allowed = member
+      ? memberName.length > 0 && allow.has(memberName)
+      : mentionName.length > 0 && allow.has(mentionName);
+    spans.push({ start: mention.range.start, end: mention.range.end, allowed });
+  };
+  for (const mention of parseAnnotatedMentions(text)) consider(mention);
+  for (const mention of parseRosterMentions(text, bots)) consider(mention);
+
+  const disallowed = spans.filter((span) => !span.allowed);
+  if (!disallowed.length) return text;
+
+  const allowedSpans = spans.filter((span) => span.allowed);
+  const removals: { start: number; end: number }[] = [];
+  for (const range of mergeRanges(disallowed)) {
+    const lineStart = text.lastIndexOf('\n', range.start - 1) + 1;
+    const newlineAt = text.indexOf('\n', range.end);
+    const lineEnd = newlineAt === -1 ? text.length : newlineAt;
+    const allowedLater = allowedSpans.some(
+      (span) => span.start >= range.end && span.start < lineEnd,
+    );
+    const tailLength = lineEnd - range.end;
+    let start = range.start;
+    let end = range.end;
+    if (!allowedLater && tailLength <= 160) {
+      end = lineEnd;
+      const prefix = text.slice(lineStart, start);
+      if (/^[\s\-–—]*$/.test(prefix)) {
+        start = lineStart;
+        if (end < text.length && text[end] === '\n') end += 1;
+      } else {
+        start = expandConnector(text, start);
+      }
+    } else {
+      start = expandConnector(text, start);
+    }
+    removals.push({ start, end });
+  }
+
+  let out = '';
+  let cursor = 0;
+  for (const range of mergeRanges(removals)) {
+    if (range.end <= cursor) continue;
+    const start = Math.max(range.start, cursor);
+    out += text.slice(cursor, start);
+    cursor = range.end;
+  }
+  out += text.slice(cursor);
+  return tidyStrippedMentions(out);
+}

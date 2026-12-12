@@ -10,6 +10,7 @@ import {
   parseRosterMentions,
   mentionsFromMessage,
   enrichMentionsForSend,
+  stripDisallowedPeerMentions,
 } from './mentions.js';
 import { shouldAutoAct } from './routing.js';
 import type { ActorRef } from './actors.js';
@@ -287,5 +288,133 @@ describe('shouldAutoAct peer cascade + structured mentions', () => {
     });
     assert.deepEqual(designerDecision, { act: false, reason: 'not_mentioned' });
     assert.deepEqual(testerDecision, { act: true, via: 'mention' });
+  });
+});
+
+const briefBot: ActorRef = {
+  id: 'bot_seed_brief',
+  kind: 'bot',
+  displayName: 'Brief',
+};
+const outlineBot: ActorRef = {
+  id: 'bot_seed_outline',
+  kind: 'bot',
+  displayName: 'Outline',
+};
+const composeBot: ActorRef = {
+  id: 'bot_seed_compose',
+  kind: 'bot',
+  displayName: 'Compose',
+};
+const polishBot: ActorRef = {
+  id: 'bot_seed_polish',
+  kind: 'bot',
+  displayName: 'Polish',
+};
+const chainRoster: ActorRef[] = [briefBot, outlineBot, composeBot, polishBot];
+
+describe('stripDisallowedPeerMentions (Chain sequential handoff)', () => {
+  it('keeps the next bot and drops a later role at the end of the reply', () => {
+    const text = [
+      'Goal: ship the launch note. Audience: existing users.',
+      '@Outline (id=bot_seed_outline kind=bot) outline from this.',
+      '@Compose (id=bot_seed_compose kind=bot) compose from this.',
+    ].join('\n');
+    const stripped = stripDisallowedPeerMentions(text, chainRoster, ['Outline']);
+    assert.equal(
+      stripped,
+      'Goal: ship the launch note. Audience: existing users.\n@Outline (id=bot_seed_outline kind=bot) outline from this.',
+    );
+    const mentions = enrichMentionsForSend({ text: stripped, members: chainRoster });
+    assert.deepEqual(mentionedBotIds(mentions), ['bot_seed_outline']);
+    assert.deepEqual(
+      shouldAutoAct({
+        botId: outlineBot.id,
+        sender: briefBot,
+        text: stripped,
+        mentions,
+        botAutoAct: 'mention',
+        roomPolicy: 'mention_only',
+      }),
+      { act: true, via: 'mention' },
+    );
+    assert.deepEqual(
+      shouldAutoAct({
+        botId: composeBot.id,
+        sender: briefBot,
+        text: stripped,
+        mentions,
+        botAutoAct: 'mention',
+        roomPolicy: 'mention_only',
+      }),
+      { act: false, reason: 'not_mentioned' },
+    );
+  });
+
+  it('drops bare @Compose and @Polish trailers but keeps @Outline', () => {
+    const text = 'Brief ready.\n@Outline outline from this\n@Compose @Polish';
+    const stripped = stripDisallowedPeerMentions(text, chainRoster, ['Outline']);
+    assert.match(stripped, /@Outline outline from this/);
+    assert.doesNotMatch(stripped, /@Compose/);
+    assert.doesNotMatch(stripped, /@Polish/);
+    assert.deepEqual(
+      mentionedBotIds(enrichMentionsForSend({ text: stripped, members: chainRoster })),
+      ['bot_seed_outline'],
+    );
+  });
+
+  it('does not re-wake the previous stage (no second post back up the chain)', () => {
+    const text = [
+      '1. Intro',
+      '2. Body',
+      '@Compose (id=bot_seed_compose kind=bot) compose from this',
+      '@Brief (id=bot_seed_brief kind=bot) for your awareness',
+    ].join('\n');
+    const stripped = stripDisallowedPeerMentions(text, chainRoster, ['Compose']);
+    const mentions = enrichMentionsForSend({ text: stripped, members: chainRoster });
+    assert.deepEqual(mentionedBotIds(mentions), ['bot_seed_compose']);
+    assert.doesNotMatch(stripped, /@Brief/);
+    assert.deepEqual(
+      shouldAutoAct({
+        botId: briefBot.id,
+        sender: outlineBot,
+        text: stripped,
+        mentions,
+        botAutoAct: 'mention',
+        roomPolicy: 'mention_only',
+        autoActContinuity: true,
+        autoActContext: { replyToBotId: briefBot.id },
+      }),
+      { act: false, reason: 'not_mentioned' },
+    );
+  });
+
+  it('last stage strips every peer mention, including fullwidth annotations', () => {
+    const text =
+      'Final note for the human.\n@Brief（id=bot_seed_brief kind=bot） thanks\n@Outline please';
+    const stripped = stripDisallowedPeerMentions(text, chainRoster, []);
+    assert.equal(stripped, 'Final note for the human.');
+    assert.deepEqual(
+      mentionedBotIds(enrichMentionsForSend({ text: stripped, members: chainRoster })),
+      [],
+    );
+  });
+
+  it('leaves a long same-line deliverable in place when a later role is only a token', () => {
+    const body = `Goal: ${'detail '.repeat(40)}`.trim();
+    const text = `${body} @Compose aside @Outline outline from this`;
+    const stripped = stripDisallowedPeerMentions(text, chainRoster, ['Outline']);
+    assert.match(stripped, /Goal:/);
+    assert.match(stripped, /@Outline outline from this/);
+    assert.doesNotMatch(stripped, /@Compose/);
+  });
+
+  it('enrichMentionsForSend still wakes every named peer when strip is not applied', () => {
+    const text = '@Outline go\n@Compose go';
+    const mentions = enrichMentionsForSend({ text, members: chainRoster });
+    assert.deepEqual(mentionedBotIds(mentions).sort(), [
+      'bot_seed_compose',
+      'bot_seed_outline',
+    ]);
   });
 });

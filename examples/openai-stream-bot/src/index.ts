@@ -16,7 +16,9 @@
  *   CHATAO_URL        (optional — HTTP origin; derived from WS URL if unset)
  *   CHATAO_BOT_NAME   (optional, default OpenAiStream)
  *   CHATAO_BOT_ROLE   (optional, default openai-stream)
- *   CHATAO_BOT_DESCRIPTION (optional — standing duty; short default if unset)
+ *   CHATAO_BOT_DESCRIPTION (optional — standing duty; short default if unset).
+ *     A `SEQUENTIAL_NEXT:` line (Chain duties) is stripped before register and
+ *     limits that bot's reply to one next-peer @mention. Other rooms omit it.
  *   CHATAO_BOT_CAPABILITIES (optional, comma-separated)
  *   OPENAI_API_KEY    (optional; default Ollama uses placeholder `ollama`)
  *   OPENAI_BASE_URL   (optional, default http://127.0.0.1:11434/v1)
@@ -30,6 +32,12 @@ import {
   resolveBotAutoActFromEnv,
   shouldAutoAct,
 } from '@chatao/sdk';
+import {
+  parseSequentialHandoff,
+  prepareSequentialReply,
+  stripSequentialHandoffMarker,
+  type SequentialHandoff,
+} from './handoff.js';
 import { createOpenAiStreamer, resolveOpenAiConfig } from './stream.js';
 
 function requireEnv(name: string): string {
@@ -53,9 +61,30 @@ const botToken = requireEnv('CHATAO_BOT_TOKEN');
 const roomId = process.env.CHATAO_ROOM_ID?.trim() || undefined;
 const botName = process.env.CHATAO_BOT_NAME?.trim() || 'OpenAiStream';
 const botRole = process.env.CHATAO_BOT_ROLE?.trim() || 'openai-stream';
-const botDescription =
+const rawBotDescription =
   process.env.CHATAO_BOT_DESCRIPTION?.trim() ||
   'OpenAI streaming bot — answers with Chat Completions; may @mention peer bots from the room roster';
+const sequentialHandoff = parseSequentialHandoff(rawBotDescription);
+const botDescription = sequentialHandoff
+  ? stripSequentialHandoffMarker(rawBotDescription)
+  : rawBotDescription;
+
+function sequentialPromptOptions(handoff: SequentialHandoff | null): {
+  includeDescriptions?: false;
+  rosterPreamble?: string;
+  extra?: string;
+} {
+  if (!handoff) return {};
+  const nextName = handoff.allowDisplayNames[0];
+  return {
+    includeDescriptions: false,
+    rosterPreamble:
+      'Room roster (sequential chain — copy at most the one next-stage token; do not copy any other line):',
+    extra: nextName
+      ? `Handoff rule: one public message. End it by copying only the roster token for ${nextName}. Do not name or copy any other peer. Do not send a second message.`
+      : 'Handoff rule: one public message for the human. Do not copy any roster token. Do not send a second message.',
+  };
+}
 const capabilities = parseCapabilities(process.env.CHATAO_BOT_CAPABILITIES, [
   'openai',
   'stream',
@@ -158,6 +187,7 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
         'If the duty says stay silent / nothing to add, reply with exactly: [SILENT] (no other text).',
         'Never post whitespace-only replies. Never write instructions about blank/empty lines as the message body.',
       ].join('\n\n'),
+      ...sequentialPromptOptions(sequentialHandoff),
     });
 
     for await (const chunk of completionStream({
@@ -192,15 +222,24 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
       });
     }
 
-    const trimmed = finalText.trim();
+    let reply = finalText.trim();
+    // Chain only: one message, and mentions[] may name only the next peer.
+    // English / Hub leave the model text untouched.
+    if (sequentialHandoff) {
+      reply = prepareSequentialReply({
+        text: reply,
+        members: bot.getRoomMembers(message.roomId),
+        allowDisplayNames: sequentialHandoff.allowDisplayNames,
+      });
+    }
     // Duty may elect silence after protocol wake (e.g. nothing new to add).
     // Also stay silent on empty / whitespace-only model output — do not post a
     // literal empty-line or “(empty model response)” chat message.
-    if (!trimmed || /^\[SILENT\]$/i.test(trimmed)) {
+    if (!reply || /^\[SILENT\]$/i.test(reply)) {
       bot.publishEvent({
         roomId: message.roomId,
         kind: 'completed',
-        summary: trimmed
+        summary: reply
           ? 'Stayed silent (duty: nothing to add)'
           : 'Stayed silent (empty model response)',
         taskId,
@@ -209,8 +248,6 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
       });
       return;
     }
-
-    const reply = trimmed;
 
     const acked = await bot.sendMessageAndWait({
       roomId: message.roomId,
