@@ -273,6 +273,56 @@ wait_health() {
   log "server healthy"
 }
 
+# Fail loud if the running server seeded an older catalog (e.g. bootstrap before
+# pulling Hub/Chain). Default BOOTSTRAP_ROOMS=all already includes Hub+Chain —
+# no extra flag needed; a missing row means stale code or CHATAO_SEED=0.
+assert_seed_rooms() {
+  local db="${CHATAO_DB:-$ROOT/apps/server/data/chatao.sqlite}"
+  local expected=()
+  local missing=()
+  local id found
+
+  (( start_english_bots )) && expected+=("$ROOM_ENGLISH")
+  (( start_dev_team_bots )) && expected+=("$ROOM_DEV_TEAM")
+  (( start_doc_analysis_bots )) && expected+=("$ROOM_DOC_ANALYSIS")
+  (( start_hub_bots )) && expected+=("$ROOM_HUB")
+  (( start_chain_bots )) && expected+=("$ROOM_CHAIN")
+
+  if (( ${#expected[@]} == 0 )); then
+    return 0
+  fi
+  if [[ ! -f "$db" ]]; then
+    printf '[bootstrap] seed DB missing at %s — cannot verify rooms\n' "$db" >&2
+    exit 1
+  fi
+
+  for id in "${expected[@]}"; do
+    found="$(
+      python3 -c '
+import sqlite3, sys
+con = sqlite3.connect(sys.argv[1])
+row = con.execute("SELECT 1 FROM rooms WHERE id = ? LIMIT 1", (sys.argv[2],)).fetchone()
+print("1" if row else "")
+' "$db" "$id"
+    )"
+    if [[ "$found" != "1" ]]; then
+      missing+=("$id")
+    fi
+  done
+
+  if (( ${#missing[@]} > 0 )); then
+    printf '[bootstrap] seed rooms missing in DB: %s\n' "${missing[*]}" >&2
+    printf '[bootstrap] catalog looks stale or CHATAO_SEED=0. Pull latest main (Hub/Chain need 5c32797+), then:\n' >&2
+    printf '  git pull origin main\n' >&2
+    printf '  # optional wipe only if you want a clean slate:\n' >&2
+    printf '  # rm -f apps/server/data/chatao.sqlite\n' >&2
+    printf '  npm run bootstrap:local\n' >&2
+    printf '[bootstrap] Default BOOTSTRAP_ROOMS=all already seeds Hub + Chain — no flag hunt needed.\n' >&2
+    exit 1
+  fi
+  log "seed rooms ok (${expected[*]})"
+}
+
 if [[ "${SKIP_INSTALL:-0}" != "1" ]]; then
   log "npm install"
   npm install
@@ -329,6 +379,7 @@ log "BOOTSTRAP_ROOMS=$BOOTSTRAP_ROOMS"
 
 start_bg server npm run dev:server
 wait_health
+assert_seed_rooms
 start_bg client npm run dev:client
 
 # English: openai-stream (OPENAI_* from editable vars at top of this script).

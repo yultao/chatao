@@ -228,7 +228,7 @@ npm start -w @chatao/openai-stream-bot-example
 
 #### Hub (`room_seed_hub`) — openai-stream (orchestrator)
 
-Human `@Lead`; Lead fans out to Scout / Crafter / Critic; specialists reply only to Lead (never peer@ each other). Room `autoActPolicy=mention_only`. Prefer `BOOTSTRAP_ROOMS=hub`.
+Human `@Lead`; Lead fans out to Scout / Crafter / Critic; specialists reply only to Lead (never peer@ each other). Room `autoActPolicy=mention_only`. Included in default `BOOTSTRAP_ROOMS=all` (or `BOOTSTRAP_ROOMS=hub` for Hub-only).
 
 **Lead** (`bot_seed_lead`) — orchestrator:
 
@@ -249,7 +249,7 @@ npm start -w @chatao/openai-stream-bot-example
 
 #### Chain (`room_seed_chain`) — openai-stream (sequential)
 
-Human `@Brief`; handoff order Brief → Outline → Compose → Polish (exactly one next hop). Room `autoActPolicy=mention_only`. Prefer `BOOTSTRAP_ROOMS=chain`.
+Human `@Brief`; handoff order Brief → Outline → Compose → Polish (exactly one next hop). Room `autoActPolicy=mention_only`. Included in default `BOOTSTRAP_ROOMS=all` (or `BOOTSTRAP_ROOMS=chain` for Chain-only).
 
 **Brief** (`bot_seed_brief`) — intake:
 
