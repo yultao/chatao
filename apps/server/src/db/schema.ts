@@ -25,10 +25,6 @@ CREATE TABLE IF NOT EXISTS rooms (
   name TEXT NOT NULL,
   -- public: anyone may join; private: membership required (ACL stub for later).
   visibility TEXT NOT NULL DEFAULT 'public' CHECK (visibility IN ('public', 'private')),
-  -- Auto-act room overlay: default|bots_decide|mention_only|open
-  auto_act_policy TEXT NOT NULL DEFAULT 'default',
-  -- 1 = allow one human follow-up without @ (active bot) under mention mode
-  auto_act_continuity INTEGER NOT NULL DEFAULT 1,
   created_by TEXT NOT NULL REFERENCES users(id),
   created_at TEXT NOT NULL
 );
@@ -53,7 +49,7 @@ CREATE TABLE IF NOT EXISTS bots (
   role TEXT,
   description TEXT,
   capabilities_json TEXT NOT NULL DEFAULT '[]',
-  -- Bot auto-act preference: mention|always (announced on register / members)
+  -- Bot auto-act preference: mention|always|decide (announced on register / members)
   auto_act TEXT NOT NULL DEFAULT 'mention',
   -- Safe runtime identity from bot.register (implementation/model/provider/params JSON)
   runtime_json TEXT,
@@ -136,4 +132,13 @@ CREATE TABLE IF NOT EXISTS room_active_interlocutors (
 
 CREATE INDEX IF NOT EXISTS idx_room_active_interlocutors_bot
   ON room_active_interlocutors(bot_id);
+
+-- One durable reply per bot per inbound message. Inserted in the same
+-- transaction as the reply; a failed send rolls the claim back.
+CREATE TABLE IF NOT EXISTS bot_reply_claims (
+  bot_id TEXT NOT NULL,
+  inbound_message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (bot_id, inbound_message_id)
+);
 `;

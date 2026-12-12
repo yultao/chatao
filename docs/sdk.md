@@ -62,7 +62,7 @@ DELETE /api/rooms/:roomId               # cascades members/messages/bot_sessions
 
 ## 4. Mentions & auto-act
 
-Receiving `message.new` ≠ acting. Use `shouldAutoAct({ botId, sender, mentions, collaborationDepth, autoActContext, botAutoAct, roomPolicy, autoActContinuity })` before work. Peer wake is **structured `mentions[]` only** (optional redundant `@Name (id=… kind=bot)` in text). Bare `@Name` is not a wake signal — `sendMessage` / `sendMessageAndWait` call `enrichMentionsForSend` so outbound text becomes structured `mentions[]` before the wire. Default `mention` mode also allows **one** human follow-up without `@` via the human’s active bot / reply-to (`message.new.autoActContext`); the server clears after that follow-up. Room policy arrives on `room.joined` (cached in `bot.roomContext.getRoomAutoAct`) and on each `message.new` — not from env. Bot `autoAct` is env/`bot.register` only (`CHATAO_BOT_AUTO_ACT`) — not a room UI field. Publish thinking on `event.publish`; put the public reply in `message.send`.
+Receiving `message.new` ≠ acting. Use `shouldAutoAct({ botId, sender, mentions, collaborationDepth, autoActContext, botAutoAct })` before work. `botAutoAct` is `mention` | `always` | `decide` from `CHATAO_BOT_AUTO_ACT` / `bot.register`. Peer wake is **structured `mentions[]` only** (optional redundant `@Name (id=… kind=bot)` in text). Bare `@Name` is not a wake signal — `sendMessage` / `sendMessageAndWait` call `enrichMentionsForSend` so outbound text becomes structured `mentions[]` before the wire. `mention` also allows **one** human follow-up without `@` via the human’s active bot / reply-to (`message.new.autoActContext`); the server clears after that follow-up. A bot message never continues a thread. A lost reply claim rejects `sendMessageAndWait` with `reply_already_sent` (`isReplyAlreadySent`); stop, do not post again. Publish thinking on `event.publish`; put the public reply in `message.send`.
 
 ## 4b. Agent discovery & collaboration prompts
 
@@ -84,7 +84,7 @@ TaoBot: `CHATAO_BOT_ROLE` selects the handler (`echo|relay|agentao|claude`) and 
 
 ## 6. Run the example
 
-Local-dev seed (default on server boot) provisions `admin` (role admin) + `guest` (role user) + English (`room_seed_english`, `autoActPolicy=open`) + Hub / Chain / Dev Team / Docs (`mention_only` + continuity) + nineteen bot **token stubs** invited into those rooms. Password for both seed users is `1234`. Bot name/role/description/capabilities/autoAct are not seeded — set them via env so `bot.register` publishes the profile. English / Hub / Chain bots run openai-stream; Dev Team and Docs bots run claude-code. **Seed tokens are local-only; never use them in production.** Wipe `apps/server/data/chatao.sqlite` after catalog changes.
+Local-dev seed (default on server boot) provisions `admin` (role admin) + `guest` (role user) + English, Hub, Chain, Dev Team, and Docs rooms + nineteen bot **token stubs** invited into those rooms. Password for both seed users is `1234`. Bot name/role/description/capabilities/autoAct are not seeded — set them via env so `bot.register` publishes the profile. English bots use `CHATAO_BOT_AUTO_ACT=always`; the other seeded rooms use `mention`. English / Hub / Chain bots run openai-stream; Dev Team and Docs bots run claude-code. **Seed tokens are local-only; never use them in production.** Wipe `apps/server/data/chatao.sqlite` after catalog changes.
 
 ```bash
 npm run build -w @chatao/protocol -w @chatao/sdk

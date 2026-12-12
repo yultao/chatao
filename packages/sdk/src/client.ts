@@ -3,6 +3,7 @@ import {
   PROTOCOL_VERSION,
   ProtocolLimits,
   enrichMentionsForSend,
+  type AutoActMode,
   type BotConnectedPayload,
   type BotRegisteredPayload,
   type BotRuntimeIdentity,
@@ -23,6 +24,20 @@ import {
   type CollaborationPromptInput,
 } from './collaboration.js';
 import { makeEnvelope, parseEnvelope } from './envelope.js';
+
+/** `message.send` was rejected. `reply_already_sent` means stop; do not retry. */
+export class MessageSendRejected extends Error {
+  readonly code: string;
+  constructor(code: string, message: string) {
+    super(`send_failed: ${code} ${message}`);
+    this.name = 'MessageSendRejected';
+    this.code = code;
+  }
+}
+
+export function isReplyAlreadySent(err: unknown): boolean {
+  return err instanceof MessageSendRejected && err.code === 'reply_already_sent';
+}
 import { httpUrlFromWsUrl, listBotRooms } from './http.js';
 import { RoomContext, type RoomParticipant } from './room-context.js';
 
@@ -61,11 +76,11 @@ export interface ChataoBotConfig {
   capabilities?: string[];
   /**
    * Bot auto-act preference announced on `bot.register` / member roster.
-   * `mention` (default) | `always`. Typically from
+   * `mention` (default) | `always` | `decide`. Typically from
    * `CHATAO_BOT_AUTO_ACT` via `resolveBotAutoActFromEnv`.
-   * Room-level overlays stay on the room — do not put bot editors on the room UI.
+   * Not a room setting.
    */
-  autoAct?: 'mention' | 'always';
+  autoAct?: AutoActMode;
   /**
    * Safe runtime identity announced on `bot.register` (implementation / model /
    * provider / params). Bot-side report only — omit secrets and local paths.
@@ -117,7 +132,7 @@ export class ChataoBot {
     >
   > & {
     roomIds: string[];
-    autoAct?: 'mention' | 'always';
+    autoAct?: AutoActMode;
     runtime?: BotRuntimeIdentity;
   };
 
@@ -523,7 +538,7 @@ export class ChataoBot {
         const payload = envelope.payload as RoomJoinedPayload;
         this.roomContext.applyRoomJoined(payload);
         this.log(
-          `room.joined roomId=${payload.roomId} members=${payload.members?.length ?? 0} history=${payload.history?.length ?? 0} policy=${payload.autoActPolicy ?? 'default'} continuity=${payload.autoActContinuity !== false}`,
+          `room.joined roomId=${payload.roomId} members=${payload.members?.length ?? 0} history=${payload.history?.length ?? 0}`,
         );
         this.emit('roomJoined', payload);
         const waiters = this.roomJoinWaiters.get(payload.roomId);
@@ -573,7 +588,7 @@ export class ChataoBot {
             if (remaining.length) this.ackWaiters.set(key, remaining);
             else this.ackWaiters.delete(key);
             for (const w of matched) {
-              w.reject(new Error(`send_failed: ${payload.code} ${payload.message}`));
+              w.reject(new MessageSendRejected(payload.code, payload.message));
             }
           }
         }
@@ -646,12 +661,6 @@ export class ChataoBot {
       const rooms = await listBotRooms(this.config.httpUrl, this.config.botToken);
       for (const room of rooms) {
         this.desiredRooms.add(room.id);
-        if (room.autoActPolicy !== undefined || room.autoActContinuity !== undefined) {
-          this.roomContext.setRoomAutoAct(room.id, {
-            autoActPolicy: room.autoActPolicy ?? 'default',
-            autoActContinuity: room.autoActContinuity !== false,
-          });
-        }
       }
       this.log(
         `memberships discovered=${rooms.length} desiredRooms=${[...this.desiredRooms].join(',') || '(none)'}`,

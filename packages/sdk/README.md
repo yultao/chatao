@@ -28,15 +28,12 @@ const bot = new ChataoBot({
 
 bot.on('messageNew', async (_env, payload) => {
   const { message, collaborationDepth, autoActContext } = payload;
-  const room = bot.roomContext.getRoomAutoAct(message.roomId);
   const decision = shouldAutoAct({
     botId: bot.getBotId()!,
     sender: message.sender,
     mentions: message.mentions,
     collaborationDepth,
     botAutoAct,
-    roomPolicy: payload.roomAutoActPolicy ?? room?.autoActPolicy,
-    autoActContinuity: payload.autoActContinuity ?? room?.autoActContinuity,
     autoActContext,
   });
   if (!decision.act) return;

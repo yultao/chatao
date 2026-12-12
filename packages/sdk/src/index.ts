@@ -5,7 +5,14 @@
  * See docs/sdk.md and examples/echo-bot.
  */
 
-export { ChataoBot, type ChataoBotConfig, type ChataoBotEvents, type MessageHandler } from './client.js';
+export {
+  ChataoBot,
+  MessageSendRejected,
+  isReplyAlreadySent,
+  type ChataoBotConfig,
+  type ChataoBotEvents,
+  type MessageHandler,
+} from './client.js';
 export { makeEnvelope, parseEnvelope } from './envelope.js';
 export {
   ChataoHttpError,
@@ -26,12 +33,7 @@ export {
   type BotRoomMembership,
 } from './http.js';
 
-export {
-  RoomContext,
-  mergeActorRef,
-  type RoomParticipant,
-  type RoomAutoActSettings,
-} from './room-context.js';
+export { RoomContext, mergeActorRef, type RoomParticipant } from './room-context.js';
 
 export {
   DEFAULT_COLLABORATION_INSTRUCTION,
@@ -47,9 +49,7 @@ export {
   ProtocolLimits,
   shouldAutoAct,
   parseAutoActMode,
-  parseRoomAutoActPolicy,
   resolveBotAutoActFromEnv,
-  resolveEffectiveAutoAct,
   isContinuationAddressed,
   messageIdempotencyKey,
   mentionedBotIds,
@@ -61,7 +61,6 @@ export {
   sanitizeBotRuntimeIdentity,
   type AutoActMode,
   type AutoActContext,
-  type RoomAutoActPolicy,
   type AutoActDecision,
   type ShouldAutoActInput,
   type BotRuntimeIdentity,

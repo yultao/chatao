@@ -1,9 +1,4 @@
-import type {
-  ActorRef,
-  MessageMention,
-  RoomAutoActPolicy,
-  RoomMessage,
-} from '@chatao/protocol';
+import type { ActorRef, MessageMention, RoomMessage } from '@chatao/protocol';
 
 /** App role — admin sees all rooms; user sees public + own private. */
 export type UserRole = 'admin' | 'user';
@@ -27,13 +22,7 @@ export interface Room {
   visibility?: RoomVisibility;
   created_by: string;
   created_at: string;
-  /** Room auto-act overlay (`default`/`bots_decide` | `mention_only` | `open`). */
-  autoActPolicy?: RoomAutoActPolicy;
-  /** When true (default), mention-mode bots may continue without re-@. */
-  autoActContinuity?: boolean;
 }
-
-export type { RoomAutoActPolicy };
 
 export interface AuthResponse {
   user: PublicUser;

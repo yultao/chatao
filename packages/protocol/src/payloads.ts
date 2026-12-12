@@ -1,4 +1,4 @@
-import type { ActorRef, BotRuntimeIdentity, PresenceStatus } from './actors.js';
+import type { ActorAutoAct, ActorRef, BotRuntimeIdentity, PresenceStatus } from './actors.js';
 import type { MessageMention } from './mentions.js';
 import type { ProtocolVersion } from './envelope.js';
 
@@ -43,9 +43,9 @@ export interface BotRegisterPayload {
   capabilities?: string[];
   /**
    * When this bot auto-acts on durable room messages.
-   * `mention` (default) | `always`. Peers may read it from ActorRef.
+   * `mention` (default) | `always` | `decide`. Peers may read it from ActorRef.
    */
-  autoAct?: 'mention' | 'always';
+  autoAct?: ActorAutoAct;
   /**
    * Safe runtime identity (implementation / model / provider / params).
    * Bot-side report only — omit secrets, API keys, and local paths.
@@ -59,7 +59,7 @@ export interface BotRegisteredPayload {
   description?: string;
   capabilities?: string[];
   /** Echo of registered `autoAct` when set. */
-  autoAct?: 'mention' | 'always';
+  autoAct?: ActorAutoAct;
   /** Echo of registered safe runtime identity when set. */
   runtime?: BotRuntimeIdentity;
 }
@@ -103,16 +103,6 @@ export interface RoomJoinedPayload {
    * Cleared when the bot publishes `completed` or `failed`.
    */
   activeEvents?: EventNewPayload[];
-  /**
-   * Room auto-act overlay. Pass into `shouldAutoAct({ roomPolicy })`.
-   * Also advertised on each `message.new` as `roomAutoActPolicy`.
-   */
-  autoActPolicy?: 'default' | 'bots_decide' | 'mention_only' | 'open';
-  /**
-   * When true (default), mention-mode bots may continue without re-@.
-   * Pass into `shouldAutoAct({ autoActContinuity })`.
-   */
-  autoActContinuity?: boolean;
   /**
    * Joining human's current active bot in this room (one follow-up without @),
    * when continuity is in effect. Omitted when none. Bots ignore this field.
@@ -162,16 +152,6 @@ export interface MessageNewPayload {
     replyToBotId?: string;
     activeBotId?: string;
   };
-  /**
-   * Room auto-act overlay from the durable room record.
-   * Pass as `shouldAutoAct({ roomPolicy })`.
-   * `default` | `bots_decide` | `mention_only` | `open`
-   */
-  roomAutoActPolicy?: 'default' | 'bots_decide' | 'mention_only' | 'open';
-  /**
-   * Room continuity flag (default true). Pass as `shouldAutoAct({ autoActContinuity })`.
-   */
-  autoActContinuity?: boolean;
 }
 
 // --- Runtime events (ephemeral / session stream) ----------------------------
@@ -236,6 +216,7 @@ export type ErrorCode =
   | 'idempotency_conflict'
   | 'in_flight_limit'
   | 'collaboration_chain_limit'
+  | 'reply_already_sent'
   | 'self_trigger_blocked'
   | 'execution_timeout'
   | 'send_failed'

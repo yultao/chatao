@@ -2,9 +2,7 @@ import { Router } from 'express';
 import {
   MessageTypes,
   mentionsFromMessage,
-  parseRoomAutoActPolicy,
   ProtocolLimits,
-  type RoomAutoActPolicy,
 } from '@chatao/protocol';
 import {
   botSessionToPublic,
@@ -31,6 +29,7 @@ import {
   clearRoomMessages,
   insertMessage,
   IdempotencyConflictError,
+  ReplyAlreadySentError,
   listRoomMessages,
   getMessageById,
 } from '../repos/messages.js';
@@ -279,15 +278,6 @@ export function buildApiRouter(): Router {
     const hasName = typeof body.name === 'string';
     const hasVisibility =
       body.visibility === 'public' || body.visibility === 'private';
-    const hasPolicy =
-      typeof body.autoActPolicy === 'string' || typeof body.auto_act_policy === 'string';
-    const hasContinuity =
-      typeof body.autoActContinuity === 'boolean' ||
-      typeof body.auto_act_continuity === 'boolean' ||
-      body.autoActContinuity === 0 ||
-      body.autoActContinuity === 1 ||
-      body.auto_act_continuity === 0 ||
-      body.auto_act_continuity === 1;
 
     if (body.visibility !== undefined && !hasVisibility) {
       res.status(400).json({
@@ -297,37 +287,17 @@ export function buildApiRouter(): Router {
       return;
     }
 
-    if (!hasName && !hasVisibility && !hasPolicy && !hasContinuity) {
+    if (!hasName && !hasVisibility) {
       res.status(400).json({
         error: 'invalid_payload',
-        message: 'Provide name, visibility, autoActPolicy, and/or autoActContinuity',
+        message: 'Provide name and/or visibility',
       });
       return;
-    }
-
-    let autoActPolicy: RoomAutoActPolicy | undefined;
-    if (hasPolicy) {
-      const raw =
-        typeof body.autoActPolicy === 'string'
-          ? body.autoActPolicy
-          : String(body.auto_act_policy);
-      autoActPolicy = parseRoomAutoActPolicy(raw);
-    }
-
-    let autoActContinuity: boolean | undefined;
-    if (hasContinuity) {
-      const raw =
-        body.autoActContinuity !== undefined
-          ? body.autoActContinuity
-          : body.auto_act_continuity;
-      autoActContinuity = !(raw === false || raw === 0 || raw === '0' || raw === 'false');
     }
 
     const updated = updateRoom(room.id, {
       ...(hasName ? { name: body.name as string } : {}),
       ...(hasVisibility ? { visibility: body.visibility as RoomVisibility } : {}),
-      ...(autoActPolicy !== undefined ? { autoActPolicy } : {}),
-      ...(autoActContinuity !== undefined ? { autoActContinuity } : {}),
     });
     if (!updated) {
       res.status(400).json({
@@ -521,6 +491,13 @@ export function buildApiRouter(): Router {
     } catch (err) {
       if (err instanceof IdempotencyConflictError) {
         res.status(200).json({ message: err.existing, replayed: true });
+        return;
+      }
+      if (err instanceof ReplyAlreadySentError) {
+        res.status(409).json({
+          error: 'reply_already_sent',
+          message: 'This bot already replied to that message',
+        });
         return;
       }
       console.error(err);
@@ -757,8 +734,6 @@ export function buildApiRouter(): Router {
       id: r.id,
       name: r.name,
       joinedAt: r.joined_at,
-      autoActPolicy: r.autoActPolicy,
-      autoActContinuity: r.autoActContinuity,
     }));
     res.json({ rooms });
   });

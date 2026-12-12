@@ -1,45 +1,9 @@
-import type { ActorAutoAct, RoomAutoActPolicy } from '@chatao/protocol';
+import type { ActorAutoAct } from '@chatao/protocol';
 
 /**
- * Single source for auto-act UI copy (room policy + bot strategy).
+ * Bot auto-act copy. Reply policy lives on the bot, not the room.
  * English to match the rest of the client.
  */
-
-export type RoomPolicyOption = {
-  value: RoomAutoActPolicy;
-  label: string;
-  /** Short one-liner under the option / helper text. */
-  hint: string;
-};
-
-/** Room `autoActPolicy` choices shown in Settings. */
-export const ROOM_AUTO_ACT_POLICY_OPTIONS: RoomPolicyOption[] = [
-  {
-    value: 'default',
-    label: 'Bots decide (default)',
-    hint: 'Each bot uses its own auto-act strategy.',
-  },
-  {
-    value: 'bots_decide',
-    label: 'Bots decide',
-    hint: 'Same as default — each bot decides for itself.',
-  },
-  {
-    value: 'mention_only',
-    label: 'Mention only',
-    hint: 'Bots reply when @mentioned, plus one follow-up without @ if that setting is on.',
-  },
-  {
-    value: 'open',
-    label: 'Open',
-    hint: 'Bots may reply to humans without @ (other bots still need @).',
-  },
-];
-
-export const ROOM_AUTO_ACT_CONTINUITY = {
-  label: 'One follow-up without @',
-  hint: 'After you @ a bot, you can send one more message without @. Then @ again. If someone else talks in between, you need to @ again. Other bots only answer when @mentioned.',
-} as const;
 
 export type BotAutoActOption = {
   value: ActorAutoAct;
@@ -52,12 +16,17 @@ export const BOT_AUTO_ACT_OPTIONS: BotAutoActOption[] = [
   {
     value: 'mention',
     label: 'Mention',
-    hint: 'Replies when @mentioned, or on one follow-up without @ when the room allows it.',
+    hint: 'Replies when @mentioned, or on one human follow-up without @.',
   },
   {
     value: 'always',
     label: 'Always',
-    hint: 'Tries to reply to every human message (room policy can still narrow this).',
+    hint: 'Replies to human messages without @. Other bots only when @mentioned.',
+  },
+  {
+    value: 'decide',
+    label: 'Decide',
+    hint: 'Wakes on human messages and on @ from other bots. The bot chooses whether to post. Duty chooses who it @mentions.',
   },
 ];
 
@@ -71,10 +40,4 @@ export function botAutoActCopy(autoAct: ActorAutoAct | undefined | null): BotAut
     return BOT_AUTO_ACT_BY_VALUE[autoAct];
   }
   return BOT_AUTO_ACT_BY_VALUE.mention;
-}
-
-export function roomPolicyHint(policy: RoomAutoActPolicy): string {
-  return (
-    ROOM_AUTO_ACT_POLICY_OPTIONS.find((o) => o.value === policy)?.hint ?? ''
-  );
 }

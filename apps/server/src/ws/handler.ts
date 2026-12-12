@@ -4,6 +4,7 @@ import {
   ProtocolLimits,
   messageIdempotencyKey,
   mentionsFromMessage,
+  type ActorAutoAct,
   type ActorRef,
   type BotConnectPayload,
   type BotRegisterPayload,
@@ -25,6 +26,7 @@ import {
 } from '../repos/bots.js';
 import {
   IdempotencyConflictError,
+  ReplyAlreadySentError,
   insertMessage,
   listRoomMessages,
 } from '../repos/messages.js';
@@ -266,7 +268,7 @@ function handleBotRegister(state: ConnectionState, envelope: ProtocolMessage): v
     role?: string;
     description?: string;
     capabilities?: string[];
-    autoAct?: 'mention' | 'always';
+    autoAct?: ActorAutoAct;
     runtime?: NonNullable<ActorRef['runtime']>;
   } = {
     bot: actor,
@@ -358,8 +360,6 @@ function handleRoomJoin(state: ConnectionState, envelope: ProtocolMessage): void
         history,
         // Always include (may be []) so clients clear stale chrome after finish-while-away.
         activeEvents,
-        autoActPolicy: room.autoActPolicy,
-        autoActContinuity: room.autoActContinuity,
         ...(activeBot ? { activeBot } : {}),
       },
       { roomId, senderId: state.actor.id },
@@ -508,16 +508,9 @@ function handleMessageSend(state: ConnectionState, envelope: ProtocolMessage): v
         err.existing.correlationId ?? envelope.correlationId ?? err.existing.id;
       const replayDepth = collaboration.getDepth(replayCorrelation) ?? 0;
       // Do not re-update interlocutor on idempotent replay.
-      const room = getRoomById(roomId);
       const replayPayload = {
         message: err.existing,
         collaborationDepth: replayDepth,
-        ...(room
-          ? {
-              roomAutoActPolicy: room.autoActPolicy,
-              autoActContinuity: room.autoActContinuity,
-            }
-          : {}),
       };
       const out = makeEnvelope(MessageTypes.MessageNew, replayPayload, {
         roomId,
@@ -525,6 +518,13 @@ function handleMessageSend(state: ConnectionState, envelope: ProtocolMessage): v
         correlationId: replayCorrelation,
       });
       hub.send(state.id, out);
+      return;
+    }
+    if (err instanceof ReplyAlreadySentError) {
+      hub.sendError(state.id, 'reply_already_sent', 'This bot already replied to that message', {
+        failedMessageId: envelope.id,
+        roomId,
+      });
       return;
     }
     console.error('message.send failed', err);

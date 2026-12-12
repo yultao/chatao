@@ -67,10 +67,6 @@ export function attachRelayBot(client: TaobotClient, options: RelayOptions = {})
       message,
       collaborationDepth: readCollaborationDepth(payload),
       hasInFlightTaskInRoom: inFlight.has(message.roomId),
-      ...(payload.roomAutoActPolicy ? { roomPolicy: payload.roomAutoActPolicy } : {}),
-      ...(payload.autoActContinuity !== undefined
-        ? { autoActContinuity: payload.autoActContinuity }
-        : {}),
       ...(payload.autoActContext ? { autoActContext: payload.autoActContext } : {}),
     });
     if (!decision.act) return;
