@@ -277,6 +277,42 @@ export function enqueueForWorkdir<T>(workdir: string, task: () => Promise<T>): P
   return next;
 }
 
+/**
+ * Same per-workdir FIFO as `enqueueForWorkdir`, but yields stream frames live.
+ * Buffering the whole child before yield made long Ollama turns look silent
+ * (Thinking… only after the CLI exited).
+ */
+export async function* enqueueStreamForWorkdir<T>(
+  workdir: string,
+  task: () => AsyncIterable<T>,
+): AsyncGenerator<T, void, undefined> {
+  const key = resolvePath(workdir);
+  let release!: () => void;
+  const done = new Promise<void>((r) => {
+    release = r;
+  });
+  const prev = workdirQueues.get(key) ?? Promise.resolve();
+  workdirQueues.set(
+    key,
+    prev.then(
+      () => done,
+      () => done,
+    ),
+  );
+  // Run even if the prior turn failed (matches enqueueForWorkdir's .then(task, task)).
+  await prev.then(
+    () => undefined,
+    () => undefined,
+  );
+  try {
+    for await (const item of task()) {
+      yield item;
+    }
+  } finally {
+    release();
+  }
+}
+
 function extractTextFromUnknown(value: unknown): string {
   if (typeof value === 'string') return value;
   if (!value || typeof value !== 'object') return '';
@@ -896,14 +932,7 @@ export function createClaudeRunner(
       provider,
       ...(model ? { model } : {}),
       run(input) {
-        return (async function* () {
-          const frames = await enqueueForWorkdir(workdir, async () => {
-            const out: ClaudeDelta[] = [];
-            for await (const d of mockClaudeStream(input)) out.push(d);
-            return out;
-          });
-          for (const f of frames) yield f;
-        })();
+        return enqueueStreamForWorkdir(workdir, () => mockClaudeStream(input));
       },
     };
   }
@@ -927,23 +956,15 @@ export function createClaudeRunner(
       const childEnv = buildClaudeChildEnv(env, provider);
 
       if (stream) {
-        return (async function* () {
-          // Materialize under the queue lock so the next turn waits for the child.
-          const frames = await enqueueForWorkdir(workdir, async () => {
-            const out: ClaudeDelta[] = [];
-            for await (const d of spawnClaudeStreamJson({
-              bin,
-              args,
-              workdir,
-              timeoutMs,
-              env: childEnv,
-            })) {
-              out.push(d);
-            }
-            return out;
-          });
-          for (const f of frames) yield f;
-        })();
+        return enqueueStreamForWorkdir(workdir, () =>
+          spawnClaudeStreamJson({
+            bin,
+            args,
+            workdir,
+            timeoutMs,
+            env: childEnv,
+          }),
+        );
       }
 
       return (async function* () {

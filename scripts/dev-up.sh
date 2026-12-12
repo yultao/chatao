@@ -156,6 +156,28 @@ maybe_fallback_openai_mock() {
   log "      Start Ollama (or set OPENAI_BASE_URL / OPENAI_API_KEY for real OpenAI) to use a live model."
 }
 
+# Same idea for Dev Team / Doc Analysis claude-code bots when provider=ollama.
+# Without this, a present `claude` binary + dead Ollama → live spawn fails and
+# looked like silent bots (failed Runtime Event only). Never force mock when
+# provider=anthropic or CLAUDE_MOCK is already set.
+maybe_fallback_claude_mock() {
+  if [[ -n "${CLAUDE_MOCK:-}" ]]; then
+    return 0
+  fi
+  if [[ "$CHATAO_CLAUDE_PROVIDER" != "ollama" ]]; then
+    return 0
+  fi
+  local health_url="${CHATAO_CLAUDE_OLLAMA_BASE_URL%/}/api/tags"
+  if curl -fsS --connect-timeout 1 --max-time 2 "$health_url" >/dev/null 2>&1; then
+    log "Ollama reachable for Claude at $CHATAO_CLAUDE_OLLAMA_BASE_URL"
+    return 0
+  fi
+  CLAUDE_MOCK=1
+  export CLAUDE_MOCK
+  log "WARN: Ollama not reachable at $CHATAO_CLAUDE_OLLAMA_BASE_URL — falling back to CLAUDE_MOCK=1"
+  log "      Start Ollama (ollama serve + ollama pull $CHATAO_CLAUDE_MODEL) for live Claude Code bots."
+}
+
 # Log name for a seed bot id (bot_seed_rephrase → taobot_rephrase).
 bot_log_slug() {
   local bot_id="$1"
@@ -252,13 +274,16 @@ mkdir -p "$LOG_DIR"
 if (( start_english_bots )); then
   maybe_fallback_openai_mock
 fi
+if (( start_dev_team_bots || start_doc_analysis_bots )); then
+  maybe_fallback_claude_mock
+fi
 
 log "logs → $LOG_DIR"
 if (( start_english_bots )); then
   log "OpenAI → base=$OPENAI_BASE_URL model=$OPENAI_MODEL mock=${OPENAI_MOCK:-0}"
 fi
 if (( start_dev_team_bots || start_doc_analysis_bots )); then
-  log "Claude → provider=$CHATAO_CLAUDE_PROVIDER model=$CHATAO_CLAUDE_MODEL base=$CHATAO_CLAUDE_OLLAMA_BASE_URL"
+  log "Claude → provider=$CHATAO_CLAUDE_PROVIDER model=$CHATAO_CLAUDE_MODEL base=$CHATAO_CLAUDE_OLLAMA_BASE_URL mock=${CLAUDE_MOCK:-0} skipPerms=${CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS:-1}"
 fi
 log "BOOTSTRAP_ROOMS=$BOOTSTRAP_ROOMS"
 
@@ -292,12 +317,15 @@ start_openai() {
 
 # Dev Team + Doc Analysis: claude-code-bot. Duty = CHATAO_BOT_DESCRIPTION; workdir is CLI cwd only.
 # Same CHATAO_CLAUDE_* for Designer / Developer / Tester / Reader / Questioner (provider from block above).
+# Sandbox workdirs under $TAOBOT_HOME → default skip-permissions so non-interactive -p
+# does not hang on tool prompts (override with CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS=0).
 start_claude() {
   local bot_id="$1" token="$2" name="$3" role="$4" description="$5" capabilities="$6" room_id="$7"
-  local slug workdir
+  local slug workdir skip_perms
   slug="$(bot_log_slug "$bot_id")"
   workdir="$(bot_workdir "$bot_id")"
   mkdir -p "$workdir"
+  skip_perms="${CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS:-1}"
   start_bg "$slug" \
     env \
     CHATAO_BOT_TOKEN="$token" \
@@ -312,9 +340,11 @@ start_claude() {
     CHATAO_WORKDIR="$workdir" \
     CLAUDE_WORKDIR="$workdir" \
     CLAUDE_STREAM=1 \
+    CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS="$skip_perms" \
     CHATAO_CLAUDE_PROVIDER="$CHATAO_CLAUDE_PROVIDER" \
     CHATAO_CLAUDE_MODEL="$CHATAO_CLAUDE_MODEL" \
     CHATAO_CLAUDE_OLLAMA_BASE_URL="$CHATAO_CLAUDE_OLLAMA_BASE_URL" \
+    ${CLAUDE_MOCK:+CLAUDE_MOCK="$CLAUDE_MOCK"} \
     npm --prefix "$ROOT" start -w @chatao/claude-code-bot-example
 }
 
@@ -421,8 +451,8 @@ if (( start_doc_analysis_bots )); then
   claude_workdirs+="reader,questioner"
 fi
 if (( start_dev_team_bots || start_doc_analysis_bots )); then
-  claude_line="Claude:   provider=$CHATAO_CLAUDE_PROVIDER model=$CHATAO_CLAUDE_MODEL base=$CHATAO_CLAUDE_OLLAMA_BASE_URL
-            workdirs $TAOBOT_HOME/taobot_{${claude_workdirs}}/ (CLI cwd only)"
+  claude_line="Claude:   provider=$CHATAO_CLAUDE_PROVIDER model=$CHATAO_CLAUDE_MODEL base=$CHATAO_CLAUDE_OLLAMA_BASE_URL mock=${CLAUDE_MOCK:-0}
+            workdirs $TAOBOT_HOME/taobot_{${claude_workdirs}}/ (CLI cwd only; unreachable Ollama → CLAUDE_MOCK=1)"
 fi
 
 cat <<EOF

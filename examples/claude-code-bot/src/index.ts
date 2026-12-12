@@ -402,6 +402,7 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
       },
     });
   } catch (err) {
+    const errMsg = err instanceof Error ? err.message : String(err);
     console.error('[claude-code-bot] turn failed', err);
     try {
       await persistTurn({
@@ -416,13 +417,25 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
       bot.publishEvent({
         roomId: message.roomId,
         kind: 'failed',
-        summary: err instanceof Error ? err.message : String(err),
+        summary: errMsg,
         data: { code: 'claude_cli_failed' },
         taskId,
         correlationId,
       });
     } catch {
       // ignore
+    }
+    // Durable notice so chat is not blank when Runtime Events are easy to miss
+    // (common: Ollama down, /login, timeout, non-zero CLI exit).
+    try {
+      await bot.sendMessageAndWait({
+        roomId: message.roomId,
+        text: `${bot.getDisplayName()}: (claude failed) ${errMsg.slice(0, 400)}`,
+        replyToMessageId: message.id,
+        correlationId,
+      });
+    } catch (sendErr) {
+      console.warn('[claude-code-bot] failure notice send failed', sendErr);
     }
   }
 });

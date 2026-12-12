@@ -138,7 +138,7 @@ ANTHROPIC_API_KEY="" \
 claude --model qwen3 -p "…" --output-format json
 ```
 
-`scripts/dev-up.sh` passes `CHATAO_CLAUDE_PROVIDER` / `CHATAO_CLAUDE_MODEL` through to Dev Team bots (default remains `anthropic`).
+`scripts/dev-up.sh` passes `CHATAO_CLAUDE_PROVIDER` / `CHATAO_CLAUDE_MODEL` through to Dev Team bots (default **`ollama`**). If that Ollama base is unreachable, bootstrap sets `CLAUDE_MOCK=1` (same idea as English `OPENAI_MOCK`). Per-bot sandbox workdirs default `CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS=1` so non-interactive turns do not hang on tool prompts.
 
 ## CLI shape
 
@@ -149,7 +149,7 @@ claude -p "<user text>" --output-format json|stream-json [--verbose] [--model <n
   [--allowedTools …] [--dangerously-skip-permissions]
 ```
 
-`--verbose` is required by current Claude Code when using `--print` + `stream-json` (without it the CLI exits immediately). Bootstrap / `dev-up.sh` sets `CLAUDE_VERBOSE=1`. `--model` is added only when `CHATAO_CLAUDE_PROVIDER=ollama`.
+`--verbose` is required by current Claude Code when using `--print` + `stream-json` (without it the CLI exits immediately). The bot defaults `--verbose` on for stream-json (`CLAUDE_VERBOSE=0` to opt out). `--model` is added only when `CHATAO_CLAUDE_PROVIDER=ollama`.
 
 `session_id` from the JSON / stream-json result is stored as `BotSession.runtimeSessionId` (`PUT /api/bots/me/sessions/:roomId`) and reused as `-r` on the next turn in that room.
 
