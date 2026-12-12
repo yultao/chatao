@@ -49,7 +49,9 @@ export {
   ProtocolLimits,
   shouldAutoAct,
   parseAutoActMode,
+  parseRoomAutoActPolicy,
   resolveBotAutoActFromEnv,
+  resolveEffectiveAutoAct,
   isContinuationAddressed,
   messageIdempotencyKey,
   mentionedBotIds,
@@ -62,6 +64,7 @@ export {
   type AutoActMode,
   type AutoActContext,
   type AutoActDecision,
+  type RoomAutoActPolicy,
   type ShouldAutoActInput,
   type BotRuntimeIdentity,
 } from '@chatao/protocol';

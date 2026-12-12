@@ -16,7 +16,9 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
+import type { RoomAutoActPolicy } from '@chatao/protocol';
 import type { Room, RoomVisibility } from '../api/types';
+import { ROOM_AUTO_ACT_POLICY_OPTIONS, roomPolicyHint } from './autoActCopy';
 import { roomVisibility } from './roomVisibility';
 
 type Props = {
@@ -26,7 +28,11 @@ type Props = {
   /** Owner or admin — clear history only. */
   canClear: boolean;
   onClose: () => void;
-  onSave: (input: { name?: string; visibility?: RoomVisibility }) => Promise<void>;
+  onSave: (input: {
+    name?: string;
+    visibility?: RoomVisibility;
+    autoActPolicy?: RoomAutoActPolicy;
+  }) => Promise<void>;
   onClearHistory: () => Promise<void>;
   onDelete: () => Promise<void>;
 };
@@ -43,6 +49,7 @@ export function RoomSettingsDialog({
 }: Props) {
   const [name, setName] = useState(room.name);
   const [visibility, setVisibility] = useState<RoomVisibility>(roomVisibility(room));
+  const [policy, setPolicy] = useState<RoomAutoActPolicy>(room.autoActPolicy ?? 'decide');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -52,6 +59,7 @@ export function RoomSettingsDialog({
     if (!open) return;
     setName(room.name);
     setVisibility(roomVisibility(room));
+    setPolicy(room.autoActPolicy ?? 'decide');
     setError(null);
     setConfirmClear(false);
     setConfirmDelete(false);
@@ -71,9 +79,11 @@ export function RoomSettingsDialog({
       const patch: {
         name?: string;
         visibility?: RoomVisibility;
+        autoActPolicy?: RoomAutoActPolicy;
       } = {};
       if (trimmed !== room.name) patch.name = trimmed;
       if (visibility !== roomVisibility(room)) patch.visibility = visibility;
+      if (policy !== (room.autoActPolicy ?? 'decide')) patch.autoActPolicy = policy;
       if (Object.keys(patch).length === 0) {
         onClose();
         return;
@@ -152,6 +162,31 @@ export function RoomSettingsDialog({
             </FormHelperText>
           </FormControl>
 
+          <FormControl fullWidth size="small" disabled={!canEdit || busy}>
+            <InputLabel id="room-auto-act-policy-label">Reply policy</InputLabel>
+            <Select
+              labelId="room-auto-act-policy-label"
+              label="Reply policy"
+              value={policy}
+              onChange={(e) => setPolicy(e.target.value as RoomAutoActPolicy)}
+              renderValue={(value) =>
+                ROOM_AUTO_ACT_POLICY_OPTIONS.find((o) => o.value === value)?.label ?? value
+              }
+            >
+              {ROOM_AUTO_ACT_POLICY_OPTIONS.map((opt) => (
+                <MenuItem key={opt.value} value={opt.value} sx={{ alignItems: 'flex-start' }}>
+                  <Box sx={{ py: 0.25, whiteSpace: 'normal' }}>
+                    <Typography variant="body2">{opt.label}</Typography>
+                    <Typography variant="caption" color="text.secondary" display="block">
+                      {opt.hint}
+                    </Typography>
+                  </Box>
+                </MenuItem>
+              ))}
+            </Select>
+            <FormHelperText>{roomPolicyHint(policy)}</FormHelperText>
+          </FormControl>
+
           <Typography
             variant="caption"
             color="text.secondary"
@@ -163,7 +198,7 @@ export function RoomSettingsDialog({
           {!canEdit ? (
             <Alert severity="info">
               {canClear
-                ? 'Only the room creator can edit name and visibility. You can clear history.'
+                ? 'Only the room creator can edit name, visibility, and reply policy. You can clear history.'
                 : 'Only the room creator can change these settings.'}
             </Alert>
           ) : null}

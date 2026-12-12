@@ -188,7 +188,7 @@ Bots MUST NOT emit `message.new` or `event.new` directly; they send `message.sen
 | --- | --- |
 | Room subscription | Only actors that have successfully `room.join`'d receive room-scoped fan-out for that room. |
 | `message.new` delivery | **All** current room subscribers (humans and bots) receive public room messages. |
-| Auto-act | Unified in `shouldAutoAct()` only (bot `autoAct` + hard rules). Receiving ≠ acting. No runtime/room special cases. |
+| Auto-act | Unified in `shouldAutoAct()` only (bot `autoAct` after the room override, plus hard rules). Receiving ≠ acting. No runtime special cases. |
 | Server authority | Server validates sender, room membership, payload shape, tracks each human’s active bot, and claims one reply per bot per inbound message. |
 | Correlation | When a bot continues a chain, it SHOULD reuse the root `correlationId` on envelopes, durable replies, and events. |
 
@@ -206,7 +206,7 @@ See §7 for the full auto-act scheme.
 | `role` | bot (optional) | Short duty label |
 | `description` | bot (optional) | What the bot can do (primary discovery text) |
 | `capabilities` | bot (optional) | Free-form tags |
-| `autoAct` | bot (optional) | `mention` \| `always` |
+| `autoAct` | bot (optional) | `mention` \| `always`. A room `autoActPolicy` can override this. |
 | `runtime` | bot (optional) | Safe runtime identity (`implementation`, `model`, `provider`, `params`) |
 
 Humans typically omit discovery fields. Bots set them via `bot.register`. Runtime is not editable via room/server settings.
@@ -238,17 +238,26 @@ Mentions are **structured**, not string-only:
 
 **Single gate:** every bot implementation calls only `shouldAutoAct(...)` from `@chatao/protocol`. Do not special-case rooms or runtimes (Glass / Forge / etc.).
 
-### 7.1 Bot profile `autoAct` (default `mention`)
+### 7.1 Bot profile `autoAct` (default `mention`) and room override
 
-Reply policy lives only on the bot. The room does not define a collaboration flow. Who a reply `@`-mentions is that bot's duty.
+Whether a bot replies is the bot's own `autoAct`, unless the room override says otherwise. Who a reply `@`-mentions stays that bot's duty. The gate does not strip `@` targets.
 
-| Value | Behavior |
+| Bot `autoAct` | Behavior when the room is `decide` |
 | --- | --- |
 | `mention` | Structured `@`, or one human follow-up without `@` |
 | `always` | Every non-bot message, plus a peer `@` |
-| `decide` | Same wake set as `always`. The bot chooses whether to post |
 
-Set via `ActorRef.autoAct` / `bot.register.autoAct` / env `CHATAO_BOT_AUTO_ACT`. Persisted on the bot profile and returned on room member lists. **Not** a room-page setting. Legacy `never` / `off` / `none` parse as `mention`. Room words (`open`, `mention_only`, `default`, `bots_decide`) are not bot modes.
+Set via `ActorRef.autoAct` / `bot.register.autoAct` / env `CHATAO_BOT_AUTO_ACT`. Persisted on the bot profile and returned on room member lists. Legacy `never` / `off` / `none` and retired bot-level `decide` parse as `mention`.
+
+Room `autoActPolicy` is an override, not a second copy of the bot setting. It is stored on the room, editable in room settings, and carried on `room.joined` (`autoActPolicy`) and `message.new` (`roomAutoActPolicy`).
+
+| Room `autoActPolicy` | Effect |
+| --- | --- |
+| `always` | Force every bot in the room to `always` (formerly `open`) |
+| `mention` | Force every bot in the room down to `mention` (formerly `mention_only`) |
+| `decide` | Do not override. Each bot uses its own `always` or `mention` (formerly room `default` / `bots_decide`) |
+
+New rooms default to `decide`. Seeded English is `always`. Hub, Chain, Dev Team, and Docs are `mention`. Leftover stored names are rewritten on read and at startup (`open` → `always`, `mention_only` → `mention`, `bots_decide` and old room `default` → `decide`). Those old strings are not public API names.
 
 ### 7.2 Continuity (human-only, one follow-up)
 
@@ -293,7 +302,8 @@ shouldAutoAct({
   botId,
   sender,
   mentions,
-  botAutoAct,           // mention | always | decide
+  botAutoAct,           // mention | always
+  roomPolicy,           // always | mention | decide  (from message.new.roomAutoActPolicy)
   autoActContext,       // { replyToBotId?, activeBotId? }
   // or flat: replyToBotId, activeInterlocutorBotId
   collaborationDepth,
@@ -301,7 +311,13 @@ shouldAutoAct({
 })
 ```
 
-Hard rules (always applied, not written into duty text): continuity is human↔bot only; a bot never wakes itself (own message, and a sender's `@` of itself is ignored); collaboration chain depth cap; one durable reply per bot per inbound message (claimed at send). `always` and `decide` do not treat a peer message without `@` as a continuation.
+`message.new` also carries the override:
+
+```json
+{ "roomAutoActPolicy": "mention" }
+```
+
+Hard rules (always applied, not written into duty text): continuity is human↔bot only; a bot never wakes itself (own message, and a sender's `@` of itself is ignored); collaboration chain depth cap; one durable reply per bot per inbound message (claimed at send). Effective `always` (bot or room) does not treat a peer message without `@` as a continuation. A room `mention` override still allows the one human follow-up.
 
 ```
 Human sends message with mentions: [Claude]

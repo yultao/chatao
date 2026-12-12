@@ -1,17 +1,19 @@
 import {
   resolveBotAutoActFromEnv,
+  resolveEffectiveAutoAct,
   shouldAutoAct,
   type AutoActContext,
   type AutoActDecision,
   type AutoActMode,
   type MessageNewPayload,
+  type RoomAutoActPolicy,
   type RoomMessage,
 } from '@chatao/protocol';
 
 /**
  * Shared auto-act gate for taobot handlers.
  *
- * **Only** delegates to protocol `shouldAutoAct` (bot `autoAct` + hard rules).
+ * **Only** delegates to protocol `shouldAutoAct` (bot `autoAct` + room override + hard rules).
  * Optional text `@Name` fallback is Echo-smoke only.
  */
 export function decideAutoAct(opts: {
@@ -23,10 +25,12 @@ export function decideAutoAct(opts: {
   textMentionFallback?: boolean;
   displayName?: string;
   botAutoAct?: AutoActMode;
+  roomPolicy?: RoomAutoActPolicy;
   autoActContext?: AutoActContext;
 }): AutoActDecision & { viaTextFallback?: boolean } {
   const { botId, message } = opts;
   const botAutoAct = opts.botAutoAct ?? resolveBotAutoActFromEnv(process.env);
+  const roomPolicy = opts.roomPolicy ?? 'decide';
 
   if (message.sender.id === botId) {
     return { act: false, reason: 'self_trigger' };
@@ -40,13 +44,15 @@ export function decideAutoAct(opts: {
     collaborationDepth: opts.collaborationDepth ?? 0,
     hasInFlightTaskInRoom: opts.hasInFlightTaskInRoom,
     botAutoAct,
+    roomPolicy,
     ...(opts.autoActContext ? { autoActContext: opts.autoActContext } : {}),
   });
 
   if (decision.act) return decision;
 
+  const effective = resolveEffectiveAutoAct(botAutoAct, roomPolicy);
   if (
-    botAutoAct === 'mention' &&
+    effective === 'mention' &&
     opts.textMentionFallback &&
     opts.displayName &&
     mentionsBotInText(message.text, opts.displayName) &&
@@ -63,7 +69,11 @@ export function decideAutoAct(opts: {
 export function autoActInputFromPayload(
   botId: string,
   payload: MessageNewPayload,
-  extra?: { hasInFlightTaskInRoom?: boolean; botAutoAct?: AutoActMode },
+  extra?: {
+    hasInFlightTaskInRoom?: boolean;
+    botAutoAct?: AutoActMode;
+    roomPolicy?: RoomAutoActPolicy;
+  },
 ) {
   return {
     botId,
@@ -77,6 +87,7 @@ export function autoActInputFromPayload(
       ? { hasInFlightTaskInRoom: extra.hasInFlightTaskInRoom }
       : {}),
     botAutoAct: extra?.botAutoAct ?? resolveBotAutoActFromEnv(process.env),
+    roomPolicy: extra?.roomPolicy ?? payload.roomAutoActPolicy ?? 'decide',
     ...(payload.autoActContext ? { autoActContext: payload.autoActContext } : {}),
   };
 }

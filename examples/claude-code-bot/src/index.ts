@@ -18,7 +18,7 @@
  *   CLAUDE_TIMEOUT_MS, CLAUDE_ALLOWED_TOOLS, CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS,
  *   CLAUDE_MOCK=1, CHATAO_CLAUDE_PROVIDER=anthropic|ollama,
  *   CHATAO_CLAUDE_MODEL / CHATAO_CLAUDE_OLLAMA_BASE_URL (ollama), ANTHROPIC_* — see ./cli.ts
- *   CHATAO_BOT_AUTO_ACT — mention|always|decide (default mention)
+ *   CHATAO_BOT_AUTO_ACT — mention|always (default mention). Room policy can override.
  */
 import type { MessageNewPayload } from '@chatao/protocol';
 import {
@@ -136,7 +136,7 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
   const botId = bot.getBotId();
   if (!botId) return;
 
-  const { message, collaborationDepth, autoActContext } = payload;
+  const { message, collaborationDepth, autoActContext, roomAutoActPolicy } = payload;
   const decision = shouldAutoAct({
     botId,
     sender: message.sender,
@@ -144,6 +144,7 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     ...(message.mentions ? { mentions: message.mentions } : {}),
     ...(collaborationDepth !== undefined ? { collaborationDepth } : {}),
     botAutoAct,
+    ...(roomAutoActPolicy ? { roomPolicy: roomAutoActPolicy } : {}),
     ...(autoActContext ? { autoActContext } : {}),
   });
   if (!decision.act) {

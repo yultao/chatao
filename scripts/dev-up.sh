@@ -14,7 +14,8 @@
 #   CHATAO_URL    HTTP origin (default: http://127.0.0.1:8787)
 #   CHATAO_WS_URL WS origin  (default: ws://127.0.0.1:8787/ws)
 #   OPENAI_*      openai-stream (English/Hub/Chain) — edit the block below (not .env files)
-#   CHATAO_BOT_AUTO_ACT — mention|always|decide (default mention). English bots are always.
+#   CHATAO_BOT_AUTO_ACT — mention|always (default mention). English processes are always.
+#   Room autoActPolicy is seeded (English always; Hub/Chain/Dev Team/Docs mention) and overrides the process.
 #   CHATAO_CLAUDE_PROVIDER / MODEL / OLLAMA_BASE_URL — Dev Team + Docs (default ollama; edit block)
 #   CLAUDE_* / ANTHROPIC_* — inherited by claude-code bots when provider=anthropic
 #   BOOTSTRAP_ROOMS — all|english|devteam|docanalysis|hub|chain (default: all)
@@ -568,23 +569,23 @@ fi
 ready_rooms=""
 ready_bots=""
 if (( start_english_bots )); then
-  ready_rooms+="English ($ROOM_ENGLISH) — bots autoAct=always"$'\n'"  "
+  ready_rooms+="English ($ROOM_ENGLISH) — room always, bots autoAct=always"$'\n'"  "
   ready_bots+="Grammar / Concise / Enrich / Rephrase / Han / Eng — openai-stream"$'\n'"  "
 fi
 if (( start_hub_bots )); then
-  ready_rooms+="Hub ($ROOM_HUB) — bots autoAct=mention"$'\n'"  "
+  ready_rooms+="Hub ($ROOM_HUB) — room mention, bots autoAct=mention"$'\n'"  "
   ready_bots+="Lead / Scout / Crafter / Critic — openai-stream"$'\n'"  "
 fi
 if (( start_chain_bots )); then
-  ready_rooms+="Chain ($ROOM_CHAIN) — bots autoAct=mention"$'\n'"  "
+  ready_rooms+="Chain ($ROOM_CHAIN) — room mention, bots autoAct=mention"$'\n'"  "
   ready_bots+="Brief / Outline / Compose / Polish — openai-stream"$'\n'"  "
 fi
 if (( start_dev_team_bots )); then
-  ready_rooms+="Dev Team ($ROOM_DEV_TEAM) — bots autoAct=mention"$'\n'"  "
+  ready_rooms+="Dev Team ($ROOM_DEV_TEAM) — room mention, bots autoAct=mention"$'\n'"  "
   ready_bots+="Designer / Developer / Tester — claude-code"$'\n'"  "
 fi
 if (( start_doc_analysis_bots )); then
-  ready_rooms+="Docs ($ROOM_DOC_ANALYSIS) — bots autoAct=mention"$'\n'"  "
+  ready_rooms+="Docs ($ROOM_DOC_ANALYSIS) — room mention, bots autoAct=mention"$'\n'"  "
   ready_bots+="Reader / Questioner — claude-code"$'\n'"  "
 fi
 

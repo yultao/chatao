@@ -1,4 +1,5 @@
 import type { ActorAutoAct, ActorRef, BotRuntimeIdentity, PresenceStatus } from './actors.js';
+import type { RoomAutoActPolicy } from './routing.js';
 import type { MessageMention } from './mentions.js';
 import type { ProtocolVersion } from './envelope.js';
 
@@ -43,7 +44,8 @@ export interface BotRegisterPayload {
   capabilities?: string[];
   /**
    * When this bot auto-acts on durable room messages.
-   * `mention` (default) | `always` | `decide`. Peers may read it from ActorRef.
+   * `mention` (default) | `always`. Peers may read it from ActorRef.
+   * The room override is `autoActPolicy`, not this field.
    */
   autoAct?: ActorAutoAct;
   /**
@@ -108,6 +110,12 @@ export interface RoomJoinedPayload {
    * when continuity is in effect. Omitted when none. Bots ignore this field.
    */
   activeBot?: { id: string; displayName?: string };
+  /**
+   * Room reply override. Pass into `shouldAutoAct({ roomPolicy })`.
+   * `always` forces every bot to always reply. `mention` forces mention-only.
+   * `decide` does not override.
+   */
+  autoActPolicy?: RoomAutoActPolicy;
 }
 
 export interface RoomLeavePayload {
@@ -152,6 +160,11 @@ export interface MessageNewPayload {
     replyToBotId?: string;
     activeBotId?: string;
   };
+  /**
+   * Room reply override from the durable room record.
+   * Pass as `shouldAutoAct({ roomPolicy })`.
+   */
+  roomAutoActPolicy?: RoomAutoActPolicy;
 }
 
 // --- Runtime events (ephemeral / session stream) ----------------------------

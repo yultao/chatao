@@ -1,4 +1,10 @@
-import type { ActorRef, PresenceStatus, RoomJoinedPayload } from '@chatao/protocol';
+import type {
+  ActorRef,
+  PresenceStatus,
+  RoomAutoActPolicy,
+  RoomJoinedPayload,
+} from '@chatao/protocol';
+import { parseRoomAutoActPolicy } from '@chatao/protocol';
 
 /**
  * Merge participant snapshots, preferring newer non-empty discovery fields.
@@ -37,10 +43,11 @@ export interface RoomParticipant extends ActorRef {
 /**
  * Local per-room roster maintained by the SDK from `room.joined` and
  * `presence.changed` (which also carries discovery profile refreshes).
- * Reply policy lives on each bot (`autoAct`), not on the room.
+ * Also caches the room reply override for `shouldAutoAct({ roomPolicy })`.
  */
 export class RoomContext {
   private readonly rooms = new Map<string, Map<string, RoomParticipant>>();
+  private readonly roomPolicies = new Map<string, RoomAutoActPolicy>();
 
   /** Replace or seed the full member list for a room (typically from room.joined). */
   setMembers(roomId: string, members: ActorRef[]): void {
@@ -51,11 +58,26 @@ export class RoomContext {
     this.rooms.set(roomId, map);
   }
 
-  /** Apply `room.joined` members. Reply policy is on each bot, not the room. */
+  /**
+   * Apply `room.joined` members and the room reply override.
+   * Prefer this over calling `setMembers` alone so `shouldAutoAct` can read policy.
+   */
   applyRoomJoined(payload: RoomJoinedPayload): void {
     if (payload.members) {
       this.setMembers(payload.roomId, payload.members);
     }
+    if (payload.autoActPolicy !== undefined) {
+      this.setRoomAutoAct(payload.roomId, payload.autoActPolicy);
+    }
+  }
+
+  setRoomAutoAct(roomId: string, policy: RoomAutoActPolicy | string): void {
+    this.roomPolicies.set(roomId, parseRoomAutoActPolicy(policy));
+  }
+
+  /** Room override, or `decide` when the room has not announced one. */
+  getRoomAutoAct(roomId: string): RoomAutoActPolicy {
+    return this.roomPolicies.get(roomId) ?? 'decide';
   }
 
   /** Upsert one participant (join / presence / profile refresh). */
@@ -85,6 +107,7 @@ export class RoomContext {
 
   clearRoom(roomId: string): void {
     this.rooms.delete(roomId);
+    this.roomPolicies.delete(roomId);
   }
 
   getMembers(roomId: string): RoomParticipant[] {

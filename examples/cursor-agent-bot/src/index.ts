@@ -29,7 +29,7 @@
  *   CURSOR_STREAM_PARTIAL (default 1 with stream-json) → --stream-partial-output
  *   CURSOR_TIMEOUT_MS (default 600000)
  *   CURSOR_EXTRA_ARGS space-separated extra CLI args
- *   CHATAO_BOT_AUTO_ACT — mention|always|decide (default mention)
+ *   CHATAO_BOT_AUTO_ACT — mention|always (default mention). Room policy can override.
  */
 import type { MessageNewPayload } from '@chatao/protocol';
 import {
@@ -120,7 +120,7 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
   const botId = bot.getBotId();
   if (!botId) return;
 
-  const { message, collaborationDepth, autoActContext } = payload;
+  const { message, collaborationDepth, autoActContext, roomAutoActPolicy } = payload;
   const decision = shouldAutoAct({
     botId,
     sender: message.sender,
@@ -128,6 +128,7 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     ...(message.mentions ? { mentions: message.mentions } : {}),
     ...(collaborationDepth !== undefined ? { collaborationDepth } : {}),
     botAutoAct,
+    ...(roomAutoActPolicy ? { roomPolicy: roomAutoActPolicy } : {}),
     ...(autoActContext ? { autoActContext } : {}),
   });
   if (!decision.act) {

@@ -6,14 +6,16 @@ import { ProtocolLimits } from './envelope.js';
 /**
  * Unified auto-act policy (Protocol v1).
  *
- * Whether a bot replies is only that bot's `autoAct`:
- * - `mention` — structured @, or one human follow-up without @
- * - `always` — every non-bot message, plus a peer @ 
- * - `decide` — same wake set as `always` (human messages and peer @);
- *   the bot's duty chooses whether to post
+ * Two layers, resolved only here:
+ * - **Bot** `autoAct`: `mention` | `always` (there is no bot-level `decide`)
+ * - **Room** `autoActPolicy`: an override, not a second copy of the bot setting
+ *   - `always` — force every bot in the room to `always`
+ *   - `mention` — force every bot in the room down to `mention`
+ *   - `decide` — do not override; each bot uses its own setting
  *
- * The room does not define a collaboration flow. Who a reply @-mentions is
- * the duty, not this function.
+ * `always` means every non-bot message, plus a peer `@`. It does not wake a
+ * peer on plain text. Who a reply `@`-mentions is the bot's duty, not this
+ * function.
  *
  * Hard rules (always applied here, not in duty text):
  * 1. Continuity is human↔bot only. A bot message never continues a thread.
@@ -27,7 +29,16 @@ import { ProtocolLimits } from './envelope.js';
  */
 
 /** Bot-level preference (`ActorRef.autoAct` / `CHATAO_BOT_AUTO_ACT`). */
-export type AutoActMode = 'mention' | 'always' | 'decide';
+export type AutoActMode = 'mention' | 'always';
+
+/**
+ * Room-level override (`Room.autoActPolicy`). Not a bot mode.
+ *
+ * - `always` — force every bot to `always` (formerly `open`)
+ * - `mention` — force every bot down to mention-only (formerly `mention_only`)
+ * - `decide` — do not override (formerly room `default` / `bots_decide`)
+ */
+export type RoomAutoActPolicy = 'always' | 'mention' | 'decide';
 
 /**
  * Continuity hints from the server (`message.new.autoActContext`).
@@ -64,6 +75,13 @@ export interface ShouldAutoActInput {
   /** @deprecated Use `botAutoAct`. */
   autoAct?: AutoActMode;
   /**
+   * Room override (default `decide`: do not override).
+   * Alias: `roomAutoActPolicy`.
+   */
+  roomPolicy?: RoomAutoActPolicy;
+  /** @deprecated Use `roomPolicy`. */
+  roomAutoActPolicy?: RoomAutoActPolicy;
+  /**
    * Continuity addressing from the server (human↔bot only).
    * Equivalent fields may also be passed flat as `replyToBotId` / `activeInterlocutorBotId`.
    */
@@ -81,7 +99,7 @@ export interface ShouldAutoActInput {
 }
 
 export type AutoActDecision =
-  | { act: true; via: 'mention' | 'continuation' | 'always' | 'decide' }
+  | { act: true; via: 'mention' | 'continuation' | 'always' }
   | {
       act: false;
       reason:
@@ -90,6 +108,19 @@ export type AutoActDecision =
         | 'in_flight_limit'
         | 'collaboration_chain_limit';
     };
+
+/**
+ * Apply the room override. `always` promotes every bot. `mention` demotes
+ * every bot. `decide` leaves the bot's own `always` or `mention` in place.
+ */
+export function resolveEffectiveAutoAct(
+  botAutoAct: AutoActMode,
+  roomPolicy: RoomAutoActPolicy,
+): AutoActMode {
+  if (roomPolicy === 'always') return 'always';
+  if (roomPolicy === 'mention') return 'mention';
+  return botAutoAct;
+}
 
 /** True when continuity context addresses this bot. */
 export function isContinuationAddressed(
@@ -116,9 +147,10 @@ function mergeAutoActContext(input: ShouldAutoActInput): AutoActContext | undefi
 /**
  * Who *receives* `message.new`: every room subscriber. Delivery ≠ auto-act.
  *
- * Who *auto-acts*: this bot's `autoAct` plus the hard rules. Callers must not
- * reimplement per-room or per-runtime branches. Duty text decides which peers
- * a reply @-mentions; it does not decide these gates.
+ * Who *auto-acts*: the bot's `autoAct` after the room override, plus the hard
+ * rules. Callers must not reimplement per-room or per-runtime branches.
+ * Duty text decides which peers a reply @-mentions; it does not decide these
+ * gates, and this function does not strip @ targets.
  */
 export function shouldAutoAct(input: ShouldAutoActInput): AutoActDecision {
   const { botId, sender } = input;
@@ -128,6 +160,9 @@ export function shouldAutoAct(input: ShouldAutoActInput): AutoActDecision {
   });
   const depth = input.collaborationDepth ?? 0;
   const botAutoAct: AutoActMode = input.botAutoAct ?? input.autoAct ?? 'mention';
+  const roomPolicy: RoomAutoActPolicy =
+    input.roomPolicy ?? input.roomAutoActPolicy ?? 'decide';
+  const effective = resolveEffectiveAutoAct(botAutoAct, roomPolicy);
   const ctx = mergeAutoActContext(input);
 
   // Own durable message is never a trigger, including a self-@.
@@ -142,14 +177,13 @@ export function shouldAutoAct(input: ShouldAutoActInput): AutoActDecision {
   );
   const peerBotSender = sender.kind === 'bot' && sender.id !== botId;
 
-  let via: 'mention' | 'continuation' | 'always' | 'decide' | undefined;
+  let via: 'mention' | 'continuation' | 'always' | undefined;
 
-  if (botAutoAct === 'always' || botAutoAct === 'decide') {
+  if (effective === 'always') {
     // Human (and other non-bot) messages wake these bots. Peer messages do
-    // not continue a thread — only an explicit @ does. `decide` still lets
-    // the duty choose silence after the wake.
-    if (!peerBotSender) via = botAutoAct === 'decide' ? 'decide' : 'always';
-    else if (mentionedMe) via = botAutoAct === 'decide' ? 'decide' : 'mention';
+    // not continue a thread — only an explicit @ does.
+    if (!peerBotSender) via = 'always';
+    else if (mentionedMe) via = 'mention';
   } else if (mentionedMe) {
     via = 'mention';
   } else if (!peerBotSender && isContinuationAddressed(botId, ctx)) {
@@ -174,14 +208,14 @@ export function shouldAutoAct(input: ShouldAutoActInput): AutoActDecision {
 
 /**
  * Parse `CHATAO_BOT_AUTO_ACT` / profile strings into an AutoActMode.
- * Unknown values and retired `never`/`off`/`none` fall back to `mention`.
+ * Unknown values, retired `never`/`off`/`none`, and retired bot-level `decide`
+ * fall back to `mention`. Room words are not bot modes.
  */
 export function parseAutoActMode(raw: string | undefined | null): AutoActMode {
   const v = raw?.trim().toLowerCase();
   if (v === 'always' || v === 'all' || v === 'any') return 'always';
-  if (v === 'decide') return 'decide';
-  // Retired silent-listener mode — treat as mention (or omit at call sites).
-  if (v === 'never' || v === 'off' || v === 'none') return 'mention';
+  // Retired silent-listener mode and retired bot-level `decide`.
+  if (v === 'never' || v === 'off' || v === 'none' || v === 'decide') return 'mention';
   return 'mention';
 }
 
@@ -193,6 +227,31 @@ export function resolveBotAutoActFromEnv(
   env: Record<string, string | undefined> = {},
 ): AutoActMode {
   return parseAutoActMode(env.CHATAO_BOT_AUTO_ACT);
+}
+
+/**
+ * Read a stored room policy. Public values are `always` | `mention` | `decide`.
+ * Leftover stored names are rewritten here and must not be sent as public names:
+ * `open` → `always`, `mention_only` → `mention`, `bots_decide` and old `default` → `decide`.
+ */
+export function parseRoomAutoActPolicy(
+  raw: string | undefined | null,
+): RoomAutoActPolicy {
+  const v = raw?.trim().toLowerCase();
+  if (v === 'always' || v === 'open') return 'always';
+  if (v === 'mention' || v === 'mention_only' || v === 'mention-only' || v === 'strict') {
+    return 'mention';
+  }
+  if (
+    v === 'decide' ||
+    v === 'default' ||
+    v === 'bots_decide' ||
+    v === 'bots-decide' ||
+    v === 'respect_bot'
+  ) {
+    return 'decide';
+  }
+  return 'decide';
 }
 
 /**

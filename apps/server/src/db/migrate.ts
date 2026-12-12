@@ -7,7 +7,7 @@ import { rows } from './sql.js';
  */
 export function migrateSchema(): void {
   migrateRoomVisibilityColumn();
-  migrateDropRoomAutoActColumns();
+  migrateRoomAutoActPolicy();
   migrateBotAutoActColumn();
   migrateRetiredBotAutoActNever();
   migrateActiveInterlocutorsTable();
@@ -30,16 +30,44 @@ function migrateRoomVisibilityColumn(): void {
   );
 }
 
-/** Reply policy lives on the bot. Drop the retired room overlay columns. */
-function migrateDropRoomAutoActColumns(): void {
+/**
+ * Room reply override (`always` | `mention` | `decide`).
+ * Continuity is a hard rule, not a room column — drop that leftover.
+ * Rewrite stored `open` / `mention_only` / `bots_decide` / `default` onto the
+ * three public values. Those old strings are not accepted on the API.
+ */
+function migrateRoomAutoActPolicy(): void {
   const cols = rows<{ name: string }>(getDb().prepare(`PRAGMA table_info(rooms)`).all());
   const names = new Set(cols.map((c) => c.name));
-  if (names.has('auto_act_policy')) {
-    getDb().exec(`ALTER TABLE rooms DROP COLUMN auto_act_policy`);
-  }
   if (names.has('auto_act_continuity')) {
     getDb().exec(`ALTER TABLE rooms DROP COLUMN auto_act_continuity`);
   }
+  if (!names.has('auto_act_policy')) {
+    getDb().exec(
+      `ALTER TABLE rooms ADD COLUMN auto_act_policy TEXT NOT NULL DEFAULT 'decide'`,
+    );
+  }
+  getDb()
+    .prepare(
+      `UPDATE rooms
+       SET auto_act_policy = CASE lower(trim(auto_act_policy))
+         WHEN 'open' THEN 'always'
+         WHEN 'always' THEN 'always'
+         WHEN 'mention' THEN 'mention'
+         WHEN 'mention_only' THEN 'mention'
+         WHEN 'mention-only' THEN 'mention'
+         WHEN 'strict' THEN 'mention'
+         WHEN 'decide' THEN 'decide'
+         WHEN 'default' THEN 'decide'
+         WHEN 'bots_decide' THEN 'decide'
+         WHEN 'bots-decide' THEN 'decide'
+         WHEN 'respect_bot' THEN 'decide'
+         ELSE 'decide'
+       END
+       WHERE auto_act_policy IS NULL
+          OR auto_act_policy NOT IN ('always', 'mention', 'decide')`,
+    )
+    .run();
 }
 
 function migrateBotAutoActColumn(): void {
@@ -50,14 +78,14 @@ function migrateBotAutoActColumn(): void {
   );
 }
 
-/** Retired silent-listener mode → mention (same as parseAutoActMode). */
+/** Retired silent-listener mode and bot-level `decide` → mention. */
 function migrateRetiredBotAutoActNever(): void {
   const cols = rows<{ name: string }>(getDb().prepare(`PRAGMA table_info(bots)`).all());
   if (!cols.some((c) => c.name === 'auto_act')) return;
   getDb()
     .prepare(
       `UPDATE bots SET auto_act = 'mention'
-       WHERE lower(auto_act) IN ('never', 'off', 'none')`,
+       WHERE lower(auto_act) IN ('never', 'off', 'none', 'decide')`,
     )
     .run();
 }

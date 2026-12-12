@@ -1,6 +1,7 @@
 /**
- * Smoke: room.joined does not carry a room reply policy.
- * bot.register still persists autoAct onto members.
+ * Smoke: room.joined and bot memberships carry the room reply override.
+ * bot.register still persists the bot's own always|mention onto members.
+ * A room `mention` override is announced even when the bot itself is `always`.
  */
 import { randomUUID } from 'node:crypto';
 import WebSocket from 'ws';
@@ -70,6 +71,9 @@ if (created.status !== 201) {
   throw new Error(`create room ${created.status} ${JSON.stringify(created.data)}`);
 }
 const room = created.data.room;
+if (room.autoActPolicy !== 'decide') {
+  throw new Error(`new room expected decide, got ${room.autoActPolicy}`);
+}
 
 const rejected = await api(`/api/rooms/${room.id}`, {
   method: 'PATCH',
@@ -77,7 +81,16 @@ const rejected = await api(`/api/rooms/${room.id}`, {
   body: { autoActPolicy: 'open', autoActContinuity: false },
 });
 if (rejected.status !== 400) {
-  throw new Error(`policy patch should be 400, got ${rejected.status}`);
+  throw new Error(`legacy policy patch should be 400, got ${rejected.status}`);
+}
+
+const patched = await api(`/api/rooms/${room.id}`, {
+  method: 'PATCH',
+  token: sessionToken,
+  body: { autoActPolicy: 'mention' },
+});
+if (patched.status !== 200 || patched.data.room?.autoActPolicy !== 'mention') {
+  throw new Error(`policy patch failed ${patched.status} ${JSON.stringify(patched.data)}`);
 }
 
 const made = await api('/api/bots', {
@@ -101,8 +114,8 @@ if (invited.status >= 400) {
 
 const memberships = await api('/api/bots/me/rooms', { token: botToken });
 const mem = memberships.data.rooms.find((r) => r.id === room.id);
-if (!mem || 'autoActPolicy' in mem || 'autoActContinuity' in mem) {
-  throw new Error(`memberships must not carry room policy: ${JSON.stringify(mem)}`);
+if (!mem || mem.autoActPolicy !== 'mention') {
+  throw new Error(`memberships must carry room mention override: ${JSON.stringify(mem)}`);
 }
 
 const ws = new WebSocket(BASE.replace(/^http/, 'ws') + '/ws');
@@ -118,12 +131,12 @@ ws.send(
   JSON.stringify(
     envelope('bot.register', {
       name: `Bot ${suffix}`,
-      autoAct: 'decide',
+      autoAct: 'always',
     }),
   ),
 );
 const registeredBot = await waitFor(ws, 'bot.registered');
-if (registeredBot.payload?.bot?.autoAct !== 'decide') {
+if (registeredBot.payload?.bot?.autoAct !== 'always') {
   throw new Error(`register missing autoAct: ${JSON.stringify(registeredBot.payload)}`);
 }
 
@@ -134,15 +147,34 @@ ws.send(
 );
 const joined = await waitFor(ws, 'room.joined');
 const p = joined.payload;
-if ('autoActPolicy' in p || 'autoActContinuity' in p) {
-  throw new Error(`room.joined must not carry policy: ${JSON.stringify(p)}`);
+if (p.autoActPolicy !== 'mention') {
+  throw new Error(`room.joined missing mention override: ${JSON.stringify(p)}`);
+}
+if ('autoActContinuity' in p) {
+  throw new Error(`room.joined must not carry continuity flag: ${JSON.stringify(p)}`);
 }
 const member = (p.members || []).find((m) => m.id === bot.id);
-if (member?.autoAct !== 'decide') {
+if (member?.autoAct !== 'always') {
   throw new Error(`member autoAct missing: ${JSON.stringify(member)}`);
 }
 
+const messageWait = waitFor(ws, 'message.new');
+const posted = await api(`/api/rooms/${room.id}/messages`, {
+  method: 'POST',
+  token: sessionToken,
+  body: { text: 'hello from human' },
+});
+if (posted.status !== 201 && posted.status !== 200) {
+  throw new Error(`post message ${posted.status} ${JSON.stringify(posted.data)}`);
+}
+const messageNew = await messageWait;
+if (messageNew.payload?.roomAutoActPolicy !== 'mention') {
+  throw new Error(`message.new missing room override: ${JSON.stringify(messageNew.payload)}`);
+}
+
 ws.close();
-console.log('SMOKE OK — room.joined has no reply policy; member autoAct=decide', {
+console.log('SMOKE OK — room mention override on join, memberships, and message.new', {
+  roomPolicy: p.autoActPolicy,
   memberAutoAct: member.autoAct,
+  messagePolicy: messageNew.payload.roomAutoActPolicy,
 });

@@ -1,4 +1,4 @@
-import type { ActorRef, MessageMention, RoomMessage } from '@chatao/protocol';
+import type { ActorRef, MessageMention, RoomAutoActPolicy, RoomMessage } from '@chatao/protocol';
 
 /** App role — admin sees all rooms; user sees public + own private. */
 export type UserRole = 'admin' | 'user';
@@ -20,6 +20,11 @@ export interface Room {
   name: string;
   /** Present on server rows; defaults to public when omitted. */
   visibility?: RoomVisibility;
+  /**
+   * Room reply override. `always` forces every bot to always reply.
+   * `mention` forces mention-only. `decide` leaves each bot's own setting.
+   */
+  autoActPolicy?: RoomAutoActPolicy;
   created_by: string;
   created_at: string;
 }

@@ -15,7 +15,7 @@ Independent Taobot process that speaks **Protocol v1** against Chatao Server. Sh
 ### Auto-act rule
 
 - All room bots **receive** every public `message.new`.
-- Auto-act only when `shouldAutoAct()` is true: bot `autoAct` (`mention` \| `always` \| `decide` from `CHATAO_BOT_AUTO_ACT`), structured mentions, human continuity, no self-trigger, not busy, collaboration depth under cap.
+- Auto-act only when `shouldAutoAct()` is true: bot `autoAct` (`mention` \| `always` from `CHATAO_BOT_AUTO_ACT`) after the room override (`always` \| `mention` \| `decide` on `message.new`), structured mentions, human continuity, no self-trigger, not busy, collaboration depth under cap.
 - After restart, messages at/before `BotSession.lastSeenMessageId` are skipped.
 
 ### Runtimes (`CHATAO_BOT_ROLE`)

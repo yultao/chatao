@@ -54,7 +54,7 @@ npm run bootstrap:local
 - Logs: `~/Taobots/logs/`
 - English / Hub / Chain bots use `examples/openai-stream-bot` (defaults: Ollama `http://127.0.0.1:11434/v1` + `qwen3`; `OPENAI_MOCK=1` offline)
 - Dev Team + Docs bots use `examples/claude-code-bot` (`CHATAO_CLAUDE_PROVIDER` defaults to `ollama` in `dev-up.sh`; mock when `claude` missing; workdirs under `~/Taobots/taobot_{designer,developer,tester,reader,questioner}/`)
-- Bootstrap defaults `CHATAO_BOT_AUTO_ACT=mention`. English bots are started with `always`.
+- Bootstrap defaults `CHATAO_BOT_AUTO_ACT=mention`. English processes are started with `always`. Seeded English room policy is `always`; Hub, Chain, Dev Team, and Docs are `mention`. The room override wins.
 - Ctrl-C stops everything
 
 Skip steps with `SKIP_INSTALL=1` / `SKIP_BUILD=1`. Override log home with `TAOBOT_HOME=…`. Select rooms with `BOOTSTRAP_ROOMS=all|english|hub|chain|devteam|docanalysis` (default `all`).
@@ -70,13 +70,14 @@ No dotenv / `.env` / `openai.env` / `.env.local` for these. Local bots get proce
 | Chain-room bot name / role / description / capabilities | `scripts/emit-chain-bot-env.ts` → `dev-up.sh` → `CHATAO_BOT_*` → openai-stream `bot.register` |
 | Dev Team bot name / role / description / capabilities | `scripts/emit-dev-team-bot-env.ts` → `dev-up.sh` → `CHATAO_BOT_*` → claude-code `bot.register` |
 | Docs bot name / role / description / capabilities | `scripts/emit-doc-analysis-bot-env.ts` → `dev-up.sh` → `CHATAO_BOT_*` → claude-code `bot.register` |
-| Bot `autoAct` (`mention` \| `always` \| `decide`) | Env `CHATAO_BOT_AUTO_ACT` → `bot.register` / bot profile. Bootstrap default `mention`; English processes are `always`. Not a room setting and not server seed. |
+| Bot `autoAct` (`mention` \| `always`) | Env `CHATAO_BOT_AUTO_ACT` → `bot.register` / bot profile. Bootstrap default `mention`; English processes are `always`. Not server-seeded. |
+| Room `autoActPolicy` (`always` \| `mention` \| `decide`) | Room row + settings UI. `always` forces every bot to always reply; `mention` forces mention-only; `decide` leaves each bot's own setting. Seed: English `always`, Hub / Chain / Dev Team / Docs `mention`. |
 | `OPENAI_BASE_URL` / `OPENAI_MODEL` / `OPENAI_API_KEY` / `OPENAI_MOCK` | Editable block at top of `scripts/dev-up.sh` (exported to English / Hub / Chain openai-stream bots) |
 | Claude CLI workdir / stream | `CLAUDE_WORKDIR` / `CHATAO_WORKDIR` + `CLAUDE_STREAM=1` from `dev-up.sh` (cwd only — not duty text) |
 | Claude backend (`ollama` default \| `anthropic`) | `CHATAO_CLAUDE_PROVIDER` (+ `CHATAO_CLAUDE_MODEL` / `CHATAO_CLAUDE_OLLAMA_BASE_URL`) — editable block in `dev-up.sh`; applied by claude-code-bot for Dev Team + Docs bots |
 | Bot room pin | Env `CHATAO_ROOM_ID` only |
 
-Whether a bot replies is only that bot's `autoAct` (`shouldAutoAct`). Continuity is human↔bot, one follow-up. A bot message does not continue a thread. Duty text chooses who a reply `@`-mentions. See `docs/protocol-v1.md` §7. Server seed has token stubs + room invites only — no behavioral profile.
+Whether a bot replies is its own `autoAct` after the room override (`shouldAutoAct`). Continuity is human↔bot, one follow-up. A bot message does not continue a thread. Duty text chooses who a reply `@`-mentions. See `docs/protocol-v1.md` §7. Server seed sets room `autoActPolicy` plus token stubs and invites — bot name/role/description/autoAct still come from the process.
 
 ### Manual terminals (optional)
 
@@ -93,15 +94,15 @@ On first boot the server seeds local-dev data (idempotent):
 | --- | --- | --- |
 | User | `admin` | role `admin`, password `1234` |
 | User | `guest` | role `user`, password `1234` (public rooms + own private only) |
-| Room | `room_seed_english` (`English`) | `visibility=public`; bots run with `autoAct=always` |
+| Room | `room_seed_english` (`English`) | `visibility=public`, `autoActPolicy=always`; processes also `autoAct=always` |
 | Bot stub | `bot_seed_proof` / `clip` / `bloom` / `rephrase` / `han` / `eng` | English invites; profile via openai-stream process |
-| Room | `room_seed_hub` (`Hub`) | `visibility=public`; bots run with `autoAct=mention` |
+| Room | `room_seed_hub` (`Hub`) | `visibility=public`, `autoActPolicy=mention`; processes also `autoAct=mention` |
 | Bot stub | `bot_seed_lead` / `hub_scout` / `crafter` / `critic` | Hub invites; profile via openai-stream process |
-| Room | `room_seed_chain` (`Chain`) | `visibility=public`; bots run with `autoAct=mention` |
+| Room | `room_seed_chain` (`Chain`) | `visibility=public`, `autoActPolicy=mention`; processes also `autoAct=mention` |
 | Bot stub | `bot_seed_brief` / `outline` / `compose` / `polish` | Chain invites; profile via openai-stream process |
-| Room | `room_seed_dev_team` (`Dev Team`) | `visibility=public`; bots run with `autoAct=mention` |
+| Room | `room_seed_dev_team` (`Dev Team`) | `visibility=public`, `autoActPolicy=mention`; processes also `autoAct=mention` |
 | Bot stub | `bot_seed_designer` / `developer` / `tester` | Dev Team invites; profile via claude-code process |
-| Room | `room_seed_doc_analysis` (`Docs`) | `visibility=public`; bots run with `autoAct=mention` |
+| Room | `room_seed_doc_analysis` (`Docs`) | `visibility=public`, `autoActPolicy=mention`; processes also `autoAct=mention` |
 | Bot stub | `bot_seed_reader` / `questioner` | Docs invites; profile via claude-code process |
 
 ```bash
@@ -233,7 +234,7 @@ npm start -w @chatao/openai-stream-bot-example
 
 #### Hub (`room_seed_hub`) — openai-stream (orchestrator)
 
-Human `@Lead`; Lead fans out to Scout / Crafter / Critic; specialists reply only to Lead (never peer@ each other). Duty chooses those `@` targets. Bots use `autoAct=mention`. Included in default `BOOTSTRAP_ROOMS=all` (or `BOOTSTRAP_ROOMS=hub` for Hub-only).
+Human `@Lead`; Lead fans out to Scout / Crafter / Critic; specialists reply only to Lead (never peer@ each other). Duty chooses those `@` targets. Room `autoActPolicy=mention` forces mention-only; processes also use `autoAct=mention`. Included in default `BOOTSTRAP_ROOMS=all` (or `BOOTSTRAP_ROOMS=hub` for Hub-only).
 
 **Lead** (`bot_seed_lead`) — orchestrator:
 
@@ -254,7 +255,7 @@ npm start -w @chatao/openai-stream-bot-example
 
 #### Chain (`room_seed_chain`) — openai-stream (sequential)
 
-Human `@Brief`; duty text hands off Brief → Outline → Compose → Polish. Bots use `autoAct=mention`. Included in default `BOOTSTRAP_ROOMS=all` (or `BOOTSTRAP_ROOMS=chain` for Chain-only).
+Human `@Brief`; duty text hands off Brief → Outline → Compose → Polish. Room `autoActPolicy=mention` forces mention-only; processes also use `autoAct=mention`. Included in default `BOOTSTRAP_ROOMS=all` (or `BOOTSTRAP_ROOMS=chain` for Chain-only).
 
 **Brief** (`bot_seed_brief`) — intake:
 
