@@ -10,6 +10,10 @@
  * - At most one open span per bot — extra wakes while already open are
  *   absorbed (no overlapping bars). Same bot woken again later → new segment.
  * - Edges come from structured `mentions[]` bot ids, not bare `@Name`.
+ *
+ * The dialog does not plot a whole room on one clock. `listCollaborationWindows`
+ * cuts the room at each human message so a long idle gap is a different
+ * window, not empty axis.
  */
 import type { ActorRef, RoomMessage } from '@chatao/protocol';
 import { mentionedBotIds } from '@chatao/protocol';
@@ -407,4 +411,118 @@ export function buildCollaborationTimeline(
   edges.sort((a, b) => a.atMs - b.atMs || a.id.localeCompare(b.id));
 
   return { rows, edges, tMin, tMax };
+}
+
+/**
+ * One plotted slice of a room.
+ * Starts at a human message and includes every following message up to,
+ * but not including, the next human message. The last slice includes
+ * through the last message. Idle time after that message is not on the axis.
+ */
+export type CollabWindow = {
+  /** Human message id. */
+  id: string;
+  messageId: string;
+  senderName: string;
+  /** Preview of the human message that opens the slice. */
+  label: string;
+  startMs: number;
+  /** Time of the last message included in this slice. */
+  endMs: number;
+  messages: RoomMessage[];
+};
+
+function isHumanMessage(m: RoomMessage): boolean {
+  return m.sender.kind === 'user';
+}
+
+/**
+ * Split a room into human-started slices. Bot messages before the first
+ * human message are not placed in a slice.
+ */
+export function listCollaborationWindows(
+  messages: readonly RoomMessage[],
+): CollabWindow[] {
+  const ordered = [...messages].sort(
+    (a, b) => messageTime(a) - messageTime(b) || a.id.localeCompare(b.id),
+  );
+  const humanIdx: number[] = [];
+  for (let i = 0; i < ordered.length; i++) {
+    if (isHumanMessage(ordered[i]!)) humanIdx.push(i);
+  }
+
+  return humanIdx.map((startIdx, n) => {
+    const endIdx = n + 1 < humanIdx.length ? humanIdx[n + 1]! : ordered.length;
+    const slice = ordered.slice(startIdx, endIdx);
+    const head = slice[0]!;
+    const tail = slice[slice.length - 1]!;
+    return {
+      id: head.id,
+      messageId: head.id,
+      senderName: actorName(head.sender),
+      label: previewText(head.text),
+      startMs: messageTime(head),
+      endMs: messageTime(tail),
+      messages: slice,
+    };
+  });
+}
+
+/**
+ * Waterfall for one slice. Open spans stop at the slice's last message
+ * so a bot that has not replied yet does not stretch the axis to wall time.
+ */
+export function timelineForWindow(window: CollabWindow): CollabTimeline {
+  return buildCollaborationTimeline(window.messages, { nowMs: window.endMs });
+}
+
+const ARROW_GAP = 1.5;
+/** Near-simultaneous handoff: draw a straight drop instead of an elbow. */
+const ARROW_ALIGN_PX = 8;
+
+function fmtCoord(v: number): string {
+  const r = Math.round(v * 10) / 10;
+  return Number.isInteger(r) ? String(r) : r.toFixed(1);
+}
+
+/**
+ * Light orthogonal connector from the end of a parent span to the start
+ * of a child span. Leaves the parent bar, drops (or rises) toward the
+ * child, then crosses into the child's start. The path stays off the
+ * child bar when that span has already started.
+ */
+export function handoffArrowPath(args: {
+  fromEndX: number;
+  fromY: number;
+  toStartX: number;
+  toY: number;
+  barH: number;
+}): string {
+  const { fromEndX, fromY, toStartX, toY, barH } = args;
+  const dir = toY >= fromY ? 1 : -1;
+  const yLeave = fromY + dir * (barH / 2 + ARROW_GAP);
+  const yEdge = toY - dir * (barH / 2 + ARROW_GAP);
+  const yTip = toY - dir * (barH / 2);
+  const x1 = fromEndX;
+  const x2 = toStartX;
+  const p = (x: number, y: number) => `${fmtCoord(x)} ${fmtCoord(y)}`;
+
+  if (Math.abs(toY - fromY) < 1) {
+    return `M ${p(x1, fromY)} L ${p(x2, toY)}`;
+  }
+
+  // Simultaneous handoff: a straight drop or rise between the bars.
+  if (Math.abs(x2 - x1) <= ARROW_ALIGN_PX) {
+    return `M ${p(x1, yLeave)} L ${p(x1, yEdge)}`;
+  }
+
+  // Child starts after the parent ends: down from the parent end, then
+  // across into the left edge of the child span.
+  if (x2 > x1) {
+    return `M ${p(x1, yLeave)} L ${p(x1, toY)} L ${p(x2, toY)}`;
+  }
+
+  // Parent ends after the child span started. Keep the long run in the
+  // gutter beside the bar, then a short arrow into the start.
+  return `M ${p(x1, yLeave)} L ${p(x1, yEdge)} L ${p(x2, yEdge)} L ${p(x2, yTip)}`;
 }

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Box,
   Button,
@@ -6,17 +6,23 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  List,
+  ListItemButton,
+  ListItemText,
   Stack,
   Typography,
 } from '@mui/material';
 import type { RoomMessage } from '@chatao/protocol';
 import { ink } from '../theme';
 import {
-  buildCollaborationTimeline,
+  handoffArrowPath,
+  listCollaborationWindows,
+  timelineForWindow,
   type CollabEdge,
   type CollabRow,
   type CollabSegment,
   type CollabTimeline,
+  type CollabWindow,
 } from './collaborationTimeline';
 
 type Props = {
@@ -29,9 +35,12 @@ type Props = {
 const LABEL_W = 132;
 const ROW_H = 36;
 const BAR_H = 14;
-const AXIS_H = 28;
+/** Two label rows (relative, then clock) plus the baseline. */
+const AXIS_H = 44;
 const PAD_R = 16;
 const PAD_L = 8;
+/** Light connector, distinct from the span bars. */
+const ARROW_STROKE = 'rgba(74, 88, 104, 0.72)';
 
 function formatClock(ms: number): string {
   try {
@@ -92,6 +101,29 @@ function niceTicks(tMin: number, tMax: number, target = 5): number[] {
   return [...new Set(ticks)].sort((a, b) => a - b);
 }
 
+function spacedTicks(
+  ticks: number[],
+  tMin: number,
+  tMax: number,
+  trackX: number,
+  trackW: number,
+  minGap = 76,
+): number[] {
+  if (ticks.length <= 1) return ticks;
+  const x = (t: number) => xFor(t, tMin, tMax, trackX, trackW);
+  const last = ticks[ticks.length - 1]!;
+  if (x(last) - x(ticks[0]!) < minGap) return [ticks[0]!];
+  const kept: number[] = [ticks[0]!];
+  for (const t of ticks.slice(1, -1)) {
+    if (x(t) - x(kept[kept.length - 1]!) >= minGap) kept.push(t);
+  }
+  while (kept.length > 1 && x(last) - x(kept[kept.length - 1]!) < minGap) {
+    kept.pop();
+  }
+  if (kept[kept.length - 1] !== last) kept.push(last);
+  return kept;
+}
+
 function xFor(
   ms: number,
   tMin: number,
@@ -109,7 +141,13 @@ function WaterfallSvg({ timeline }: { timeline: CollabTimeline }) {
   const height = AXIS_H + rows.length * ROW_H + 8;
   const trackX = LABEL_W + PAD_L;
   const trackW = width - trackX - PAD_R;
-  const ticks = niceTicks(tMin, tMax);
+  const ticks = spacedTicks(
+    niceTicks(tMin, tMax),
+    tMin,
+    tMax,
+    trackX,
+    trackW,
+  );
 
   const rowY = (index: number) => AXIS_H + index * ROW_H + ROW_H / 2;
   const rowIndex = new Map(rows.map((r, i) => [r.actorId, i]));
@@ -122,14 +160,14 @@ function WaterfallSvg({ timeline }: { timeline: CollabTimeline }) {
     const y = rowY(i);
     for (const seg of row.segments) {
       const x0 = xFor(seg.startMs, tMin, tMax, trackX, trackW);
-      const x1 =
-        seg.kind === 'root'
-          ? x0
-          : xFor(seg.endMs, tMin, tMax, trackX, trackW);
+      const x1 = xFor(seg.endMs, tMin, tMax, trackX, trackW);
+      // Root markers are a 6px tick centered on the message time.
+      const startX = seg.kind === 'root' ? x0 - 3 : x0;
+      const endX = seg.kind === 'root' ? x0 + 3 : Math.max(x1, x0 + 2);
       segAnchor.set(seg.id, {
         row: i,
-        startX: x0,
-        endX: Math.max(x1, x0 + (seg.kind === 'root' ? 0 : 2)),
+        startX,
+        endX,
         y,
       });
     }
@@ -152,14 +190,14 @@ function WaterfallSvg({ timeline }: { timeline: CollabTimeline }) {
       <defs>
         <marker
           id="collab-arrow"
-          markerWidth="7"
-          markerHeight="7"
-          refX="6"
-          refY="3.5"
+          markerWidth="4"
+          markerHeight="4"
+          refX="3.5"
+          refY="2"
           orient="auto"
           markerUnits="userSpaceOnUse"
         >
-          <path d="M0,0 L7,3.5 L0,7 Z" fill="rgba(15,118,110,0.9)" />
+          <path d="M0,0.35 L3.5,2 L0,3.65 Z" fill={ARROW_STROKE} />
         </marker>
         <pattern
           id="collab-pending"
@@ -195,7 +233,7 @@ function WaterfallSvg({ timeline }: { timeline: CollabTimeline }) {
           <g key={`tick-${t}`}>
             <line
               x1={x}
-              y1={AXIS_H - 10}
+              y1={AXIS_H - 6}
               x2={x}
               y2={height - 4}
               stroke="rgba(15,23,32,0.06)"
@@ -212,7 +250,7 @@ function WaterfallSvg({ timeline }: { timeline: CollabTimeline }) {
             </text>
             <text
               x={x}
-              y={AXIS_H - 12}
+              y={28}
               textAnchor="middle"
               fill="#4a5868"
               fontSize={9}
@@ -272,24 +310,11 @@ function WaterfallSvg({ timeline }: { timeline: CollabTimeline }) {
                 start
               </text>
             )}
-
-            {row.segments.map((seg) => (
-              <SegmentShape
-                key={seg.id}
-                seg={seg}
-                actorKind={row.actor.kind}
-                tMin={tMin}
-                tMax={tMax}
-                trackX={trackX}
-                trackW={trackW}
-                y={y}
-              />
-            ))}
           </g>
         );
       })}
 
-      {/* Handoff arrows: from bar end → bar start */}
+      {/* Handoff arrows sit under the span bars so a connector never covers a bar. */}
       {edges.map((edge) => (
         <EdgePath
           key={edge.id}
@@ -297,6 +322,23 @@ function WaterfallSvg({ timeline }: { timeline: CollabTimeline }) {
           anchors={segAnchor}
           rowIndex={rowIndex}
         />
+      ))}
+
+      {rows.map((row, i) => (
+        <g key={`${row.actorId}-spans`}>
+          {row.segments.map((seg) => (
+            <SegmentShape
+              key={seg.id}
+              seg={seg}
+              actorKind={row.actor.kind}
+              tMin={tMin}
+              tMax={tMax}
+              trackX={trackX}
+              trackW={trackW}
+              y={rowY(i)}
+            />
+          ))}
+        </g>
       ))}
     </Box>
   );
@@ -382,7 +424,6 @@ function EdgePath({
   const to = anchors.get(edge.toSegmentId);
   if (!from || !to) return null;
 
-  // Prefer geometry from segment anchors; fall back to row centers.
   const x1 = from.endX;
   const y1 = from.y;
   const x2 = to.startX;
@@ -394,25 +435,33 @@ function EdgePath({
     return null;
   }
 
-  // Short orthogonal elbow: out from caller end, vertical, into callee start.
-  const dx = Math.max(10, Math.min(28, Math.abs(x2 - x1) * 0.35 + 8));
-  const midX = x1 + dx;
-  const path =
-    Math.abs(y2 - y1) < 1
-      ? `M ${x1} ${y1} L ${x2} ${y2}`
-      : `M ${x1} ${y1} L ${midX} ${y1} L ${midX} ${y2} L ${x2} ${y2}`;
+  const path = handoffArrowPath({
+    fromEndX: x1,
+    fromY: y1,
+    toStartX: x2,
+    toY: y2,
+    barH: BAR_H,
+  });
 
   return (
     <path
       d={path}
       fill="none"
-      stroke="rgba(15,118,110,0.85)"
-      strokeWidth={1.6}
+      stroke={ARROW_STROKE}
+      strokeWidth={1}
+      strokeLinejoin="round"
+      strokeLinecap="round"
       markerEnd="url(#collab-arrow)"
     >
       <title>{`${edge.fromActorId} → ${edge.toActorId}`}</title>
     </path>
   );
+}
+
+function windowSpanLabel(window: CollabWindow): string {
+  const span = window.endMs - window.startMs;
+  if (span <= 0) return formatClock(window.startMs);
+  return `${formatClock(window.startMs)} – ${formatClock(window.endMs)} · ${formatDuration(span)}`;
 }
 
 export function CollaborationTimelineDialog({
@@ -421,48 +470,148 @@ export function CollaborationTimelineDialog({
   messages,
   onClose,
 }: Props) {
+  const windows = useMemo(() => listCollaborationWindows(messages), [messages]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const active =
+    windows.find((w) => w.id === selectedId) ??
+    windows[windows.length - 1] ??
+    null;
   const timeline = useMemo(
-    () => buildCollaborationTimeline(messages),
-    [messages],
+    () => (active ? timelineForWindow(active) : null),
+    [active],
   );
+  const selectedRef = useRef<HTMLDivElement | null>(null);
 
-  const hasRows = timeline.rows.length > 0;
+  useEffect(() => {
+    if (!open || !active) return;
+    selectedRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [open, active]);
+
+  const hasRows = (timeline?.rows.length ?? 0) > 0;
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="md" scroll="paper">
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth="lg" scroll="paper">
       <DialogTitle sx={{ fontFamily: '"Syne", sans-serif', pr: 2 }}>
         <Stack spacing={0.25}>
           <Box component="span">Collaboration timeline</Box>
           <Typography variant="caption" color="text.secondary" fontWeight={500}>
-            {roomName} · one row per actor · @ handoff waterfall
+            {roomName} · one segment at a time · @ handoff waterfall
           </Typography>
         </Stack>
       </DialogTitle>
       <DialogContent dividers>
-        {!hasRows ? (
+        {windows.length === 0 ? (
           <Typography color="text.secondary" sx={{ py: 2 }}>
-            No collaboration chain yet. Structured @mentions wake bots; this
-            view draws one row per actor from wake to handoff.
+            No collaboration chain yet. Each human message opens a segment;
+            structured @mentions in that segment wake bots.
           </Typography>
         ) : (
-          <Stack spacing={1}>
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
+            spacing={1.5}
+            alignItems="stretch"
+          >
             <Box
               sx={{
-                overflowX: 'auto',
-                borderRadius: 1,
-                bgcolor: 'rgba(247,250,252,0.9)',
-                border: '1px solid',
+                width: { xs: '100%', sm: 248 },
+                flexShrink: 0,
+                maxHeight: { xs: 180, sm: 440 },
+                overflow: 'auto',
+                borderRight: { sm: '1px solid' },
                 borderColor: 'divider',
-                px: 0.5,
-                py: 0.5,
+                pr: { sm: 1 },
               }}
             >
-              <WaterfallSvg timeline={timeline} />
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                fontWeight={700}
+                sx={{ px: 1, pb: 0.5, display: 'block' }}
+              >
+                Segments
+              </Typography>
+              <List dense disablePadding aria-label="Timeline segments">
+                {windows.map((w, i) => {
+                  const selected = w.id === active?.id;
+                  return (
+                    <ListItemButton
+                      key={w.id}
+                      selected={selected}
+                      onClick={() => setSelectedId(w.id)}
+                      ref={selected ? selectedRef : undefined}
+                      aria-current={selected ? 'true' : undefined}
+                      sx={{
+                        alignItems: 'flex-start',
+                        py: 0.75,
+                        mb: 0.25,
+                        borderRadius: 1,
+                        borderLeft: '3px solid transparent',
+                        '&.Mui-selected': {
+                          bgcolor: 'rgba(15,118,110,0.08)',
+                          borderLeftColor: '#0f766e',
+                        },
+                      }}
+                    >
+                      <ListItemText
+                        primary={`${i + 1}. ${w.senderName}`}
+                        secondary={
+                          <>
+                            {w.label || 'Message'}
+                            <Box component="span" sx={{ display: 'block' }}>
+                              {windowSpanLabel(w)}
+                            </Box>
+                          </>
+                        }
+                        primaryTypographyProps={{
+                          variant: 'body2',
+                          fontWeight: selected ? 700 : 600,
+                          noWrap: true,
+                        }}
+                        secondaryTypographyProps={{
+                          component: 'span',
+                          variant: 'caption',
+                          color: 'text.secondary',
+                          sx: { display: 'block' },
+                        }}
+                      />
+                    </ListItemButton>
+                  );
+                })}
+              </List>
             </Box>
-            <Typography variant="caption" color="text.secondary">
-              Axis: relative from first event (+ms/s) with clock times. Bars run
-              wake → @handoff or finish. Arrows are caller → callee.
-            </Typography>
+            <Stack spacing={1} sx={{ flex: 1, minWidth: 0 }}>
+              {active ? (
+                <Typography variant="caption" color="text.secondary">
+                  {active.senderName}
+                  {active.label ? ` · ${active.label}` : ''} · {windowSpanLabel(active)}
+                </Typography>
+              ) : null}
+              {!hasRows || !timeline ? (
+                <Typography color="text.secondary" sx={{ py: 2 }}>
+                  No bot calls in this segment. Structured @mentions here draw
+                  one row per actor from wake to handoff.
+                </Typography>
+              ) : (
+                <Box
+                  sx={{
+                    overflowX: 'auto',
+                    borderRadius: 1,
+                    bgcolor: 'rgba(247,250,252,0.9)',
+                    border: '1px solid',
+                    borderColor: 'divider',
+                    px: 0.5,
+                    py: 0.5,
+                  }}
+                >
+                  <WaterfallSvg timeline={timeline} />
+                </Box>
+              )}
+              <Typography variant="caption" color="text.secondary">
+                This axis runs from the human message through the last message
+                before the next one. Bars run wake to @handoff or finish. Arrows
+                run from the end of a caller span to the start of the callee span.
+              </Typography>
+            </Stack>
           </Stack>
         )}
       </DialogContent>
