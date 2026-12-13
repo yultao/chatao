@@ -105,26 +105,51 @@ export function isActiveKind(kind: RuntimeEventKind): boolean {
 }
 
 /**
- * Merge live Runtime Events so one bot can show Thinking + Streaming rows
- * at once. Same actor+kind replaces; terminal kinds clear prior actives.
+ * One temporary card per bot. A newer phase (running, thinking, streaming,
+ * or a terminal kind) replaces every earlier event from that actor.
+ * Other bots' cards stay.
  */
 export function mergeLiveBotEvents(
   prev: EventNewPayload[],
   payload: EventNewPayload,
   limit = 12,
 ): EventNewPayload[] {
-  if (payload.kind === 'completed' || payload.kind === 'failed') {
-    return [...prev.filter((e) => e.actor.id !== payload.actor.id), payload].slice(-limit);
-  }
-
-  const next = prev.filter((e) => {
-    if (e.actor.id !== payload.actor.id) return true;
-    if (e.kind === 'completed' || e.kind === 'failed') return false;
-    // Replace prior event of the same kind for this actor.
-    if (e.kind === payload.kind) return false;
-    return true;
-  });
+  const next = prev.filter((e) => e.actor.id !== payload.actor.id);
   return [...next, payload].slice(-limit);
+}
+
+/**
+ * Latest active Runtime Event per bot, oldest card first.
+ * Defensive for snapshots that still carry more than one kind.
+ */
+export function inProgressCards(events: EventNewPayload[]): EventNewPayload[] {
+  const byActor = new Map<string, EventNewPayload>();
+  for (const ev of events) {
+    if (!isActiveKind(ev.kind)) continue;
+    const prev = byActor.get(ev.actor.id);
+    if (!prev || ev.createdAt >= prev.createdAt) byActor.set(ev.actor.id, ev);
+  }
+  return [...byActor.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+/** Drop a bot's in-progress card once its durable reply is in the room. */
+export function dropInProgressEvents(
+  prev: EventNewPayload[],
+  actorId: string,
+): EventNewPayload[] {
+  return prev.filter((e) => e.actor.id !== actorId || !isActiveKind(e.kind));
+}
+
+/** Clear the member-list badge for a bot whose reply just landed. */
+export function dropInProgressStatus(
+  prev: Record<string, BotRuntimeStatus>,
+  actorId: string,
+): Record<string, BotRuntimeStatus> {
+  const cur = prev[actorId];
+  if (!cur || !isActiveKind(cur.kind)) return prev;
+  const next = { ...prev };
+  delete next[actorId];
+  return next;
 }
 
 export function applyBotEvent(

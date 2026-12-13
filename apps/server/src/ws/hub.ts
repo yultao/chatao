@@ -40,8 +40,8 @@ class Hub {
   private readonly byId = new Map<string, ConnectionState>();
   private readonly roomSubs = new Map<string, Set<string>>();
   /**
-   * Latest in-flight Runtime Events per room (actorId:kind → event).
-   * Ephemeral session chrome for rehydrate on room.joined — not durable history.
+   * Latest in-flight Runtime Event per room (actorId → event).
+   * One temporary card per bot. Ephemeral — not durable history.
    */
   private readonly activeEventsByRoom = new Map<string, Map<string, EventNewPayload>>();
   private heartbeatTimer: ReturnType<typeof setInterval> | undefined;
@@ -138,16 +138,14 @@ class Hub {
       byKey = new Map();
       this.activeEventsByRoom.set(event.roomId, byKey);
     }
-    byKey.set(`${event.actor.id}:${event.kind}`, event);
+    byKey.set(event.actor.id, event);
   }
 
-  /** Clear in-flight chrome for one actor in a room (on completed / failed). */
+  /** Clear in-flight chrome for one actor (reply posted, completed, or failed). */
   clearActiveEventsForActor(roomId: string, actorId: string): void {
     const byKey = this.activeEventsByRoom.get(roomId);
     if (!byKey) return;
-    for (const key of [...byKey.keys()]) {
-      if (key.startsWith(`${actorId}:`)) byKey.delete(key);
-    }
+    byKey.delete(actorId);
     if (byKey.size === 0) this.activeEventsByRoom.delete(roomId);
   }
 

@@ -536,6 +536,10 @@ function handleMessageSend(state: ConnectionState, envelope: ProtocolMessage): v
       senderId: state.actor.id,
       correlationId: message.correlationId ?? correlationId,
     });
+    // The reply is in history — drop the temporary in-progress card.
+    if (state.kind === 'bot') {
+      hub.clearActiveEventsForActor(roomId, state.actor.id);
+    }
     hub.broadcastToRoomIncludingSender(roomId, out);
   } catch (err) {
     if (err instanceof IdempotencyConflictError) {

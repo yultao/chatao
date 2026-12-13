@@ -14,6 +14,8 @@ import { RoomSocket, type WsStatus } from '../api/ws';
 import { useAuth } from '../auth/AuthContext';
 import {
   applyBotEvent,
+  dropInProgressEvents,
+  dropInProgressStatus,
   isActiveKind,
   mergeLiveBotEvents,
   type BotRuntimeStatus,
@@ -273,6 +275,11 @@ export function ChatShell() {
       onMessageNew: (payload) => {
         setMessages((prev) => mergeMessages(prev, [payload.message]));
         setMembers((prev) => mergeMembers(prev, [payload.message.sender]));
+        if (payload.message.sender.kind === 'bot') {
+          const actorId = payload.message.sender.id;
+          setLiveEvents((prev) => dropInProgressEvents(prev, actorId));
+          setBotStatus((prev) => dropInProgressStatus(prev, actorId));
+        }
         if (user) {
           const replyParent = payload.message.replyToMessageId
             ? messagesRef.current.find((m) => m.id === payload.message.replyToMessageId) ??
