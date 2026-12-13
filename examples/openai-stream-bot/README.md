@@ -2,7 +2,7 @@
 
 Third-party bot that streams an OpenAI-compatible Chat Completions response into Chatao:
 
-1. Auto-act (this bot's `mention` / `always`, after the room `always` / `mention` / `decide` override, or one human follow-up) → start a turn
+1. Auto-act (this bot's `mention` / `always`, after the room `always` / `mention` / `decide` override, or a human follow-up without @) → start a turn
 2. `event.publish` `thinking`, then incremental `status` frames with `data.stream` / `data.text` (Runtime Event stream — not chat history)
 3. One durable `message.send` with the full reply
 

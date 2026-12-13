@@ -78,7 +78,7 @@ No dotenv / `.env` / `openai.env` / `.env.local` for these. Local bots get proce
 | Claude backend (`ollama` default \| `anthropic`) | `CHATAO_CLAUDE_PROVIDER` (+ `CHATAO_CLAUDE_MODEL` / `CHATAO_CLAUDE_OLLAMA_BASE_URL`) — editable block in `dev-up.sh`; applied by claude-code-bot for Dev Team + Docs bots |
 | Bot room pin | Env `CHATAO_ROOM_ID` only |
 
-Whether a bot replies is its own `autoAct` after the room override (`shouldAutoAct`). A room with a flow is mention only. Continuity is human↔bot, one follow-up. A bot message does not continue a thread. Rooms without a flow keep the model's mentions. An assigned flow replaces them on send when the sender is a node on that graph. Duty text describes the step, not the next hop. See `docs/protocol-v1.md` §7. Server seed sets room `autoActPolicy`, the Chain flow, plus token stubs and invites — bot name/role/description/autoAct still come from the process.
+Whether a bot replies is its own `autoAct` after the room override (`shouldAutoAct`). A room with a flow is mention only. Continuity is human↔bot: after a human @s or replies to a bot, that bot keeps following the human’s messages without @ until the human @-mentions someone else. A bot message does not continue a thread. Rooms without a flow keep the model's mentions. An assigned flow replaces them on send when the sender is a node on that graph. Duty text describes the step, not the next hop. See `docs/protocol-v1.md` §7. Server seed sets room `autoActPolicy`, the Chain flow, plus token stubs and invites — bot name/role/description/autoAct still come from the process.
 
 ### Manual terminals (optional)
 

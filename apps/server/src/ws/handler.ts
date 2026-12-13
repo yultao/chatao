@@ -350,7 +350,7 @@ function activateRoomSubscription(
   const members = membersToActors(roomId);
   const activeEvents = hub.listActiveEvents(roomId);
 
-  /** Human's current active bot (one follow-up without @), if any. */
+  /** Human's current active bot, if continuity is still open. */
   let activeBot: { id: string; displayName?: string } | undefined;
   if (state.kind === 'user') {
     const row = getActiveInterlocutor(roomId, state.actor.id);

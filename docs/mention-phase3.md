@@ -21,7 +21,7 @@ Chain: **Human → Relay → Echo → Relay** (all public room messages).
 | No self-trigger | `shouldAutoAct` + bot handlers |
 | One in-flight task per bot per room | Bot-local `inFlight` set (`ProtocolLimits.maxInFlightTasksPerBotPerRoom = 1`); server also errors on busy `event.publish` |
 | Collaboration chain cap (~10) | Server tracks depth per `correlationId`, advertises `message.new.collaborationDepth`; bots pass it into `shouldAutoAct` |
-| Continuity (one follow-up without @) | Human↔bot only: `room_active_interlocutors` + `message.new.autoActContext` |
+| Continuity (until the human @s someone else) | Human↔bot only: `room_active_interlocutors` + `message.new.autoActContext` |
 | One reply per inbound message | Server claim `(bot id, replyToMessageId)`; lost claim → `reply_already_sent` |
 | Idempotency | `clientMessageId` / envelope id unique per room; retries replay without bumping depth |
 

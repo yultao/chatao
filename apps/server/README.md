@@ -132,7 +132,7 @@ Bot HTTP: `Authorization: Bearer chtb_…`.
 - **Humans:** authenticate via session cookie / `?token=` / Bearer on the upgrade — **no `user.connect` frame** (Protocol v1).
 - **Bots:** connect without a user session; first frame must be `bot.connect` with bot token → `bot.connected`. Profile updates use separate `bot.register` → `bot.registered` (name, role, description, capabilities, autoAct).
 - Soft reconnect: room subscriptions are **not** restored; re-`room.join` after reconnect.
-- `room.joined` includes members (each bot's `autoAct`) and, for the joining human, `activeBot` when a follow-up slot is open.
+- `room.joined` includes members (each bot's `autoAct`) and, for the joining human, `activeBot` while continuity with a bot is still open.
 - On `room.join`, after `room.joined`, the server syncs `presence.changed` (online) for every actor already subscribed in that room to the joining socket, then broadcasts the joiner as online. Durable `members` alone do not imply online.
 - `message.new` / `event.new`: delivered to **all current room subscribers** who have `room.join`'d (MVP). `message.new` carries `autoActContext` and `collaborationDepth`. A second bot reply to the same inbound message is `error` `reply_already_sent`.
 - Busy bot: `event.publish` while another task is in-flight returns `error` with code `in_flight_limit`.

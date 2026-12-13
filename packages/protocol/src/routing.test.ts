@@ -326,7 +326,7 @@ describe('shouldAutoAct peer cascade + structured mentions', () => {
     assert.deepEqual(decision, { act: false, reason: 'not_mentioned' });
   });
 
-  it('room mention still allows one human follow-up for an always bot', () => {
+  it('room mention still allows a human follow-up for an always bot', () => {
     const decision = shouldAutoAct({
       botId: designer.id,
       sender: human,
@@ -336,6 +336,85 @@ describe('shouldAutoAct peer cascade + structured mentions', () => {
       autoActContext: { replyToBotId: designer.id },
     });
     assert.deepEqual(decision, { act: true, via: 'continuation' });
+  });
+
+  it('keeps following later human messages with no @', () => {
+    const decision = shouldAutoAct({
+      botId: designer.id,
+      sender: human,
+      text: 'and another detail',
+      botAutoAct: 'mention',
+      autoActContext: { activeBotId: designer.id },
+    });
+    assert.deepEqual(decision, { act: true, via: 'continuation' });
+  });
+
+  it('human @ of another bot ends the previous bot continuity', () => {
+    const previous = shouldAutoAct({
+      botId: designer.id,
+      sender: human,
+      text: '@Developer take this',
+      mentions: [{ id: developer.id, kind: 'bot', displayName: 'Developer' }],
+      botAutoAct: 'mention',
+      autoActContext: { activeBotId: designer.id, replyToBotId: designer.id },
+    });
+    const next = shouldAutoAct({
+      botId: developer.id,
+      sender: human,
+      text: '@Developer take this',
+      mentions: [{ id: developer.id, kind: 'bot', displayName: 'Developer' }],
+      botAutoAct: 'mention',
+      autoActContext: { activeBotId: designer.id },
+    });
+    assert.deepEqual(previous, { act: false, reason: 'not_mentioned' });
+    assert.deepEqual(next, { act: true, via: 'mention' });
+  });
+
+  it('human @ of another person ends the previous bot continuity', () => {
+    const decision = shouldAutoAct({
+      botId: designer.id,
+      sender: human,
+      text: '@Ada please',
+      mentions: [{ id: 'user_2', kind: 'user', displayName: 'Ada' }],
+      botAutoAct: 'mention',
+      autoActContext: { activeBotId: designer.id, replyToBotId: designer.id },
+    });
+    assert.deepEqual(decision, { act: false, reason: 'not_mentioned' });
+  });
+
+  it('human @ of themselves does not end continuity', () => {
+    const decision = shouldAutoAct({
+      botId: designer.id,
+      sender: human,
+      text: 'note to self',
+      mentions: [{ id: human.id, kind: 'user', displayName: 'G' }],
+      botAutoAct: 'mention',
+      autoActContext: { activeBotId: designer.id },
+    });
+    assert.deepEqual(decision, { act: true, via: 'continuation' });
+  });
+
+  it('a peer message does not continue via the human active bot', () => {
+    const decision = shouldAutoAct({
+      botId: designer.id,
+      sender: developer,
+      text: 'done',
+      botAutoAct: 'mention',
+      autoActContext: { activeBotId: designer.id },
+    });
+    assert.deepEqual(decision, { act: false, reason: 'not_mentioned' });
+  });
+
+  it('a bot never replies to its own message', () => {
+    const decision = shouldAutoAct({
+      botId: designer.id,
+      sender: designer,
+      text: 'my own note',
+      mentions: [{ id: designer.id, kind: 'bot', displayName: 'Designer' }],
+      botAutoAct: 'always',
+      autoActContext: { activeBotId: designer.id },
+    });
+    assert.deepEqual(decision, { act: false, reason: 'self_trigger' });
   });
 
   it('human continuity still wakes via reply-to without @', () => {

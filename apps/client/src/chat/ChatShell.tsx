@@ -113,7 +113,7 @@ export function ChatShell() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [botDetail, setBotDetail] = useState<ActorRef | null>(null);
-  /** Viewer's active bot in the current room (one follow-up without @). */
+  /** Viewer's active bot in the current room, while continuity is open. */
   const [activeBot, setActiveBot] = useState<ActiveBotLabel | null>(null);
 
   const socketRef = useRef<RoomSocket | null>(null);
@@ -255,7 +255,7 @@ export function ChatShell() {
             roomRuntimeRef.current.delete(roomId);
           }
         }
-        // Server's active bot for this human (one follow-up slot still open).
+        // Server's active bot for this human, while continuity is still open.
         if (payload.activeBot?.id) {
           const label: ActiveBotLabel = {
             id: payload.activeBot.id,

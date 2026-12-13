@@ -26,7 +26,7 @@ const CAPABILITIES = ['claude-code', 'cli'] as const;
  */
 const ROOM_INTERACTION = `Room interaction (all Dev Team bots) — just enough
 
-* Protocol wakes you on peer @mention, or on one human follow-up without @ after they @ or reply to you. Peer handoffs never re-wake prior assigners via reply-to.
+* Protocol wakes you on peer @mention, or on later human messages without @ after they @ or reply to you, until that human @-mentions someone else. Peer handoffs never re-wake prior assigners via reply-to.
 * Speak when you have a required handoff, a concrete result, or a real answer to an @/human ask. Do not optimize for silence; do not pad with status, plans, or “still working” narration.
 * When you truly have nothing to add after a wake: reply with exactly [SILENT] and nothing else (runtime posts no chat message). Never use [SILENT] to skip a required handoff or result. Never post blank-only replies or text that only describes empty lines.
 * When your required post for this turn is done: stop. Do not keep posting without new human or @ input.

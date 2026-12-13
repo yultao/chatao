@@ -36,15 +36,71 @@ assert.deepEqual(
   { id: 'bot_a', displayName: 'Clip' },
 );
 
-assert.equal(
+assert.deepEqual(
   nextActiveBotLabel({
     prev: { id: 'bot_a', displayName: 'Clip' },
     message: msg({ sender: viewer, text: 'one more thing' }),
     viewerId: viewer.id,
     members,
   }),
+  { id: 'bot_a', displayName: 'Clip' },
+  'plain follow-up keeps label',
+);
+
+assert.deepEqual(
+  nextActiveBotLabel({
+    prev: { id: 'bot_a', displayName: 'Clip' },
+    message: msg({ sender: viewer, text: 'and another' }),
+    viewerId: viewer.id,
+    members,
+  }),
+  { id: 'bot_a', displayName: 'Clip' },
+  'later plain message still keeps label',
+);
+
+assert.equal(
+  nextActiveBotLabel({
+    prev: { id: 'bot_a', displayName: 'Clip' },
+    message: msg({
+      sender: viewer,
+      text: '@Bob',
+      mentions: [{ id: 'user_2', kind: 'user', displayName: 'Bob' }],
+    }),
+    viewerId: viewer.id,
+    members,
+  }),
   null,
-  'plain follow-up clears label',
+  '@ of another person clears label',
+);
+
+assert.deepEqual(
+  nextActiveBotLabel({
+    prev: { id: 'bot_a', displayName: 'Clip' },
+    message: msg({
+      sender: viewer,
+      text: '@Ada',
+      mentions: [{ id: 'user_1', kind: 'user', displayName: 'Ada' }],
+    }),
+    viewerId: viewer.id,
+    members,
+  }),
+  { id: 'bot_a', displayName: 'Clip' },
+  'human @ of themselves keeps label',
+);
+
+assert.deepEqual(
+  nextActiveBotLabel({
+    prev: { id: 'bot_a', displayName: 'Clip' },
+    message: msg({
+      sender: viewer,
+      text: '@Proof',
+      mentions: [{ id: 'bot_b', kind: 'bot', displayName: 'Proof' }],
+    }),
+    viewerId: viewer.id,
+    members,
+  }),
+  { id: 'bot_b', displayName: 'Proof' },
+  '@ of another bot switches label',
 );
 
 assert.deepEqual(
