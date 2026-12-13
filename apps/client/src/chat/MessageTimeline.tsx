@@ -3,7 +3,7 @@ import { Avatar, Box, IconButton, Menu, MenuItem, Stack, Typography } from '@mui
 import type { EventNewPayload, RoomMessage } from '@chatao/protocol';
 import { ink } from '../theme';
 import {
-  isActiveKind,
+  inProgressCards,
   isAssistantStreamEvent,
   isThinkingStreamEvent,
   statusLabel,
@@ -56,7 +56,7 @@ export function MessageTimeline({
   function closeMenu() {
     setMenuAnchor(null);
   }
-  const activeEvents = liveEvents.filter((e) => isActiveKind(e.kind));
+  const activeEvents = inProgressCards(liveEvents);
   // Re-scroll as thinking/status bodies grow (event count alone may stay flat).
   const liveStreamSig = activeEvents
     .map((e) => `${e.eventId}:${streamTextFromEvent(e)?.length ?? 0}:${e.summary ?? ''}`)
@@ -272,7 +272,7 @@ export function MessageTimeline({
               const showCaret = thinkingStream || assistantStream || thinkingKind;
               return (
                 <Box
-                  key={`${ev.actor.id}:${ev.kind}:${ev.eventId}`}
+                  key={ev.actor.id}
                   sx={{
                     display: 'flex',
                     flexDirection: 'column',

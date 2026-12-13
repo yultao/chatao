@@ -139,7 +139,7 @@ Accepted durable messages fan out as `message.new`. When `clientMessageId` was s
 
 **Kinds:** `thinking` | `tool_call` | `tool_result` | `status` | `completed` | `failed` | `custom`
 
-These **must not** be written into Room Message history. UI may show them as ephemeral session chrome. The server MAY retain the latest **active** (non-terminal) events per room in memory and include them as `room.joined.activeEvents` so clients can rehydrate thinking/status after a room switch or re-join; `completed` / `failed` clear that actor’s in-flight chrome.
+These **must not** be written into Room Message history. UI may show them as ephemeral session chrome: one temporary card per bot, updated as the phase changes (running, thinking, streaming). The server retains at most one latest **active** (non-terminal) event per actor and includes those as `room.joined.activeEvents` so clients can rehydrate that card after a room switch or re-join. A durable message from that bot, or `completed` / `failed`, clears that actor’s in-flight chrome.
 
 ### 3.6 Presence (and discovery refresh)
 
