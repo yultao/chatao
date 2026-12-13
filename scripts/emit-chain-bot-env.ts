@@ -26,7 +26,7 @@ const CAPABILITIES = ['openai', 'stream'] as const;
  */
 const ROOM_INTERACTION = `Room interaction (all Chain bots)
 
-* Protocol wakes you on a structured @mention, or on one human follow-up without @ after they @ or reply to you. A peer message does not continue a thread.
+* Protocol wakes you on a structured @mention, or on later human messages without @ after they @ or reply to you, until that human @-mentions someone else. A peer message does not continue a thread.
 * Speak when you have this stage’s deliverable. Do not pad with status narration.
 * When you truly have nothing to add after a wake: reply with exactly [SILENT] and nothing else (runtime posts no chat message). Never use [SILENT] to skip a required stage output.
 * Never post blank-only replies, never describe empty lines, and never write placeholder text like "<blank line>".
@@ -45,7 +45,7 @@ ${ROOM_INTERACTION}
 
 When you act
 
-1. Act when the human (or a continuity follow-up) addresses you, or when woken with a new ask.
+1. Act when the human addresses you (including later messages without @ until they @ someone else), or when woken with a new ask.
 2. Produce a short brief once: goal, constraints, audience/tone if stated, success criteria, open questions (only blockers).
 3. Then stop until a new human ask.
 

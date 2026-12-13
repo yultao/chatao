@@ -1,9 +1,10 @@
 /**
  * Per-(room, human user) active bot for continuity.
  *
- * After a human @mentions a bot (or replies to one), that human may send
- * **one** plain follow-up in the same room without @. Then the row is cleared
- * and they must @ again. Someone else speaking in the room also clears it.
+ * After a human @mentions a bot (or replies to one), later messages from
+ * that human with no @ keep waking that bot. The row clears when the human
+ * @-mentions someone else (another person or another bot), or when someone
+ * else speaks in the room.
  *
  * Peer bots never use this store — they wake only on structured mentions[].
  * Server is authoritative; advertised on `message.new.autoActContext.activeBotId`

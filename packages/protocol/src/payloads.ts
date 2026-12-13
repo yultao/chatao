@@ -106,8 +106,8 @@ export interface RoomJoinedPayload {
    */
   activeEvents?: EventNewPayload[];
   /**
-   * Joining human's current active bot in this room (one follow-up without @),
-   * when continuity is in effect. Omitted when none. Bots ignore this field.
+   * Joining human's current active bot in this room, when continuity is in
+   * effect. Omitted when none. Bots ignore this field.
    */
   activeBot?: { id: string; displayName?: string };
   /**
@@ -153,8 +153,8 @@ export interface MessageNewPayload {
   collaborationDepth?: number;
   /**
    * Addressing hints for auto-act / conversation continuity.
-   * Pass into `shouldAutoAct({ autoActContext })` so a human's one follow-up
-   * can proceed without a fresh @ (reply to that bot, or their active bot).
+   * Pass into `shouldAutoAct({ autoActContext })` so a human's later messages
+   * without @ still reach their active bot, until they @ someone else.
    */
   autoActContext?: {
     replyToBotId?: string;

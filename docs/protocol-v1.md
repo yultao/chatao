@@ -244,7 +244,7 @@ Whether a bot replies is the bot's own `autoAct`, unless the room override says 
 
 | Bot `autoAct` | Behavior when the room is `decide` |
 | --- | --- |
-| `mention` | Structured `@`, or one human follow-up without `@` |
+| `mention` | Structured `@`, or later human messages without `@` until that human `@`s someone else |
 | `always` | Every non-bot message, plus a peer `@` |
 
 Set via `ActorRef.autoAct` / `bot.register.autoAct` / env `CHATAO_BOT_AUTO_ACT`. Persisted on the bot profile and returned on room member lists. Legacy `never` / `off` / `none` and retired bot-level `decide` parse as `mention`.
@@ -261,16 +261,18 @@ New rooms default to `decide`. Seeded English is `always`. Hub, Chain, Dev Team,
 
 A room with `flowId` set uses `mention` only. Assigning a flow sets `autoActPolicy` to `mention`. `always` and `decide` are rejected while a flow is assigned. Clearing the flow restores `always` | `mention` | `decide`. Rooms with no flow keep all three.
 
-### 7.2 Continuity (human-only, one follow-up)
+### 7.2 Continuity (human-only, until the human @s someone else)
 
 For a `mention` bot, a **human** message addresses that bot without `@` if:
 
-1. `replyToMessageId` points at that bot’s durable message → `autoActContext.replyToBotId`, or
+1. `replyToMessageId` points at that bot’s durable message → `autoActContext.replyToBotId`, and this message does not `@` someone else, or
 2. That bot is the human’s **active bot** for `(roomId, humanUserId)` → `autoActContext.activeBotId`
 
-**Hard cap — one plain follow-up.** After a human `@`s a bot (or replies to a bot message), they may send **one** plain message without `@` that still wakes that bot via `activeBotId`. The server then clears the active bot; further plain messages need a fresh `@` (or reply). There is no TTL; the cap is message-count, not time.
+**Follow until a different @.** After a human `@`s a bot (or replies to a bot message), later messages from that human with no `@` keep waking that bot. There is no one-message cap and no TTL.
 
-**Breaks.** Continuity for that human clears if someone else speaks in the room (another human, or a bot that is not their active bot), or if they `@` a different bot (switches).
+**Ends.** Continuity ends on the human’s next message that `@`-mentions someone else — another person, or another bot. That message is not a follow-up for the previous bot. An `@` of a bot starts continuity with the first mentioned bot. An `@` of a person and no bot clears the active bot. The human’s own `@` of themselves does not end it. A room `@` does not end it.
+
+**Breaks.** Continuity for that human also clears if someone else speaks in the room (another human, or a bot that is not their active bot).
 
 **Peer bots never use continuity.** A bot message wakes another bot only via structured `@`: explicit `mentions[]` (id + kind, optional display name) and optionally redundant id/kind-annotated text (`@Name (id=… kind=bot)`). Bare `@DisplayName` is **not** a wake signal — UI / SDK / taobot send helpers must populate `mentions[]` before `message.send` (server does not roster-guess). Reply-to / active-bot must not re-wake a prior assigner when peer A `@`s peer B (e.g. Developer `@Tester` while replying to Designer — only Tester wakes).
 
@@ -278,14 +280,15 @@ For a `mention` bot, a **human** message addresses that bot without `@` if:
 
 | Event | Update |
 | --- | --- |
-| Human @mentions bot(s) | Active ← first mentioned bot (one follow-up granted) |
-| Human replies to a bot message (no bot @) | Active ← that bot (one follow-up granted) |
-| Human plain message (no bot @ / reply-to) | Advertise prior `activeBotId` on this `message.new`, then **clear** (consumes the one follow-up) |
-| Bot posts in the room | Does **not** grant or refresh follow-ups; leaves its human’s active row alone if it is that active bot; otherwise clears other humans’ rows when it is “someone else” |
+| Human @mentions bot(s) | Active ← first mentioned bot. Previous continuity ends when that bot is different |
+| Human replies to a bot message (no @ of someone else) | Active ← that bot |
+| Human plain message (no @ of someone else) | Advertise prior `activeBotId` on this `message.new`, and **keep** the active bot |
+| Human @mentions another person (no bot) | Do not advertise the prior bot; **clear** |
+| Human @mentions a different bot | Do not advertise the prior bot; active switches to the first mentioned bot |
+| Bot posts in the room | Does **not** grant continuity; leaves its human’s active row alone if it is that active bot; otherwise clears other humans’ rows when it is “someone else” |
 | Someone else speaks | Clear interrupted humans’ active bots |
-| Human @mentions a different bot | Active switches |
 
-`room.joined` may include `activeBot: { id, displayName? }` for the joining human when a follow-up slot is still open.
+`room.joined` may include `activeBot: { id, displayName? }` for the joining human while continuity is still open.
 
 `message.new` carries:
 
@@ -319,7 +322,7 @@ shouldAutoAct({
 { "roomAutoActPolicy": "mention" }
 ```
 
-Hard rules (always applied, not written into duty text): continuity is human↔bot only; a bot never wakes itself (own message, and a sender's `@` of itself is ignored); collaboration chain depth cap; one durable reply per bot per inbound message (claimed at send). Effective `always` (bot or room) does not treat a peer message without `@` as a continuation. A room `mention` override still allows the one human follow-up.
+Hard rules (always applied, not written into duty text): continuity is human↔bot only; a bot never wakes itself (own message, and a sender's `@` of itself is ignored); collaboration chain depth cap; one durable reply per bot per inbound message (claimed at send). Effective `always` (bot or room) does not treat a peer message without `@` as a continuation. A room `mention` override still allows human follow-ups without `@` until that human `@`-mentions someone else.
 
 ```
 Human sends message with mentions: [Claude]

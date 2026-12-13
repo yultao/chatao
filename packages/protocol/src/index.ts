@@ -93,6 +93,7 @@ export {
   resolveBotAutoActFromEnv,
   resolveEffectiveAutoAct,
   isContinuationAddressed,
+  mentionsSomeoneElse,
   messageIdempotencyKey,
   nextCollaborationDepth,
   collaborationDepthAllowsAutoAct,

@@ -2,7 +2,12 @@
  * Client mirror of server human↔bot continuity for the room header.
  * Server remains authoritative for wakes; this only drives the active-bot label.
  */
-import { mentionedBotIds, type ActorRef, type RoomMessage } from '@chatao/protocol';
+import {
+  mentionedBotIds,
+  mentionsSomeoneElse,
+  type ActorRef,
+  type RoomMessage,
+} from '@chatao/protocol';
 
 export type ActiveBotLabel = {
   id: string;
@@ -23,7 +28,8 @@ function displayNameForBot(
 
 /**
  * Next active-bot label after a durable room message, for the viewing human.
- * Matches server rules: one follow-up; break if someone else speaks; bots never grant.
+ * Matches server rules: keep following until this human @s someone else;
+ * break if someone else speaks; bots never grant.
  */
 export function nextActiveBotLabel(opts: {
   prev: ActiveBotLabel | null;
@@ -42,6 +48,14 @@ export function nextActiveBotLabel(opts: {
       const id = bots[0]!;
       return { id, displayName: displayNameForBot(id, members, message) };
     }
+    if (
+      mentionsSomeoneElse(message.mentions, {
+        senderId: sender.id,
+        ...(prev ? { exceptBotId: prev.id } : {}),
+      })
+    ) {
+      return null;
+    }
     if (replyParent?.sender.kind === 'bot') {
       const id = replyParent.sender.id;
       return {
@@ -50,8 +64,8 @@ export function nextActiveBotLabel(opts: {
           replyParent.sender.displayName ?? displayNameForBot(id, members, message),
       };
     }
-    // Plain message consumes the one follow-up.
-    return null;
+    // Plain message keeps the active bot.
+    return prev;
   }
 
   // Active bot speaking keeps the label.

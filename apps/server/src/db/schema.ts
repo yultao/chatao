@@ -140,7 +140,7 @@ CREATE TABLE IF NOT EXISTS bot_sessions (
 CREATE INDEX IF NOT EXISTS idx_bot_sessions_room
   ON bot_sessions(room_id);
 
--- Active human↔bot partner per room (one follow-up without @).
+-- Active human↔bot partner per room (follows until the human @s someone else).
 CREATE TABLE IF NOT EXISTS room_active_interlocutors (
   room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

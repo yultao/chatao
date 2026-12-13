@@ -70,7 +70,59 @@ assert.equal(
 assert.equal(
   nextActiveBotAfterHumanMessage({ mentionedBotIds: [] }),
   null,
-  'plain message clears active (consumes one follow-up)',
+  'plain message with no active bot stays clear',
+);
+
+assert.equal(
+  nextActiveBotAfterHumanMessage({
+    mentionedBotIds: [],
+    priorActiveBotId: 'b1',
+  }),
+  'b1',
+  'plain message keeps the active bot',
+);
+
+assert.equal(
+  nextActiveBotAfterHumanMessage({
+    mentionedBotIds: [],
+    priorActiveBotId: 'b1',
+    senderId: 'u1',
+    mentions: [{ id: 'u1', kind: 'user' }],
+  }),
+  'b1',
+  'human @ of themselves keeps the active bot',
+);
+
+assert.equal(
+  nextActiveBotAfterHumanMessage({
+    mentionedBotIds: [],
+    priorActiveBotId: 'b1',
+    senderId: 'u1',
+    mentions: [{ id: 'u2', kind: 'user' }],
+  }),
+  null,
+  '@ of another person ends continuity',
+);
+
+assert.equal(
+  nextActiveBotAfterHumanMessage({
+    mentionedBotIds: ['b2'],
+    priorActiveBotId: 'b1',
+  }),
+  'b2',
+  '@ of another bot switches the active bot',
+);
+
+assert.equal(
+  nextActiveBotAfterHumanMessage({
+    mentionedBotIds: [],
+    priorActiveBotId: 'b1',
+    senderId: 'u1',
+    replyToBotId: 'b1',
+    mentions: [{ id: 'u2', kind: 'user' }],
+  }),
+  null,
+  '@ of another person ends continuity even on a reply',
 );
 
 console.log('continuity helpers ok');

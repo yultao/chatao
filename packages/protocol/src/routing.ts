@@ -51,7 +51,8 @@ export interface AutoActContext {
   replyToBotId?: string;
   /**
    * This human's active bot in the room (set when they @ or reply to a bot).
-   * Server clears after one plain follow-up, or if someone else speaks.
+   * Later messages from that human with no @ keep this id until they
+   * @-mention someone else, or someone else speaks.
    */
   activeBotId?: string;
 }
@@ -135,6 +136,31 @@ export function isContinuationAddressed(
   return false;
 }
 
+/**
+ * True when structured mentions name another person or another bot.
+ * The sender's own id does not count. A room mention does not count.
+ * `exceptBotId` is the bot already in continuity: an @ of that bot is not
+ * "someone else".
+ */
+export function mentionsSomeoneElse(
+  mentions: readonly MessageMention[] | undefined,
+  opts: { senderId?: string; exceptBotId?: string } = {},
+): boolean {
+  if (!mentions?.length) return false;
+  for (const mention of mentions) {
+    if (!mention.id) continue;
+    if (mention.kind === 'user' && mention.id !== opts.senderId) return true;
+    if (
+      mention.kind === 'bot' &&
+      mention.id !== opts.senderId &&
+      mention.id !== opts.exceptBotId
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function mergeAutoActContext(input: ShouldAutoActInput): AutoActContext | undefined {
   const replyToBotId = input.replyToBotId ?? input.autoActContext?.replyToBotId;
   const activeBotId =
@@ -189,8 +215,12 @@ export function shouldAutoAct(input: ShouldAutoActInput): AutoActDecision {
     else if (mentionedMe) via = 'mention';
   } else if (mentionedMe) {
     via = 'mention';
-  } else if (!peerBotSender && isContinuationAddressed(botId, ctx)) {
-    // One human follow-up without @. Never bot-to-bot.
+  } else if (
+    !peerBotSender &&
+    isContinuationAddressed(botId, ctx) &&
+    !mentionsSomeoneElse(mentions, { senderId: sender.id, exceptBotId: botId })
+  ) {
+    // Human messages with no @ of someone else. Never bot-to-bot.
     via = 'continuation';
   }
 

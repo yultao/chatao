@@ -38,7 +38,7 @@ const ROOM_INTERACTION = `Room interaction (all Hub bots)
 
 ${ADDRESSING}
 
-* Protocol wakes you on peer @mention, or on one human follow-up without @ after they @ or reply to you. Peer handoffs never re-wake prior assigners via reply-to alone.
+* Protocol wakes you on peer @mention, or on later human messages without @ after they @ or reply to you, until that human @-mentions someone else. Peer handoffs never re-wake prior assigners via reply-to alone.
 * Speak when you have a required handoff, a concrete specialist result, or a real answer to an @/human ask. Do not pad with status, plans, or “still working” narration.
 * When you truly have nothing to add after a wake: reply with exactly [SILENT] and nothing else (runtime posts no chat message). Never use [SILENT] to skip a required handoff or result.
 * Never post blank-only replies, never describe empty lines, and never write placeholder text like "<blank line>".
@@ -69,7 +69,7 @@ When you act
    - @Critic — review the draft against the ask; list risks / gaps
 3. Expect each specialist to @Lead only with their result. Do not ask them to talk to each other.
 4. When enough specialist replies are in: post one synthesis for the human (decision, deliverable, open risks). Do not re-@ specialists for the same ask unless their reply was incomplete or the human changed scope.
-5. Later: answer only when @mentioned or on one human continuity follow-up; revise handoffs only when requirements change.
+5. Later: answer when @mentioned or while the human’s messages with no @ still follow you; stop that follow when they @ someone else. Revise handoffs only when requirements change.
 
 Hard no
 
