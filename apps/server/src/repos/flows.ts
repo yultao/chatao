@@ -1,5 +1,6 @@
 import {
   emptyFlowGraph,
+  isCodeDefinedFlow,
   parseStoredFlowGraph,
   runFlow,
   validateFlowGraph,
@@ -18,7 +19,7 @@ export interface FlowRow {
   name: string;
   /** Which flow code rewrites mentions. The room never reads this to pick edges. */
   impl: FlowImpl;
-  /** Read only when `impl` is `graph`. Chain code ignores it. */
+  /** Read only when `impl` is `graph`. Chain and collect ignore it. */
   graph: FlowGraph;
   created_by: string;
   created_at: string;
@@ -34,7 +35,7 @@ function mapFlow(raw: Record<string, unknown> | undefined): FlowRow | undefined 
   return {
     id: String(raw.id),
     name: String(raw.name),
-    impl: raw.impl === 'chain' ? 'chain' : 'graph',
+    impl: raw.impl === 'chain' || raw.impl === 'collect' ? raw.impl : 'graph',
     graph: parseStoredFlowGraph(raw.graph_json),
     created_by: String(raw.created_by),
     created_at: String(raw.created_at),
@@ -99,9 +100,15 @@ export function updateFlow(
 ): FlowRow | undefined {
   const existing = getFlowById(id);
   if (!existing) return undefined;
-  if (existing.impl === 'chain') return undefined;
   const name = input.name !== undefined ? input.name.trim() : existing.name;
   if (!name) return undefined;
+  if (isCodeDefinedFlow(existing.impl)) {
+    if (input.graph) return undefined;
+    getDb()
+      .prepare(`UPDATE flows SET name = ?, updated_at = ? WHERE id = ?`)
+      .run(name, nowIso(), id);
+    return getFlowById(id);
+  }
   const graph = input.graph ?? existing.graph;
   getDb()
     .prepare(
@@ -114,7 +121,7 @@ export function updateFlow(
 /** Delete a flow. Rooms that used it keep working with no flow. */
 export function deleteFlow(id: string): boolean {
   const existing = getFlowById(id);
-  if (!existing || existing.impl === 'chain') return false;
+  if (!existing) return false;
   const result = getDb().prepare(`DELETE FROM flows WHERE id = ?`).run(id);
   return Number(result.changes ?? 0) > 0;
 }
@@ -136,10 +143,10 @@ export function upsertFlow(input: {
   getDb()
     .prepare(
       `UPDATE flows
-       SET name = ?, impl = ?, graph_json = ?, updated_at = ?
+       SET name = ?, impl = ?, graph_json = ?, created_by = ?, updated_at = ?
        WHERE id = ?`,
     )
-    .run(input.name.trim(), input.impl, graphJson, now, input.id);
+    .run(input.name.trim(), input.impl, graphJson, input.createdBy, now, input.id);
   return getFlowById(input.id)!;
 }
 
@@ -160,6 +167,7 @@ export function rewriteWithFlow(
     text: input.text,
     ...(input.mentions ? { mentions: input.mentions } : {}),
     ...(input.members ? { members: input.members } : {}),
+    ...(input.priorMessages ? { priorMessages: input.priorMessages } : {}),
   });
   return { text: result.text, mentions: result.mentions };
 }

@@ -5,7 +5,7 @@
  * env blocks work without UI provisioning. **Never use these in production** —
  * set `CHATAO_SEED=0` on hosted deployments and mint real tokens via the API/UI.
  *
- * Catalog: admin + guest + English + Dev Team + Docs + Hub + Chain rooms + bot
+ * Catalog: admin + guest + English + Dev Team + Docs + Hub + Chain + Collect rooms + bot
  * **token stubs** invited into those rooms. Bot behavioral config (name / role /
  * description / capabilities / autoAct) is NOT seeded — the bot process sets it
  * on `bot.register` via env from `scripts/dev-up.sh` / emit-*-bot-env.ts
@@ -16,7 +16,7 @@
  * (or a fresh `CHATAO_DB`) remains the nuclear reset path.
  */
 
-import { CHAIN_FLOW_ID } from '@chatao/protocol';
+import { CHAIN_FLOW_ID, COLLECT_FLOW_ID } from '@chatao/protocol';
 import type { UserRole } from '../repos/users.js';
 
 /** Shared local-dev password for seeded humans (admin + guest). */
@@ -71,8 +71,8 @@ export const SEED_PUBLIC_ROOMS = {
   },
   /**
    * Brief → Outline → Compose → Polish. Room `mention` forces mention-only.
-   * The room only stores the Chain flow id. That flow's code rewrites mentions.
-   * Duty text does not name the next hop.
+   * The room only stores the Chain flow id. Polish is last and clears peer
+   * mentions so the human sees that summary.
    */
   chain: {
     id: 'room_seed_chain',
@@ -81,16 +81,38 @@ export const SEED_PUBLIC_ROOMS = {
     autoActPolicy: 'mention' as const,
     flowId: CHAIN_FLOW_ID,
   },
+  /**
+   * Dispatch fans out to Survey and Review, then summarizes.
+   * The room only stores the Collect flow id. That code recomputes who has
+   * replied from the transcript. Room `mention` forces mention-only.
+   */
+  collect: {
+    id: 'room_seed_collect',
+    name: 'Collect',
+    visibility: 'public' as const,
+    autoActPolicy: 'mention' as const,
+    flowId: COLLECT_FLOW_ID,
+  },
 } as const;
 
 /**
- * Seeded Chain flow. Other seeded rooms have no flow.
- * Behavior is `applyChainFlow`, not a graph stored on the room.
+ * Seeded Chain flow. Behavior is `applyChainFlow`, not a graph stored on the room.
+ * Polish is last and clears peer mentions.
  */
 export const SEED_CHAIN_FLOW = {
   id: CHAIN_FLOW_ID,
   name: 'Chain',
   impl: 'chain' as const,
+} as const;
+
+/**
+ * Seeded Collect flow, assigned to the Collect room.
+ * Behavior is `applyCollectFlow`, not a graph stored on the room.
+ */
+export const SEED_COLLECT_FLOW = {
+  id: COLLECT_FLOW_ID,
+  name: 'Collect',
+  impl: 'collect' as const,
 } as const;
 
 /** @deprecated Prefer `SEED_PUBLIC_ROOMS.english` — kept for call-site compatibility. */
@@ -287,5 +309,24 @@ export const SEED_BOTS = {
     tokenId: 'tok_seed_polish',
     token: 'chtb_local_dev_polish_do_not_use_in_prod',
     rooms: ['chain'] as const,
+  },
+  // —— Collect (`room_seed_collect`) — openai-stream ——
+  dispatch: {
+    id: 'bot_seed_dispatch',
+    tokenId: 'tok_seed_dispatch',
+    token: 'chtb_local_dev_dispatch_do_not_use_in_prod',
+    rooms: ['collect'] as const,
+  },
+  survey: {
+    id: 'bot_seed_survey',
+    tokenId: 'tok_seed_survey',
+    token: 'chtb_local_dev_survey_do_not_use_in_prod',
+    rooms: ['collect'] as const,
+  },
+  review: {
+    id: 'bot_seed_review',
+    tokenId: 'tok_seed_review',
+    token: 'chtb_local_dev_review_do_not_use_in_prod',
+    rooms: ['collect'] as const,
   },
 } as const satisfies Record<string, SeedBotStub>;

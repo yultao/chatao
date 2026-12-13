@@ -9,6 +9,7 @@ export function migrateSchema(): void {
   migrateRoomVisibilityColumn();
   migrateRoomAutoActPolicy();
   migrateRoomFlows();
+  ensureCollectFlowImpl();
   migrateBotAutoActColumn();
   migrateRetiredBotAutoActNever();
   migrateActiveInterlocutorsTable();
@@ -111,6 +112,50 @@ function ensureFlowImplColumn(): void {
   const cols = rows<{ name: string }>(getDb().prepare(`PRAGMA table_info(flows)`).all());
   if (!cols.length || cols.some((col) => col.name === 'impl')) return;
   getDb().exec(`ALTER TABLE flows ADD COLUMN impl TEXT NOT NULL DEFAULT 'graph'`);
+}
+
+/**
+ * Older databases checked impl IN ('chain', 'graph'). Rebuild so 'collect' fits.
+ * Tables created without that check are left alone.
+ */
+function ensureCollectFlowImpl(): void {
+  const found = getDb()
+    .prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'flows'`)
+    .get() as { sql?: string } | undefined;
+  const sql = found?.sql ?? '';
+  if (!sql || sql.includes("'collect'")) return;
+  if (!/CHECK\s*\(\s*impl\s+IN/i.test(sql)) return;
+
+  const db = getDb();
+  db.exec('PRAGMA foreign_keys = OFF');
+  try {
+    db.exec('BEGIN');
+    db.exec(`
+      CREATE TABLE flows_impl_rebuild (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        impl TEXT NOT NULL DEFAULT 'graph' CHECK (impl IN ('chain', 'graph', 'collect')),
+        graph_json TEXT NOT NULL,
+        created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      INSERT INTO flows_impl_rebuild (id, name, impl, graph_json, created_by, created_at, updated_at)
+      SELECT id, name, impl, graph_json, created_by, created_at, updated_at FROM flows;
+      DROP TABLE flows;
+      ALTER TABLE flows_impl_rebuild RENAME TO flows;
+    `);
+    db.exec('COMMIT');
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // Transaction already closed.
+    }
+    throw err;
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON');
+  }
 }
 
 /** Chain's rewrite is its code. A stored graph is not the handoff. */

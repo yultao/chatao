@@ -1,21 +1,26 @@
 import type { MessageMention } from './mentions.js';
-import { mentionsFromMessage, parseAnnotatedMentions } from './mentions.js';
+import { mentionedBotIds, mentionsFromMessage, parseAnnotatedMentions } from './mentions.js';
 
 /**
  * Flow code. A room stores only a flow id (or none). It does not keep run
  * state, and it does not decide mentions.
  *
  * Each flow implementation rewrites mentions itself:
- * - `chain` — this code hands off Brief → Outline → Compose → Polish.
+ * - `chain` — linear handoff Brief → Outline → Compose → Polish. Polish is
+ *   last and clears peer mentions; that reply is the summary the human sees.
+ * - `collect` — recomputes, from messages already stored, whether every bot
+ *   named on a fan-out has replied. It does not read a graph.
  * - `graph` — this code reads the graph saved on that flow (fan-out, join,
  *   edges back) and mentions the sender's outgoing targets.
  *
- * Neither path lives on the room. Duty text does not name the next hop.
- * This does not decide whether a bot replies.
+ * None of these paths live on the room. This does not decide whether a bot replies.
  */
 
 /** Built-in Chain flow. Its code, not a stored graph, rewrites mentions. */
 export const CHAIN_FLOW_ID = 'flow_seed_chain';
+
+/** Built-in Collect flow. Its code, not a stored graph, rewrites mentions. */
+export const COLLECT_FLOW_ID = 'flow_seed_collect';
 
 /** Fixed Chain order. The chain implementation does not read edges. */
 export const CHAIN_BOT_IDS = [
@@ -25,7 +30,12 @@ export const CHAIN_BOT_IDS = [
   'bot_seed_polish',
 ] as const;
 
-export type FlowImpl = 'chain' | 'graph';
+export type FlowImpl = 'chain' | 'graph' | 'collect';
+
+/** Chain and collect rewrite mentions in code. A stored graph does not. */
+export function isCodeDefinedFlow(impl: FlowImpl): boolean {
+  return impl === 'chain' || impl === 'collect';
+}
 
 /** Node id of the single human participant. Bot nodes use the bot id. */
 export const HUMAN_NODE_ID = 'human';
@@ -51,15 +61,27 @@ export interface FlowMember {
   displayName?: string;
 }
 
+/** One message already stored in the room. Collect reads these; chain and graph do not. */
+export interface FlowTranscriptMessage {
+  sender: { id: string; kind: string };
+  text?: string;
+  mentions?: readonly MessageMention[];
+}
+
 export interface ApplyFlowInput {
   sender: { id: string; kind: string };
-  /** Graph-flow code reads this. Chain code ignores it. */
+  /** Graph-flow code reads this. Chain and collect ignore it. */
   graph?: FlowGraph | null;
   text: string;
   /** Model mentions already resolved for this send (structured + annotated). */
   mentions?: readonly MessageMention[];
   /** Roster used to label targets. Human targets expand to user members. */
   members?: readonly FlowMember[];
+  /**
+   * Messages already stored, oldest first. Collect recomputes who has replied
+   * from this. Chain and graph ignore it. The room does not store this list.
+   */
+  priorMessages?: readonly FlowTranscriptMessage[];
 }
 
 export interface ApplyFlowResult {
@@ -325,9 +347,10 @@ function clearPeerMentions(input: ApplyFlowInput): ApplyFlowResult {
 }
 
 /**
- * Chain flow code. Mentions follow Brief → Outline → Compose → Polish.
- * A stored graph is not consulted. Senders not in that order are unchanged.
- * Polish has no next bot, so peer mentions are cleared.
+ * Chain flow code. Linear handoff Brief → Outline → Compose → Polish.
+ * Polish is last: it clears peer mentions, and that reply is the summary the
+ * human sees. A stored graph is not consulted. Senders outside that order are
+ * unchanged.
  */
 export function applyChainFlow(input: ApplyFlowInput): ApplyFlowResult {
   if (input.sender.kind !== 'bot') return unchangedResult(input.text, input.mentions);
@@ -342,6 +365,99 @@ export function applyChainFlow(input: ApplyFlowInput): ApplyFlowResult {
     mentionsForTargets([{ id: nextId, kind: 'bot' }], input.members),
   );
   return { text: placed.text, mentions: placed.mentions, applied: true };
+}
+
+function directedBotIds(message: FlowTranscriptMessage): string[] {
+  return mentionedBotIds(
+    mentionsFromMessage({
+      ...(message.text !== undefined ? { text: message.text } : {}),
+      ...(message.mentions ? { mentions: message.mentions } : {}),
+    }),
+  ).filter((id) => id !== message.sender.id);
+}
+
+interface FanOut {
+  index: number;
+  collectorId: string;
+  expected: string[];
+}
+
+/** Latest bot message that names at least two other bots. Bare @Name does not count. */
+function latestFanOut(prior: readonly FlowTranscriptMessage[]): FanOut | undefined {
+  for (let index = prior.length - 1; index >= 0; index--) {
+    const message = prior[index];
+    if (!message || message.sender.kind !== 'bot') continue;
+    const expected = directedBotIds(message);
+    if (expected.length < 2) continue;
+    return { index, collectorId: message.sender.id, expected };
+  }
+  return undefined;
+}
+
+function fanOutProgress(
+  prior: readonly FlowTranscriptMessage[],
+  fanOut: FanOut,
+): { returned: Set<string>; summarized: boolean } {
+  const expected = new Set(fanOut.expected);
+  const returned = new Set<string>();
+  let summarized = false;
+  for (let index = fanOut.index + 1; index < prior.length; index++) {
+    const message = prior[index];
+    if (!message || message.sender.kind !== 'bot') continue;
+    if (expected.has(message.sender.id)) returned.add(message.sender.id);
+    if (message.sender.id === fanOut.collectorId && returned.size === expected.size) {
+      summarized = true;
+    }
+  }
+  return { returned, summarized };
+}
+
+/** Last fan-out reply wakes the dispatcher. User and room mentions stay. */
+function mentionCollector(input: ApplyFlowInput, collectorId: string): ApplyFlowResult {
+  if (collectorId === input.sender.id) return clearPeerMentions(input);
+  const body = tidy(stripAnnotated(input.text, (mention) => mention.kind === 'bot'));
+  const kept = withoutRanges((input.mentions ?? []).filter((mention) => mention.kind !== 'bot'));
+  const placed = placeMentions(
+    body,
+    mentionsForTargets([{ id: collectorId, kind: 'bot' }], input.members),
+  );
+  return {
+    text: placed.text,
+    mentions: mentionsFromMessage({
+      text: placed.text,
+      mentions: [...kept, ...placed.mentions],
+    }),
+    applied: true,
+  };
+}
+
+/**
+ * Collect flow code. Who has replied is recomputed from `priorMessages`.
+ * A dispatcher reply that names several other bots stands (fan-out).
+ * A named bot's reply clears peer mentions until every named bot has replied;
+ * the reply that completes that set mentions the dispatcher.
+ * The dispatcher's following reply clears peer mentions so the summary is for
+ * the human. A later dispatcher reply can fan out again. A stored graph is ignored.
+ */
+export function applyCollectFlow(input: ApplyFlowInput): ApplyFlowResult {
+  if (input.sender.kind !== 'bot') return unchangedResult(input.text, input.mentions);
+  const prior = input.priorMessages ?? [];
+  const fanOut = latestFanOut(prior);
+  if (!fanOut) return unchangedResult(input.text, input.mentions);
+  const { returned, summarized } = fanOutProgress(prior, fanOut);
+  if (summarized) return unchangedResult(input.text, input.mentions);
+
+  const expected = new Set(fanOut.expected);
+  if (expected.has(input.sender.id)) {
+    const stillWaiting = fanOut.expected.some((id) => id !== input.sender.id && !returned.has(id));
+    if (stillWaiting || returned.has(input.sender.id)) return clearPeerMentions(input);
+    return mentionCollector(input, fanOut.collectorId);
+  }
+
+  if (input.sender.id === fanOut.collectorId && returned.size === expected.size) {
+    return clearPeerMentions(input);
+  }
+  return unchangedResult(input.text, input.mentions);
 }
 
 /**
@@ -372,9 +488,10 @@ export function applyGraphFlow(input: ApplyFlowInput): ApplyFlowResult {
 
 /**
  * Run one flow's own code. `impl` selects the implementation.
- * Chain code ignores `graph`.
+ * Chain and collect ignore `graph`.
  */
 export function runFlow(input: ApplyFlowInput & { impl: FlowImpl }): ApplyFlowResult {
   if (input.impl === 'chain') return applyChainFlow(input);
+  if (input.impl === 'collect') return applyCollectFlow(input);
   return applyGraphFlow(input);
 }

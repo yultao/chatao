@@ -5,13 +5,16 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   applyChainFlow,
+  applyCollectFlow,
   applyGraphFlow,
   CHAIN_BOT_IDS,
   HUMAN_NODE_ID,
+  isCodeDefinedFlow,
   parseStoredFlowGraph,
   runFlow,
   validateFlowGraph,
   type FlowGraph,
+  type FlowTranscriptMessage,
 } from './flow.js';
 import { mentionedBotIds, mentionsFromMessage, type MessageMention } from './mentions.js';
 
@@ -355,5 +358,187 @@ describe('applyGraphFlow', () => {
       [`bot:${b}`, `bot:${c}`, `user:${human.id}`],
     );
     assert.match(fromA.text, /^Collected only\n\n@B \(id=bot_b kind=bot\) @C \(id=bot_c kind=bot\) @G \(id=user_1 kind=user\)$/);
+  });
+});
+
+describe('applyCollectFlow', () => {
+  const dispatch = { id: 'bot_seed_dispatch', kind: 'bot', displayName: 'Dispatch' };
+  const survey = { id: 'bot_seed_survey', kind: 'bot', displayName: 'Survey' };
+  const review = { id: 'bot_seed_review', kind: 'bot', displayName: 'Review' };
+  const roster = [dispatch, survey, review, human];
+
+  function stored(
+    sender: { id: string; kind: string },
+    text: string,
+    mentions?: MessageMention[],
+  ): FlowTranscriptMessage {
+    return {
+      sender,
+      text,
+      mentions: mentions ?? mentionsFromMessage({ text }),
+    };
+  }
+
+  const fanOutText =
+    'Please check @Survey (id=bot_seed_survey kind=bot) @Review (id=bot_seed_review kind=bot)';
+
+  it('lets a dispatcher fan-out stand, including when no one has replied yet', () => {
+    const result = applyCollectFlow({
+      sender: dispatch,
+      text: fanOutText,
+      mentions: mentionsFromMessage({ text: fanOutText }),
+      members: roster,
+      priorMessages: [],
+    });
+    assert.equal(result.applied, false);
+    assert.deepEqual(botIds(result.mentions), [survey.id, review.id]);
+    assert.equal(isCodeDefinedFlow('collect'), true);
+    assert.equal(isCodeDefinedFlow('chain'), true);
+    assert.equal(isCodeDefinedFlow('graph'), false);
+  });
+
+  it('ignores bare @Name and a single bot mention', () => {
+    const bare = applyCollectFlow({
+      sender: dispatch,
+      text: 'Ask @Survey and @Review',
+      mentions: [],
+      members: roster,
+    });
+    assert.equal(bare.applied, false);
+    assert.deepEqual(botIds(bare.mentions), []);
+
+    const one = 'Only @Survey (id=bot_seed_survey kind=bot)';
+    const prior = [stored(dispatch, one)];
+    const reply = applyCollectFlow({
+      sender: survey,
+      text: 'Done @Dispatch (id=bot_seed_dispatch kind=bot)',
+      mentions: mentionsFromMessage({ text: 'Done @Dispatch (id=bot_seed_dispatch kind=bot)' }),
+      members: roster,
+      priorMessages: prior,
+    });
+    assert.equal(reply.applied, false);
+    assert.deepEqual(botIds(reply.mentions), [dispatch.id]);
+  });
+
+  it('clears peers until the last named bot, then wakes the dispatcher, then clears the summary', () => {
+    const prior: FlowTranscriptMessage[] = [stored(dispatch, fanOutText)];
+    const early = applyCollectFlow({
+      sender: survey,
+      text: 'Facts @Review (id=bot_seed_review kind=bot) @Dispatch (id=bot_seed_dispatch kind=bot) @G (id=user_1 kind=user)',
+      mentions: mentionsFromMessage({
+        text: 'Facts @Review (id=bot_seed_review kind=bot) @Dispatch (id=bot_seed_dispatch kind=bot) @G (id=user_1 kind=user)',
+      }),
+      members: roster,
+      priorMessages: prior,
+    });
+    assert.equal(early.applied, true);
+    assert.deepEqual(botIds(early.mentions), []);
+    assert.equal(early.mentions.some((mention) => mention.id === human.id), true);
+    assert.doesNotMatch(early.text, /kind=bot/);
+
+    prior.push(stored(survey, early.text, early.mentions));
+    const again = applyCollectFlow({
+      sender: survey,
+      text: 'More @Dispatch (id=bot_seed_dispatch kind=bot)',
+      mentions: [{ id: dispatch.id, kind: 'bot' }],
+      members: roster,
+      priorMessages: prior,
+    });
+    assert.deepEqual(botIds(again.mentions), []);
+
+    const last = applyCollectFlow({
+      sender: review,
+      text: 'Risks @Survey (id=bot_seed_survey kind=bot) @G (id=user_1 kind=user)',
+      mentions: mentionsFromMessage({
+        text: 'Risks @Survey (id=bot_seed_survey kind=bot) @G (id=user_1 kind=user)',
+      }),
+      members: roster,
+      priorMessages: prior,
+    });
+    assert.equal(last.applied, true);
+    assert.deepEqual(botIds(last.mentions), [dispatch.id]);
+    assert.equal(last.mentions.some((mention) => mention.kind === 'user' && mention.id === human.id), true);
+    assert.match(last.text, /@Dispatch \(id=bot_seed_dispatch kind=bot\)/);
+    assert.doesNotMatch(last.text, /bot_seed_survey/);
+
+    prior.push(stored(review, last.text, last.mentions));
+    const extra = applyCollectFlow({
+      sender: review,
+      text: 'Again @Dispatch (id=bot_seed_dispatch kind=bot)',
+      mentions: [{ id: dispatch.id, kind: 'bot' }],
+      members: roster,
+      priorMessages: prior,
+    });
+    assert.deepEqual(botIds(extra.mentions), []);
+
+    const summary = applyCollectFlow({
+      sender: dispatch,
+      text: 'Summary @Survey (id=bot_seed_survey kind=bot) @Review (id=bot_seed_review kind=bot)',
+      mentions: mentionsFromMessage({
+        text: 'Summary @Survey (id=bot_seed_survey kind=bot) @Review (id=bot_seed_review kind=bot)',
+      }),
+      members: roster,
+      priorMessages: prior,
+      graph: {
+        nodes: [
+          { id: dispatch.id, kind: 'bot' },
+          { id: survey.id, kind: 'bot' },
+        ],
+        edges: [{ from: dispatch.id, to: survey.id }],
+      },
+    });
+    assert.equal(summary.applied, true);
+    assert.deepEqual(botIds(summary.mentions), []);
+    assert.doesNotMatch(summary.text, /kind=bot/);
+
+    prior.push(stored(dispatch, summary.text, summary.mentions));
+    const next = runFlow({
+      impl: 'collect',
+      sender: dispatch,
+      text: fanOutText,
+      mentions: mentionsFromMessage({ text: fanOutText }),
+      members: roster,
+      priorMessages: prior,
+    });
+    assert.equal(next.applied, false);
+    assert.deepEqual(botIds(next.mentions), [survey.id, review.id]);
+  });
+
+  it('leaves a human send and an outsider bot unchanged during an open fan-out', () => {
+    const prior = [stored(dispatch, fanOutText)];
+    const fromHuman = applyCollectFlow({
+      sender: human,
+      text: '@Review (id=bot_seed_review kind=bot)',
+      mentions: [{ id: review.id, kind: 'bot' }],
+      members: roster,
+      priorMessages: prior,
+    });
+    assert.equal(fromHuman.applied, false);
+    assert.deepEqual(botIds(fromHuman.mentions), [review.id]);
+
+    const outsider = applyCollectFlow({
+      sender: { id: 'bot_seed_brief', kind: 'bot' },
+      text: '@Survey (id=bot_seed_survey kind=bot)',
+      mentions: [{ id: survey.id, kind: 'bot' }],
+      members: roster,
+      priorMessages: prior,
+    });
+    assert.equal(outsider.applied, false);
+    assert.deepEqual(botIds(outsider.mentions), [survey.id]);
+  });
+
+  it('does not treat the dispatcher mentioning itself as a second bot', () => {
+    const text =
+      '@Dispatch (id=bot_seed_dispatch kind=bot) @Survey (id=bot_seed_survey kind=bot)';
+    const prior = [stored(dispatch, text)];
+    const reply = applyCollectFlow({
+      sender: survey,
+      text: 'Only one peer @Dispatch (id=bot_seed_dispatch kind=bot)',
+      mentions: [{ id: dispatch.id, kind: 'bot' }],
+      members: roster,
+      priorMessages: prior,
+    });
+    assert.equal(reply.applied, false);
+    assert.deepEqual(botIds(reply.mentions), [dispatch.id]);
   });
 });

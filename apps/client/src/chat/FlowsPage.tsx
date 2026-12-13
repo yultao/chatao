@@ -14,7 +14,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import { HUMAN_NODE_ID, type FlowEdge, type FlowNode } from '@chatao/protocol';
+import { HUMAN_NODE_ID, isCodeDefinedFlow, type FlowEdge, type FlowNode } from '@chatao/protocol';
 import { api } from '../api/http';
 import type { BotListItem, Flow } from '../api/types';
 
@@ -57,9 +57,9 @@ export function FlowsPage({
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const isChain = selected?.impl === 'chain';
+  const codeDefined = selected ? isCodeDefinedFlow(selected.impl) : false;
   const canEdit = Boolean(
-    selected && !isChain && (selected.created_by === viewerId || viewerIsAdmin),
+    selected && (selected.created_by === viewerId || viewerIsAdmin),
   );
 
   useEffect(() => {
@@ -123,10 +123,10 @@ export function FlowsPage({
     setBusy(true);
     setError(null);
     try {
-      await api.updateFlow(selected.id, {
-        name: trimmed,
-        graph: { nodes, edges },
-      });
+      await api.updateFlow(
+        selected.id,
+        codeDefined ? { name: trimmed } : { name: trimmed, graph: { nodes, edges } },
+      );
       await onChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save flow');
@@ -226,7 +226,9 @@ export function FlowsPage({
                   secondary={
                     flow.impl === 'chain'
                       ? 'Brief → Outline → Compose → Polish'
-                      : `${flow.graph.nodes.length} nodes · ${flow.graph.edges.length} edges`
+                      : flow.impl === 'collect'
+                        ? 'Fan-out, then the dispatcher summarizes'
+                        : `${flow.graph.nodes.length} nodes · ${flow.graph.edges.length} edges`
                   }
                   primaryTypographyProps={{ noWrap: true, fontWeight: flow.id === selectedId ? 700 : 500 }}
                 />
@@ -246,14 +248,6 @@ export function FlowsPage({
       <Box sx={{ flex: 1, minWidth: 0, minHeight: 0, overflow: 'auto', p: 2.5 }}>
         {!selected ? (
           <Typography color="text.secondary">Create a flow or select one to edit.</Typography>
-        ) : isChain ? (
-          <Stack spacing={1.5} sx={{ maxWidth: 720 }}>
-            <Typography variant="h6">{selected.name}</Typography>
-            <Typography>
-              Chain rewrites mentions in its own code: Brief → Outline → Compose → Polish.
-              A stored graph is not used. Assign it from a room’s settings.
-            </Typography>
-          </Stack>
         ) : (
           <Stack spacing={2.5} sx={{ maxWidth: 720 }}>
             {error ? <Alert severity="error">{error}</Alert> : null}
@@ -279,6 +273,15 @@ export function FlowsPage({
               </Button>
             </Stack>
 
+            {codeDefined ? (
+              <Typography>
+                {selected.impl === 'chain'
+                  ? 'Chain is linear code: Brief → Outline → Compose → Polish. Polish is last and clears peer mentions, so the human sees that summary. A stored graph is not the handoff.'
+                  : 'Collect rewrites mentions in its own code, from messages already in the room. A dispatcher reply that names several bots stands. Until each of those bots has replied, a peer reply clears bot mentions. The last of those replies mentions the dispatcher. The dispatcher’s following reply clears bot mentions so the summary is for the human. This decision is not drawn in the graph editor.'}
+                {' '}Assign it from a room’s settings. Admin can rename or delete this flow.
+              </Typography>
+            ) : (
+            <>
             <Box>
               <Typography variant="subtitle2">Nodes</Typography>
               <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
@@ -421,6 +424,8 @@ export function FlowsPage({
                 </Stack>
               ) : null}
             </Box>
+            </>
+            )}
 
             {canEdit ? (
               !confirmDelete ? (

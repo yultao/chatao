@@ -348,16 +348,17 @@ A room stores only a flow id (`flowId`), or none. It does not store who has repl
 
 The flow's own code owns the definition, any judgment, and the mention rewrite. On `message.send`, before the message is stored, the server passes the selected flow id to that code. No flow means the model's mentions stand. Assigning a flow sets the room reply policy to `mention`.
 
-Two implementations:
+Three implementations:
 
-- **Chain** (`impl: chain`, id `flow_seed_chain`). Code rewrites mentions along Brief → Outline → Compose → Polish (`bot_seed_brief`, `bot_seed_outline`, `bot_seed_compose`, `bot_seed_polish`). A sender who is not one of those bots is left unchanged. Polish clears peer (bot) mentions and keeps user and room mentions. A stored graph on this row is ignored.
+- **Chain** (`impl: chain`, id `flow_seed_chain`). Linear code rewrites mentions along Brief → Outline → Compose → Polish (`bot_seed_brief`, `bot_seed_outline`, `bot_seed_compose`, `bot_seed_polish`). A sender who is not one of those bots is left unchanged. Polish is last: it clears peer (bot) mentions and keeps user and room mentions, and that reply is the summary the human sees. A stored graph on this row is ignored. The Flows page does not draw this handoff.
+- **Collect** (`impl: collect`, id `flow_seed_collect`, function `applyCollectFlow`). Code recomputes who has replied from messages already stored. It does not keep a waiting list on the room. A bot reply that names two or more other bots (structured `mentions[]` or `@Name (id=… kind=bot)`; bare `@Name` does not count) stands — that is the fan-out, and that sender is the dispatcher. A named bot’s later reply clears peer mentions while any named bot has not yet replied. The reply that completes the set is rewritten to mention the dispatcher. The dispatcher’s following reply clears peer mentions so the summary is for the human and does not wake another bot. After that summary, a new dispatcher reply that names several bots stands again. A stored graph is ignored. The Flows page does not draw this decision.
 - **Graph** (`impl: graph`). Created on the Flows page. Code reads the graph saved on that flow. A node is a bot or the human. Edges may fan out, join, and point back. When the sender is a node, mentions become exactly that node's outgoing targets (one structured mention per target). A human target becomes the room's user members. No outgoing edges clears peer mentions and keeps user and room mentions. A sender who is not a node is left unchanged.
 
 The rewrite does not choose whether a bot replies. A room with a flow is `mention`, so the override is mention-only. The four hard rules stay: human↔bot continuity only, a bot never wakes itself, the turn/depth cap, and one reply per bot per inbound message.
 
 Duty text describes what the step does. The global collaboration instruction does not name the next hop.
 
-Seed: Chain is assigned to the Chain room. English, Hub, Dev Team, and Docs start with no flow.
+Seed: Chain is assigned to the Chain room. Collect is assigned to the public Collect room (`room_seed_collect`), which is mention-only and listed with the other public rooms. English, Hub, Dev Team, and Docs start with no flow. Seeded rooms, bots, and flows are owned by admin; admin can rename and delete them, including Chain and Collect. A graph body on a code-defined flow is rejected.
 
 ---
 
