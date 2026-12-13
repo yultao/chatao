@@ -325,8 +325,15 @@ export function buildApiRouter(): Router {
     let flowId: string | null | undefined;
     if (hasFlow) {
       const raw = body.flowId;
-      if (raw === null || raw === '') {
+      // null clears the flow (智能模式). A blank id is 人工模式 with no flow.
+      if (raw === null) {
         flowId = null;
+      } else if (typeof raw === 'string' && !raw.trim()) {
+        res.status(400).json({
+          error: 'invalid_payload',
+          message: 'A flow id is required',
+        });
+        return;
       } else if (typeof raw === 'string' && getFlowById(raw.trim())) {
         flowId = raw.trim();
       } else {

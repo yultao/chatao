@@ -8,6 +8,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b --pretty false",
+    "test:room-settings": "tsx scripts/test-room-settings.ts",
     "preview": "vite preview"
   },
   "dependencies": {

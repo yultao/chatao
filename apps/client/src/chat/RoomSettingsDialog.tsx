@@ -8,21 +8,37 @@ import {
   DialogContent,
   DialogTitle,
   FormControl,
+  FormControlLabel,
   FormHelperText,
+  FormLabel,
   InputLabel,
   MenuItem,
+  Radio,
+  RadioGroup,
   Select,
   Stack,
   TextField,
   Typography,
 } from '@mui/material';
-import { roomAutoActPolicyForFlow, type RoomAutoActPolicy } from '@chatao/protocol';
+import type { RoomAutoActPolicy } from '@chatao/protocol';
 import type { Room, RoomVisibility } from '../api/types';
+import { MANUAL_MODE_HINT, SMART_MODE_HINT, roomPolicyHint } from './autoActCopy';
 import {
-  ROOM_AUTO_ACT_POLICY_OPTIONS,
-  ROOM_FLOW_POLICY_HINT,
-  roomPolicyHint,
-} from './autoActCopy';
+  MANUAL_MODE_LABEL,
+  SMART_CHOICE_OPTIONS,
+  SMART_MODE_LABEL,
+  collaborationFromRoom,
+  collaborationPatch,
+  selectManualFlow,
+  selectManualMode,
+  selectSmartChoice,
+  selectSmartMode,
+  showManualFlows,
+  showSmartChoices,
+  smartChoicePolicy,
+  type CollaborationDraft,
+  type SmartChoice,
+} from './roomCollaboration';
 import { roomVisibility } from './roomVisibility';
 
 type FlowOption = { id: string; name: string };
@@ -58,10 +74,7 @@ export function RoomSettingsDialog({
 }: Props) {
   const [name, setName] = useState(room.name);
   const [visibility, setVisibility] = useState<RoomVisibility>(roomVisibility(room));
-  const [policy, setPolicy] = useState<RoomAutoActPolicy>(
-    roomAutoActPolicyForFlow(room.flowId, room.autoActPolicy ?? 'decide'),
-  );
-  const [flowId, setFlowId] = useState(room.flowId ?? '');
+  const [draft, setDraft] = useState<CollaborationDraft>(() => collaborationFromRoom(room));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -71,8 +84,7 @@ export function RoomSettingsDialog({
     if (!open) return;
     setName(room.name);
     setVisibility(roomVisibility(room));
-    setFlowId(room.flowId ?? '');
-    setPolicy(roomAutoActPolicyForFlow(room.flowId, room.autoActPolicy ?? 'decide'));
+    setDraft(collaborationFromRoom(room));
     setError(null);
     setConfirmClear(false);
     setConfirmDelete(false);
@@ -86,6 +98,11 @@ export function RoomSettingsDialog({
       setError('Room name is required');
       return;
     }
+    const collaboration = collaborationPatch(room, draft);
+    if (!collaboration.ok) {
+      setError(collaboration.message);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -97,14 +114,10 @@ export function RoomSettingsDialog({
       } = {};
       if (trimmed !== room.name) patch.name = trimmed;
       if (visibility !== roomVisibility(room)) patch.visibility = visibility;
-      const effectivePolicy = roomAutoActPolicyForFlow(
-        flowId.trim() ? flowId : null,
-        policy,
-      );
-      if (effectivePolicy !== (room.autoActPolicy ?? 'decide')) {
-        patch.autoActPolicy = effectivePolicy;
+      if (collaboration.patch.autoActPolicy) {
+        patch.autoActPolicy = collaboration.patch.autoActPolicy;
       }
-      if (flowId !== (room.flowId ?? '')) patch.flowId = flowId || null;
+      if ('flowId' in collaboration.patch) patch.flowId = collaboration.patch.flowId;
       if (Object.keys(patch).length === 0) {
         onClose();
         return;
@@ -134,11 +147,6 @@ export function RoomSettingsDialog({
     }
   }
 
-  function selectFlow(next: string) {
-    setFlowId(next);
-    if (next.trim()) setPolicy('mention');
-  }
-
   async function handleDelete() {
     if (!canEdit) return;
     setBusy(true);
@@ -154,8 +162,13 @@ export function RoomSettingsDialog({
     }
   }
 
-  const flowSelected = flowId.trim() !== '';
-  const shownPolicy = roomAutoActPolicyForFlow(flowSelected ? flowId : null, policy);
+  const flowChoices = [
+    ...flows,
+    ...(draft.flowId && !flows.some((flow) => flow.id === draft.flowId)
+      ? [{ id: draft.flowId, name: draft.flowId }]
+      : []),
+  ];
+  const smartPolicy: RoomAutoActPolicy = smartChoicePolicy(draft.smartChoice);
 
   return (
     <Dialog open={open} onClose={busy ? undefined : onClose} fullWidth maxWidth="sm">
@@ -191,64 +204,88 @@ export function RoomSettingsDialog({
             </FormHelperText>
           </FormControl>
 
-          <FormControl fullWidth size="small" disabled={!canEdit || busy}>
-            <InputLabel id="room-flow-label">Flow</InputLabel>
-            <Select
-              labelId="room-flow-label"
-              label="Flow"
-              value={flowId}
-              onChange={(e) => selectFlow(e.target.value)}
-            >
-              <MenuItem value="">None</MenuItem>
-              {flows.map((flow) => (
-                <MenuItem key={flow.id} value={flow.id}>
-                  {flow.name}
-                </MenuItem>
-              ))}
-              {flowId && !flows.some((flow) => flow.id === flowId) ? (
-                <MenuItem value={flowId}>{flowId}</MenuItem>
-              ) : null}
-            </Select>
-            <FormHelperText>
-              Choose which flow to use, or none. The room only stores that choice. The flow’s
-              own code rewrites mentions. A flow locks reply policy to mention.
-            </FormHelperText>
-          </FormControl>
-
-          <FormControl fullWidth size="small" disabled={!canEdit || busy}>
-            <InputLabel id="room-auto-act-policy-label">Reply policy</InputLabel>
-            <Select
-              labelId="room-auto-act-policy-label"
-              label="Reply policy"
-              value={shownPolicy}
-              onChange={(e) => {
-                const next = e.target.value as RoomAutoActPolicy;
-                if (flowSelected && next !== 'mention') return;
-                setPolicy(next);
-              }}
-              renderValue={(value) =>
-                ROOM_AUTO_ACT_POLICY_OPTIONS.find((o) => o.value === value)?.label ?? value
+          <FormControl component="fieldset" disabled={!canEdit || busy} fullWidth>
+            <FormLabel component="legend">Collaboration</FormLabel>
+            <FormControlLabel
+              control={
+                <Radio
+                  size="small"
+                  name="collaboration-mode"
+                  value="smart"
+                  checked={draft.mode === 'smart'}
+                  onChange={() => {
+                    setError(null);
+                    setDraft((current) => selectSmartMode(current));
+                  }}
+                />
               }
-            >
-              {ROOM_AUTO_ACT_POLICY_OPTIONS.map((opt) => (
-                <MenuItem
-                  key={opt.value}
-                  value={opt.value}
-                  disabled={flowSelected && opt.value !== 'mention'}
-                  sx={{ alignItems: 'flex-start' }}
+              label={SMART_MODE_LABEL}
+            />
+            {showSmartChoices(draft.mode) ? (
+              <Box sx={{ pl: 4 }}>
+                <RadioGroup
+                  name="collaboration-smart"
+                  value={draft.smartChoice}
+                  onChange={(e) => {
+                    setError(null);
+                    setDraft((current) =>
+                      selectSmartChoice(current, e.target.value as SmartChoice),
+                    );
+                  }}
                 >
-                  <Box sx={{ py: 0.25, whiteSpace: 'normal' }}>
-                    <Typography variant="body2">{opt.label}</Typography>
-                    <Typography variant="caption" color="text.secondary" display="block">
-                      {opt.hint}
-                    </Typography>
-                  </Box>
-                </MenuItem>
-              ))}
-            </Select>
-            <FormHelperText>
-              {flowSelected ? ROOM_FLOW_POLICY_HINT : roomPolicyHint(shownPolicy)}
-            </FormHelperText>
+                  {SMART_CHOICE_OPTIONS.map((opt) => (
+                    <FormControlLabel
+                      key={opt.choice}
+                      value={opt.choice}
+                      control={<Radio size="small" />}
+                      label={opt.label}
+                    />
+                  ))}
+                </RadioGroup>
+                <FormHelperText>
+                  {roomPolicyHint(smartPolicy)} {SMART_MODE_HINT}
+                </FormHelperText>
+              </Box>
+            ) : null}
+            <FormControlLabel
+              control={
+                <Radio
+                  size="small"
+                  name="collaboration-mode"
+                  value="manual"
+                  checked={draft.mode === 'manual'}
+                  onChange={() => {
+                    setError(null);
+                    setDraft((current) => selectManualMode(current));
+                  }}
+                />
+              }
+              label={MANUAL_MODE_LABEL}
+            />
+            {showManualFlows(draft.mode) ? (
+              <Box sx={{ pl: 4 }}>
+                <RadioGroup
+                  name="collaboration-flow"
+                  value={draft.flowId}
+                  onChange={(e) => {
+                    setError(null);
+                    setDraft((current) => selectManualFlow(current, e.target.value));
+                  }}
+                >
+                  {flowChoices.map((flow) => (
+                    <FormControlLabel
+                      key={flow.id}
+                      value={flow.id}
+                      control={<Radio size="small" />}
+                      label={flow.name}
+                    />
+                  ))}
+                </RadioGroup>
+                <FormHelperText>
+                  {draft.flowId.trim() ? MANUAL_MODE_HINT : 'A flow id is required.'}
+                </FormHelperText>
+              </Box>
+            ) : null}
           </FormControl>
 
           <Typography
@@ -262,7 +299,7 @@ export function RoomSettingsDialog({
           {!canEdit ? (
             <Alert severity="info">
               {canClear
-                ? 'Only the room creator can edit name, visibility, reply policy, and flow. You can clear history.'
+                ? 'Only the room creator can edit name, visibility, and collaboration. You can clear history.'
                 : 'Only the room creator can change these settings.'}
             </Alert>
           ) : null}
