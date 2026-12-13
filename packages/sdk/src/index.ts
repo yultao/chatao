@@ -2,7 +2,7 @@
  * @chatao/sdk — Protocol v1 helpers for third-party bots.
  *
  * Implement the Protocol against a running Chatao server without changing the server.
- * See docs/sdk.md and examples/echo-bot.
+ * See docs/sdk.md and taobots/echo-bot.
  */
 
 export {

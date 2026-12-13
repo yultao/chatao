@@ -122,6 +122,14 @@ export function canClearRoomHistory(
   return userOwnsRoom(room, user.id) || isAdminUser(user);
 }
 
+/** Remove another member: room owner or app admin. Self-leave is not this action. */
+export function canManageRoom(
+  room: RoomRow,
+  user: Pick<UserRow, 'id' | 'role'>,
+): boolean {
+  return userOwnsRoom(room, user.id) || isAdminUser(user);
+}
+
 /**
  * List visibility:
  * - admin: every room

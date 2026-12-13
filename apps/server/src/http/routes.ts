@@ -48,6 +48,7 @@ import {
   addRoomMember,
   canClearRoomHistory,
   canJoinRoom,
+  canManageRoom,
   createRoom,
   deleteRoom,
   getRoomById,
@@ -57,6 +58,7 @@ import {
   listRoomsForActor,
   listRoomsVisibleToUser,
   membersToActors,
+  removeRoomMember,
   updateRoom,
   userOwnsRoom,
   type RoomVisibility,
@@ -84,7 +86,7 @@ import {
 import { verifyPassword } from '../util/passwords.js';
 import { collaboration } from '../ws/collaboration.js';
 import { makeEnvelope } from '../ws/envelopes.js';
-import { joinConnectedActorToRoom } from '../ws/handler.js';
+import { detachActorFromRoom, joinConnectedActorToRoom } from '../ws/handler.js';
 import { hub } from '../ws/hub.js';
 import {
   clearSessionCookie,
@@ -495,6 +497,44 @@ export function buildApiRouter(): Router {
       members: membersToActors(room.id),
       note: 'Bot is a durable room member. If it is already connected, it joins this room now. Otherwise it auto-joins on start (CHATAO_BOT_TOKEN; CHATAO_ROOM_ID optional).',
     });
+  });
+
+  /**
+   * Remove another human or bot from the room. Owner or admin.
+   * Self-removal is rejected so the caller's live session is left intact.
+   */
+  api.delete('/rooms/:roomId/members/:actorId', requireUser, (req: AuthedRequest, res) => {
+    const room = getRoomById(req.params.roomId!);
+    if (!room) {
+      res.status(404).json({ error: 'not_found', message: 'Room not found' });
+      return;
+    }
+    if (!canManageRoom(room, req.user!)) {
+      res.status(403).json({
+        error: 'forbidden',
+        message: 'Only the room owner or an admin can remove members',
+      });
+      return;
+    }
+    const actorId = req.params.actorId?.trim() ?? '';
+    if (!actorId) {
+      res.status(400).json({ error: 'invalid_payload', message: 'actorId required' });
+      return;
+    }
+    if (actorId === req.user!.id) {
+      res.status(400).json({
+        error: 'invalid_payload',
+        message: 'Removing yourself from the room is not supported here',
+      });
+      return;
+    }
+    if (!isRoomMember(room.id, actorId)) {
+      res.status(404).json({ error: 'not_found', message: 'Member not found' });
+      return;
+    }
+    removeRoomMember(room.id, actorId);
+    detachActorFromRoom(actorId, room.id);
+    res.json({ ok: true, roomId: room.id, members: membersToActors(room.id) });
   });
 
   // --- Messages --------------------------------------------------------------
