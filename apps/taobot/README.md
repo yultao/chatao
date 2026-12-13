@@ -60,7 +60,7 @@ npm run smoke:claude     # Live Claude if CLI present; else honest SKIP
 
 | Variable | Required | Description |
 | --- | --- | --- |
-| `CHATAO_BOT_TOKEN` | yes | UI/`POST /api/bots` (or seed openai tokens for openai-stream examples) |
+| `CHATAO_BOT_TOKEN` | yes | UI/`POST /api/bots` (or seed openai tokens for `taobots/openai-stream-bot`) |
 | `CHATAO_ROOM_ID` | no | Also join/ensure this room (memberships auto-joined) |
 | `CHATAO_BOT_ROLE` | no | `echo` (default), `relay`, `agentao`, `claude` |
 | `CHATAO_PEER_BOT_ID` | Relay | Echo bot id to mention |

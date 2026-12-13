@@ -1,6 +1,6 @@
 /**
  * Offline asserts for stream-json thinking / text / tool delta parsing.
- * Run: npx tsx examples/claude-code-bot/scripts/test-stream-parse.ts
+ * Run: npx tsx taobots/claude-code-bot/scripts/test-stream-parse.ts
  */
 import {
   applyStreamJsonLine,

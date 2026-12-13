@@ -97,7 +97,7 @@ npm run smoke:rename-delete -w @chatao/server
 
 Expect: `SMOKE OK — room/bot rename + delete (owner-only, cascades)`.
 
-Manual UI path: room list **Ren** / **Del** (creator only, confirm on delete); **My bots** → Rename / Delete (confirm dialog).
+Manual UI path: room list **Ren** / **Del** (creator only, confirm on delete); sidebar **Bots** → Rename / Delete (confirm dialog).
 
 ## HTTP API (MVP)
 
@@ -118,6 +118,7 @@ Manual UI path: room list **Ren** / **Del** (creator only, confirm on delete); *
 | PATCH/PUT | `/api/bots/:id` | session (owner) | Rename bot `{ name\|displayName }` |
 | DELETE | `/api/bots/:id` | session (owner) | Delete bot (revokes tokens, drops memberships) |
 | POST | `/api/rooms/:id/bots` | session | Invite bot into room (durable membership) |
+| DELETE | `/api/rooms/:id/members/:actorId` | session (owner or admin) | Remove another human or bot. Self-removal is rejected. |
 | GET | `/api/bots/me/rooms` | bot token | List durable room memberships for this bot |
 | GET | `/api/bots/me/sessions` | bot token | List BotSessions for this bot |
 | GET | `/api/bots/me/sessions/:roomId` | bot token | Get BotSession for bot+room |

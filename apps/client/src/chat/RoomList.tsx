@@ -19,6 +19,7 @@ import {
   privateRoomKind,
   roomVisibility,
 } from './roomVisibility';
+import { titleCaseRoomName } from './roomTitle';
 
 type Props = {
   rooms: Room[];
@@ -29,6 +30,7 @@ type Props = {
   onOpenBots?: () => void;
   onOpenFlows?: () => void;
   flowsActive?: boolean;
+  botsActive?: boolean;
   onOpenProfile?: () => void;
   userLabel: string;
   viewerId?: string;
@@ -44,6 +46,7 @@ export function RoomList({
   onOpenBots,
   onOpenFlows,
   flowsActive = false,
+  botsActive = false,
   onOpenProfile,
   userLabel,
   viewerId,
@@ -131,7 +134,7 @@ export function RoomList({
           <RoomVisibilityIcon room={room} viewerId={viewerId} viewerRole={viewerRole} />
         </Box>
         <ListItemText
-          primary={room.name}
+          primary={titleCaseRoomName(room.name)}
           secondary={
             roomVisibility(room) === 'private' &&
             viewerRole === 'admin' &&
@@ -139,7 +142,11 @@ export function RoomList({
               ? 'private · other'
               : undefined
           }
-          primaryTypographyProps={{ fontWeight: selected ? 600 : 500, noWrap: true }}
+          primaryTypographyProps={{
+            fontWeight: selected ? 600 : 500,
+            noWrap: true,
+            textTransform: 'none',
+          }}
           secondaryTypographyProps={{
             sx: {
               color: 'rgba(245,158,11,0.8)',
@@ -355,12 +362,12 @@ export function RoomList({
               size="small"
               onClick={onOpenBots}
               sx={{
-                color: ink.botAmber,
+                color: botsActive ? ink.botAmber : ink.sidebarBright,
                 justifyContent: 'flex-start',
                 fontWeight: 700,
               }}
             >
-              My bots
+              Bots
             </Button>
           ) : null}
         </Stack>

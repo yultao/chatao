@@ -50,7 +50,7 @@ export OPENAI_BASE_URL OPENAI_MODEL OPENAI_API_KEY
 [[ -n "$OPENAI_MOCK" ]] && export OPENAI_MOCK
 
 # —— Claude / Dev Team + Docs claude-code bots (edit these; exported to start_claude) ——
-# Single switch — no NOTES/.env priority stacks. See examples/claude-code-bot/README.md.
+# Single switch — no NOTES/.env priority stacks. See taobots/claude-code-bot/README.md.
 #   ollama (default): bot sets ANTHROPIC_BASE_URL + AUTH_TOKEN=ollama + empty API_KEY and --model
 #                     so Claude Code skips /login (Dev Team + Docs bots share this)
 #   anthropic: normal claude CLI; inherits ANTHROPIC_* / claude login

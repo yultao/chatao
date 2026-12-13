@@ -55,6 +55,6 @@ await bot.waitUntilConnected();
 
 - Protocol: [`docs/protocol-v1.md`](../../docs/protocol-v1.md)
 - SDK guide: [`docs/sdk.md`](../../docs/sdk.md)
-- Echo example: [`examples/echo-bot`](../../examples/echo-bot)
-- Cursor Agent example: [`examples/cursor-agent-bot`](../../examples/cursor-agent-bot)
+- Echo example: [`taobots/echo-bot`](../../taobots/echo-bot)
+- Cursor Agent example: [`taobots/cursor-agent-bot`](../../taobots/cursor-agent-bot)
 - Full-featured host (runtimes): [`apps/taobot`](../../apps/taobot)

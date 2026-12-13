@@ -7,10 +7,10 @@ Build a bot against a running Chatao **Server** using Protocol v1 only. You do *
 | Contract | `@chatao/protocol` | Envelopes, types, `shouldAutoAct`, limits |
 | Helpers | `@chatao/sdk` | WS client, ACK wait, HTTP token/session helpers |
 | Reference host | `apps/taobot` | Full Echo / Relay / runtime adapters |
-| Minimal example | `examples/echo-bot` | SDK-only Echo |
-| Stream example | `examples/openai-stream-bot` | OpenAI Completions `stream: true` → event deltas + `message.send` |
-| Cursor example | `examples/cursor-agent-bot` | Cursor CLI (`agent`) → stream events + `message.send` + `BotSession.runtimeSessionId` |
-| Claude Code example | `examples/claude-code-bot` | Local `claude -p` CLI → BotSession resume + optional stream-json deltas |
+| Minimal example | `taobots/echo-bot` | SDK-only Echo |
+| Stream example | `taobots/openai-stream-bot` | OpenAI Completions `stream: true` → event deltas + `message.send` |
+| Cursor example | `taobots/cursor-agent-bot` | Cursor CLI (`agent`) → stream events + `message.send` + `BotSession.runtimeSessionId` |
+| Claude Code example | `taobots/claude-code-bot` | Local `claude -p` CLI → BotSession resume + optional stream-json deltas |
 
 ## 1. Provision a bot token (HTTP)
 
@@ -114,7 +114,7 @@ CHATAO_ROOM_ID=room_seed_doc_analysis \
 CLAUDE_STREAM=1 \
 npm start -w @chatao/claude-code-bot-example
 
-# Echo / Cursor examples: mint a token in the UI (not seeded), then:
+# Echo / Cursor taobots: mint a token in the UI (not seeded), then:
 CHATAO_BOT_TOKEN=chtb_… CHATAO_BOT_NAME=echo \
 CHATAO_ROOM_ID=room_seed_english npm start -w @chatao/echo-bot-example
 ```

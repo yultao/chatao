@@ -298,6 +298,16 @@ export const api = {
     );
   },
 
+  removeRoomMember(
+    roomId: string,
+    actorId: string,
+  ): Promise<{ ok: boolean; roomId: string; members: ActorRef[] }> {
+    return request(
+      `/api/rooms/${encodeURIComponent(roomId)}/members/${encodeURIComponent(actorId)}`,
+      { method: 'DELETE' },
+    );
+  },
+
   inviteBotToRoom(
     roomId: string,
     botId: string,

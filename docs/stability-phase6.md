@@ -10,7 +10,7 @@
 | ACK / idempotency | `RoomMessage.clientMessageId` echoed; SDK `sendMessageAndWait` |
 | Timeouts | `ProtocolLimits.executionTimeoutMs` / `sendAckTimeoutMs`; taobot runtime timeout → `event.failed` |
 | SDK | `packages/sdk` (`@chatao/sdk`) |
-| Example | `examples/echo-bot` (SDK-only); `apps/taobot` remains the full host |
+| Example | `taobots/echo-bot` (SDK-only); `apps/taobot` remains the full host |
 | Docker | `docker-compose.yml` + server/client Dockerfiles |
 | Docs | `docs/sdk.md`, protocol token/limit updates |
 

@@ -1,16 +1,13 @@
 /**
- * OpenAI stream-bot smoke.
+ * Cursor Agent bot smoke.
  *
- * Default path (no OPENAI_SMOKE_LIVE):
- *   forces OPENAI_MOCK=1 → mock Completions stream → status deltas → message.send
+ * If `agent` / `cursor-agent` (or CURSOR_AGENT_BIN) is missing: exit 0 with SKIP.
+ * If present and Chatao server is up: mention → stream events → message.send,
+ * and prove BotSession.runtimeSessionId resume across a second turn.
  *
- * Live path (OPENAI_SMOKE_LIVE=1):
- *   real OpenAI-compatible stream (Ollama defaults; optional OPENAI_API_KEY).
- *
- * If the server is unreachable: exit 0 with an honest SKIP.
- *
- * Usage (server must be running for the live path):
- *   npm run smoke -w @chatao/openai-stream-bot-example
+ * Usage:
+ *   npm run smoke -w @chatao/cursor-agent-bot-example
+ *   npm run smoke:cursor-agent
  */
 import {
   MessageTypes,
@@ -19,11 +16,23 @@ import {
   type MessageNewPayload,
   type RoomJoinedPayload,
 } from '@chatao/protocol';
-import { ChataoBot, shouldAutoAct } from '@chatao/sdk';
+import {
+  ChataoBot,
+  getBotSession,
+  shouldAutoAct,
+  upsertBotSession,
+} from '@chatao/sdk';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import WebSocket from 'ws';
-import { createOpenAiStreamer } from '../src/stream.js';
+import {
+  createCursorChat,
+  isCursorCliAvailable,
+  loadCursorCliConfig,
+  resolveCursorBin,
+  runCursorAgent,
+} from '../src/cli.js';
+import { SerialQueue } from '../src/queue.js';
 
 const BASE = process.env.CHATAO_URL ?? 'http://127.0.0.1:8787';
 const WS_BASE = BASE.replace(/^http/, 'ws');
@@ -78,7 +87,7 @@ function waitForType<T>(
   ws: WebSocket,
   type: string,
   predicate?: (msg: Envelope<string, T>) => boolean,
-  timeoutMs = 20_000,
+  timeoutMs = 180_000,
 ): Promise<Envelope<string, T>> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -123,40 +132,40 @@ async function serverReachable(): Promise<boolean> {
 }
 
 async function main(): Promise<void> {
-  if (!(await serverReachable())) {
+  const bin = resolveCursorBin();
+  if (!isCursorCliAvailable(bin)) {
     console.log(
-      'SKIP: Chatao server not reachable at',
-      BASE,
-      '— start with `npm run dev:server` then re-run smoke:openai-stream',
+      `SMOKE SKIP — Cursor CLI not available (bin=${bin}). Example scaffolded at taobots/cursor-agent-bot; set CURSOR_AGENT_BIN or install agent/cursor-agent to enable live proof.`,
     );
     return;
   }
 
-  const wantLive = process.env.OPENAI_SMOKE_LIVE === '1';
-  if (!wantLive) {
-    process.env.OPENAI_MOCK = '1';
-    console.log('Using mock OpenAI stream (set OPENAI_SMOKE_LIVE=1 for live / Ollama)');
-  } else {
-    console.log('Using live OpenAI-compatible stream');
+  if (!(await serverReachable())) {
+    console.log(
+      'SMOKE SKIP — Cursor CLI present, but Chatao server not reachable at',
+      BASE,
+      '— start with `npm run dev:server` then re-run smoke:cursor-agent',
+    );
+    return;
   }
 
-  const tag = `stream-${randomUUID().slice(0, 8)}`;
-  const user = await api<{ sessionToken: string; user: { id: string; displayName?: string } }>(
-    '/api/auth/register',
-    {
-      method: 'POST',
-      body: {
-        username: `u_${tag}`,
-        password: 'smoke-stream-pass',
-        displayName: 'Stream Smoke',
-      },
+  const cli = loadCursorCliConfig();
+  const queue = new SerialQueue();
+  const tag = `cursor-${randomUUID().slice(0, 8)}`;
+
+  const user = await api<{ sessionToken: string; user: { id: string } }>('/api/auth/register', {
+    method: 'POST',
+    body: {
+      username: `u_${tag}`,
+      password: 'smoke-cursor-pass',
+      displayName: 'Cursor Smoke',
     },
-  );
+  });
 
   const room = await api<{ room: { id: string; name: string } }>('/api/rooms', {
     method: 'POST',
     token: user.sessionToken,
-    body: { name: `OpenAI Stream ${tag}` },
+    body: { name: `Cursor Agent ${tag}` },
   });
 
   const created = await api<{
@@ -165,7 +174,7 @@ async function main(): Promise<void> {
   }>('/api/bots', {
     method: 'POST',
     token: user.sessionToken,
-    body: { name: `OpenAiSmoke_${tag}`, capabilities: ['openai', 'stream'] },
+    body: { name: `CursorSmoke_${tag}`, capabilities: ['cursor', 'agent'] },
   });
 
   await api(`/api/rooms/${room.room.id}/bots`, {
@@ -186,9 +195,9 @@ async function main(): Promise<void> {
     userWs,
     MessageTypes.RoomJoined,
     (m) => m.payload.roomId === room.room.id,
+    10_000,
   );
 
-  // Collect stream status events while the bot runs.
   const streamStatuses: EventNewPayload[] = [];
   userWs.on('message', (data) => {
     try {
@@ -206,19 +215,15 @@ async function main(): Promise<void> {
     }
   });
 
-  const { mode, model } = createOpenAiStreamer();
   const bot = new ChataoBot({
     wsUrl: `${WS_BASE}/ws`,
     httpUrl: BASE,
     botToken: created.token,
-    botName: created.bot.displayName ?? `OpenAiSmoke_${tag}`,
-    botDescription: 'smoke openai-stream-bot',
-    capabilities: ['openai', 'stream'],
-    // No roomIds — auto-join durable membership from invite.
+    botName: created.bot.displayName ?? `CursorSmoke_${tag}`,
+    botDescription: 'smoke cursor-agent-bot',
+    capabilities: ['cursor', 'agent'],
   });
 
-  // Inline handler mirrors examples/openai-stream-bot/src/index.ts (mock/live stream).
-  const streamer = createOpenAiStreamer();
   bot.on('messageNew', async (_env, payload: MessageNewPayload) => {
     const botId = bot.getBotId();
     if (!botId) return;
@@ -233,51 +238,76 @@ async function main(): Promise<void> {
     if (!decision.act) return;
 
     const taskId = message.correlationId ?? message.id;
-    bot.publishEvent({
-      roomId: message.roomId,
-      kind: 'thinking',
-      summary: 'Smoke streaming…',
-      taskId,
-      correlationId: taskId,
-      data: { stream: true, mode: streamer.mode, model: streamer.model },
-    });
 
-    let finalText = '';
-    for await (const chunk of streamer.stream({ userText: message.text })) {
-      finalText = chunk.text;
-      if (chunk.done) break;
+    await queue.run(cli.workdir, async () => {
+      const prior = await getBotSession(BASE, created.token, message.roomId);
+      let chatId = prior?.runtimeSessionId;
+      if (!chatId) {
+        chatId = createCursorChat(cli);
+        await upsertBotSession(BASE, created.token, message.roomId, {
+          runtimeSessionId: chatId,
+        });
+      }
+
       bot.publishEvent({
         roomId: message.roomId,
-        kind: 'status',
-        summary: finalText.length > 160 ? `…${finalText.slice(-160)}` : finalText,
+        kind: 'thinking',
+        summary: 'Smoke Cursor…',
         taskId,
         correlationId: taskId,
-        data: {
-          stream: true,
-          stream_delta: chunk.delta,
-          text: finalText,
-          mode: streamer.mode,
+        data: { stream: true, runtimeSessionId: chatId },
+      });
+
+      let finalText = '';
+      const result = await runCursorAgent({
+        cfg: cli,
+        prompt: [
+          'You are a Chatao smoke bot. Reply with one short sentence and include any token the user asked for.',
+          message.text,
+        ].join('\n'),
+        chatId,
+        onPartial: (ev) => {
+          finalText = ev.text;
+          if (ev.done) return;
+          bot.publishEvent({
+            roomId: message.roomId,
+            kind: 'status',
+            summary: finalText.length > 160 ? `…${finalText.slice(-160)}` : finalText || '…',
+            taskId,
+            correlationId: taskId,
+            data: { stream: true, text: finalText, runtimeSessionId: chatId },
+          });
         },
       });
-    }
 
-    await bot.sendMessageAndWait({
-      roomId: message.roomId,
-      text: finalText.trim() || 'empty',
-      replyToMessageId: message.id,
-      correlationId: taskId,
-    });
-    try {
-      bot.publishEvent({
+      if (result.chatId) chatId = result.chatId;
+      finalText = result.text || finalText;
+
+      await bot.sendMessageAndWait({
         roomId: message.roomId,
-        kind: 'completed',
-        summary: 'Smoke done',
-        taskId,
+        text: finalText.trim() || 'empty',
+        replyToMessageId: message.id,
         correlationId: taskId,
       });
-    } catch {
-      // Socket may already be closing in smoke teardown.
-    }
+
+      await upsertBotSession(BASE, created.token, message.roomId, {
+        runtimeSessionId: chatId,
+        lastSeenMessageId: message.id,
+      });
+
+      try {
+        bot.publishEvent({
+          roomId: message.roomId,
+          kind: 'completed',
+          summary: 'Smoke done',
+          taskId,
+          correlationId: taskId,
+          data: { runtimeSessionId: chatId },
+        });
+      } catch {
+        // teardown
+      }
+    });
   });
 
   bot.start();
@@ -289,24 +319,14 @@ async function main(): Promise<void> {
     throw new Error(`Expected auto-join of ${room.room.id}, got ${rooms.join(',')}`);
   }
 
-  const botLabel = created.bot.displayName ?? 'OpenAiSmoke';
-  const mentionText = `Hey @${botLabel}, please stream a short hello (${tag})`;
-  const at = mentionText.indexOf(`@${botLabel}`);
+  const botLabel = created.bot.displayName ?? 'CursorSmoke';
+  const mention1 = `Hey @${botLabel}, say hello and include the token ${tag}-a`;
+  const at1 = mention1.indexOf(`@${botLabel}`);
 
-  const replyWait = waitForType<MessageNewPayload>(
+  const reply1Wait = waitForType<MessageNewPayload>(
     userWs,
     MessageTypes.MessageNew,
-    (m) =>
-      m.payload.message.sender.id === created.bot.id &&
-      m.payload.message.text.includes(tag),
-    25_000,
-  );
-  const completedWait = waitForType<EventNewPayload>(
-    userWs,
-    MessageTypes.EventNew,
-    (m) =>
-      m.payload.actor.id === created.bot.id && m.payload.kind === 'completed',
-    25_000,
+    (m) => m.payload.message.sender.id === created.bot.id,
   );
 
   userWs.send(
@@ -315,14 +335,14 @@ async function main(): Promise<void> {
         MessageTypes.MessageSend,
         {
           roomId: room.room.id,
-          text: mentionText,
+          text: mention1,
           clientMessageId: randomUUID(),
           mentions: [
             {
               id: created.bot.id,
               kind: 'bot' as const,
               displayName: botLabel,
-              range: { start: at, end: at + botLabel.length + 1 },
+              range: { start: at1, end: at1 + botLabel.length + 1 },
             },
           ],
         },
@@ -331,19 +351,67 @@ async function main(): Promise<void> {
     ),
   );
 
-  const [reply] = await Promise.all([replyWait, completedWait]);
-  if (!streamStatuses.length) {
-    throw new Error('Expected at least one streaming status event.publish / event.new');
+  const reply1 = await reply1Wait;
+  await delay(500);
+  const session1 = await getBotSession(BASE, created.token, room.room.id);
+  if (!session1?.runtimeSessionId) {
+    throw new Error(
+      `Expected BotSession.runtimeSessionId after Cursor turn, got ${JSON.stringify(session1)}`,
+    );
+  }
+  const runtimeSessionId = session1.runtimeSessionId;
+
+  const mention2 = `Hey @${botLabel}, continue and include the token ${tag}-b`;
+  const at2 = mention2.indexOf(`@${botLabel}`);
+  const reply2Wait = waitForType<MessageNewPayload>(
+    userWs,
+    MessageTypes.MessageNew,
+    (m) =>
+      m.payload.message.sender.id === created.bot.id &&
+      m.payload.message.id !== reply1.payload.message.id,
+  );
+
+  userWs.send(
+    JSON.stringify(
+      envelope(
+        MessageTypes.MessageSend,
+        {
+          roomId: room.room.id,
+          text: mention2,
+          clientMessageId: randomUUID(),
+          mentions: [
+            {
+              id: created.bot.id,
+              kind: 'bot' as const,
+              displayName: botLabel,
+              range: { start: at2, end: at2 + botLabel.length + 1 },
+            },
+          ],
+        },
+        { roomId: room.room.id },
+      ),
+    ),
+  );
+
+  const reply2 = await reply2Wait;
+  await delay(500);
+  const session2 = await getBotSession(BASE, created.token, room.room.id);
+  if (session2?.runtimeSessionId !== runtimeSessionId) {
+    throw new Error(
+      `Expected runtimeSessionId to resume ${runtimeSessionId}, got ${session2?.runtimeSessionId}`,
+    );
   }
 
   console.log(
     JSON.stringify(
       {
         ok: true,
-        mode,
-        model,
+        bin: cli.bin,
+        workdir: cli.workdir,
         streamStatusEvents: streamStatuses.length,
-        replyPreview: reply.payload.message.text.slice(0, 120),
+        runtimeSessionId,
+        reply1Preview: reply1.payload.message.text.slice(0, 120),
+        reply2Preview: reply2.payload.message.text.slice(0, 120),
         autoJoinedRoom: room.room.id,
       },
       null,

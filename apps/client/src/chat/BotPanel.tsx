@@ -10,7 +10,6 @@ import {
   DialogContent,
   DialogTitle,
   Divider,
-  IconButton,
   List,
   ListItem,
   ListItemButton,
@@ -25,13 +24,13 @@ import { ink } from '../theme';
 import { summarizeBotDuty } from './botSummary';
 
 type Props = {
-  open: boolean;
-  onClose: () => void;
   /** Optional room id for taobot helper copy after create. */
   activeRoomId?: string | null;
+  /** Narrow layout: leave this panel and return to the room list. */
+  onBack?: () => void;
 };
 
-export function BotPanel({ open, onClose, activeRoomId }: Props) {
+export function BotPanel({ activeRoomId, onBack }: Props) {
   const [bots, setBots] = useState<BotListItem[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [tokens, setTokens] = useState<PublicBotToken[]>([]);
@@ -65,7 +64,6 @@ export function BotPanel({ open, onClose, activeRoomId }: Props) {
   }, []);
 
   useEffect(() => {
-    if (!open) return;
     let cancelled = false;
     async function load() {
       setLoading(true);
@@ -86,10 +84,10 @@ export function BotPanel({ open, onClose, activeRoomId }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [open, refreshBots]);
+  }, [refreshBots]);
 
   useEffect(() => {
-    if (!open || !selectedId) {
+    if (!selectedId) {
       setTokens([]);
       return;
     }
@@ -105,7 +103,7 @@ export function BotPanel({ open, onClose, activeRoomId }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [open, selectedId, refreshTokens]);
+  }, [selectedId, refreshTokens]);
 
   async function handleCreate(e: FormEvent) {
     e.preventDefault();
@@ -238,19 +236,30 @@ export function BotPanel({ open, onClose, activeRoomId }: Props) {
   }
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="md" scroll="paper">
-      <DialogTitle sx={{ fontFamily: '"Syne", sans-serif', pr: 6 }}>
-        My bots
-        <IconButton
-          onClick={onClose}
-          size="small"
-          sx={{ position: 'absolute', right: 12, top: 12 }}
-          aria-label="Close"
-        >
-          ✕
-        </IconButton>
-      </DialogTitle>
-      <DialogContent dividers sx={{ p: 0, minHeight: 360 }}>
+    <Box
+      sx={{
+        height: '100%',
+        minHeight: 0,
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden',
+        bgcolor: 'background.paper',
+      }}
+    >
+      <Stack
+        direction="row"
+        alignItems="center"
+        justifyContent="space-between"
+        sx={{ px: 2, py: 1.5, flexShrink: 0 }}
+      >
+        <Typography variant="h6">Bots</Typography>
+        {onBack ? (
+          <Button size="small" onClick={onBack}>
+            Back to rooms
+          </Button>
+        ) : null}
+      </Stack>
+      <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
         {error ? (
           <Alert severity="warning" onClose={() => setError(null)} sx={{ borderRadius: 0 }}>
             {error}
@@ -629,10 +638,7 @@ export function BotPanel({ open, onClose, activeRoomId }: Props) {
             )}
           </Box>
         </Box>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>Close</Button>
-      </DialogActions>
+      </Box>
 
       <Dialog
         open={confirmDelete}
@@ -664,7 +670,7 @@ export function BotPanel({ open, onClose, activeRoomId }: Props) {
           </Button>
         </DialogActions>
       </Dialog>
-    </Dialog>
+    </Box>
   );
 }
 

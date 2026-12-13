@@ -7,7 +7,7 @@ Two independent services from one repo (`github.com/yultao/chatao`, branch `main
 | **chatao-server** | Web Service (Node) | monorepo root → `apps/server` | HTTP API + WebSocket + SQLite |
 | **chatao-web** | Static Site | monorepo root → `apps/client` dist | React UI |
 
-Bots (`apps/taobot`, `examples/echo-bot`) stay **local / third-party** — point them at the Render server URL (see [Echo-bot](#echo-bot-local)).
+Bots (`apps/taobot`, `taobots/echo-bot`) stay **local / third-party** — point them at the Render server URL (see [Echo-bot](#echo-bot-local)).
 
 Repo Blueprint: [`render.yaml`](../render.yaml). Use either **Blueprint** or **Dashboard** steps below.
 
@@ -152,7 +152,7 @@ Do **not** deploy echo-bot / taobot as Render services for MVP. Run locally (or 
 ```bash
 export CHATAO_URL='https://chatao-server-xxxx.onrender.com'
 export CHATAO_WS_URL='wss://chatao-server-xxxx.onrender.com/ws'
-export CHATAO_BOT_TOKEN='chtb_…'   # from UI → My bots (shown once)
+export CHATAO_BOT_TOKEN='chtb_…'   # from UI → Bots (shown once)
 # CHATAO_ROOM_ID is optional — bot auto-joins durable invite memberships
 
 npm start -w @chatao/echo-bot-example

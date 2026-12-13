@@ -386,6 +386,26 @@ function activateRoomSubscription(
 }
 
 /**
+ * Drop one actor's live subscription after their durable membership is removed.
+ * Does not touch the caller's socket. Sends room.left only to the removed actor.
+ */
+export function detachActorFromRoom(actorId: string, roomId: string): void {
+  for (const state of hub.connectionsForActor(actorId)) {
+    if (!state.rooms.has(roomId)) continue;
+    hub.unsubscribe(state.id, roomId);
+    hub.send(
+      state.id,
+      makeEnvelope(
+        MessageTypes.RoomLeft,
+        { roomId, reason: 'removed' },
+        { roomId, senderId: actorId },
+      ),
+    );
+  }
+  hub.clearActiveEventsForActor(roomId, actorId);
+}
+
+/**
  * Invite path: a bot that is already connected only `room.join`s memberships
  * it knew at connect (seeded rooms). A room created later never gets a live
  * subscription, so peers keep the bot offline. Subscribe each open socket now,

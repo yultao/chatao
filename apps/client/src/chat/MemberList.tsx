@@ -1,13 +1,16 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   Avatar,
   Box,
   Button,
+  IconButton,
   List,
   ListItem,
   ListItemAvatar,
   ListItemButton,
   ListItemText,
+  Menu,
+  MenuItem,
   Stack,
   Typography,
 } from '@mui/material';
@@ -19,6 +22,7 @@ import {
   type BotRuntimeStatus,
 } from './botStatus';
 import { summarizeBotDuty } from './botSummary';
+import { showRemoveMemberAction } from './memberMenu';
 
 type Props = {
   members: ActorRef[];
@@ -28,6 +32,10 @@ type Props = {
   /** Open bot detail (full duty) — list rows stay summarized. */
   onOpenBot?: (bot: ActorRef) => void;
   roomReady?: boolean;
+  viewerId?: string;
+  /** Owner or admin. The remove item stays hidden for the signed-in user. */
+  canManage?: boolean;
+  onRemoveMember?: (member: ActorRef) => void;
 };
 
 function initials(name: string): string {
@@ -50,6 +58,9 @@ export function MemberList({
   onInviteBot,
   onOpenBot,
   roomReady = false,
+  viewerId,
+  canManage = false,
+  onRemoveMember,
 }: Props) {
   const humans = members.filter((m) => m.kind === 'user');
   const bots = members.filter((m) => m.kind === 'bot');
@@ -81,7 +92,7 @@ export function MemberList({
         </Typography>
         {onInviteBot ? (
           <Button size="small" disabled={!roomReady} onClick={onInviteBot} sx={{ minWidth: 0 }}>
-            Invite bot
+            Invite
           </Button>
         ) : null}
       </Stack>
@@ -93,6 +104,8 @@ export function MemberList({
               key={m.id}
               member={m}
               presence={presence[m.id]}
+              canRemove={showRemoveMemberAction(canManage, viewerId, m.id)}
+              onRemove={onRemoveMember ? () => onRemoveMember(m) : undefined}
             />
           ))}
         </Section>
@@ -104,6 +117,8 @@ export function MemberList({
               presence={presence[m.id]}
               runtime={botStatus[m.id]}
               onOpen={onOpenBot ? () => onOpenBot(m) : undefined}
+              canRemove={showRemoveMemberAction(canManage, viewerId, m.id)}
+              onRemove={onRemoveMember ? () => onRemoveMember(m) : undefined}
             />
           ))}
         </Section>
@@ -133,16 +148,37 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+function VerticalDots() {
+  return (
+    <Box
+      component="svg"
+      width={16}
+      height={16}
+      viewBox="0 0 24 24"
+      aria-hidden
+      fill="currentColor"
+    >
+      <circle cx="12" cy="5" r="1.7" />
+      <circle cx="12" cy="12" r="1.7" />
+      <circle cx="12" cy="19" r="1.7" />
+    </Box>
+  );
+}
+
 function MemberRow({
   member,
   presence,
   runtime,
   onOpen,
+  canRemove,
+  onRemove,
 }: {
   member: ActorRef;
   presence?: PresenceStatus;
   runtime?: BotRuntimeStatus;
   onOpen?: () => void;
+  canRemove?: boolean;
+  onRemove?: () => void;
 }) {
   const name = member.displayName ?? member.id;
   const active = runtime && isActiveKind(runtime.kind);
@@ -151,6 +187,42 @@ function MemberRow({
     member.kind === 'bot'
       ? summarizeBotDuty({ role: member.role, description: member.description })
       : null;
+
+  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
+  const showMenu = Boolean(canRemove && onRemove);
+
+  const actionButton = showMenu ? (
+    <IconButton
+      size="small"
+      edge="end"
+      aria-label={`Actions for ${name}`}
+      onClick={(event) => {
+        event.stopPropagation();
+        setMenuAnchor(event.currentTarget);
+      }}
+    >
+      <VerticalDots />
+    </IconButton>
+  ) : undefined;
+
+  const menu = showMenu ? (
+    <Menu
+      anchorEl={menuAnchor}
+      open={Boolean(menuAnchor)}
+      onClose={() => setMenuAnchor(null)}
+      anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+      transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+    >
+      <MenuItem
+        onClick={() => {
+          setMenuAnchor(null);
+          onRemove?.();
+        }}
+      >
+        Remove from room
+      </MenuItem>
+    </Menu>
+  ) : null;
 
   const body = (
     <>
@@ -254,20 +326,33 @@ function MemberRow({
 
   if (onOpen) {
     return (
-      <ListItemButton
+      <ListItem
         alignItems="flex-start"
-        onClick={onOpen}
-        sx={{ py: 0.75 }}
-        aria-label={`Open ${name} details`}
+        disablePadding
+        secondaryAction={actionButton}
+        sx={{ py: 0.25 }}
       >
-        {body}
-      </ListItemButton>
+        <ListItemButton
+          alignItems="flex-start"
+          onClick={onOpen}
+          sx={{ py: 0.75, pr: showMenu ? 6 : undefined }}
+          aria-label={`Open ${name} details`}
+        >
+          {body}
+        </ListItemButton>
+        {menu}
+      </ListItem>
     );
   }
 
   return (
-    <ListItem alignItems="flex-start" sx={{ py: 0.75 }}>
+    <ListItem
+      alignItems="flex-start"
+      secondaryAction={actionButton}
+      sx={{ py: 0.75, pr: showMenu ? 6 : undefined }}
+    >
       {body}
+      {menu}
     </ListItem>
   );
 }

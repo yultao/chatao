@@ -6,7 +6,7 @@
   "workspaces": [
     "apps/*",
     "packages/*",
-    "examples/*"
+    "taobots/*"
   ],
   "scripts": {
     "build": "npm run build -w @chatao/protocol && npm run build -w @chatao/sdk && npm run build -w @chatao/server && npm run build -w @chatao/taobot && npm run build -w @chatao/client",

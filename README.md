@@ -13,7 +13,7 @@ chatao/
 ├── packages/
 │   ├── protocol/        # @chatao/protocol — language-agnostic wire contract
 │   └── sdk/             # @chatao/sdk — third-party bot helpers
-├── examples/
+├── taobots/
 │   ├── echo-bot/             # Minimal SDK-only Echo
 │   ├── openai-stream-bot/    # OpenAI streaming Completions via SDK
 │   ├── cursor-agent-bot/     # Cursor CLI (agent) via SDK
@@ -52,8 +52,8 @@ npm run bootstrap:local
 
 - UI: http://127.0.0.1:5173 — login `admin` / `1234` (or `guest` / `1234`)
 - Logs: `~/Taobots/logs/`
-- English / Hub / Chain bots use `examples/openai-stream-bot` (defaults: Ollama `http://127.0.0.1:11434/v1` + `qwen3`; `OPENAI_MOCK=1` offline)
-- Dev Team + Docs bots use `examples/claude-code-bot` (`CHATAO_CLAUDE_PROVIDER` defaults to `ollama` in `dev-up.sh`; mock when `claude` missing; workdirs under `~/Taobots/taobot_{designer,developer,tester,reader,questioner}/`)
+- English / Hub / Chain bots use `taobots/openai-stream-bot` (defaults: Ollama `http://127.0.0.1:11434/v1` + `qwen3`; `OPENAI_MOCK=1` offline)
+- Dev Team + Docs bots use `taobots/claude-code-bot` (`CHATAO_CLAUDE_PROVIDER` defaults to `ollama` in `dev-up.sh`; mock when `claude` missing; workdirs under `~/Taobots/taobot_{designer,developer,tester,reader,questioner}/`)
 - Bootstrap defaults `CHATAO_BOT_AUTO_ACT=mention`. English processes are started with `always`. Seeded English room policy is `always`; Hub, Chain, Dev Team, and Docs are `mention`. The room override wins.
 - Ctrl-C stops everything
 
@@ -396,10 +396,10 @@ Details: [`docs/stability-phase6.md`](docs/stability-phase6.md).
 ## Developer bots
 
 - SDK guide: [`docs/sdk.md`](docs/sdk.md)
-- Minimal example: [`examples/echo-bot`](examples/echo-bot)
-- OpenAI stream example: [`examples/openai-stream-bot`](examples/openai-stream-bot)
-- Cursor Agent example: [`examples/cursor-agent-bot`](examples/cursor-agent-bot)
-- Claude Code CLI example: [`examples/claude-code-bot`](examples/claude-code-bot)
+- Minimal example: [`taobots/echo-bot`](taobots/echo-bot)
+- OpenAI stream example: [`taobots/openai-stream-bot`](taobots/openai-stream-bot)
+- Cursor Agent example: [`taobots/cursor-agent-bot`](taobots/cursor-agent-bot)
+- Claude Code CLI example: [`taobots/claude-code-bot`](taobots/claude-code-bot)
 - Full host: [`apps/taobot`](apps/taobot)
 
 ## Smokes

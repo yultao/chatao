@@ -463,8 +463,19 @@ export function ChatShell() {
 
   function selectRoom(roomId: string) {
     setFlowsOpen(false);
+    setBotsOpen(false);
     setActiveRoomId(roomId);
     if (isNarrow) setMobilePane('chat');
+  }
+
+  async function handleRemoveMember(member: ActorRef) {
+    if (!activeRoomId) return;
+    try {
+      const res = await api.removeRoomMember(activeRoomId, member.id);
+      setMembers(res.members);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to remove member');
+    }
   }
 
   if (loading) {
@@ -491,9 +502,16 @@ export function ChatShell() {
       onSelect={selectRoom}
       onCreate={handleCreateRoom}
       onJoinById={handleJoinById}
-      onOpenBots={() => setBotsOpen(true)}
-      onOpenFlows={() => setFlowsOpen((open) => !open)}
+      onOpenBots={() => {
+        setBotsOpen((open) => !open);
+        setFlowsOpen(false);
+      }}
+      onOpenFlows={() => {
+        setFlowsOpen((open) => !open);
+        setBotsOpen(false);
+      }}
       flowsActive={flowsOpen}
+      botsActive={botsOpen}
       onOpenProfile={() => setProfileOpen(true)}
       userLabel={user?.displayName ?? user?.username ?? ''}
       viewerId={user?.id}
@@ -553,24 +571,31 @@ export function ChatShell() {
     />
   ) : null;
 
+  const botsPane = (
+    <BotPanel
+      activeRoomId={activeRoomId}
+      onBack={isNarrow ? () => setBotsOpen(false) : undefined}
+    />
+  );
+
   const memberPane = (
     <MemberList
       members={members}
       presence={presence}
       botStatus={botStatus}
       roomReady={Boolean(activeRoomId)}
+      viewerId={user?.id}
+      canManage={Boolean(
+        user && activeRoom && (activeRoom.created_by === user.id || user.role === 'admin'),
+      )}
       onInviteBot={() => setInviteOpen(true)}
       onOpenBot={(bot) => setBotDetail(bot)}
+      onRemoveMember={(member) => void handleRemoveMember(member)}
     />
   );
 
   const overlays = (
     <>
-      <BotPanel
-        open={botsOpen}
-        onClose={() => setBotsOpen(false)}
-        activeRoomId={activeRoomId}
-      />
       <BotDetailDialog
         open={Boolean(botDetail)}
         bot={botDetail}
@@ -616,11 +641,11 @@ export function ChatShell() {
     </>
   );
 
-  if (isNarrow && flowsOpen) {
+  if (isNarrow && (flowsOpen || botsOpen)) {
     return (
       <>
         <Box sx={{ flex: 1, minHeight: 0, width: '100%', height: '100%', overflow: 'hidden' }}>
-          {flowsPane}
+          {flowsOpen ? flowsPane : botsPane}
         </Box>
         {overlays}
       </>
@@ -697,7 +722,7 @@ export function ChatShell() {
           width: '100%',
           height: '100%',
           display: 'grid',
-          gridTemplateColumns: flowsOpen
+          gridTemplateColumns: flowsOpen || botsOpen
             ? '260px minmax(0, 1fr)'
             : '260px minmax(0, 1fr) 260px',
           gridTemplateRows: 'minmax(0, 1fr)',
@@ -707,8 +732,8 @@ export function ChatShell() {
         }}
       >
         {roomPane}
-        {flowsOpen ? flowsPane : chatPane}
-        {flowsOpen ? null : memberPane}
+        {flowsOpen ? flowsPane : botsOpen ? botsPane : chatPane}
+        {flowsOpen || botsOpen ? null : memberPane}
       </Box>
       {overlays}
     </>
