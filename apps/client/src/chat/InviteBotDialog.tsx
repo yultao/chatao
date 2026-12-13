@@ -78,7 +78,7 @@ export function InviteBotDialog({
       onInvited(res.members);
       setNote(
         res.note ??
-          'Bot added to the room. Run taobot with the bot token and this room id for live WS.',
+          'Bot added to the room. A connected bot joins now; otherwise start it with its token.',
       );
       setBotId('');
     } catch (err) {
@@ -93,8 +93,9 @@ export function InviteBotDialog({
       <DialogTitle sx={{ fontFamily: '"Syne", sans-serif' }}>Invite bot</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          Add an existing bot to <strong>{roomName}</strong> as a durable member. The bot process
-          auto-joins memberships on start (<code>CHATAO_ROOM_ID</code> optional).
+          Add an existing bot to <strong>{roomName}</strong> as a durable member. A bot that is
+          already connected joins now and shows online. On start, the process also auto-joins
+          memberships (<code>CHATAO_ROOM_ID</code> optional).
         </Typography>
         {error ? (
           <Alert severity="warning" sx={{ mb: 2 }} onClose={() => setError(null)}>

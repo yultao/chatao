@@ -84,6 +84,7 @@ import {
 import { verifyPassword } from '../util/passwords.js';
 import { collaboration } from '../ws/collaboration.js';
 import { makeEnvelope } from '../ws/envelopes.js';
+import { joinConnectedActorToRoom } from '../ws/handler.js';
 import { hub } from '../ws/hub.js';
 import {
   clearSessionCookie,
@@ -448,9 +449,11 @@ export function buildApiRouter(): Router {
 
   /**
    * Invite an existing bot into a room as durable membership.
-   * Does not start the bot process — operator runs the bot with its token; on connect
-   * the bot discovers memberships via GET /api/bots/me/rooms and re-`room.join`s.
-   * Optional CHATAO_ROOM_ID still joins/ensures that room. Invite = member list / ACL.
+   * Does not start the bot process. If the bot is already connected, subscribe that
+   * socket now so peers see it online (same presence as a seeded room it joined at
+   * connect). On a later connect it still discovers memberships via
+   * GET /api/bots/me/rooms and re-`room.join`s. Optional CHATAO_ROOM_ID still
+   * joins/ensures that room.
    */
   api.post('/rooms/:roomId/bots', requireUser, (req: AuthedRequest, res) => {
     const room = getRoomById(req.params.roomId!);
@@ -483,11 +486,14 @@ export function buildApiRouter(): Router {
       actorKind: 'bot',
       displayName: bot.name,
     });
+    // Already-connected bots never re-fetch memberships until reconnect, so a
+    // new room stayed offline. Join the live socket the same way connect does.
+    joinConnectedActorToRoom(bot.id, room.id);
     res.status(201).json({
       member,
       bot: botToActor(bot),
       members: membersToActors(room.id),
-      note: 'Bot is a durable room member. Run taobot/echo-bot with CHATAO_BOT_TOKEN; it auto-joins memberships (CHATAO_ROOM_ID optional).',
+      note: 'Bot is a durable room member. If it is already connected, it joins this room now. Otherwise it auto-joins on start (CHATAO_BOT_TOKEN; CHATAO_ROOM_ID optional).',
     });
   });
 

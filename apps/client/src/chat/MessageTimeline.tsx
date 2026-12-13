@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Avatar, Box, Button, Stack, Typography } from '@mui/material';
+import { Avatar, Box, IconButton, Menu, MenuItem, Stack, Typography } from '@mui/material';
 import type { EventNewPayload, RoomMessage } from '@chatao/protocol';
 import { ink } from '../theme';
 import {
@@ -50,6 +50,12 @@ export function MessageTimeline({
 }: Props) {
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const [collabOpen, setCollabOpen] = useState(false);
+  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
+  const menuOpen = Boolean(menuAnchor);
+
+  function closeMenu() {
+    setMenuAnchor(null);
+  }
   const activeEvents = liveEvents.filter((e) => isActiveKind(e.kind));
   // Re-scroll as thinking/status bodies grow (event count alone may stay flat).
   const liveStreamSig = activeEvents
@@ -117,25 +123,57 @@ export function MessageTimeline({
         >
           {botLabel ?? '\u00a0'}
         </Typography>
-        <Stack
-          direction="row"
-          alignItems="center"
-          spacing={0.5}
-          sx={{ justifySelf: 'end', flexShrink: 0 }}
-        >
-          <Button
+        <Box sx={{ justifySelf: 'end', flexShrink: 0 }}>
+          <IconButton
             size="small"
-            onClick={() => setCollabOpen(true)}
-            sx={{ minWidth: 0, px: 1 }}
+            aria-label="Room menu"
+            aria-haspopup="true"
+            aria-expanded={menuOpen ? 'true' : undefined}
+            aria-controls={menuOpen ? 'room-header-menu' : undefined}
+            onClick={(event) => setMenuAnchor(event.currentTarget)}
+            sx={{ color: 'text.primary' }}
           >
-            Collaboration timeline
-          </Button>
-          {onOpenSettings ? (
-            <Button size="small" onClick={onOpenSettings} sx={{ minWidth: 0, px: 1 }}>
-              Settings
-            </Button>
-          ) : null}
-        </Stack>
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              focusable="false"
+              style={{ display: 'block' }}
+            >
+              <circle cx="12" cy="5" r="1.75" fill="currentColor" />
+              <circle cx="12" cy="12" r="1.75" fill="currentColor" />
+              <circle cx="12" cy="19" r="1.75" fill="currentColor" />
+            </svg>
+          </IconButton>
+          <Menu
+            id="room-header-menu"
+            anchorEl={menuAnchor}
+            open={menuOpen}
+            onClose={closeMenu}
+            anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+            transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+          >
+            {onOpenSettings ? (
+              <MenuItem
+                onClick={() => {
+                  closeMenu();
+                  onOpenSettings();
+                }}
+              >
+                Settings
+              </MenuItem>
+            ) : null}
+            <MenuItem
+              onClick={() => {
+                closeMenu();
+                setCollabOpen(true);
+              }}
+            >
+              Timelines
+            </MenuItem>
+          </Menu>
+        </Box>
       </Box>
 
       <CollaborationTimelineDialog

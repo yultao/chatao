@@ -83,6 +83,17 @@ class Hub {
     return this.byId.get(connectionId);
   }
 
+  /** Live sockets for an actor (a bot may have one connection; humans one). */
+  connectionsForActor(actorId: string): ConnectionState[] {
+    const out: ConnectionState[] = [];
+    for (const state of this.byId.values()) {
+      if (state.actor.id !== actorId) continue;
+      if (state.socket.readyState !== state.socket.OPEN) continue;
+      out.push(state);
+    }
+    return out;
+  }
+
   touch(connectionId: string): void {
     const state = this.byId.get(connectionId);
     if (state) state.lastSeenAt = Date.now();

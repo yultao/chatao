@@ -307,6 +307,8 @@ export class TaobotClient {
 
       case MessageTypes.RoomJoined: {
         const payload = envelope.payload as RoomJoinedPayload;
+        // Track server-pushed joins (invite while already connected) for reconnect.
+        if (payload.roomId) this.desiredRooms.add(payload.roomId);
         if (payload.members?.length) {
           this.roomMembers.set(payload.roomId, [...payload.members]);
         }

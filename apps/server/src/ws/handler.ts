@@ -327,15 +327,27 @@ function handleRoomJoin(state: ConnectionState, envelope: ProtocolMessage): void
     ...(state.actor.displayName ? { displayName: state.actor.displayName } : {}),
   });
 
-  hub.subscribe(state.id, roomId);
-
   const historyLimit = Math.min(
     payload.historyLimit ?? ProtocolLimits.defaultHistoryLimit,
     200,
   );
-  const history = listRoomMessages(roomId, historyLimit);
-  const members = membersToActors(roomId);
+  activateRoomSubscription(state, room, historyLimit);
+}
 
+/**
+ * Subscribe this socket and announce online. Same effects as a completed
+ * `room.join` after ACL and durable membership are already satisfied.
+ */
+function activateRoomSubscription(
+  state: ConnectionState,
+  room: NonNullable<ReturnType<typeof getRoomById>>,
+  historyLimit: number = ProtocolLimits.defaultHistoryLimit,
+): void {
+  const roomId = room.id;
+  hub.subscribe(state.id, roomId);
+
+  const history = listRoomMessages(roomId, Math.min(historyLimit, 200));
+  const members = membersToActors(roomId);
   const activeEvents = hub.listActiveEvents(roomId);
 
   /** Human's current active bot (one follow-up without @), if any. */
@@ -371,6 +383,26 @@ function handleRoomJoin(state: ConnectionState, envelope: ProtocolMessage): void
   // Sync live online snapshot to this socket, then announce ourselves to peers.
   hub.syncPresence(state.id, roomId);
   hub.broadcastPresence(roomId, state.actor, 'online');
+}
+
+/**
+ * Invite path: a bot that is already connected only `room.join`s memberships
+ * it knew at connect (seeded rooms). A room created later never gets a live
+ * subscription, so peers keep the bot offline. Subscribe each open socket now,
+ * the same way connect-time auto-join does. An already-subscribed socket only
+ * re-announces online — a second `room.joined` would replay history.
+ */
+export function joinConnectedActorToRoom(actorId: string, roomId: string): void {
+  const room = getRoomById(roomId);
+  if (!room) return;
+  for (const state of hub.connectionsForActor(actorId)) {
+    if (!canJoinRoom(room, state.actor.id)) continue;
+    if (state.rooms.has(roomId)) {
+      hub.broadcastPresence(roomId, state.actor, 'online');
+      continue;
+    }
+    activateRoomSubscription(state, room);
+  }
 }
 
 function handleRoomLeave(state: ConnectionState, envelope: ProtocolMessage): void {

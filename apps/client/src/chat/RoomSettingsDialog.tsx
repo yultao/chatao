@@ -192,6 +192,30 @@ export function RoomSettingsDialog({
           </FormControl>
 
           <FormControl fullWidth size="small" disabled={!canEdit || busy}>
+            <InputLabel id="room-flow-label">Flow</InputLabel>
+            <Select
+              labelId="room-flow-label"
+              label="Flow"
+              value={flowId}
+              onChange={(e) => selectFlow(e.target.value)}
+            >
+              <MenuItem value="">None</MenuItem>
+              {flows.map((flow) => (
+                <MenuItem key={flow.id} value={flow.id}>
+                  {flow.name}
+                </MenuItem>
+              ))}
+              {flowId && !flows.some((flow) => flow.id === flowId) ? (
+                <MenuItem value={flowId}>{flowId}</MenuItem>
+              ) : null}
+            </Select>
+            <FormHelperText>
+              Choose which flow to use, or none. The room only stores that choice. The flow’s
+              own code rewrites mentions. A flow locks reply policy to mention.
+            </FormHelperText>
+          </FormControl>
+
+          <FormControl fullWidth size="small" disabled={!canEdit || busy}>
             <InputLabel id="room-auto-act-policy-label">Reply policy</InputLabel>
             <Select
               labelId="room-auto-act-policy-label"
@@ -224,30 +248,6 @@ export function RoomSettingsDialog({
             </Select>
             <FormHelperText>
               {flowSelected ? ROOM_FLOW_POLICY_HINT : roomPolicyHint(shownPolicy)}
-            </FormHelperText>
-          </FormControl>
-
-          <FormControl fullWidth size="small" disabled={!canEdit || busy}>
-            <InputLabel id="room-flow-label">Flow</InputLabel>
-            <Select
-              labelId="room-flow-label"
-              label="Flow"
-              value={flowId}
-              onChange={(e) => selectFlow(e.target.value)}
-            >
-              <MenuItem value="">None</MenuItem>
-              {flows.map((flow) => (
-                <MenuItem key={flow.id} value={flow.id}>
-                  {flow.name}
-                </MenuItem>
-              ))}
-              {flowId && !flows.some((flow) => flow.id === flowId) ? (
-                <MenuItem value={flowId}>{flowId}</MenuItem>
-              ) : null}
-            </Select>
-            <FormHelperText>
-              Choose which flow to use, or none. The room only stores that choice. The flow’s
-              own code rewrites mentions.
             </FormHelperText>
           </FormControl>
 
