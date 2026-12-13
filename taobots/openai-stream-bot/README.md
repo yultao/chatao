@@ -12,7 +12,7 @@ Uses `@chatao/sdk` only — no server changes required.
 
 Defaults target **local Ollama** (`http://127.0.0.1:11434/v1`, model `qwen3`). Set `OPENAI_MOCK=1` for an offline mock stream.
 
-Local seed bots: `Grammar` / `Concise` / `Enrich` / `Rephrase` / `Han` / `Eng` in `room_seed_english` (English); `Lead` / `Scout` / `Crafter` / `Critic` in `room_seed_hub` (Hub); `Brief` / `Outline` / `Compose` / `Polish` in `room_seed_chain` (Chain) — see root README + `scripts/dev-up.sh`.
+Local seed bots: `Grammar` / `Concise` / `Enrich` / `Rephrase` / `Han` / `Eng` in `room_seed_english` (English); `Lead` / `Scout` / `Crafter` / `Critic` in `room_seed_hub` (Hub); `Brief` / `Outline` / `Compose` / `Polish` in `room_seed_chain` (Chain); `Dispatch` / `Survey` / `Review` in `room_seed_collect` (Collect) — see root README + `scripts/dev-up.sh`.
 
 ## Env
 
@@ -34,7 +34,7 @@ Local seed bots: `Grammar` / `Concise` / `Enrich` / `Rephrase` / `Han` / `Eng` i
 
 ```bash
 # easiest: npm run bootstrap:local  (server + client + English + Hub + Chain + Dev Team + Docs)
-# openai rooms only: BOOTSTRAP_ROOMS=english|hub|chain bash scripts/dev-up.sh
+# openai rooms only: BOOTSTRAP_ROOMS=english|hub|chain|collect bash scripts/dev-up.sh
 
 # or manual:
 npm run dev:server   # terminal 1 — wipe apps/server/data/chatao.sqlite first after seed changes

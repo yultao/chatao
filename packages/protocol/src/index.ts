@@ -106,13 +106,16 @@ export {
 
 export {
   applyChainFlow,
+  applyCollectFlow,
   applyGraphFlow,
   emptyFlowGraph,
+  isCodeDefinedFlow,
   parseStoredFlowGraph,
   runFlow,
   validateFlowGraph,
   CHAIN_BOT_IDS,
   CHAIN_FLOW_ID,
+  COLLECT_FLOW_ID,
   HUMAN_NODE_ID,
   type ApplyFlowInput,
   type ApplyFlowResult,
@@ -122,4 +125,5 @@ export {
   type FlowImpl,
   type FlowMember,
   type FlowNode,
+  type FlowTranscriptMessage,
 } from './flow.js';

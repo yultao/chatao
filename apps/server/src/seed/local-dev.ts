@@ -27,6 +27,7 @@ import {
   RETIRED_SEED_ROOM_IDS,
   SEED_BOTS,
   SEED_CHAIN_FLOW,
+  SEED_COLLECT_FLOW,
   SEED_PUBLIC_ROOMS,
   SEED_USERS,
 } from './defaults.js';
@@ -118,9 +119,9 @@ function ensureBot(spec: {
     // Refresh connect credentials only — never reset behavioral profile fields.
     db.prepare(
       `UPDATE bots
-       SET token_hash = ?, token_prefix = ?, updated_at = ?
+       SET token_hash = ?, token_prefix = ?, created_by = ?, updated_at = ?
        WHERE id = ?`,
-    ).run(tokenHash, tokenPrefix, now, spec.id);
+    ).run(tokenHash, tokenPrefix, spec.createdBy, now, spec.id);
   }
 
   const tokenRow = getBotTokenById(spec.tokenId);
@@ -179,10 +180,11 @@ function ensurePublicRoom(
          SET name = ?,
              visibility = ?,
              auto_act_policy = ?,
-             flow_id = ?
+             flow_id = ?,
+             created_by = ?
          WHERE id = ?`,
       )
-      .run(room.name, room.visibility, autoActPolicy, room.flowId, room.id);
+      .run(room.name, room.visibility, autoActPolicy, room.flowId, createdBy, room.id);
   } else {
     // Rooms without a seeded flow keep a flow the user assigned.
     getDb()
@@ -190,10 +192,11 @@ function ensurePublicRoom(
         `UPDATE rooms
          SET name = ?,
              visibility = ?,
-             auto_act_policy = ?
+             auto_act_policy = ?,
+             created_by = ?
          WHERE id = ?`,
       )
-      .run(room.name, room.visibility, autoActPolicy, room.id);
+      .run(room.name, room.visibility, autoActPolicy, createdBy, room.id);
   }
 }
 
@@ -321,6 +324,13 @@ export function seedLocalDev(): void {
     graph: emptyFlowGraph(),
     createdBy: admin.id,
   });
+  upsertFlow({
+    id: SEED_COLLECT_FLOW.id,
+    name: SEED_COLLECT_FLOW.name,
+    impl: SEED_COLLECT_FLOW.impl,
+    graph: emptyFlowGraph(),
+    createdBy: admin.id,
+  });
 
   const rooms = Object.values(SEED_PUBLIC_ROOMS);
   const bots = Object.values(SEED_BOTS);
@@ -349,6 +359,7 @@ export function seedLocalDev(): void {
     `[chatao-server] local-dev seed ready: users admin+guest (pw ${SEED_USERS.admin.password}), ` +
       `rooms ${rooms.map((r) => `${r.name}=${r.id}`).join(', ')}, ` +
       `bot stubs ${bots.map((b) => b.id).join(', ')} (profile via bot.register), ` +
-      `flow ${SEED_CHAIN_FLOW.name}=${SEED_CHAIN_FLOW.id} on Chain — tokens in README (not for production)`,
+      `flows ${SEED_CHAIN_FLOW.name}=${SEED_CHAIN_FLOW.id} on Chain, ` +
+      `${SEED_COLLECT_FLOW.name}=${SEED_COLLECT_FLOW.id} on Collect — tokens in README (not for production)`,
   );
 }

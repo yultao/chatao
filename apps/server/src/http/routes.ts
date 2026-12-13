@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import {
+  isCodeDefinedFlow,
   MessageTypes,
   ProtocolLimits,
   roomAutoActPolicyForFlow,
@@ -688,13 +689,6 @@ export function buildApiRouter(): Router {
       res.status(404).json({ error: 'not_found', message: 'Flow not found' });
       return;
     }
-    if (flow.impl === 'chain') {
-      res.status(400).json({
-        error: 'invalid_payload',
-        message: 'Chain rewrites mentions in its own code',
-      });
-      return;
-    }
     if (flow.created_by !== req.user!.id && !isAdminUser(req.user!)) {
       res.status(403).json({
         error: 'forbidden',
@@ -703,6 +697,13 @@ export function buildApiRouter(): Router {
       return;
     }
     const body = req.body ?? {};
+    if (isCodeDefinedFlow(flow.impl) && body.graph !== undefined) {
+      res.status(400).json({
+        error: 'invalid_payload',
+        message: 'This flow rewrites mentions in its own code',
+      });
+      return;
+    }
     const hasName = typeof body.name === 'string';
     const hasGraph = body.graph !== undefined;
     if (!hasName && !hasGraph) {
@@ -740,13 +741,6 @@ export function buildApiRouter(): Router {
     const flow = getFlowById(req.params.flowId!);
     if (!flow) {
       res.status(404).json({ error: 'not_found', message: 'Flow not found' });
-      return;
-    }
-    if (flow.impl === 'chain') {
-      res.status(400).json({
-        error: 'invalid_payload',
-        message: 'Chain rewrites mentions in its own code',
-      });
       return;
     }
     if (flow.created_by !== req.user!.id && !isAdminUser(req.user!)) {

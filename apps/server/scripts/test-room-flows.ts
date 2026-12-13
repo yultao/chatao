@@ -15,8 +15,12 @@ process.env.CHATAO_SEED = '1';
 
 const { initDb, closeDb, getDb } = await import('../src/db/index.ts');
 const { migrateSchema } = await import('../src/db/migrate.ts');
-const { SEED_CHAIN_FLOW, SEED_PUBLIC_ROOMS } = await import('../src/seed/defaults.ts');
+const { SEED_CHAIN_FLOW, SEED_COLLECT_FLOW, SEED_PUBLIC_ROOMS, SEED_USERS } = await import(
+  '../src/seed/defaults.ts'
+);
 const { seedLocalDev } = await import('../src/seed/local-dev.ts');
+const { getBotById } = await import('../src/repos/bots.ts');
+const { insertMessage } = await import('../src/repos/messages.ts');
 const { getRoomById, updateRoom } = await import('../src/repos/rooms.ts');
 const { createFlow, deleteFlow, getFlowById, parseFlowGraphInput, updateFlow } = await import(
   '../src/repos/flows.ts'
@@ -31,9 +35,19 @@ const chain = getRoomById(SEED_PUBLIC_ROOMS.chain.id);
 assert.ok(chain);
 assert.equal(chain.flowId, SEED_CHAIN_FLOW.id);
 assert.equal(chain.autoActPolicy, 'mention');
+assert.equal(chain.created_by, SEED_USERS.admin.id);
+const collectRoom = getRoomById(SEED_PUBLIC_ROOMS.collect.id);
+assert.ok(collectRoom);
+assert.equal(collectRoom.name, 'Collect');
+assert.equal(collectRoom.flowId, SEED_COLLECT_FLOW.id);
+assert.equal(collectRoom.autoActPolicy, 'mention');
+assert.equal(collectRoom.visibility, 'public');
+assert.equal(collectRoom.created_by, SEED_USERS.admin.id);
+getDb().prepare(`UPDATE rooms SET auto_act_policy = 'always' WHERE id = ?`).run(collectRoom.id);
 getDb().prepare(`UPDATE rooms SET auto_act_policy = 'always' WHERE id = ?`).run(chain.id);
 migrateSchema();
 assert.equal(getRoomById(chain.id)?.autoActPolicy, 'mention');
+assert.equal(getRoomById(collectRoom.id)?.autoActPolicy, 'mention');
 const chainPolicyRow = getDb()
   .prepare(`SELECT auto_act_policy FROM rooms WHERE id = ?`)
   .get(chain.id) as { auto_act_policy: string };
@@ -42,8 +56,20 @@ const seeded = getFlowById(SEED_CHAIN_FLOW.id);
 assert.ok(seeded);
 assert.equal(seeded.name, 'Chain');
 assert.equal(seeded.impl, 'chain');
+assert.equal(seeded.created_by, SEED_USERS.admin.id);
 assert.deepEqual(seeded.graph.nodes, []);
 assert.deepEqual(seeded.graph.edges, []);
+const collectFlow = getFlowById(SEED_COLLECT_FLOW.id);
+assert.ok(collectFlow);
+assert.equal(collectFlow.name, 'Collect');
+assert.equal(collectFlow.impl, 'collect');
+assert.equal(collectFlow.created_by, SEED_USERS.admin.id);
+assert.deepEqual(collectFlow.graph.nodes, []);
+assert.deepEqual(collectFlow.graph.edges, []);
+assert.equal(getBotById('bot_seed_brief')?.created_by, SEED_USERS.admin.id);
+assert.equal(getBotById('bot_seed_dispatch')?.created_by, SEED_USERS.admin.id);
+assert.equal(getBotById('bot_seed_survey')?.created_by, SEED_USERS.admin.id);
+assert.equal(getBotById('bot_seed_review')?.created_by, SEED_USERS.admin.id);
 
 for (const room of [
   SEED_PUBLIC_ROOMS.english,
@@ -208,6 +234,69 @@ const afterClear = prepareDurableMessage({
 assert.equal(afterClear.text, `Still @Compose (id=${composeId} kind=bot)`);
 assert.deepEqual(mentionedBotIds(afterClear.mentions), [composeId]);
 
+const dispatch = { id: 'bot_seed_dispatch', kind: 'bot' as const, displayName: 'Dispatch' };
+const surveyId = 'bot_seed_survey';
+const reviewId = 'bot_seed_review';
+const fanOutText = `Ask @Survey (id=${surveyId} kind=bot) @Review (id=${reviewId} kind=bot)`;
+const fanOut = prepareDurableMessage({
+  roomId: collectRoom.id,
+  sender: dispatch,
+  text: fanOutText,
+});
+assert.deepEqual(mentionedBotIds(fanOut.mentions), [surveyId, reviewId]);
+insertMessage({
+  roomId: collectRoom.id,
+  sender: dispatch,
+  text: fanOut.text,
+  mentions: fanOut.mentions,
+});
+const early = prepareDurableMessage({
+  roomId: collectRoom.id,
+  sender: { id: surveyId, kind: 'bot', displayName: 'Survey' },
+  text: `Facts @Review (id=${reviewId} kind=bot) @Dispatch (id=${dispatch.id} kind=bot)`,
+});
+assert.deepEqual(mentionedBotIds(early.mentions), []);
+insertMessage({
+  roomId: collectRoom.id,
+  sender: { id: surveyId, kind: 'bot', displayName: 'Survey' },
+  text: early.text,
+  mentions: early.mentions,
+});
+const last = prepareDurableMessage({
+  roomId: collectRoom.id,
+  sender: { id: reviewId, kind: 'bot', displayName: 'Review' },
+  text: `Risks @Survey (id=${surveyId} kind=bot)`,
+});
+assert.deepEqual(mentionedBotIds(last.mentions), [dispatch.id]);
+insertMessage({
+  roomId: collectRoom.id,
+  sender: { id: reviewId, kind: 'bot', displayName: 'Review' },
+  text: last.text,
+  mentions: last.mentions,
+});
+const summary = prepareDurableMessage({
+  roomId: collectRoom.id,
+  sender: dispatch,
+  text: `Summary @Survey (id=${surveyId} kind=bot) @Review (id=${reviewId} kind=bot)`,
+});
+assert.deepEqual(mentionedBotIds(summary.mentions), []);
+insertMessage({
+  roomId: collectRoom.id,
+  sender: dispatch,
+  text: summary.text,
+  mentions: summary.mentions,
+});
+const again = prepareDurableMessage({
+  roomId: collectRoom.id,
+  sender: dispatch,
+  text: fanOutText,
+});
+assert.deepEqual(mentionedBotIds(again.mentions), [surveyId, reviewId]);
+
+const renamedChain = updateFlow(SEED_CHAIN_FLOW.id, { name: 'Chain (renamed)' });
+assert.equal(renamedChain?.name, 'Chain (renamed)');
+assert.equal(renamedChain?.impl, 'chain');
+assert.equal(renamedChain?.created_by, SEED_USERS.admin.id);
 assert.equal(
   updateFlow(SEED_CHAIN_FLOW.id, {
     graph: {
@@ -217,18 +306,50 @@ assert.equal(
   }),
   undefined,
 );
-assert.equal(deleteFlow(SEED_CHAIN_FLOW.id), false);
+assert.equal(getFlowById(SEED_CHAIN_FLOW.id)?.name, 'Chain (renamed)');
 assert.equal(getFlowById(SEED_CHAIN_FLOW.id)?.impl, 'chain');
+const renamedCollect = updateFlow(SEED_COLLECT_FLOW.id, { name: 'Collect (renamed)' });
+assert.equal(renamedCollect?.name, 'Collect (renamed)');
+assert.equal(renamedCollect?.impl, 'collect');
+assert.equal(
+  updateFlow(SEED_COLLECT_FLOW.id, {
+    graph: { nodes: [{ id: 'bot_seed_dispatch', kind: 'bot' }], edges: [] },
+  }),
+  undefined,
+);
+assert.equal(deleteFlow(SEED_CHAIN_FLOW.id), true);
+assert.equal(getFlowById(SEED_CHAIN_FLOW.id), undefined);
+assert.equal(deleteFlow(SEED_COLLECT_FLOW.id), true);
+assert.equal(getFlowById(SEED_COLLECT_FLOW.id), undefined);
 updateRoom(chain.id, { name: 'Chain renamed', flowId: null });
 updateRoom(english.id, { flowId: savedFlow.id });
 seedLocalDev();
 assert.equal(getRoomById(english.id)?.flowId, savedFlow.id);
 assert.equal(getRoomById(chain.id)?.flowId, SEED_CHAIN_FLOW.id);
 assert.equal(getRoomById(chain.id)?.name, 'Chain');
+assert.equal(getRoomById(collectRoom.id)?.flowId, SEED_COLLECT_FLOW.id);
+assert.equal(getRoomById(collectRoom.id)?.name, 'Collect');
 const restored = getFlowById(SEED_CHAIN_FLOW.id);
 assert.equal(restored?.impl, 'chain');
+assert.equal(restored?.name, 'Chain');
+assert.equal(restored?.created_by, SEED_USERS.admin.id);
 assert.deepEqual(restored?.graph.nodes, []);
 assert.deepEqual(restored?.graph.edges, []);
+assert.equal(getFlowById(SEED_COLLECT_FLOW.id)?.impl, 'collect');
+assert.equal(getFlowById(SEED_COLLECT_FLOW.id)?.created_by, SEED_USERS.admin.id);
+getDb()
+  .prepare(`UPDATE rooms SET created_by = ? WHERE id = ?`)
+  .run(SEED_USERS.guest.id, chain.id);
+getDb()
+  .prepare(`UPDATE bots SET created_by = ? WHERE id = ?`)
+  .run(SEED_USERS.guest.id, 'bot_seed_dispatch');
+getDb()
+  .prepare(`UPDATE flows SET created_by = ? WHERE id = ?`)
+  .run(SEED_USERS.guest.id, SEED_COLLECT_FLOW.id);
+seedLocalDev();
+assert.equal(getRoomById(chain.id)?.created_by, SEED_USERS.admin.id);
+assert.equal(getBotById('bot_seed_dispatch')?.created_by, SEED_USERS.admin.id);
+assert.equal(getFlowById(SEED_COLLECT_FLOW.id)?.created_by, SEED_USERS.admin.id);
 
 deleteFlow(savedFlow.id);
 assert.equal(getFlowById(savedFlow.id), undefined);
@@ -238,7 +359,6 @@ assert.equal(getRoomById(chain.id)?.autoActPolicy, 'mention');
 
 const { createApp } = await import('../src/http/app.ts');
 const { createServer } = await import('node:http');
-const { SEED_USERS } = await import('../src/seed/defaults.ts');
 const httpServer = createServer(createApp());
 await new Promise<void>((resolve) => {
   httpServer.listen(0, '127.0.0.1', () => resolve());
@@ -333,6 +453,49 @@ try {
   assert.equal(mentionOnly.status, 200);
   assert.equal((mentionOnly.body.room as { autoActPolicy: string }).autoActPolicy, 'mention');
   assert.equal((mentionOnly.body.room as { flowId: string | null }).flowId, null);
+
+  const guestLogin = await api('/api/auth/login', {
+    method: 'POST',
+    body: { username: SEED_USERS.guest.username, password: SEED_USERS.guest.password },
+  });
+  assert.equal(guestLogin.status, 200);
+  const guestToken = guestLogin.body.sessionToken;
+  assert.equal(typeof guestToken, 'string');
+  const listed = await api('/api/rooms', { token: guestToken as string });
+  assert.equal(listed.status, 200);
+  const listedRooms = listed.body.rooms as Array<{ id: string; flowId: string | null; autoActPolicy: string }>;
+  const listedCollect = listedRooms.find((room) => room.id === SEED_PUBLIC_ROOMS.collect.id);
+  assert.ok(listedCollect);
+  assert.equal(listedCollect.flowId, SEED_COLLECT_FLOW.id);
+  assert.equal(listedCollect.autoActPolicy, 'mention');
+
+  const guestRename = await api(`/api/flows/${SEED_CHAIN_FLOW.id}`, {
+    method: 'PATCH',
+    token: guestToken as string,
+    body: { name: 'Guest chain' },
+  });
+  assert.equal(guestRename.status, 403);
+  const adminRename = await api(`/api/flows/${SEED_CHAIN_FLOW.id}`, {
+    method: 'PATCH',
+    token: token as string,
+    body: { name: 'Chain' },
+  });
+  assert.equal(adminRename.status, 200);
+  assert.equal((adminRename.body.flow as { impl: string }).impl, 'chain');
+  const graphRejected = await api(`/api/flows/${SEED_COLLECT_FLOW.id}`, {
+    method: 'PATCH',
+    token: token as string,
+    body: { graph: { nodes: [], edges: [] } },
+  });
+  assert.equal(graphRejected.status, 400);
+  assert.match(String(graphRejected.body.message), /own code/);
+  const adminCollectRename = await api(`/api/flows/${SEED_COLLECT_FLOW.id}`, {
+    method: 'PATCH',
+    token: token as string,
+    body: { name: 'Collect' },
+  });
+  assert.equal(adminCollectRename.status, 200);
+  assert.equal((adminCollectRename.body.flow as { impl: string }).impl, 'collect');
 } finally {
   await new Promise<void>((resolve, reject) => {
     httpServer.close((err) => (err ? reject(err) : resolve()));
@@ -416,6 +579,50 @@ assert.equal(seededEnglishRaw.auto_act_policy, 'mention');
 assert.equal(getRoomById('room_seed_hub')?.flowId, null);
 assert.equal(getRoomById('room_seed_hub')?.autoActPolicy, 'mention');
 assert.equal(getRoomById('room_seed_chain')?.autoActPolicy, 'mention');
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.collect.id)?.flowId, SEED_COLLECT_FLOW.id);
+assert.equal(getFlowById(SEED_COLLECT_FLOW.id)?.impl, 'collect');
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.collect.id)?.created_by, SEED_USERS.admin.id);
 
+closeDb();
+
+const checkedPath = path.join(dir, 'checked.sqlite');
+const checked = new DatabaseSync(checkedPath);
+checked.exec(`
+  CREATE TABLE users (
+    id TEXT PRIMARY KEY,
+    username TEXT NOT NULL UNIQUE,
+    display_name TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    avatar_url TEXT,
+    role TEXT NOT NULL DEFAULT 'user',
+    created_at TEXT NOT NULL
+  );
+  INSERT INTO users (id, username, display_name, password_hash, avatar_url, role, created_at)
+  VALUES ('user_seed_admin', 'admin', 'Admin', 'x', NULL, 'admin', '2020-01-01T00:00:00.000Z');
+  CREATE TABLE flows (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    impl TEXT NOT NULL DEFAULT 'graph' CHECK (impl IN ('chain', 'graph')),
+    graph_json TEXT NOT NULL,
+    created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  INSERT INTO flows (id, name, impl, graph_json, created_by, created_at, updated_at)
+  VALUES (
+    'flow_seed_chain', 'Chain', 'chain', '{"nodes":[],"edges":[]}',
+    'user_seed_admin', '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z'
+  );
+`);
+checked.close();
+initDb(checkedPath);
+migrateSchema();
+getDb()
+  .prepare(
+    `INSERT INTO flows (id, name, impl, graph_json, created_by, created_at, updated_at)
+     VALUES (?, 'Collect', 'collect', '{"nodes":[],"edges":[]}', 'user_seed_admin', ?, ?)`,
+  )
+  .run(SEED_COLLECT_FLOW.id, '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z');
+assert.equal(getFlowById(SEED_COLLECT_FLOW.id)?.impl, 'collect');
 closeDb();
 console.log('room flows ok');

@@ -1,4 +1,5 @@
 import { mentionsFromMessage, type ActorRef, type MessageMention } from '@chatao/protocol';
+import { listRoomMessages } from '../repos/messages.js';
 import { rewriteWithFlow } from '../repos/flows.js';
 import { getRoomById, membersToActors } from '../repos/rooms.js';
 
@@ -21,10 +22,16 @@ export function prepareDurableMessage(opts: {
   });
   const flowId = getRoomById(opts.roomId)?.flowId;
   if (!flowId) return { text: opts.text, mentions: resolved };
+  const priorMessages = listRoomMessages(opts.roomId, 200).map((message) => ({
+    sender: { id: message.sender.id, kind: message.sender.kind },
+    text: message.text,
+    ...(message.mentions ? { mentions: message.mentions } : {}),
+  }));
   return rewriteWithFlow(flowId, {
     sender: opts.sender,
     text: opts.text,
     mentions: resolved,
     members: membersToActors(opts.roomId),
+    priorMessages,
   });
 }
