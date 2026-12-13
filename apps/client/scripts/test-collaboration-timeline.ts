@@ -3,7 +3,12 @@
  */
 import assert from 'node:assert/strict';
 import type { ActorRef, RoomMessage } from '@chatao/protocol';
-import { buildCollaborationTimeline } from '../src/chat/collaborationTimeline.ts';
+import {
+  buildCollaborationTimeline,
+  handoffArrowPath,
+  listCollaborationWindows,
+  timelineForWindow,
+} from '../src/chat/collaborationTimeline.ts';
 
 const human: ActorRef = { id: 'user_1', kind: 'user', displayName: 'Ada' };
 const botA: ActorRef = { id: 'bot_a', kind: 'bot', displayName: 'Relay' };
@@ -350,5 +355,188 @@ assert.ok(
       e.toActorId.startsWith('bot_'),
   ),
 );
+
+// ---------------------------------------------------------------------------
+// Human-message windows: idle gaps are separate segments, not one long axis.
+// ---------------------------------------------------------------------------
+const gapHuman = msg({
+  id: 'gap_h1',
+  sender: human,
+  text: '@Relay first burst',
+  createdAt: new Date(t0).toISOString(),
+  mentions: [{ id: 'bot_a', kind: 'bot', displayName: 'Relay' }],
+});
+const gapRelay = msg({
+  id: 'gap_relay',
+  sender: botA,
+  text: 'first done',
+  createdAt: new Date(t0 + 2000).toISOString(),
+});
+const gapHour = t0 + 60 * 60 * 1000;
+const gapHuman2 = msg({
+  id: 'gap_h2',
+  sender: human,
+  text: '@Echo second burst',
+  createdAt: new Date(gapHour).toISOString(),
+  mentions: [{ id: 'bot_b', kind: 'bot', displayName: 'Echo' }],
+});
+const gapEcho = msg({
+  id: 'gap_echo',
+  sender: botB,
+  text: 'second done',
+  createdAt: new Date(gapHour + 3000).toISOString(),
+});
+const leadingBot = msg({
+  id: 'gap_lead_in',
+  sender: botA,
+  text: 'before any human',
+  createdAt: new Date(t0 - 5000).toISOString(),
+});
+
+const gapMessages = [leadingBot, gapHuman, gapRelay, gapHuman2, gapEcho];
+const windows = listCollaborationWindows(gapMessages);
+assert.equal(windows.length, 2, 'one window per human message');
+assert.deepEqual(
+  windows.map((w) => w.id),
+  ['gap_h1', 'gap_h2'],
+);
+assert.deepEqual(
+  windows[0]!.messages.map((m) => m.id),
+  ['gap_h1', 'gap_relay'],
+  'first window stops before the next human message',
+);
+assert.equal(windows[0]!.startMs, t0);
+assert.equal(windows[0]!.endMs, t0 + 2000);
+assert.equal(windows[0]!.senderName, 'Ada');
+assert.ok(windows[0]!.label.includes('first burst'));
+assert.deepEqual(
+  windows[1]!.messages.map((m) => m.id),
+  ['gap_h2', 'gap_echo'],
+);
+assert.equal(windows[1]!.endMs, gapHour + 3000, 'last window ends at the last message');
+
+const firstAxis = timelineForWindow(windows[0]!);
+const secondAxis = timelineForWindow(windows[1]!);
+assert.ok(
+  firstAxis.tMax - firstAxis.tMin < 10_000,
+  `first segment axis stays on the burst, got ${firstAxis.tMax - firstAxis.tMin}ms`,
+);
+assert.ok(
+  secondAxis.tMax - secondAxis.tMin < 10_000,
+  `second segment axis stays on the burst, got ${secondAxis.tMax - secondAxis.tMin}ms`,
+);
+assert.ok(
+  !firstAxis.rows.some((r) => r.actorId === 'bot_b'),
+  'later burst is not on the first axis',
+);
+assert.ok(
+  secondAxis.rows.some((r) => r.actorId === 'bot_b'),
+  'second segment shows its own bot call',
+);
+
+// A whole-room axis still includes the idle hour; the dialog must not use it.
+const wholeRoom = buildCollaborationTimeline(gapMessages, {
+  nowMs: gapHour + 3000,
+});
+assert.ok(
+  wholeRoom.tMax - wholeRoom.tMin > 30 * 60 * 1000,
+  'unsplit axis still spans the idle gap',
+);
+
+// Open wake with no reply: the segment ends at the human message, not wall time.
+const waitingHuman = msg({
+  id: 'wait_h',
+  sender: human,
+  text: '@Relay still there?',
+  createdAt: new Date(t0).toISOString(),
+  mentions: [{ id: 'bot_a', kind: 'bot', displayName: 'Relay' }],
+});
+const waitingWindows = listCollaborationWindows([waitingHuman]);
+assert.equal(waitingWindows.length, 1);
+assert.equal(waitingWindows[0]!.endMs, t0);
+const waitingAxis = timelineForWindow(waitingWindows[0]!);
+assert.ok(
+  waitingAxis.tMax - waitingAxis.tMin <= 1,
+  'pending wake does not stretch the axis past the last message',
+);
+const waitingRelay = waitingAxis.rows.find((r) => r.actorId === 'bot_a');
+assert.equal(waitingRelay?.segments[0]?.kind, 'pending');
+assert.equal(waitingRelay?.segments[0]?.endMs, t0);
+
+// Same timestamp: the next human message starts the next window.
+const sameTimeBot = msg({
+  id: 'same_b',
+  sender: botA,
+  text: 'lands with the next human',
+  createdAt: new Date(t1).toISOString(),
+});
+const sameTimeHuman = msg({
+  id: 'same_h',
+  sender: human,
+  text: 'next',
+  createdAt: new Date(t1).toISOString(),
+});
+const sameWindows = listCollaborationWindows([
+  msg({
+    id: 'same_root',
+    sender: human,
+    text: 'first',
+    createdAt: new Date(t0).toISOString(),
+  }),
+  sameTimeBot,
+  sameTimeHuman,
+]);
+assert.equal(sameWindows.length, 2);
+assert.deepEqual(
+  sameWindows[0]!.messages.map((m) => m.id),
+  ['same_root', 'same_b'],
+  'bot message that sorts before the next human stays in the first window',
+);
+assert.deepEqual(
+  sameWindows[1]!.messages.map((m) => m.id),
+  ['same_h'],
+);
+
+assert.equal(listCollaborationWindows([leadingBot]).length, 0);
+
+// Parent end → child start. Simultaneous handoff is a straight drop.
+const barH = 14;
+const straight = handoffArrowPath({
+  fromEndX: 100,
+  fromY: 40,
+  toStartX: 100,
+  toY: 80,
+  barH,
+});
+assert.equal(straight, 'M 100 48.5 L 100 71.5');
+
+const downAcross = handoffArrowPath({
+  fromEndX: 80,
+  fromY: 40,
+  toStartX: 160,
+  toY: 80,
+  barH,
+});
+assert.equal(downAcross, 'M 80 48.5 L 80 80 L 160 80');
+
+// Already-started child span: the long run stays off the bar (y = 72.5, not 80).
+const gutter = handoffArrowPath({
+  fromEndX: 180,
+  fromY: 40,
+  toStartX: 90,
+  toY: 80,
+  barH,
+});
+assert.equal(gutter, 'M 180 48.5 L 180 71.5 L 90 71.5 L 90 73');
+assert.ok(!gutter.includes('L 180 80'), 'connector does not cross the child bar');
+
+const upward = handoffArrowPath({
+  fromEndX: 40,
+  fromY: 80,
+  toStartX: 120,
+  toY: 30,
+  barH,
+});
+assert.equal(upward, 'M 40 71.5 L 40 30 L 120 30');
 
 console.log('OK — collaboration timeline one-row-per-actor + Hub Lead→specialists→Lead');
