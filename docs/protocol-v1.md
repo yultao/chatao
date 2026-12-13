@@ -259,7 +259,7 @@ Room `autoActPolicy` is an override, not a second copy of the bot setting. It is
 
 New rooms default to `decide`. Seeded English is `always`. Hub, Chain, Dev Team, and Docs are `mention`. Leftover stored names are rewritten on read and at startup (`open` → `always`, `mention_only` → `mention`, `bots_decide` and old room `default` → `decide`). Those old strings are not public API names.
 
-A room with `flowId` set uses `mention` only. Assigning a flow sets `autoActPolicy` to `mention`. `always` and `decide` are rejected while a flow is assigned. Clearing the flow restores `always` | `mention` | `decide`. Rooms with no flow keep all three.
+Room collaboration is one mode at a time. 智能模式 stores no flow (`flowId` null) and one of `always`, `mention`, or `decide` (settings labels always, mentions, bots). That selection with `flowId` null succeeds, and model mentions stand. 人工模式 requires a flow id; a blank flow id is incomplete. Assigning a flow sets `autoActPolicy` to `mention`. `always` and `decide` are rejected while a flow id remains. Choosing 智能模式 clears `flowId`. There is no separate clear-flow control.
 
 ### 7.2 Continuity (human-only, until the human @s someone else)
 

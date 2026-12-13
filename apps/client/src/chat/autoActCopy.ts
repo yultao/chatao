@@ -66,6 +66,9 @@ export function roomPolicyHint(policy: RoomAutoActPolicy): string {
   return ROOM_AUTO_ACT_POLICY_OPTIONS.find((o) => o.value === policy)?.hint ?? '';
 }
 
-/** Reply policy while a flow is selected: mention, and the other two cannot be chosen. */
-export const ROOM_FLOW_POLICY_HINT =
-  'A flow uses mention only. Clear the flow to choose always, mention, or decide.';
+/** 智能模式 keeps the model's mentions. There is no flow on the room. */
+export const SMART_MODE_HINT = 'Model mentions stand.';
+
+/** 人工模式 is one flow, and that flow forces mention. */
+export const MANUAL_MODE_HINT =
+  'This flow forces mention. Its code rewrites mentions.';

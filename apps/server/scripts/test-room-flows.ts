@@ -454,6 +454,44 @@ try {
   assert.equal((mentionOnly.body.room as { autoActPolicy: string }).autoActPolicy, 'mention');
   assert.equal((mentionOnly.body.room as { flowId: string | null }).flowId, null);
 
+  const incomplete = await api(`/api/rooms/${roomId}`, {
+    method: 'PATCH',
+    token: token as string,
+    body: { flowId: '' },
+  });
+  assert.equal(incomplete.status, 400);
+  assert.match(String(incomplete.body.message), /flow id is required/i);
+  assert.equal(getRoomById(roomId)?.flowId, null);
+  assert.equal(getRoomById(roomId)?.autoActPolicy, 'mention');
+
+  const blankFlow = await api(`/api/rooms/${roomId}`, {
+    method: 'PATCH',
+    token: token as string,
+    body: { flowId: '   ' },
+  });
+  assert.equal(blankFlow.status, 400);
+  assert.match(String(blankFlow.body.message), /flow id is required/i);
+
+  for (const policy of ['always', 'mention', 'decide'] as const) {
+    const locked = await api(`/api/rooms/${roomId}`, {
+      method: 'PATCH',
+      token: token as string,
+      body: { flowId: SEED_CHAIN_FLOW.id },
+    });
+    assert.equal(locked.status, 200);
+    assert.equal((locked.body.room as { flowId: string }).flowId, SEED_CHAIN_FLOW.id);
+    assert.equal((locked.body.room as { autoActPolicy: string }).autoActPolicy, 'mention');
+    const smart = await api(`/api/rooms/${roomId}`, {
+      method: 'PATCH',
+      token: token as string,
+      body: { flowId: null, autoActPolicy: policy },
+    });
+    assert.equal(smart.status, 200, policy);
+    const smartRoom = smart.body.room as { flowId: string | null; autoActPolicy: string };
+    assert.equal(smartRoom.flowId, null);
+    assert.equal(smartRoom.autoActPolicy, policy);
+  }
+
   const guestLogin = await api('/api/auth/login', {
     method: 'POST',
     body: { username: SEED_USERS.guest.username, password: SEED_USERS.guest.password },
@@ -468,6 +506,21 @@ try {
   assert.ok(listedCollect);
   assert.equal(listedCollect.flowId, SEED_COLLECT_FLOW.id);
   assert.equal(listedCollect.autoActPolicy, 'mention');
+
+  for (const seeded of [
+    { id: SEED_PUBLIC_ROOMS.chain.id, flowId: SEED_CHAIN_FLOW.id },
+    { id: SEED_PUBLIC_ROOMS.collect.id, flowId: SEED_COLLECT_FLOW.id },
+  ]) {
+    const denied = await api(`/api/rooms/${seeded.id}`, {
+      method: 'PATCH',
+      token: guestToken as string,
+      body: { flowId: null, autoActPolicy: 'always' },
+    });
+    assert.equal(denied.status, 403);
+    assert.equal(getRoomById(seeded.id)?.flowId, seeded.flowId);
+    assert.equal(getRoomById(seeded.id)?.autoActPolicy, 'mention');
+    assert.equal(getRoomById(seeded.id)?.created_by, SEED_USERS.admin.id);
+  }
 
   const guestRename = await api(`/api/flows/${SEED_CHAIN_FLOW.id}`, {
     method: 'PATCH',
