@@ -259,6 +259,8 @@ Room `autoActPolicy` is an override, not a second copy of the bot setting. It is
 
 New rooms default to `decide`. Seeded English is `always`. Hub, Chain, Dev Team, and Docs are `mention`. Leftover stored names are rewritten on read and at startup (`open` → `always`, `mention_only` → `mention`, `bots_decide` and old room `default` → `decide`). Those old strings are not public API names.
 
+A room with `flowId` set uses `mention` only. Assigning a flow sets `autoActPolicy` to `mention`. `always` and `decide` are rejected while a flow is assigned. Clearing the flow restores `always` | `mention` | `decide`. Rooms with no flow keep all three.
+
 ### 7.2 Continuity (human-only, one follow-up)
 
 For a `mention` bot, a **human** message addresses that bot without `@` if:
@@ -341,14 +343,14 @@ Acceptance scene target: Room "Architecture Review" — Human @Claude → Claude
 
 A room stores only a flow id (`flowId`), or none. It does not store who has replied, which step is current, or how to pick edges. It does not interpret a graph.
 
-The flow's own code owns the definition, any judgment, and the mention rewrite. On `message.send`, before the message is stored, the server passes the selected flow id to that code. No flow means the model's mentions stand.
+The flow's own code owns the definition, any judgment, and the mention rewrite. On `message.send`, before the message is stored, the server passes the selected flow id to that code. No flow means the model's mentions stand. Assigning a flow sets the room reply policy to `mention`.
 
 Two implementations:
 
 - **Chain** (`impl: chain`, id `flow_seed_chain`). Code rewrites mentions along Brief → Outline → Compose → Polish (`bot_seed_brief`, `bot_seed_outline`, `bot_seed_compose`, `bot_seed_polish`). A sender who is not one of those bots is left unchanged. Polish clears peer (bot) mentions and keeps user and room mentions. A stored graph on this row is ignored.
 - **Graph** (`impl: graph`). Created on the Flows page. Code reads the graph saved on that flow. A node is a bot or the human. Edges may fan out, join, and point back. When the sender is a node, mentions become exactly that node's outgoing targets (one structured mention per target). A human target becomes the room's user members. No outgoing edges clears peer mentions and keeps user and room mentions. A sender who is not a node is left unchanged.
 
-This does not change whether a bot replies (`autoAct` / `autoActPolicy`) and does not change the four hard rules: human↔bot continuity only, a bot never wakes itself, the turn/depth cap, and one reply per bot per inbound message.
+The rewrite does not choose whether a bot replies. A room with a flow is `mention`, so the override is mention-only. The four hard rules stay: human↔bot continuity only, a bot never wakes itself, the turn/depth cap, and one reply per bot per inbound message.
 
 Duty text describes what the step does. The global collaboration instruction does not name the next hop.
 

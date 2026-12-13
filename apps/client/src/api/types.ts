@@ -29,6 +29,7 @@ export interface Room {
   /**
    * Room reply override. `always` forces every bot to always reply.
    * `mention` forces mention-only. `decide` leaves each bot's own setting.
+   * A room with `flowId` set is mention only.
    */
   autoActPolicy?: RoomAutoActPolicy;
   /**

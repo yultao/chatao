@@ -15,6 +15,7 @@ import {
   parseAutoActMode,
   parseRoomAutoActPolicy,
   resolveEffectiveAutoAct,
+  roomAutoActPolicyForFlow,
   shouldAutoAct,
 } from './routing.js';
 import type { ActorRef } from './actors.js';
@@ -407,6 +408,21 @@ describe('parseAutoActMode', () => {
     assert.equal(parseAutoActMode('decide'), 'mention');
     assert.equal(parseAutoActMode('open'), 'mention');
     assert.equal(parseAutoActMode(undefined), 'mention');
+  });
+});
+
+describe('roomAutoActPolicyForFlow', () => {
+  it('locks a room with a flow to mention', () => {
+    assert.equal(roomAutoActPolicyForFlow('flow_seed_chain', 'always'), 'mention');
+    assert.equal(roomAutoActPolicyForFlow('flow_seed_chain', 'decide'), 'mention');
+    assert.equal(roomAutoActPolicyForFlow('flow_seed_chain', 'mention'), 'mention');
+  });
+
+  it('keeps always, mention, and decide when the room has no flow', () => {
+    assert.equal(roomAutoActPolicyForFlow(null, 'always'), 'always');
+    assert.equal(roomAutoActPolicyForFlow(undefined, 'mention'), 'mention');
+    assert.equal(roomAutoActPolicyForFlow('', 'decide'), 'decide');
+    assert.equal(roomAutoActPolicyForFlow('  ', 'always'), 'always');
   });
 });
 

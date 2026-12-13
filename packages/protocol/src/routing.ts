@@ -12,6 +12,7 @@ import { ProtocolLimits } from './envelope.js';
  *   - `always` — force every bot in the room to `always`
  *   - `mention` — force every bot in the room down to `mention`
  *   - `decide` — do not override; each bot uses its own setting
+ *   - a room with a flow id is `mention` only; no flow keeps all three
  *
  * `always` means every non-bot message, plus a peer `@`. It does not wake a
  * peer on plain text. Who a reply `@`-mentions is not decided here. The
@@ -229,6 +230,18 @@ export function resolveBotAutoActFromEnv(
   env: Record<string, string | undefined> = {},
 ): AutoActMode {
   return parseAutoActMode(env.CHATAO_BOT_AUTO_ACT);
+}
+
+/**
+ * A room with a flow id is mention-only.
+ * No flow (null, omitted, or blank) keeps `policy`.
+ */
+export function roomAutoActPolicyForFlow(
+  flowId: string | null | undefined,
+  policy: RoomAutoActPolicy,
+): RoomAutoActPolicy {
+  if (typeof flowId === 'string' && flowId.trim()) return 'mention';
+  return policy;
 }
 
 /**

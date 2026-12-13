@@ -1,5 +1,5 @@
 import type { ActorKind, ActorRef, RoomAutoActPolicy } from '@chatao/protocol';
-import { parseRoomAutoActPolicy } from '@chatao/protocol';
+import { parseRoomAutoActPolicy, roomAutoActPolicyForFlow } from '@chatao/protocol';
 import { getDb } from '../db/index.js';
 import { row, rows } from '../db/sql.js';
 import { newId, nowIso } from '../util/ids.js';
@@ -41,14 +41,18 @@ function normalizeVisibility(raw: unknown): RoomVisibility {
 
 function mapRoom(raw: Record<string, unknown> | undefined): RoomRow | undefined {
   if (!raw) return undefined;
+  const flowId = typeof raw.flow_id === 'string' && raw.flow_id ? raw.flow_id : null;
   return {
     id: String(raw.id),
     name: String(raw.name),
     visibility: normalizeVisibility(raw.visibility),
-    autoActPolicy: parseRoomAutoActPolicy(
-      typeof raw.auto_act_policy === 'string' ? raw.auto_act_policy : undefined,
+    autoActPolicy: roomAutoActPolicyForFlow(
+      flowId,
+      parseRoomAutoActPolicy(
+        typeof raw.auto_act_policy === 'string' ? raw.auto_act_policy : undefined,
+      ),
     ),
-    flowId: typeof raw.flow_id === 'string' && raw.flow_id ? raw.flow_id : null,
+    flowId,
     created_by: String(raw.created_by),
     created_at: String(raw.created_at),
   };
@@ -187,8 +191,11 @@ export function updateRoom(
       ? normalizeVisibility(input.visibility)
       : existing.visibility;
 
-  const autoActPolicy = input.autoActPolicy ?? existing.autoActPolicy;
   const flowId = input.flowId !== undefined ? input.flowId : existing.flowId;
+  const autoActPolicy = roomAutoActPolicyForFlow(
+    flowId,
+    input.autoActPolicy ?? existing.autoActPolicy,
+  );
 
   getDb()
     .prepare(
