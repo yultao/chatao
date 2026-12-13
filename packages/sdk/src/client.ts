@@ -535,6 +535,8 @@ export class ChataoBot {
 
       case MessageTypes.RoomJoined: {
         const payload = envelope.payload as RoomJoinedPayload;
+        // Track server-pushed joins (invite while already connected) for reconnect.
+        if (payload.roomId) this.desiredRooms.add(payload.roomId);
         this.roomContext.applyRoomJoined(payload);
         this.log(
           `room.joined roomId=${payload.roomId} members=${payload.members?.length ?? 0} history=${payload.history?.length ?? 0} policy=${payload.autoActPolicy ?? 'decide'}`,
