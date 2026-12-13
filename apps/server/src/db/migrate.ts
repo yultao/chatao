@@ -43,6 +43,7 @@ function migrateRoomFlows(): void {
   }
   if (!names.has('bot_sequence_json')) {
     markChainFlow();
+    forceMentionOnFlowRooms();
     return;
   }
 
@@ -59,7 +60,9 @@ function migrateRoomFlows(): void {
      ON CONFLICT(id) DO NOTHING`,
   );
   const assign = getDb().prepare(
-    `UPDATE rooms SET flow_id = ? WHERE id = ? AND flow_id IS NULL`,
+    `UPDATE rooms
+     SET flow_id = ?, auto_act_policy = 'mention'
+     WHERE id = ? AND flow_id IS NULL`,
   );
   const now = new Date().toISOString();
   for (const room of legacy) {
@@ -86,6 +89,22 @@ function migrateRoomFlows(): void {
   }
   getDb().exec(`ALTER TABLE rooms DROP COLUMN bot_sequence_json`);
   markChainFlow();
+  forceMentionOnFlowRooms();
+}
+
+/** A room that stores a flow id replies mention-only. */
+function forceMentionOnFlowRooms(): void {
+  const cols = rows<{ name: string }>(getDb().prepare(`PRAGMA table_info(rooms)`).all());
+  if (!cols.some((col) => col.name === 'flow_id')) return;
+  if (!cols.some((col) => col.name === 'auto_act_policy')) return;
+  getDb()
+    .prepare(
+      `UPDATE rooms
+       SET auto_act_policy = 'mention'
+       WHERE flow_id IS NOT NULL
+         AND auto_act_policy != 'mention'`,
+    )
+    .run();
 }
 
 function ensureFlowImplColumn(): void {

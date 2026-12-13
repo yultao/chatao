@@ -40,6 +40,7 @@ CREATE TABLE IF NOT EXISTS rooms (
   -- Room reply override: always | mention | decide.
   -- always forces every bot to always reply; mention forces mention-only;
   -- decide does not override (each bot uses its own always|mention).
+  -- A non-null flow_id requires mention. No flow keeps all three.
   auto_act_policy TEXT NOT NULL DEFAULT 'decide',
   -- Assigned flow. NULL = no flow; model mentions stand.
   flow_id TEXT REFERENCES flows(id) ON DELETE SET NULL,

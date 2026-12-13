@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   MessageTypes,
   ProtocolLimits,
+  roomAutoActPolicyForFlow,
   type RoomAutoActPolicy,
 } from '@chatao/protocol';
 import {
@@ -349,6 +350,15 @@ export function buildApiRouter(): Router {
       return;
     }
 
+    const nextFlowId = hasFlow ? (flowId ?? null) : room.flowId;
+    if (nextFlowId && hasPolicy && policy !== 'mention') {
+      res.status(400).json({
+        error: 'invalid_payload',
+        message: 'A room with a flow must use autoActPolicy mention',
+      });
+      return;
+    }
+
     if ('autoActContinuity' in body) {
       res.status(400).json({
         error: 'invalid_payload',
@@ -368,7 +378,14 @@ export function buildApiRouter(): Router {
     const updated = updateRoom(room.id, {
       ...(hasName ? { name: body.name as string } : {}),
       ...(hasVisibility ? { visibility: body.visibility as RoomVisibility } : {}),
-      ...(policy ? { autoActPolicy: policy } : {}),
+      ...(hasPolicy || nextFlowId
+        ? {
+            autoActPolicy: roomAutoActPolicyForFlow(
+              nextFlowId,
+              policy ?? room.autoActPolicy,
+            ),
+          }
+        : {}),
       ...(hasFlow ? { flowId: flowId ?? null } : {}),
     });
     if (!updated) {

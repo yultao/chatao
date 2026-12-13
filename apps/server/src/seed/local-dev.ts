@@ -153,6 +153,9 @@ function ensurePublicRoom(
   createdBy: string,
 ): void {
   const existing = getRoomById(room.id);
+  // A stored flow (seeded or kept) is mention-only. No flow keeps the catalog policy.
+  const resultingFlowId = room.flowId ?? existing?.flowId ?? null;
+  const autoActPolicy = resultingFlowId ? 'mention' : room.autoActPolicy;
   if (!existing) {
     getDb()
       .prepare(
@@ -164,7 +167,7 @@ function ensurePublicRoom(
         room.id,
         room.name,
         room.visibility,
-        room.autoActPolicy,
+        autoActPolicy,
         room.flowId ?? null,
         createdBy,
         nowIso(),
@@ -179,7 +182,7 @@ function ensurePublicRoom(
              flow_id = ?
          WHERE id = ?`,
       )
-      .run(room.name, room.visibility, room.autoActPolicy, room.flowId, room.id);
+      .run(room.name, room.visibility, autoActPolicy, room.flowId, room.id);
   } else {
     // Rooms without a seeded flow keep a flow the user assigned.
     getDb()
@@ -190,7 +193,7 @@ function ensurePublicRoom(
              auto_act_policy = ?
          WHERE id = ?`,
       )
-      .run(room.name, room.visibility, room.autoActPolicy, room.id);
+      .run(room.name, room.visibility, autoActPolicy, room.id);
   }
 }
 

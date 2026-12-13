@@ -16,9 +16,13 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import type { RoomAutoActPolicy } from '@chatao/protocol';
+import { roomAutoActPolicyForFlow, type RoomAutoActPolicy } from '@chatao/protocol';
 import type { Room, RoomVisibility } from '../api/types';
-import { ROOM_AUTO_ACT_POLICY_OPTIONS, roomPolicyHint } from './autoActCopy';
+import {
+  ROOM_AUTO_ACT_POLICY_OPTIONS,
+  ROOM_FLOW_POLICY_HINT,
+  roomPolicyHint,
+} from './autoActCopy';
 import { roomVisibility } from './roomVisibility';
 
 type FlowOption = { id: string; name: string };
@@ -54,7 +58,9 @@ export function RoomSettingsDialog({
 }: Props) {
   const [name, setName] = useState(room.name);
   const [visibility, setVisibility] = useState<RoomVisibility>(roomVisibility(room));
-  const [policy, setPolicy] = useState<RoomAutoActPolicy>(room.autoActPolicy ?? 'decide');
+  const [policy, setPolicy] = useState<RoomAutoActPolicy>(
+    roomAutoActPolicyForFlow(room.flowId, room.autoActPolicy ?? 'decide'),
+  );
   const [flowId, setFlowId] = useState(room.flowId ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -65,8 +71,8 @@ export function RoomSettingsDialog({
     if (!open) return;
     setName(room.name);
     setVisibility(roomVisibility(room));
-    setPolicy(room.autoActPolicy ?? 'decide');
     setFlowId(room.flowId ?? '');
+    setPolicy(roomAutoActPolicyForFlow(room.flowId, room.autoActPolicy ?? 'decide'));
     setError(null);
     setConfirmClear(false);
     setConfirmDelete(false);
@@ -91,7 +97,13 @@ export function RoomSettingsDialog({
       } = {};
       if (trimmed !== room.name) patch.name = trimmed;
       if (visibility !== roomVisibility(room)) patch.visibility = visibility;
-      if (policy !== (room.autoActPolicy ?? 'decide')) patch.autoActPolicy = policy;
+      const effectivePolicy = roomAutoActPolicyForFlow(
+        flowId.trim() ? flowId : null,
+        policy,
+      );
+      if (effectivePolicy !== (room.autoActPolicy ?? 'decide')) {
+        patch.autoActPolicy = effectivePolicy;
+      }
       if (flowId !== (room.flowId ?? '')) patch.flowId = flowId || null;
       if (Object.keys(patch).length === 0) {
         onClose();
@@ -122,6 +134,11 @@ export function RoomSettingsDialog({
     }
   }
 
+  function selectFlow(next: string) {
+    setFlowId(next);
+    if (next.trim()) setPolicy('mention');
+  }
+
   async function handleDelete() {
     if (!canEdit) return;
     setBusy(true);
@@ -136,6 +153,9 @@ export function RoomSettingsDialog({
       setBusy(false);
     }
   }
+
+  const flowSelected = flowId.trim() !== '';
+  const shownPolicy = roomAutoActPolicyForFlow(flowSelected ? flowId : null, policy);
 
   return (
     <Dialog open={open} onClose={busy ? undefined : onClose} fullWidth maxWidth="sm">
@@ -176,14 +196,23 @@ export function RoomSettingsDialog({
             <Select
               labelId="room-auto-act-policy-label"
               label="Reply policy"
-              value={policy}
-              onChange={(e) => setPolicy(e.target.value as RoomAutoActPolicy)}
+              value={shownPolicy}
+              onChange={(e) => {
+                const next = e.target.value as RoomAutoActPolicy;
+                if (flowSelected && next !== 'mention') return;
+                setPolicy(next);
+              }}
               renderValue={(value) =>
                 ROOM_AUTO_ACT_POLICY_OPTIONS.find((o) => o.value === value)?.label ?? value
               }
             >
               {ROOM_AUTO_ACT_POLICY_OPTIONS.map((opt) => (
-                <MenuItem key={opt.value} value={opt.value} sx={{ alignItems: 'flex-start' }}>
+                <MenuItem
+                  key={opt.value}
+                  value={opt.value}
+                  disabled={flowSelected && opt.value !== 'mention'}
+                  sx={{ alignItems: 'flex-start' }}
+                >
                   <Box sx={{ py: 0.25, whiteSpace: 'normal' }}>
                     <Typography variant="body2">{opt.label}</Typography>
                     <Typography variant="caption" color="text.secondary" display="block">
@@ -193,7 +222,9 @@ export function RoomSettingsDialog({
                 </MenuItem>
               ))}
             </Select>
-            <FormHelperText>{roomPolicyHint(policy)}</FormHelperText>
+            <FormHelperText>
+              {flowSelected ? ROOM_FLOW_POLICY_HINT : roomPolicyHint(shownPolicy)}
+            </FormHelperText>
           </FormControl>
 
           <FormControl fullWidth size="small" disabled={!canEdit || busy}>
@@ -202,7 +233,7 @@ export function RoomSettingsDialog({
               labelId="room-flow-label"
               label="Flow"
               value={flowId}
-              onChange={(e) => setFlowId(e.target.value)}
+              onChange={(e) => selectFlow(e.target.value)}
             >
               <MenuItem value="">None</MenuItem>
               {flows.map((flow) => (

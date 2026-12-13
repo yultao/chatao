@@ -65,3 +65,7 @@ export function botAutoActCopy(autoAct: ActorAutoAct | undefined | null): BotAut
 export function roomPolicyHint(policy: RoomAutoActPolicy): string {
   return ROOM_AUTO_ACT_POLICY_OPTIONS.find((o) => o.value === policy)?.hint ?? '';
 }
+
+/** Reply policy while a flow is selected: mention, and the other two cannot be chosen. */
+export const ROOM_FLOW_POLICY_HINT =
+  'A flow uses mention only. Clear the flow to choose always, mention, or decide.';

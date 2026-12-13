@@ -25,7 +25,7 @@ Chain: **Human → Relay → Echo → Relay** (all public room messages).
 | One reply per inbound message | Server claim `(bot id, replyToMessageId)`; lost claim → `reply_already_sent` |
 | Idempotency | `clientMessageId` / envelope id unique per room; retries replay without bumping depth |
 
-**Reply policy:** bot `autoAct` (`mention`\|`always`) after the room override (`always`\|`mention`\|`decide`), resolved in `shouldAutoAct`. Duty chooses `@` targets. See [`protocol-v1.md`](protocol-v1.md) §7.
+**Reply policy:** bot `autoAct` (`mention`\|`always`) after the room override (`always`\|`mention`\|`decide`), resolved in `shouldAutoAct`. A room with a flow is `mention` only. Duty chooses `@` targets. See [`protocol-v1.md`](protocol-v1.md) §7.
 
 ## Run smoke
 

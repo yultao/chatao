@@ -71,14 +71,14 @@ No dotenv / `.env` / `openai.env` / `.env.local` for these. Local bots get proce
 | Dev Team bot name / role / description / capabilities | `scripts/emit-dev-team-bot-env.ts` → `dev-up.sh` → `CHATAO_BOT_*` → claude-code `bot.register` |
 | Docs bot name / role / description / capabilities | `scripts/emit-doc-analysis-bot-env.ts` → `dev-up.sh` → `CHATAO_BOT_*` → claude-code `bot.register` |
 | Bot `autoAct` (`mention` \| `always`) | Env `CHATAO_BOT_AUTO_ACT` → `bot.register` / bot profile. Bootstrap default `mention`; English processes are `always`. Not server-seeded. |
-| Room `autoActPolicy` (`always` \| `mention` \| `decide`) | Room row + settings UI. `always` forces every bot to always reply; `mention` forces mention-only; `decide` leaves each bot's own setting. Seed: English `always`, Hub / Chain / Dev Team / Docs `mention`. |
+| Room `autoActPolicy` (`always` \| `mention` \| `decide`) | Room row + settings UI. `always` forces every bot to always reply; `mention` forces mention-only; `decide` leaves each bot's own setting. A room with a flow is `mention` only; clearing the flow restores the three choices. Seed: English `always` (no flow), Hub / Chain / Dev Team / Docs `mention` (Chain has the Chain flow). |
 | Room flow | A room stores only a flow id, or none. The flow's own code rewrites mentions. Chain's code hands off Brief → Outline → Compose → Polish (`flow_seed_chain`, assigned to Chain). Graph flows are edited on the Flows page (fan-out, join, edges back) and mention that sender's outgoing targets. Other rooms start with none. |
 | `OPENAI_BASE_URL` / `OPENAI_MODEL` / `OPENAI_API_KEY` / `OPENAI_MOCK` | Editable block at top of `scripts/dev-up.sh` (exported to English / Hub / Chain openai-stream bots) |
 | Claude CLI workdir / stream | `CLAUDE_WORKDIR` / `CHATAO_WORKDIR` + `CLAUDE_STREAM=1` from `dev-up.sh` (cwd only — not duty text) |
 | Claude backend (`ollama` default \| `anthropic`) | `CHATAO_CLAUDE_PROVIDER` (+ `CHATAO_CLAUDE_MODEL` / `CHATAO_CLAUDE_OLLAMA_BASE_URL`) — editable block in `dev-up.sh`; applied by claude-code-bot for Dev Team + Docs bots |
 | Bot room pin | Env `CHATAO_ROOM_ID` only |
 
-Whether a bot replies is its own `autoAct` after the room override (`shouldAutoAct`). Continuity is human↔bot, one follow-up. A bot message does not continue a thread. Rooms without a flow keep the model's mentions. An assigned flow replaces them on send when the sender is a node on that graph. Duty text describes the step, not the next hop. See `docs/protocol-v1.md` §7. Server seed sets room `autoActPolicy`, the Chain flow, plus token stubs and invites — bot name/role/description/autoAct still come from the process.
+Whether a bot replies is its own `autoAct` after the room override (`shouldAutoAct`). A room with a flow is mention only. Continuity is human↔bot, one follow-up. A bot message does not continue a thread. Rooms without a flow keep the model's mentions. An assigned flow replaces them on send when the sender is a node on that graph. Duty text describes the step, not the next hop. See `docs/protocol-v1.md` §7. Server seed sets room `autoActPolicy`, the Chain flow, plus token stubs and invites — bot name/role/description/autoAct still come from the process.
 
 ### Manual terminals (optional)
 
