@@ -41,6 +41,7 @@ type Props = {
 
 function nodeLabel(node: FlowNode, bots: BotListItem[]): string {
   if (node.kind === 'human') return 'Human';
+  if (node.kind === 'system') return 'Join';
   const bot = bots.find((item) => item.id === node.id);
   const name = bot?.displayName?.trim();
   if (name && name !== node.id) return name;
@@ -49,7 +50,9 @@ function nodeLabel(node: FlowNode, bots: BotListItem[]): string {
 
 function flowSummary(flow: Flow): string {
   const { nodes, edges } = flow.graph;
-  const joins = nodes.filter((node) => node.join === 'all').length;
+  const joins = nodes.filter(
+    (node) => node.join === 'all' || node.kind === 'system',
+  ).length;
   const branches = edges.filter((edge) => edge.condition).length;
   const parts = [`${nodes.length} nodes`, `${edges.length} edges`];
   if (joins) parts.push(`${joins} join`);
@@ -217,6 +220,22 @@ export function FlowsPage({
       { id: addBotId, kind: 'bot', position: nextFreePosition(prev) },
     ]);
     setAddBotId('');
+  }
+
+  function addJoiner() {
+    setNodes((prev) => {
+      let n = 1;
+      while (prev.some((node) => node.id === `sys_join_${n}`)) n++;
+      return [
+        ...prev,
+        {
+          id: `sys_join_${n}`,
+          kind: 'system' as const,
+          systemOp: 'join' as const,
+          position: nextFreePosition(prev),
+        },
+      ];
+    });
   }
 
   function addHuman() {
@@ -449,6 +468,9 @@ export function FlowsPage({
                     <Button variant="outlined" disabled={busy || hasHuman} onClick={addHuman}>
                       Add human
                     </Button>
+                    <Button variant="outlined" disabled={busy} onClick={addJoiner}>
+                      Add Joiner
+                    </Button>
                   </Stack>
                 ) : null}
               </>
@@ -458,8 +480,11 @@ export function FlowsPage({
             <Box>
               <Typography variant="subtitle2">Nodes</Typography>
               <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
-                Bots and one human. Removing a node removes its edges. A join bot is
-                mentioned only after every bot with an edge into it has replied.
+                Bots, one human, and optional system Joiner nodes. Removing a node
+                removes its edges. A Joiner waits for every bot with an edge into
+                it, then bundles their replies into one system message to its
+                single outgoing target. A legacy join bot is mentioned only after
+                every bot with an edge into it has replied.
                 Max rounds caps how many times a bot may take the same conditional
                 route to another bot per human message (empty = no cap).
               </Typography>
@@ -473,6 +498,7 @@ export function FlowsPage({
                     <Stack key={node.id} direction="row" spacing={1} alignItems="center">
                       <Typography variant="body2" sx={{ flex: 1, minWidth: 0, wordBreak: 'break-all' }}>
                         {nodeLabel(node, bots)}
+                        {node.kind === 'system' ? ' (system)' : ''}
                       </Typography>
                       {node.kind === 'bot' ? (
                         <TextField
@@ -541,6 +567,9 @@ export function FlowsPage({
                   </Button>
                   <Button variant="outlined" disabled={busy || hasHuman} onClick={addHuman}>
                     Add human
+                  </Button>
+                  <Button variant="outlined" disabled={busy} onClick={addJoiner}>
+                    Add Joiner
                   </Button>
                 </Stack>
               ) : null}

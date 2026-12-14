@@ -10,7 +10,8 @@ import type { FlowEdge, FlowNode } from '@chatao/protocol';
 
 export interface FlowCanvasNodeData extends Record<string, unknown> {
   label: string;
-  kind: 'bot' | 'human';
+  kind: 'bot' | 'human' | 'system';
+  systemOp?: 'join';
   join?: 'all';
   maxRounds?: number;
   /** True when this bot's outgoing edges are conditional (branch point). */
@@ -147,6 +148,7 @@ export function graphToCanvasNodes(
     data: {
       label: labelFor(node),
       kind: node.kind,
+      ...(node.systemOp ? { systemOp: node.systemOp } : {}),
       ...(node.join ? { join: node.join } : {}),
       ...(node.maxRounds !== undefined ? { maxRounds: node.maxRounds } : {}),
       ...(node.kind === 'bot' && decisionIds.has(node.id)

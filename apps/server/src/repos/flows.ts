@@ -140,7 +140,11 @@ export function ensureFlow(input: {
 export function rewriteWithFlow(
   flowId: string,
   input: ApplyFlowInput,
-): { text: string; mentions: ApplyFlowResult['mentions'] } {
+): {
+  text: string;
+  mentions: ApplyFlowResult['mentions'];
+  systemMessage?: ApplyFlowResult['systemMessage'];
+} {
   const flow = getFlowById(flowId);
   if (!flow) return { text: input.text, mentions: input.mentions ? [...input.mentions] : [] };
   const result = applyGraphFlow({
@@ -151,5 +155,9 @@ export function rewriteWithFlow(
     ...(input.members ? { members: input.members } : {}),
     ...(input.priorMessages ? { priorMessages: input.priorMessages } : {}),
   });
-  return { text: result.text, mentions: result.mentions };
+  return {
+    text: result.text,
+    mentions: result.mentions,
+    ...(result.systemMessage ? { systemMessage: result.systemMessage } : {}),
+  };
 }

@@ -1,4 +1,9 @@
-import { mentionsFromMessage, type ActorRef, type MessageMention } from '@chatao/protocol';
+import {
+  mentionsFromMessage,
+  type ActorRef,
+  type FlowSystemMessage,
+  type MessageMention,
+} from '@chatao/protocol';
 import { listRoomMessages } from '../repos/messages.js';
 import { rewriteWithFlow } from '../repos/flows.js';
 import { getRoomById, membersToActors } from '../repos/rooms.js';
@@ -15,7 +20,12 @@ export function prepareDurableMessage(opts: {
   sender: ActorRef;
   text: string;
   mentions?: readonly MessageMention[];
-}): { text: string; mentions: MessageMention[] } {
+}): {
+  text: string;
+  mentions: MessageMention[];
+  /** Joiner bundle to persist + broadcast after this message, if any. */
+  systemMessage?: FlowSystemMessage;
+} {
   const resolved = mentionsFromMessage({
     text: opts.text,
     ...(opts.mentions ? { mentions: opts.mentions } : {}),
@@ -27,11 +37,18 @@ export function prepareDurableMessage(opts: {
     text: message.text,
     ...(message.mentions ? { mentions: message.mentions } : {}),
   }));
-  return rewriteWithFlow(flowId, {
+  const rewritten = rewriteWithFlow(flowId, {
     sender: opts.sender,
     text: opts.text,
     mentions: resolved,
     members: membersToActors(opts.roomId),
     priorMessages,
   });
+  return {
+    text: rewritten.text,
+    mentions: rewritten.mentions,
+    ...(rewritten.systemMessage
+      ? { systemMessage: rewritten.systemMessage }
+      : {}),
+  };
 }

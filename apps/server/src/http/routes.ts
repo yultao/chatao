@@ -36,6 +36,7 @@ import {
 } from '../repos/messages.js';
 import { finalizeMessageNewPayload } from '../ws/message-new-payload.js';
 import { prepareDurableMessage } from '../ws/prepare-message.js';
+import { publishFlowSystemMessage } from '../ws/system-message.js';
 import {
   createFlow,
   deleteFlow,
@@ -631,6 +632,14 @@ export function buildApiRouter(): Router {
           correlationId: chainId,
         }),
       );
+      if (prepared.systemMessage) {
+        publishFlowSystemMessage({
+          roomId,
+          systemMessage: prepared.systemMessage,
+          correlationId: chainId,
+          collaborationDepth,
+        });
+      }
       res.status(201).json(newPayload);
     } catch (err) {
       if (err instanceof IdempotencyConflictError) {

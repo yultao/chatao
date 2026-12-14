@@ -72,6 +72,7 @@ const handleStyle = {
 function FlowNodeCard({ data, selected }: NodeProps<FlowCanvasNode>) {
   const theme = useTheme();
   const human = data.kind === 'human';
+  const system = data.kind === 'system';
   return (
     <Box
       sx={{
@@ -80,13 +81,18 @@ function FlowNodeCard({ data, selected }: NodeProps<FlowCanvasNode>) {
         px: 1.5,
         py: 1,
         borderRadius: 2,
-        border: '2px solid',
+        // System Joiner: double border, distinct from bot/human cards.
+        border: system ? '4px double' : '2px solid',
         borderColor: selected
           ? theme.palette.primary.main
-          : human
+          : human || system
             ? theme.palette.primary.main
             : theme.palette.divider,
-        bgcolor: human ? theme.palette.primary.main : theme.palette.background.paper,
+        bgcolor: human
+          ? theme.palette.primary.main
+          : system
+            ? theme.palette.action.hover
+            : theme.palette.background.paper,
         color: human
           ? theme.palette.primary.contrastText
           : theme.palette.text.primary,
@@ -103,8 +109,22 @@ function FlowNodeCard({ data, selected }: NodeProps<FlowCanvasNode>) {
       <Typography variant="body2" fontWeight={700} noWrap title={data.label}>
         {data.label}
       </Typography>
-      {data.decision || data.join === 'all' || data.maxRounds !== undefined ? (
+      {system || data.decision || data.join === 'all' || data.maxRounds !== undefined ? (
         <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
+          {system ? (
+            <Typography
+              variant="caption"
+              sx={{
+                px: 0.75,
+                borderRadius: 999,
+                bgcolor: theme.palette.primary.main,
+                color: theme.palette.primary.contrastText,
+                fontWeight: 700,
+              }}
+            >
+              JOIN
+            </Typography>
+          ) : null}
           {data.decision ? (
             <Typography
               variant="caption"
@@ -498,6 +518,9 @@ export function FlowCanvas({
             <Typography variant="subtitle2" sx={{ flex: 1, minWidth: 0 }}>
               {labelFor(selectedNode)}
               {selectedNode.kind === 'human' ? ' (human)' : ''}
+              {selectedNode.kind === 'system'
+                ? ' (system join — waits for all inbound bots, bundles replies)'
+                : ''}
             </Typography>
             {selectedNode.kind === 'bot' ? (
               <>

@@ -114,6 +114,7 @@ export {
   CHAIN_FLOW_ID,
   COLLECT_FLOW_GRAPH,
   COLLECT_FLOW_ID,
+  COLLECT_JOIN_NODE_ID,
   CHECK_FLOW_GRAPH,
   CHECK_FLOW_ID,
   HUMAN_NODE_ID,
@@ -124,5 +125,6 @@ export {
   type FlowGraphValidation,
   type FlowMember,
   type FlowNode,
+  type FlowSystemMessage,
   type FlowTranscriptMessage,
 } from './flow.js';

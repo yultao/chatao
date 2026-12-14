@@ -7,6 +7,7 @@ import {
   applyGraphFlow,
   CHAIN_FLOW_GRAPH,
   COLLECT_FLOW_GRAPH,
+  COLLECT_JOIN_NODE_ID,
   CHECK_FLOW_GRAPH,
   HUMAN_NODE_ID,
   parseStoredFlowGraph,
@@ -113,6 +114,95 @@ describe('validateFlowGraph', () => {
     );
   });
 
+  it('accepts a system join node and rejects malformed ones', () => {
+    const bots = [
+      { id: 'a', kind: 'bot' },
+      { id: 'b', kind: 'bot' },
+      { id: 'c', kind: 'bot' },
+    ];
+    const joinNode = { id: 'sys_join_1', kind: 'system', systemOp: 'join' };
+    const ok = validateFlowGraph({
+      nodes: [...bots, joinNode],
+      edges: [
+        { from: 'a', to: 'sys_join_1' },
+        { from: 'b', to: 'sys_join_1' },
+        { from: 'sys_join_1', to: 'c' },
+      ],
+    });
+    assert.equal(ok.ok, true);
+    if (ok.ok) {
+      assert.equal(
+        ok.graph.nodes.find((node) => node.id === 'sys_join_1')?.systemOp,
+        'join',
+      );
+    }
+    const rejected: unknown[] = [
+      // system node without systemOp / with unknown op
+      { nodes: [...bots, { id: 'j', kind: 'system' }], edges: [] },
+      { nodes: [...bots, { id: 'j', kind: 'system', systemOp: 'merge' }], edges: [] },
+      // systemOp on a bot
+      { nodes: [{ id: 'a', kind: 'bot', systemOp: 'join' }], edges: [] },
+      // join / maxRounds on a system node
+      { nodes: [...bots, { ...joinNode, join: 'all' }], edges: [] },
+      { nodes: [...bots, { ...joinNode, maxRounds: 2 }], edges: [] },
+      // only one inbound bot
+      {
+        nodes: [...bots, joinNode],
+        edges: [
+          { from: 'a', to: 'sys_join_1' },
+          { from: 'sys_join_1', to: 'c' },
+        ],
+      },
+      // human inbound
+      {
+        nodes: [...bots, { id: HUMAN_NODE_ID, kind: 'human' }, joinNode],
+        edges: [
+          { from: HUMAN_NODE_ID, to: 'sys_join_1' },
+          { from: 'a', to: 'sys_join_1' },
+          { from: 'sys_join_1', to: 'c' },
+        ],
+      },
+      // two outbound edges
+      {
+        nodes: [...bots, joinNode],
+        edges: [
+          { from: 'a', to: 'sys_join_1' },
+          { from: 'b', to: 'sys_join_1' },
+          { from: 'sys_join_1', to: 'c' },
+          { from: 'sys_join_1', to: 'a' },
+        ],
+      },
+      // conditional outbound edge
+      {
+        nodes: [...bots, joinNode],
+        edges: [
+          { from: 'a', to: 'sys_join_1' },
+          { from: 'b', to: 'sys_join_1' },
+          { from: 'sys_join_1', to: 'c', condition: 'else' },
+        ],
+      },
+      // outbound to another system node
+      {
+        nodes: [
+          ...bots,
+          joinNode,
+          { id: 'sys_join_2', kind: 'system', systemOp: 'join' },
+        ],
+        edges: [
+          { from: 'a', to: 'sys_join_1' },
+          { from: 'b', to: 'sys_join_1' },
+          { from: 'sys_join_1', to: 'sys_join_2' },
+          { from: 'c', to: 'sys_join_2' },
+          { from: 'a', to: 'sys_join_2' },
+          { from: 'sys_join_2', to: 'c' },
+        ],
+      },
+    ];
+    for (const graph of rejected) {
+      assert.equal(validateFlowGraph(graph).ok, false, JSON.stringify(graph));
+    }
+  });
+
   it('round-trips canvas positions and rejects non-finite ones', () => {
     const graph = validateFlowGraph({
       nodes: [
@@ -160,6 +250,7 @@ describe('validateFlowGraph', () => {
     assert.deepEqual(
       parseStoredFlowGraph(JSON.stringify(COLLECT_FLOW_GRAPH)),
       COLLECT_FLOW_GRAPH,
+  COLLECT_JOIN_NODE_ID,
     );
     assert.deepEqual(
       parseStoredFlowGraph(JSON.stringify(CHECK_FLOW_GRAPH)),
@@ -431,9 +522,9 @@ describe('Chain graph', () => {
   });
 });
 
-describe('Collect graph (join)', () => {
-  // human → Dispatcher → Survey / Researcher → Reviewer → human.
-  // Only Reviewer joins. Bot ids are the historical seed ids.
+describe('Collect graph (system Joiner)', () => {
+  // human → Dispatcher → Survey / Researcher → Join(system) → Reviewer → human.
+  // Bot ids are the historical seed ids.
   const graph = COLLECT_FLOW_GRAPH;
   const dispatcher = { id: 'bot_seed_dispatch', kind: 'bot', displayName: 'Dispatcher' };
   const survey = { id: 'bot_seed_survey', kind: 'bot', displayName: 'Survey' };
@@ -475,7 +566,7 @@ describe('Collect graph (join)', () => {
     }
   });
 
-  it('wakes nobody on the first worker, Reviewer on the second, then human', () => {
+  it('bundles both replies in a system message on the second worker', () => {
     const prior: FlowTranscriptMessage[] = [];
     const send = (
       sender: { id: string; kind: string; displayName?: string },
@@ -490,6 +581,15 @@ describe('Collect graph (join)', () => {
         priorMessages: prior,
       });
       prior.push(stored(sender, result.text, result.mentions));
+      if (result.systemMessage) {
+        prior.push(
+          stored(
+            { id: result.systemMessage.senderId, kind: 'system' },
+            result.systemMessage.text,
+            result.systemMessage.mentions,
+          ),
+        );
+      }
       return result;
     };
 
@@ -505,21 +605,38 @@ describe('Collect graph (join)', () => {
     );
     assert.equal(early.applied, true);
     assert.deepEqual(botIds(early.mentions), []);
+    assert.equal(early.systemMessage, undefined);
     assert.doesNotMatch(early.text, /kind=bot/);
 
     // Duplicate worker reply in the same round still wakes nobody.
     const again = send(survey, 'More scope @Reviewer (id=bot_seed_review kind=bot)');
     assert.deepEqual(botIds(again.mentions), []);
+    assert.equal(again.systemMessage, undefined);
 
     const last = send(researcher, 'About 140,000 in the city. @Survey (id=bot_seed_survey kind=bot)');
     assert.equal(last.applied, true);
-    assert.deepEqual(botIds(last.mentions), [reviewer.id]);
-    assert.match(last.text, /@Reviewer \(id=bot_seed_review kind=bot\)/);
-    assert.doesNotMatch(last.text, /bot_seed_survey/);
+    // The worker reply itself mentions nobody; the Joiner bundle does.
+    assert.deepEqual(botIds(last.mentions), []);
+    assert.doesNotMatch(last.text, /kind=bot/);
+    assert.ok(last.systemMessage);
+    assert.equal(last.systemMessage.senderId, COLLECT_JOIN_NODE_ID);
+    assert.deepEqual(botIds(last.systemMessage.mentions), [reviewer.id]);
+    assert.match(last.systemMessage.text, /^\[Join complete\] Collected 2 replies\./);
+    assert.match(last.systemMessage.text, /Human ask:\nPopulation of Bellevue\?/);
+    // Inbound-edge order, latest reply per worker (the duplicate wins).
+    assert.match(
+      last.systemMessage.text,
+      /--- Survey ---\nMore scope[\s\S]*--- Researcher ---\nAbout 140,000 in the city\./,
+    );
+    assert.match(
+      last.systemMessage.text,
+      /@Reviewer \(id=bot_seed_review kind=bot\)$/,
+    );
 
-    // A further worker reply before Reviewer speaks does not re-wake it.
+    // A further worker reply before Reviewer speaks does not refire.
     const extra = send(researcher, 'Again @Reviewer (id=bot_seed_review kind=bot)');
     assert.deepEqual(botIds(extra.mentions), []);
+    assert.equal(extra.systemMessage, undefined);
 
     const summary = send(
       reviewer,
@@ -541,8 +658,13 @@ describe('Collect graph (join)', () => {
     send(dispatcher, 'Survey: scope. Researcher: evidence.');
     const nextEarly = send(researcher, 'Evidence first this time.');
     assert.deepEqual(botIds(nextEarly.mentions), []);
+    assert.equal(nextEarly.systemMessage, undefined);
     const nextLast = send(survey, 'Scope second this time.');
-    assert.deepEqual(botIds(nextLast.mentions), [reviewer.id]);
+    assert.deepEqual(botIds(nextLast.mentions), []);
+    assert.ok(nextLast.systemMessage);
+    assert.deepEqual(botIds(nextLast.systemMessage.mentions), [reviewer.id]);
+    assert.match(nextLast.systemMessage.text, /Human ask:\nWhat about Redmond\?/);
+    assert.doesNotMatch(nextLast.systemMessage.text, /Bellevue/);
   });
 
   it('leaves an outsider bot unchanged', () => {
@@ -606,6 +728,15 @@ describe('join aggregator separate from dispatcher', () => {
         priorMessages: prior,
       });
       prior.push(stored(sender, result.text, result.mentions));
+      if (result.systemMessage) {
+        prior.push(
+          stored(
+            { id: result.systemMessage.senderId, kind: 'system' },
+            result.systemMessage.text,
+            result.systemMessage.mentions,
+          ),
+        );
+      }
       return result;
     };
 

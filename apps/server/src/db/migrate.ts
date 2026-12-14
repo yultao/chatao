@@ -158,9 +158,10 @@ function migrateFlowImplToGraph(): void {
 }
 
 /**
- * The pre-2026-12-14 seeded Collect graph: Dispatch was its own join
- * aggregator (Dispatch ⇄ Survey / Review). Kept only to recognize an
- * unedited seeded Collect flow for `migrateSeededCollectGraph`.
+ * Older seeded Collect graphs, kept only to recognize an unedited seeded
+ * Collect flow for `migrateSeededCollectGraph`:
+ * - legacy: Dispatch was its own join aggregator (Dispatch ⇄ Survey / Review).
+ * - previous: Reviewer carried `join: 'all'` (before the system Joiner).
  */
 const LEGACY_COLLECT_FLOW_GRAPH: FlowGraph = {
   nodes: [
@@ -176,11 +177,30 @@ const LEGACY_COLLECT_FLOW_GRAPH: FlowGraph = {
   ],
 };
 
-/** Node/edge set equality, ignoring order. */
+const PREVIOUS_COLLECT_FLOW_GRAPH: FlowGraph = {
+  nodes: [
+    { id: 'human', kind: 'human' },
+    { id: 'bot_seed_dispatch', kind: 'bot' },
+    { id: 'bot_seed_survey', kind: 'bot' },
+    { id: 'bot_seed_researcher', kind: 'bot' },
+    { id: 'bot_seed_review', kind: 'bot', join: 'all' },
+  ],
+  edges: [
+    { from: 'human', to: 'bot_seed_dispatch' },
+    { from: 'bot_seed_dispatch', to: 'bot_seed_survey' },
+    { from: 'bot_seed_dispatch', to: 'bot_seed_researcher' },
+    { from: 'bot_seed_survey', to: 'bot_seed_review' },
+    { from: 'bot_seed_researcher', to: 'bot_seed_review' },
+    { from: 'bot_seed_review', to: 'human' },
+  ],
+};
+
+/** Node/edge set equality, ignoring order (layout positions ignored). */
 function sameFlowGraph(a: FlowGraph, b: FlowGraph): boolean {
   const nodeKey = (node: FlowGraph['nodes'][number]) =>
-    `${node.id}\0${node.kind}\0${node.join ?? ''}`;
-  const edgeKey = (edge: FlowGraph['edges'][number]) => `${edge.from}\0${edge.to}`;
+    `${node.id}\0${node.kind}\0${node.join ?? ''}\0${node.systemOp ?? ''}\0${node.maxRounds ?? ''}`;
+  const edgeKey = (edge: FlowGraph['edges'][number]) =>
+    `${edge.from}\0${edge.to}\0${edge.condition ?? ''}`;
   const sameSet = (left: string[], right: string[]) =>
     left.length === right.length &&
     left.every((key) => new Set(right).has(key));
@@ -191,13 +211,13 @@ function sameFlowGraph(a: FlowGraph, b: FlowGraph): boolean {
 }
 
 /**
- * Collect became a one-phase graph (human → Dispatcher → Survey /
- * Researcher → Reviewer → human). Local seed creates the seeded flow
- * only if missing, and hosted deploys run with seed off, so an existing
- * seeded Collect flow still holds the legacy graph. Convert it in
- * place — same flow id, same room assignment — but only when it still
- * exactly matches the legacy seeded graph. A flow George edited in
- * the Flows page is left untouched.
+ * Collect is a one-phase graph with a system Joiner (human → Dispatcher →
+ * Survey / Researcher → Join → Reviewer → human). Local seed creates the
+ * seeded flow only if missing, and hosted deploys run with seed off, so
+ * an existing seeded Collect flow may still hold an older seeded graph.
+ * Convert it in place — same flow id, same room assignment — but only
+ * when it still exactly matches an older seeded graph. A flow George
+ * edited in the Flows page is left untouched.
  */
 function migrateSeededCollectGraph(): void {
   const cols = rows<{ name: string }>(getDb().prepare(`PRAGMA table_info(flows)`).all());
@@ -220,12 +240,17 @@ function migrateSeededCollectGraph(): void {
   ) {
     return;
   }
-  if (!sameFlowGraph(parsed as FlowGraph, LEGACY_COLLECT_FLOW_GRAPH)) return;
+  if (
+    !sameFlowGraph(parsed as FlowGraph, LEGACY_COLLECT_FLOW_GRAPH) &&
+    !sameFlowGraph(parsed as FlowGraph, PREVIOUS_COLLECT_FLOW_GRAPH)
+  ) {
+    return;
+  }
   getDb()
     .prepare(`UPDATE flows SET graph_json = ?, updated_at = ? WHERE id = ?`)
     .run(JSON.stringify(COLLECT_FLOW_GRAPH), new Date().toISOString(), COLLECT_FLOW_ID);
   console.log(
-    '[chatao-server] migrated seeded Collect flow to Dispatcher/Survey/Researcher/Reviewer graph',
+    '[chatao-server] migrated seeded Collect flow to Dispatcher/Survey/Researcher/Join/Reviewer graph',
   );
 }
 

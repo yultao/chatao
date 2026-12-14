@@ -44,6 +44,7 @@ import { collaboration } from './collaboration.js';
 import { errorEnvelope, makeEnvelope, parseEnvelope } from './envelopes.js';
 import { hub, type ConnectionState } from './hub.js';
 import { finalizeMessageNewPayload } from './message-new-payload.js';
+import { publishFlowSystemMessage } from './system-message.js';
 
 type PendingBotSocket = {
   socket: WebSocket;
@@ -561,6 +562,15 @@ function handleMessageSend(state: ConnectionState, envelope: ProtocolMessage): v
       hub.clearActiveEventsForActor(roomId, state.actor.id);
     }
     hub.broadcastToRoomIncludingSender(roomId, out);
+    // A completed Joiner speaks after the worker reply that completed it.
+    if (prepared.systemMessage) {
+      publishFlowSystemMessage({
+        roomId,
+        systemMessage: prepared.systemMessage,
+        correlationId: message.correlationId ?? correlationId,
+        collaborationDepth,
+      });
+    }
   } catch (err) {
     if (err instanceof IdempotencyConflictError) {
       // Replay original message.new (silent idempotent success). Do NOT bump depth.

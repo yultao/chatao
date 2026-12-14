@@ -13,6 +13,7 @@ import {
   CHAIN_FLOW_GRAPH,
   CHECK_FLOW_GRAPH,
   COLLECT_FLOW_GRAPH,
+  COLLECT_JOIN_NODE_ID,
   HUMAN_NODE_ID,
 } from '@chatao/protocol';
 
@@ -27,7 +28,7 @@ const { SEED_CHAIN_FLOW, SEED_CHECK_FLOW, SEED_COLLECT_FLOW, SEED_PUBLIC_ROOMS, 
 );
 const { seedLocalDev } = await import('../src/seed/local-dev.ts');
 const { getBotById } = await import('../src/repos/bots.ts');
-const { insertMessage } = await import('../src/repos/messages.ts');
+const { insertMessage, listRoomMessages } = await import('../src/repos/messages.ts');
 const { getRoomById, updateRoom } = await import('../src/repos/rooms.ts');
 const { createFlow, deleteFlow, getFlowById, parseFlowGraphInput, updateFlow } = await import(
   '../src/repos/flows.ts'
@@ -274,7 +275,9 @@ const afterClear = prepareDurableMessage({
 assert.equal(afterClear.text, `Still @Compose (id=${composeId} kind=bot)`);
 assert.deepEqual(mentionedBotIds(afterClear.mentions), [composeId]);
 
-// Collect round: human → Dispatcher → Survey / Researcher → Reviewer → human.
+// Collect round: human → Dispatcher → Survey / Researcher → Join(system)
+// → Reviewer → human. The completing worker reply mentions nobody; the
+// Joiner system message bundles both replies and mentions Reviewer.
 const dispatcher = { id: 'bot_seed_dispatch', kind: 'bot' as const, displayName: 'Dispatcher' };
 const surveyId = 'bot_seed_survey';
 const researcherId = 'bot_seed_researcher';
@@ -290,6 +293,18 @@ const collectSend = (
     text: prepared.text,
     mentions: prepared.mentions,
   });
+  if (prepared.systemMessage) {
+    insertMessage({
+      roomId: collectRoom.id,
+      sender: {
+        id: prepared.systemMessage.senderId,
+        kind: 'system',
+        displayName: 'Join',
+      },
+      text: prepared.systemMessage.text,
+      mentions: prepared.systemMessage.mentions,
+    });
+  }
   return prepared;
 };
 const ask = collectSend(
@@ -307,16 +322,33 @@ const early = collectSend(
   `Scope matters @Researcher (id=${researcherId} kind=bot) @Reviewer (id=${reviewerId} kind=bot)`,
 );
 assert.deepEqual(mentionedBotIds(early.mentions), []);
+assert.equal(early.systemMessage, undefined);
 const duplicate = collectSend(
   { id: surveyId, kind: 'bot', displayName: 'Survey' },
   `More scope @Reviewer (id=${reviewerId} kind=bot)`,
 );
 assert.deepEqual(mentionedBotIds(duplicate.mentions), []);
+assert.equal(duplicate.systemMessage, undefined);
 const last = collectSend(
   { id: researcherId, kind: 'bot', displayName: 'Researcher' },
   `About 140,000 in the city. @Survey (id=${surveyId} kind=bot)`,
 );
-assert.deepEqual(mentionedBotIds(last.mentions), [reviewerId]);
+assert.deepEqual(mentionedBotIds(last.mentions), []);
+assert.ok(last.systemMessage);
+assert.equal(last.systemMessage.senderId, COLLECT_JOIN_NODE_ID);
+assert.deepEqual(mentionedBotIds(last.systemMessage.mentions), [reviewerId]);
+assert.match(last.systemMessage.text, /^\[Join complete\] Collected 2 replies\./);
+assert.match(last.systemMessage.text, /Human ask:\nPopulation of Bellevue\?/);
+// Seed bots have not registered display names in this test, so the
+// bundle falls back to bot ids (live, bot.register sets the names).
+assert.match(last.systemMessage.text, /--- bot_seed_survey ---\nMore scope/);
+assert.match(last.systemMessage.text, /--- bot_seed_researcher ---\nAbout 140,000 in the city\./);
+const storedJoin = listRoomMessages(collectRoom.id, 50).find(
+  (message) => message.sender.kind === 'system',
+);
+assert.ok(storedJoin);
+assert.equal(storedJoin.sender.id, COLLECT_JOIN_NODE_ID);
+assert.deepEqual(mentionedBotIds(storedJoin.mentions ?? []), [reviewerId]);
 const summary = collectSend(
   { id: reviewerId, kind: 'bot', displayName: 'Reviewer' },
   `Bellevue is about 140,000 in the city. @Survey (id=${surveyId} kind=bot)`,
@@ -807,6 +839,37 @@ assert.deepEqual(getFlowById(SEED_COLLECT_FLOW.id)?.graph, COLLECT_FLOW_GRAPH);
 assert.deepEqual(
   getFlowById('flow_custom')?.graph.nodes.map((node) => node.id).sort(),
   ['bot_seed_dispatch', 'bot_seed_review', 'bot_seed_survey'],
+);
+// The previous seeded shape (Reviewer join:'all', no Joiner) also
+// converts in place; the same shape on a non-seeded flow does not.
+const previousCollectGraph = {
+  nodes: [
+    { id: 'human', kind: 'human' },
+    { id: 'bot_seed_dispatch', kind: 'bot' },
+    { id: 'bot_seed_survey', kind: 'bot' },
+    { id: 'bot_seed_researcher', kind: 'bot' },
+    { id: 'bot_seed_review', kind: 'bot', join: 'all' },
+  ],
+  edges: [
+    { from: 'human', to: 'bot_seed_dispatch' },
+    { from: 'bot_seed_dispatch', to: 'bot_seed_survey' },
+    { from: 'bot_seed_dispatch', to: 'bot_seed_researcher' },
+    { from: 'bot_seed_survey', to: 'bot_seed_review' },
+    { from: 'bot_seed_researcher', to: 'bot_seed_review' },
+    { from: 'bot_seed_review', to: 'human' },
+  ],
+};
+getDb()
+  .prepare(`UPDATE flows SET graph_json = ? WHERE id = ?`)
+  .run(JSON.stringify(previousCollectGraph), SEED_COLLECT_FLOW.id);
+getDb()
+  .prepare(`UPDATE flows SET graph_json = ? WHERE id = ?`)
+  .run(JSON.stringify(previousCollectGraph), 'flow_custom');
+migrateSchema();
+assert.deepEqual(getFlowById(SEED_COLLECT_FLOW.id)?.graph, COLLECT_FLOW_GRAPH);
+assert.equal(
+  getFlowById('flow_custom')?.graph.nodes.some((node) => node.kind === 'system'),
+  false,
 );
 const editedCollectGraph = {
   nodes: legacyCollectGraph.nodes,

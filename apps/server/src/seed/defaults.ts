@@ -89,9 +89,10 @@ export const SEED_PUBLIC_ROOMS = {
     flowId: CHAIN_FLOW_ID,
   },
   /**
-   * Human → Dispatcher → Survey / Researcher → Reviewer → human.
-   * The room only stores the Collect flow id. Only Reviewer is the
-   * graph's join aggregator. Room `mention` forces mention-only.
+   * Human → Dispatcher → Survey / Researcher → Join(system) → Reviewer → human.
+   * The room only stores the Collect flow id. The Joiner bundles both
+   * worker replies into a system message mentioning Reviewer.
+   * Room `mention` forces mention-only.
    */
   collect: {
     id: 'room_seed_collect',
@@ -126,8 +127,8 @@ export const SEED_CHAIN_FLOW = {
 
 /**
  * Seeded Collect flow, assigned to the Collect room: Dispatcher fans
- * out to Survey and Researcher; Reviewer aggregates (`join: 'all'`)
- * and reports to the human.
+ * out to Survey and Researcher; the system Joiner bundles their replies
+ * for Reviewer, who reports to the human.
  */
 export const SEED_COLLECT_FLOW = {
   id: COLLECT_FLOW_ID,
