@@ -103,8 +103,35 @@ function FlowNodeCard({ data, selected }: NodeProps<FlowCanvasNode>) {
       <Typography variant="body2" fontWeight={700} noWrap title={data.label}>
         {data.label}
       </Typography>
-      {data.join === 'all' || data.maxRounds !== undefined ? (
-        <Stack direction="row" spacing={0.5}>
+      {data.decision || data.join === 'all' || data.maxRounds !== undefined ? (
+        <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
+          {data.decision ? (
+            <Typography
+              variant="caption"
+              sx={{
+                px: 0.75,
+                borderRadius: 999,
+                bgcolor: theme.palette.secondary.main,
+                color: theme.palette.secondary.contrastText,
+                fontWeight: 700,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 0.6,
+              }}
+            >
+              <Box
+                component="span"
+                sx={{
+                  width: 7,
+                  height: 7,
+                  bgcolor: 'currentColor',
+                  transform: 'rotate(45deg)',
+                  flexShrink: 0,
+                }}
+              />
+              decision
+            </Typography>
+          ) : null}
           {data.join === 'all' ? (
             <Typography
               variant="caption"

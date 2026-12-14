@@ -13,6 +13,8 @@ export interface FlowCanvasNodeData extends Record<string, unknown> {
   kind: 'bot' | 'human';
   join?: 'all';
   maxRounds?: number;
+  /** True when this bot's outgoing edges are conditional (branch point). */
+  decision?: boolean;
 }
 
 export type FlowCanvasNode = Node<FlowCanvasNodeData, 'flowNode'>;
@@ -130,6 +132,9 @@ export function graphToCanvasNodes(
   selectedId: string | null,
 ): FlowCanvasNode[] {
   const layout = layoutFlowGraph(nodes, edges);
+  const decisionIds = new Set(
+    edges.filter((edge) => edge.condition).map((edge) => edge.from),
+  );
   return nodes.map((node) => ({
     id: node.id,
     type: 'flowNode' as const,
@@ -144,6 +149,9 @@ export function graphToCanvasNodes(
       kind: node.kind,
       ...(node.join ? { join: node.join } : {}),
       ...(node.maxRounds !== undefined ? { maxRounds: node.maxRounds } : {}),
+      ...(node.kind === 'bot' && decisionIds.has(node.id)
+        ? { decision: true }
+        : {}),
     },
   }));
 }
