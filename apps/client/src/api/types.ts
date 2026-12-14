@@ -1,6 +1,8 @@
 import type {
   ActorRef,
+  FlowEdge,
   FlowGraph,
+  FlowNode,
   MessageMention,
   RoomAutoActPolicy,
   RoomMessage,
@@ -88,4 +90,4 @@ export interface Flow {
   updated_at: string;
 }
 
-export type { ActorRef, FlowGraph, MessageMention, RoomMessage };
+export type { ActorRef, FlowEdge, FlowGraph, FlowNode, MessageMention, RoomMessage };

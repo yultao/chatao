@@ -5,7 +5,7 @@
  * env blocks work without UI provisioning. **Never use these in production** —
  * set `CHATAO_SEED=0` on hosted deployments and mint real tokens via the API/UI.
  *
- * Catalog: admin + guest + English + Dev Team + Docs + Hub + Chain + Collect rooms + bot
+ * Catalog: admin + guest + English + Dev Team + Docs + Hub + Chain + Collect + Check rooms + bot
  * **token stubs** invited into those rooms. Bot behavioral config (name / role /
  * description / capabilities / autoAct) is NOT seeded — the bot process sets it
  * on `bot.register` via env from `scripts/dev-up.sh` / emit-*-bot-env.ts
@@ -21,6 +21,8 @@ import {
   CHAIN_FLOW_ID,
   COLLECT_FLOW_GRAPH,
   COLLECT_FLOW_ID,
+  CHECK_FLOW_GRAPH,
+  CHECK_FLOW_ID,
 } from '@chatao/protocol';
 import type { UserRole } from '../repos/users.js';
 
@@ -98,6 +100,18 @@ export const SEED_PUBLIC_ROOMS = {
     autoActPolicy: 'mention' as const,
     flowId: COLLECT_FLOW_ID,
   },
+  /**
+   * Human → Worker → Checker, Checker branches pass/revise/else
+   * (quality gate, max 3 revise rounds). The room only stores the
+   * Check flow id. Room `mention` forces mention-only.
+   */
+  check: {
+    id: 'room_seed_check',
+    name: 'Check',
+    visibility: 'public' as const,
+    autoActPolicy: 'mention' as const,
+    flowId: CHECK_FLOW_ID,
+  },
 } as const;
 
 /**
@@ -119,6 +133,17 @@ export const SEED_COLLECT_FLOW = {
   id: COLLECT_FLOW_ID,
   name: 'Collect',
   graph: COLLECT_FLOW_GRAPH,
+} as const;
+
+/**
+ * Seeded Check flow, assigned to the Check room: Worker drafts, Checker
+ * branches on its `ROUTE:` line — pass/else to the human, revise back
+ * to Worker, at most 3 revise rounds per human message.
+ */
+export const SEED_CHECK_FLOW = {
+  id: CHECK_FLOW_ID,
+  name: 'Check',
+  graph: CHECK_FLOW_GRAPH,
 } as const;
 
 /** @deprecated Prefer `SEED_PUBLIC_ROOMS.english` — kept for call-site compatibility. */
@@ -342,5 +367,18 @@ export const SEED_BOTS = {
     tokenId: 'tok_seed_review',
     token: 'chtb_local_dev_review_do_not_use_in_prod',
     rooms: ['collect'] as const,
+  },
+  // —— Check (`room_seed_check`) — openai-stream — Worker / Checker.
+  worker: {
+    id: 'bot_seed_worker',
+    tokenId: 'tok_seed_worker',
+    token: 'chtb_local_dev_worker_do_not_use_in_prod',
+    rooms: ['check'] as const,
+  },
+  checker: {
+    id: 'bot_seed_checker',
+    tokenId: 'tok_seed_checker',
+    token: 'chtb_local_dev_checker_do_not_use_in_prod',
+    rooms: ['check'] as const,
   },
 } as const satisfies Record<string, SeedBotStub>;

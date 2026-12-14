@@ -26,6 +26,7 @@ import {
   RETIRED_SEED_ROOM_IDS,
   SEED_BOTS,
   SEED_CHAIN_FLOW,
+  SEED_CHECK_FLOW,
   SEED_COLLECT_FLOW,
   SEED_PUBLIC_ROOMS,
   SEED_USERS,
@@ -328,6 +329,12 @@ export function seedLocalDev(): void {
     graph: SEED_COLLECT_FLOW.graph,
     createdBy: admin.id,
   });
+  ensureFlow({
+    id: SEED_CHECK_FLOW.id,
+    name: SEED_CHECK_FLOW.name,
+    graph: SEED_CHECK_FLOW.graph,
+    createdBy: admin.id,
+  });
 
   const rooms = Object.values(SEED_PUBLIC_ROOMS);
   const bots = Object.values(SEED_BOTS);
@@ -357,6 +364,7 @@ export function seedLocalDev(): void {
       `rooms ${rooms.map((r) => `${r.name}=${r.id}`).join(', ')}, ` +
       `bot stubs ${bots.map((b) => b.id).join(', ')} (profile via bot.register), ` +
       `flows ${SEED_CHAIN_FLOW.name}=${SEED_CHAIN_FLOW.id} on Chain, ` +
-      `${SEED_COLLECT_FLOW.name}=${SEED_COLLECT_FLOW.id} on Collect — tokens in README (not for production)`,
+      `${SEED_COLLECT_FLOW.name}=${SEED_COLLECT_FLOW.id} on Collect, ` +
+      `${SEED_CHECK_FLOW.name}=${SEED_CHECK_FLOW.id} on Check — tokens in README (not for production)`,
   );
 }

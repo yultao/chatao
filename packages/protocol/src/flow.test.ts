@@ -7,6 +7,7 @@ import {
   applyGraphFlow,
   CHAIN_FLOW_GRAPH,
   COLLECT_FLOW_GRAPH,
+  CHECK_FLOW_GRAPH,
   HUMAN_NODE_ID,
   parseStoredFlowGraph,
   validateFlowGraph,
@@ -112,6 +113,38 @@ describe('validateFlowGraph', () => {
     );
   });
 
+  it('round-trips canvas positions and rejects non-finite ones', () => {
+    const graph = validateFlowGraph({
+      nodes: [
+        { id: HUMAN_NODE_ID, kind: 'human', position: { x: 10, y: -20.5 } },
+        { id: 'a', kind: 'bot', position: { x: 240, y: 0 } },
+        { id: 'b', kind: 'bot' },
+      ],
+      edges: [{ from: HUMAN_NODE_ID, to: 'a' }],
+    });
+    assert.equal(graph.ok, true);
+    if (!graph.ok) return;
+    assert.deepEqual(graph.graph.nodes[0]?.position, { x: 10, y: -20.5 });
+    assert.deepEqual(graph.graph.nodes[1]?.position, { x: 240, y: 0 });
+    assert.equal(graph.graph.nodes[2]?.position, undefined);
+    for (const position of [
+      { x: Number.NaN, y: 0 },
+      { x: 0, y: Number.POSITIVE_INFINITY },
+      { x: '10', y: 0 },
+      { x: 10 },
+      'left',
+    ]) {
+      assert.equal(
+        validateFlowGraph({
+          nodes: [{ id: 'a', kind: 'bot', position }],
+          edges: [],
+        }).ok,
+        false,
+        JSON.stringify(position),
+      );
+    }
+  });
+
   it('treats blank and invalid stored JSON as an empty graph', () => {
     assert.deepEqual(parseStoredFlowGraph(null), { nodes: [], edges: [] });
     assert.deepEqual(parseStoredFlowGraph(''), { nodes: [], edges: [] });
@@ -119,7 +152,7 @@ describe('validateFlowGraph', () => {
     assert.deepEqual(parseStoredFlowGraph('{"nodes":1}'), { nodes: [], edges: [] });
   });
 
-  it('round-trips the seeded Chain and Collect graphs', () => {
+  it('round-trips the seeded Chain, Collect, and Check graphs', () => {
     assert.deepEqual(
       parseStoredFlowGraph(JSON.stringify(CHAIN_FLOW_GRAPH)),
       CHAIN_FLOW_GRAPH,
@@ -127,6 +160,10 @@ describe('validateFlowGraph', () => {
     assert.deepEqual(
       parseStoredFlowGraph(JSON.stringify(COLLECT_FLOW_GRAPH)),
       COLLECT_FLOW_GRAPH,
+    );
+    assert.deepEqual(
+      parseStoredFlowGraph(JSON.stringify(CHECK_FLOW_GRAPH)),
+      CHECK_FLOW_GRAPH,
     );
   });
 });
@@ -683,5 +720,210 @@ describe('join aggregator separate from dispatcher', () => {
       summary.mentions.map((mention) => `${mention.kind}:${mention.id}`),
       [`user:${human.id}`],
     );
+  });
+});
+
+describe('Check graph (conditional edges)', () => {
+  const worker = { id: 'bot_seed_worker', kind: 'bot', displayName: 'Worker' };
+  const checker = { id: 'bot_seed_checker', kind: 'bot', displayName: 'Checker' };
+  const checkMembers = [worker, checker, human];
+  const sendChecker = (text: string, priorMessages: FlowTranscriptMessage[] = []) =>
+    applyGraphFlow({
+      sender: checker,
+      graph: CHECK_FLOW_GRAPH,
+      text,
+      members: checkMembers,
+      priorMessages,
+    });
+
+  it('validates conditional groups and rejects malformed ones', () => {
+    assert.equal(validateFlowGraph(CHECK_FLOW_GRAPH).ok, true);
+    assert.deepEqual(
+      parseStoredFlowGraph(JSON.stringify(CHECK_FLOW_GRAPH)),
+      CHECK_FLOW_GRAPH,
+    );
+    const nodes = [
+      { id: HUMAN_NODE_ID, kind: 'human' },
+      { id: 'w', kind: 'bot' },
+      { id: 'c', kind: 'bot', maxRounds: 3 },
+    ];
+    // Mixed conditional + unconditional from one sender.
+    assert.equal(
+      validateFlowGraph({
+        nodes,
+        edges: [
+          { from: 'c', to: 'w', condition: 'revise' },
+          { from: 'c', to: HUMAN_NODE_ID },
+        ],
+      }).ok,
+      false,
+    );
+    // Duplicate label (case-insensitive).
+    assert.equal(
+      validateFlowGraph({
+        nodes,
+        edges: [
+          { from: 'c', to: 'w', condition: 'Revise' },
+          { from: 'c', to: HUMAN_NODE_ID, condition: 'revise' },
+          { from: 'c', to: HUMAN_NODE_ID, condition: 'else' },
+        ],
+      }).ok,
+      false,
+    );
+    // Missing else.
+    assert.equal(
+      validateFlowGraph({
+        nodes,
+        edges: [{ from: 'c', to: 'w', condition: 'revise' }],
+      }).ok,
+      false,
+    );
+    // Condition on a human sender.
+    assert.equal(
+      validateFlowGraph({
+        nodes,
+        edges: [
+          { from: HUMAN_NODE_ID, to: 'w', condition: 'go' },
+          { from: HUMAN_NODE_ID, to: 'c', condition: 'else' },
+        ],
+      }).ok,
+      false,
+    );
+    // Bad maxRounds values.
+    for (const maxRounds of [0, -1, 1.5, '3']) {
+      assert.equal(
+        validateFlowGraph({
+          nodes: [{ id: 'c', kind: 'bot', maxRounds }],
+          edges: [],
+        }).ok,
+        false,
+      );
+    }
+    assert.equal(
+      validateFlowGraph({
+        nodes: [{ id: HUMAN_NODE_ID, kind: 'human', maxRounds: 3 }],
+        edges: [],
+      }).ok,
+      false,
+    );
+    // Same from/to with different labels is not a duplicate edge.
+    const twoToHuman = validateFlowGraph({
+      nodes,
+      edges: [
+        { from: 'c', to: HUMAN_NODE_ID, condition: 'Pass' },
+        { from: 'c', to: HUMAN_NODE_ID, condition: 'else' },
+      ],
+    });
+    assert.equal(twoToHuman.ok, true);
+    if (twoToHuman.ok) {
+      assert.deepEqual(
+        twoToHuman.graph.edges.map((edge) => edge.condition),
+        ['pass', 'else'],
+      );
+    }
+  });
+
+  it('routes human to Worker and Worker to Checker unconditionally', () => {
+    const ask = applyGraphFlow({
+      sender: human,
+      graph: CHECK_FLOW_GRAPH,
+      text: 'Write a haiku about rain',
+      members: checkMembers,
+    });
+    assert.deepEqual(botIds(ask.mentions), [worker.id]);
+    const draft = applyGraphFlow({
+      sender: worker,
+      graph: CHECK_FLOW_GRAPH,
+      text: 'Rain on the window',
+      members: checkMembers,
+    });
+    assert.deepEqual(botIds(draft.mentions), [checker.id]);
+  });
+
+  it('pass mentions only the human; revise mentions only Worker', () => {
+    const pass = sendChecker('Final result.\nROUTE: pass');
+    assert.deepEqual(botIds(pass.mentions), []);
+    assert.deepEqual(
+      pass.mentions.map((mention) => `${mention.kind}:${mention.id}`),
+      [`user:${human.id}`],
+    );
+    const revise = sendChecker('Missing the deadline.\nROUTE: revise');
+    assert.deepEqual(botIds(revise.mentions), [worker.id]);
+    assert.equal(revise.mentions.some((mention) => mention.kind === 'user'), false);
+  });
+
+  it('missing or unrecognized ROUTE takes the else edge to the human', () => {
+    for (const text of ['Looks fine to me', 'Hmm.\nROUTE: maybe', 'ROUTE: pass please']) {
+      const result = sendChecker(text);
+      assert.deepEqual(botIds(result.mentions), [], text);
+      assert.equal(
+        result.mentions.some((mention) => mention.kind === 'user'),
+        true,
+        text,
+      );
+    }
+  });
+
+  it('label match is case-insensitive and the last ROUTE line wins', () => {
+    const result = sendChecker('First thought.\nROUTE: pass\nActually no.\nroute: Revise');
+    assert.deepEqual(botIds(result.mentions), [worker.id]);
+  });
+
+  it('maxRounds caps revise rounds per human message, then else + note', () => {
+    const prior: FlowTranscriptMessage[] = [stored(human, 'Write it')];
+    for (let round = 1; round <= 3; round++) {
+      const result = sendChecker(`Fix ${round}.\nROUTE: revise`, prior);
+      assert.deepEqual(botIds(result.mentions), [worker.id], `round ${round}`);
+      prior.push(stored(checker, result.text));
+      prior.push(stored(worker, `Draft ${round + 1}`));
+    }
+    const capped = sendChecker('Still not right.\nROUTE: revise', prior);
+    assert.deepEqual(botIds(capped.mentions), []);
+    assert.equal(capped.mentions.some((mention) => mention.kind === 'user'), true);
+    assert.match(capped.text, /\(revise limit reached\)/);
+
+    // A new human message resets the count.
+    prior.push(stored(human, 'Try again with a shorter version'));
+    const afterReset = sendChecker('Fix once more.\nROUTE: revise', prior);
+    assert.deepEqual(botIds(afterReset.mentions), [worker.id]);
+    assert.doesNotMatch(afterReset.text, /limit reached/);
+  });
+
+  it('join gating still applies to the selected branch target', () => {
+    const graph: FlowGraph = {
+      nodes: [
+        { id: HUMAN_NODE_ID, kind: 'human' },
+        { id: 'bot_c', kind: 'bot' },
+        { id: 'bot_w', kind: 'bot' },
+        { id: 'bot_x', kind: 'bot', join: 'all' },
+      ],
+      edges: [
+        { from: 'bot_c', to: 'bot_x', condition: 'go' },
+        { from: 'bot_c', to: HUMAN_NODE_ID, condition: 'else' },
+        { from: 'bot_w', to: 'bot_x' },
+      ],
+    };
+    const roster = [
+      { id: 'bot_c', kind: 'bot', displayName: 'C' },
+      { id: 'bot_w', kind: 'bot', displayName: 'W' },
+      { id: 'bot_x', kind: 'bot', displayName: 'X' },
+      human,
+    ];
+    const early = applyGraphFlow({
+      sender: { id: 'bot_c', kind: 'bot' },
+      graph,
+      text: 'Ready.\nROUTE: go',
+      members: roster,
+      priorMessages: [],
+    });
+    assert.deepEqual(botIds(early.mentions), []);
+    const completing = applyGraphFlow({
+      sender: { id: 'bot_c', kind: 'bot' },
+      graph,
+      text: 'Ready.\nROUTE: go',
+      members: roster,
+      priorMessages: [stored({ id: 'bot_w', kind: 'bot' }, 'Piece')],
+    });
+    assert.deepEqual(botIds(completing.mentions), ['bot_x']);
   });
 });

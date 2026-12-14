@@ -11,6 +11,7 @@ import {
   mentionedBotIds,
   mentionsFromMessage,
   CHAIN_FLOW_GRAPH,
+  CHECK_FLOW_GRAPH,
   COLLECT_FLOW_GRAPH,
   HUMAN_NODE_ID,
 } from '@chatao/protocol';
@@ -21,7 +22,7 @@ process.env.CHATAO_SEED = '1';
 
 const { initDb, closeDb, getDb } = await import('../src/db/index.ts');
 const { migrateSchema } = await import('../src/db/migrate.ts');
-const { SEED_CHAIN_FLOW, SEED_COLLECT_FLOW, SEED_PUBLIC_ROOMS, SEED_USERS } = await import(
+const { SEED_CHAIN_FLOW, SEED_CHECK_FLOW, SEED_COLLECT_FLOW, SEED_PUBLIC_ROOMS, SEED_USERS } = await import(
   '../src/seed/defaults.ts'
 );
 const { seedLocalDev } = await import('../src/seed/local-dev.ts');
@@ -73,6 +74,20 @@ assert.equal(getBotById('bot_seed_dispatch')?.created_by, SEED_USERS.admin.id);
 assert.equal(getBotById('bot_seed_survey')?.created_by, SEED_USERS.admin.id);
 assert.equal(getBotById('bot_seed_researcher')?.created_by, SEED_USERS.admin.id);
 assert.equal(getBotById('bot_seed_review')?.created_by, SEED_USERS.admin.id);
+const checkRoom = getRoomById(SEED_PUBLIC_ROOMS.check.id);
+assert.ok(checkRoom);
+assert.equal(checkRoom.name, 'Check');
+assert.equal(checkRoom.flowId, SEED_CHECK_FLOW.id);
+assert.equal(checkRoom.autoActPolicy, 'mention');
+assert.equal(checkRoom.visibility, 'public');
+assert.equal(checkRoom.created_by, SEED_USERS.admin.id);
+const checkFlow = getFlowById(SEED_CHECK_FLOW.id);
+assert.ok(checkFlow);
+assert.equal(checkFlow.name, 'Check');
+assert.equal(checkFlow.created_by, SEED_USERS.admin.id);
+assert.deepEqual(checkFlow.graph, CHECK_FLOW_GRAPH);
+assert.equal(getBotById('bot_seed_worker')?.created_by, SEED_USERS.admin.id);
+assert.equal(getBotById('bot_seed_checker')?.created_by, SEED_USERS.admin.id);
 
 for (const room of [
   SEED_PUBLIC_ROOMS.english,
@@ -179,6 +194,18 @@ const fanout = parseFlowGraphInput({
 });
 assert.equal(fanout.ok, true);
 if (!fanout.ok) throw new Error('expected a valid graph');
+const badConditional = parseFlowGraphInput({
+  nodes: [
+    { id: HUMAN_NODE_ID, kind: 'human' },
+    { id: 'bot_seed_checker', kind: 'bot', maxRounds: 3 },
+    { id: 'bot_seed_worker', kind: 'bot' },
+  ],
+  edges: [
+    { from: 'bot_seed_checker', to: 'bot_seed_worker', condition: 'revise' },
+    { from: 'bot_seed_checker', to: HUMAN_NODE_ID },
+  ],
+});
+assert.equal(badConditional.ok, false);
 const unknownBot = parseFlowGraphInput({
   nodes: [{ id: 'bot_missing', kind: 'bot' }],
   edges: [],
@@ -297,6 +324,69 @@ const summary = collectSend(
 assert.deepEqual(mentionedBotIds(summary.mentions), []);
 assert.equal(
   summary.mentions.some(
+    (mention) => mention.kind === 'user' && mention.id === 'user_seed_admin',
+  ),
+  true,
+);
+
+// Check round: human → Worker → Checker --[revise]--> Worker (×3, capped)
+// then --[else]--> human; a fresh human ask resets, then --[pass]--> human.
+const worker = { id: 'bot_seed_worker', kind: 'bot' as const, displayName: 'Worker' };
+const checker = { id: 'bot_seed_checker', kind: 'bot' as const, displayName: 'Checker' };
+const checkSend = (
+  sender: { id: string; kind: 'bot' | 'user'; displayName: string },
+  text: string,
+) => {
+  const prepared = prepareDurableMessage({ roomId: checkRoom.id, sender, text });
+  insertMessage({
+    roomId: checkRoom.id,
+    sender,
+    text: prepared.text,
+    mentions: prepared.mentions,
+  });
+  return prepared;
+};
+const checkAsk = checkSend(
+  { id: 'user_seed_admin', kind: 'user', displayName: 'Admin' },
+  'Write a haiku about rain',
+);
+assert.deepEqual(mentionedBotIds(checkAsk.mentions), [worker.id]);
+for (let round = 1; round <= 3; round++) {
+  const draft = checkSend(worker, `Draft ${round}`);
+  assert.deepEqual(mentionedBotIds(draft.mentions), [checker.id]);
+  const revise = checkSend(checker, `Fix point ${round}.\nROUTE: revise`);
+  assert.deepEqual(mentionedBotIds(revise.mentions), [worker.id], `revise ${round}`);
+}
+const draft4 = checkSend(worker, 'Draft 4');
+assert.deepEqual(mentionedBotIds(draft4.mentions), [checker.id]);
+const capped = checkSend(checker, 'Still missing the deadline.\nROUTE: revise');
+assert.deepEqual(mentionedBotIds(capped.mentions), []);
+assert.equal(
+  capped.mentions.some(
+    (mention) => mention.kind === 'user' && mention.id === 'user_seed_admin',
+  ),
+  true,
+);
+assert.match(capped.text, /\(revise limit reached\)/);
+const checkAsk2 = checkSend(
+  { id: 'user_seed_admin', kind: 'user', displayName: 'Admin' },
+  'Shorter this time',
+);
+assert.deepEqual(mentionedBotIds(checkAsk2.mentions), [worker.id]);
+checkSend(worker, 'Rain / on the window / soft drum');
+const passed = checkSend(checker, 'Rain / on the window / soft drum\nROUTE: pass');
+assert.deepEqual(mentionedBotIds(passed.mentions), []);
+assert.equal(
+  passed.mentions.some(
+    (mention) => mention.kind === 'user' && mention.id === 'user_seed_admin',
+  ),
+  true,
+);
+checkSend(worker, 'Another draft');
+const noRoute = checkSend(checker, 'I forgot the route line');
+assert.deepEqual(mentionedBotIds(noRoute.mentions), []);
+assert.equal(
+  noRoute.mentions.some(
     (mention) => mention.kind === 'user' && mention.id === 'user_seed_admin',
   ),
   true,

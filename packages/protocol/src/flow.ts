@@ -15,7 +15,14 @@ import { mentionsFromMessage, parseAnnotatedMentions } from './mentions.js';
  * except the bots it collected from, so a dispatcher that is its own
  * aggregator does not fan out again until its next message.
  *
- * Chain and Collect are seeded graphs (below), not special code. This
+ * A bot's outgoing edges may instead be conditional: every edge carries
+ * a label, exactly one is `else`, and the bot's message ends with
+ * `ROUTE: <label>`. Only the matching target is mentioned; a missing or
+ * unrecognized label takes the `else` edge. `maxRounds` on that bot caps
+ * how many times one non-`else` label may route to another bot since the
+ * last human message; beyond the cap the `else` edge is taken instead.
+ *
+ * Chain, Collect, and Check are seeded graphs (below), not special code. This
  * does not decide whether a bot replies.
  */
 
@@ -24,6 +31,9 @@ export const CHAIN_FLOW_ID = 'flow_seed_chain';
 
 /** Seeded Collect flow id. The flow itself is `COLLECT_FLOW_GRAPH`. */
 export const COLLECT_FLOW_ID = 'flow_seed_collect';
+
+/** Seeded Check flow id. The flow itself is `CHECK_FLOW_GRAPH`. */
+export const CHECK_FLOW_ID = 'flow_seed_check';
 
 /** Node id of the single human participant. Bot nodes use the bot id. */
 export const HUMAN_NODE_ID = 'human';
@@ -37,11 +47,29 @@ export interface FlowNode {
    * means the node reacts to each sender immediately.
    */
   join?: 'all';
+  /**
+   * Conditional-routing loop guard (bot nodes only): at most this many
+   * sends with the same non-`else` ROUTE label to a bot target since the
+   * last human message. The next such send takes the `else` edge instead.
+   */
+  maxRounds?: number;
+  /**
+   * Canvas editor layout only. The executor ignores it; absent means the
+   * editor auto-layouts the node.
+   */
+  position?: { x: number; y: number };
 }
 
 export interface FlowEdge {
   from: string;
   to: string;
+  /**
+   * Branch label. Absent means unconditional. A bot's outgoing edges are
+   * either all unconditional or all conditional, with unique labels and
+   * exactly one `else`; the sender selects one with a final
+   * `ROUTE: <label>` line. Labels are stored lowercase.
+   */
+  condition?: string;
 }
 
 export interface FlowGraph {
@@ -92,6 +120,27 @@ export const COLLECT_FLOW_GRAPH: FlowGraph = {
     { from: 'bot_seed_survey', to: 'bot_seed_review' },
     { from: 'bot_seed_researcher', to: 'bot_seed_review' },
     { from: 'bot_seed_review', to: HUMAN_NODE_ID },
+  ],
+};
+
+/**
+ * Seeded Check graph (quality gate):
+ * human → Worker → Checker, then Checker branches on its final
+ * `ROUTE:` line — pass/else to the human, revise back to Worker.
+ * Checker may send at most 3 revise rounds per human message.
+ */
+export const CHECK_FLOW_GRAPH: FlowGraph = {
+  nodes: [
+    { id: HUMAN_NODE_ID, kind: 'human' },
+    { id: 'bot_seed_worker', kind: 'bot' },
+    { id: 'bot_seed_checker', kind: 'bot', maxRounds: 3 },
+  ],
+  edges: [
+    { from: HUMAN_NODE_ID, to: 'bot_seed_worker' },
+    { from: 'bot_seed_worker', to: 'bot_seed_checker' },
+    { from: 'bot_seed_checker', to: HUMAN_NODE_ID, condition: 'pass' },
+    { from: 'bot_seed_checker', to: 'bot_seed_worker', condition: 'revise' },
+    { from: 'bot_seed_checker', to: HUMAN_NODE_ID, condition: 'else' },
   ],
 };
 
@@ -175,6 +224,25 @@ export function validateFlowGraph(raw: unknown): FlowGraphValidation {
     if (item.join !== undefined && (item.kind !== 'bot' || item.join !== 'all')) {
       return { ok: false, message: 'only a bot node can join, and join must be all' };
     }
+    if (
+      item.maxRounds !== undefined &&
+      (item.kind !== 'bot' ||
+        typeof item.maxRounds !== 'number' ||
+        !Number.isInteger(item.maxRounds) ||
+        item.maxRounds < 1)
+    ) {
+      return { ok: false, message: 'maxRounds must be a positive integer on a bot node' };
+    }
+    if (
+      item.position !== undefined &&
+      (!isRecord(item.position) ||
+        typeof item.position.x !== 'number' ||
+        typeof item.position.y !== 'number' ||
+        !Number.isFinite(item.position.x) ||
+        !Number.isFinite(item.position.y))
+    ) {
+      return { ok: false, message: 'node position must have finite x and y' };
+    }
     if (item.kind === 'human') {
       if (human) return { ok: false, message: 'a flow can have only one human node' };
       if (id !== HUMAN_NODE_ID) {
@@ -190,9 +258,14 @@ export function validateFlowGraph(raw: unknown): FlowGraphValidation {
     nodeIds.add(id);
     const node: FlowNode = { id, kind: item.kind };
     if (item.join === 'all') node.join = 'all';
+    if (typeof item.maxRounds === 'number') node.maxRounds = item.maxRounds;
+    if (isRecord(item.position)) {
+      node.position = { x: item.position.x as number, y: item.position.y as number };
+    }
     nodes.push(node);
   }
 
+  const kindById = new Map(nodes.map((node) => [node.id, node.kind]));
   const edges: FlowEdge[] = [];
   const seenEdges = new Set<string>();
   for (const item of raw.edges) {
@@ -206,10 +279,57 @@ export function validateFlowGraph(raw: unknown): FlowGraphValidation {
       return { ok: false, message: 'edge endpoints must be nodes on the flow' };
     }
     if (from === to) return { ok: false, message: 'an edge cannot point at its own node' };
-    const key = `${from}\0${to}`;
+    let condition: string | undefined;
+    if (item.condition !== undefined) {
+      if (typeof item.condition !== 'string' || !item.condition.trim()) {
+        return { ok: false, message: 'edge condition must be a non-empty label' };
+      }
+      condition = item.condition.trim().toLowerCase();
+      if (!/^[a-z0-9][a-z0-9_-]*$/.test(condition)) {
+        return {
+          ok: false,
+          message: 'edge condition must be one label of letters, digits, - or _',
+        };
+      }
+      if (kindById.get(from) !== 'bot') {
+        return { ok: false, message: 'only a bot node can have conditional edges' };
+      }
+    }
+    const key = `${from}\0${to}\0${condition ?? ''}`;
     if (seenEdges.has(key)) return { ok: false, message: 'duplicate edge' };
     seenEdges.add(key);
-    edges.push({ from, to });
+    const edge: FlowEdge = { from, to };
+    if (condition !== undefined) edge.condition = condition;
+    edges.push(edge);
+  }
+
+  // Per sender: outgoing edges are all unconditional or all conditional.
+  // Conditional groups need unique labels and exactly one `else` fallback.
+  const outgoingByFrom = new Map<string, FlowEdge[]>();
+  for (const edge of edges) {
+    const group = outgoingByFrom.get(edge.from) ?? [];
+    group.push(edge);
+    outgoingByFrom.set(edge.from, group);
+  }
+  for (const group of outgoingByFrom.values()) {
+    const conditional = group.filter((edge) => edge.condition !== undefined);
+    if (!conditional.length) continue;
+    if (conditional.length !== group.length) {
+      return {
+        ok: false,
+        message: "a node's outgoing edges must be all conditional or all unconditional",
+      };
+    }
+    const labels = new Set<string>();
+    for (const edge of conditional) {
+      if (labels.has(edge.condition!)) {
+        return { ok: false, message: 'conditional edge labels must be unique per node' };
+      }
+      labels.add(edge.condition!);
+    }
+    if (!labels.has('else')) {
+      return { ok: false, message: 'conditional edges need exactly one else edge' };
+    }
   }
 
   return { ok: true, graph: { nodes, edges } };
@@ -296,6 +416,40 @@ function outgoingNodes(graph: FlowGraph, fromId: string): FlowNode[] {
     out.push(node);
   }
   return out;
+}
+
+function outgoingEdges(graph: FlowGraph, fromId: string): FlowEdge[] {
+  return graph.edges.filter((edge) => edge.from === fromId);
+}
+
+/** Last `ROUTE: <label>` line in a message, lowercased; undefined if none. */
+export function parseRouteLabel(text: string): string | undefined {
+  let label: string | undefined;
+  for (const match of text.matchAll(
+    /^\s*ROUTE\s*:\s*([A-Za-z0-9][A-Za-z0-9_-]*)\s*$/gim,
+  )) {
+    label = match[1]!.toLowerCase();
+  }
+  return label;
+}
+
+/**
+ * Prior sends by `senderId` carrying ROUTE `label`, counting only since
+ * the last human (user) message. A new human message resets the count.
+ */
+function routeRoundsSinceHuman(
+  prior: readonly FlowTranscriptMessage[],
+  senderId: string,
+  label: string,
+): number {
+  let count = 0;
+  for (let index = prior.length - 1; index >= 0; index--) {
+    const message = prior[index]!;
+    if (message.sender.kind === 'user') break;
+    if (message.sender.kind !== 'bot' || message.sender.id !== senderId) continue;
+    if (message.text && parseRouteLabel(message.text) === label) count++;
+  }
+  return count;
 }
 
 /** Bot nodes with an edge into `nodeId` — the set a join waits for. */
@@ -419,7 +573,9 @@ function clearPeerMentions(input: ApplyFlowInput): ApplyFlowResult {
  *
  * Join targets are mentioned only by the reply that completes the join
  * (see the file header). A human sender mentions join targets directly —
- * the human is not gated by the barrier.
+ * the human is not gated by the barrier. Conditional outgoing edges take
+ * exactly one branch, selected by the sender's `ROUTE: <label>` line
+ * (see the file header); join gating still applies to that target.
  */
 export function applyGraphFlow(input: ApplyFlowInput): ApplyFlowResult {
   const mentions = input.mentions ? [...input.mentions] : [];
@@ -436,6 +592,38 @@ export function applyGraphFlow(input: ApplyFlowInput): ApplyFlowResult {
 
   const prior = input.priorMessages ?? [];
   let targets = outgoingNodes(graph, node.id);
+  let limitNote: string | undefined;
+
+  // Conditional branch: exactly one outgoing edge is taken, selected by
+  // the sender's final `ROUTE: <label>` line; missing/unrecognized labels
+  // take the `else` edge. `maxRounds` caps repeated non-`else` routes to
+  // a bot target since the last human message — beyond the cap, `else`.
+  const conditional = outgoingEdges(graph, node.id).filter(
+    (edge) => edge.condition !== undefined,
+  );
+  if (conditional.length) {
+    const label = parseRouteLabel(input.text);
+    let selected =
+      conditional.find((edge) => edge.condition === label) ??
+      conditional.find((edge) => edge.condition === 'else');
+    if (
+      selected &&
+      label &&
+      selected.condition === label &&
+      label !== 'else' &&
+      node.kind === 'bot' &&
+      node.maxRounds !== undefined &&
+      graph.nodes.find((candidate) => candidate.id === selected!.to)?.kind === 'bot' &&
+      routeRoundsSinceHuman(prior, node.id, label) >= node.maxRounds
+    ) {
+      selected = conditional.find((edge) => edge.condition === 'else') ?? selected;
+      limitNote = `(${label} limit reached)`;
+    }
+    const target = selected
+      ? graph.nodes.find((candidate) => candidate.id === selected.to)
+      : undefined;
+    targets = target ? [target] : [];
+  }
 
   // Summary: an aggregator speaking after its join completed addresses
   // everyone except the bots it collected from. For a dispatcher that is
@@ -465,7 +653,12 @@ export function applyGraphFlow(input: ApplyFlowInput): ApplyFlowResult {
 
   if (!targets.length) return clearPeerMentions(input);
 
-  const body = tidy(stripAnnotated(input.text, () => true));
+  const stripped = tidy(stripAnnotated(input.text, () => true));
+  const body = limitNote
+    ? stripped
+      ? `${stripped}\n\n${limitNote}`
+      : limitNote
+    : stripped;
   const placed = placeMentions(body, mentionsForTargets(targets, input.members));
   return { text: placed.text, mentions: placed.mentions, applied: true };
 }
