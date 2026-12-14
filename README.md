@@ -23,7 +23,7 @@ chatao/
 │   ├── emit-english-bot-env.ts         # English-room bot bootstrap duties
 │   ├── emit-hub-bot-env.ts             # Hub orchestrator openai-stream duties
 │   ├── emit-chain-bot-env.ts           # Chain openai-stream duties (handoff is the room flow)
-│   ├── emit-collect-bot-env.ts         # Collect openai-stream duties (fan-out stands; flow collects)
+│   ├── emit-collect-bot-env.ts         # Collect openai-stream duties (one phase per bot; Reviewer joins)
 │   ├── emit-dev-team-bot-env.ts        # Dev Team Claude bot duties
 │   └── emit-doc-analysis-bot-env.ts    # Docs Claude Code bot duties
 ├── docs/
@@ -39,7 +39,7 @@ See [`docs/protocol-v1.md`](docs/protocol-v1.md) and [`packages/protocol`](packa
 
 ## Quick start (one command)
 
-Install, build, then start **server + client + nineteen bots** (English / Hub / Chain openai-stream; Dev Team + Docs claude-code):
+Install, build, then start **server + client + twenty-three bots** (English / Hub / Chain / Collect openai-stream; Dev Team + Docs claude-code):
 
 ```bash
 npm run bootstrap:local
@@ -74,14 +74,14 @@ No dotenv / `.env` / `openai.env` / `.env.local` for these. Local bots get proce
 | Dev Team bot name / role / description / capabilities | `scripts/emit-dev-team-bot-env.ts` → `dev-up.sh` → `CHATAO_BOT_*` → claude-code `bot.register` |
 | Docs bot name / role / description / capabilities | `scripts/emit-doc-analysis-bot-env.ts` → `dev-up.sh` → `CHATAO_BOT_*` → claude-code `bot.register` |
 | Bot `autoAct` (`mention` \| `always`) | Env `CHATAO_BOT_AUTO_ACT` → `bot.register` / bot profile. Bootstrap default `mention`; English processes are `always`. Not server-seeded. |
-| Room `autoActPolicy` (`always` \| `mention` \| `decide`) | Room row + settings UI. `always` forces every bot to always reply; `mention` forces mention-only; `decide` leaves each bot's own setting. 智能模式 (no flow) uses those three; 人工模式 requires a flow and is `mention` only. Choosing 智能模式 clears the flow. Seed: English `always` (no flow), Hub / Chain / Collect / Dev Team / Docs `mention` (Chain has the Chain flow, Collect has the Collect flow). |
-| Room flow | A room stores only a flow id, or none. The flow's own code rewrites mentions. Chain's code hands off Brief → Outline → Compose → Polish; Polish is last and clears peer mentions (`flow_seed_chain`, assigned to Chain). Collect's code (`applyCollectFlow`, `flow_seed_collect`, assigned to Collect) lets a multi-bot fan-out stand, clears peer mentions until every named bot has replied, then mentions the dispatcher, and clears peer mentions on the dispatcher's summary. Graph flows are edited on the Flows page. Chain and Collect are code; their decision is not drawn there. Admin owns every seeded room, bot, and flow and can rename or delete them. Other rooms start with none. |
+| Room `autoActPolicy` (`always` \| `mention` \| `decide`) | Room row + settings UI. `always` forces every bot to always reply; `mention` forces mention-only; `decide` leaves each bot's own setting. Smart mode (no flow) uses those three; Manual mode requires a flow and is `mention` only. Choosing Smart mode clears the flow. Seed: English `always` (no flow), Hub / Chain / Collect / Dev Team / Docs `mention` (Chain has the Chain flow, Collect has the Collect flow). |
+| Room flow | A room stores only a flow id, or none. Every flow is a graph of nodes and edges, edited on the Flows page; mentions become the sender's outgoing targets. A bot node marked join (`join: 'all'`) is an aggregator, mentioned only after every bot with an edge into it has replied. Chain is the seeded Brief → Outline → Compose → Polish graph; Polish is last and clears peer mentions (`flow_seed_chain`, assigned to Chain). Collect is the seeded one-phase graph human → Dispatcher → Survey / Researcher → Reviewer → human, with only Reviewer as join aggregator (`flow_seed_collect`, assigned to Collect). An unedited seeded Collect flow still holding the legacy Dispatch-joiner graph is migrated in place on startup; edited flows are left alone. Admin owns every seeded room, bot, and flow and can rename, edit, or delete them; the local-dev seed creates Chain and Collect only when missing, so edits survive restarts. Other rooms start with none. |
 | `OPENAI_BASE_URL` / `OPENAI_MODEL` / `OPENAI_API_KEY` / `OPENAI_MOCK` | Editable block at top of `scripts/dev-up.sh` (exported to English / Hub / Chain openai-stream bots) |
 | Claude CLI workdir / stream | `CLAUDE_WORKDIR` / `CHATAO_WORKDIR` + `CLAUDE_STREAM=1` from `dev-up.sh` (cwd only — not duty text) |
 | Claude backend (`ollama` default \| `anthropic`) | `CHATAO_CLAUDE_PROVIDER` (+ `CHATAO_CLAUDE_MODEL` / `CHATAO_CLAUDE_OLLAMA_BASE_URL`) — editable block in `dev-up.sh`; applied by claude-code-bot for Dev Team + Docs bots |
 | Bot room pin | Env `CHATAO_ROOM_ID` only |
 
-Whether a bot replies is its own `autoAct` after the room override (`shouldAutoAct`). A room with a flow is mention only. Continuity is human↔bot: after a human @s or replies to a bot, that bot keeps following the human’s messages without @ until the human @-mentions someone else. A bot message does not continue a thread. Rooms without a flow keep the model's mentions. Chain and Collect rewrite mentions in their own code (Polish is the linear summary; Collect recomputes the fan-out from the transcript). A graph flow replaces mentions with that sender's outgoing targets. Duty text describes the step, not the next hop, except Collect's dispatcher, who names Survey and Review so the fan-out can stand. See `docs/protocol-v1.md` §7. Server seed sets room `autoActPolicy`, the Chain and Collect flows, plus token stubs and invites — bot name/role/description/autoAct still come from the process. Admin owns every seeded room, bot, and flow.
+Whether a bot replies is its own `autoAct` after the room override (`shouldAutoAct`). A room with a flow is mention only. Continuity is human↔bot: after a human @s or replies to a bot, that bot keeps following the human’s messages without @ until the human @-mentions someone else. A bot message does not continue a thread. Rooms without a flow keep the model's mentions. Every flow is a graph: mentions become that sender's outgoing targets, and a join bot is mentioned only after every bot with an edge into it has replied (Chain is a linear graph ending at Polish; Collect's Reviewer is the join aggregator). Duty text describes the step, not the next hop. See `docs/protocol-v1.md` §7. Server seed sets room `autoActPolicy`, the Chain and Collect flows, plus token stubs and invites — bot name/role/description/autoAct still come from the process. Admin owns every seeded room, bot, and flow.
 
 ### Manual terminals (optional)
 
@@ -102,10 +102,10 @@ On first boot the server seeds local-dev data (idempotent):
 | Bot stub | `bot_seed_proof` / `clip` / `bloom` / `rephrase` / `han` / `eng` | English invites; profile via openai-stream process |
 | Room | `room_seed_hub` (`Hub`) | `visibility=public`, `autoActPolicy=mention`; processes also `autoAct=mention` |
 | Bot stub | `bot_seed_lead` / `hub_scout` / `crafter` / `critic` | Hub invites; profile via openai-stream process |
-| Room | `room_seed_chain` (`Chain`) | `visibility=public`, `autoActPolicy=mention`, flow id `flow_seed_chain` (Chain code: Brief → Outline → Compose → Polish); processes also `autoAct=mention` |
+| Room | `room_seed_chain` (`Chain`) | `visibility=public`, `autoActPolicy=mention`, flow id `flow_seed_chain` (Chain graph: Brief → Outline → Compose → Polish); processes also `autoAct=mention` |
 | Bot stub | `bot_seed_brief` / `outline` / `compose` / `polish` | Chain invites; profile via openai-stream process |
-| Room | `room_seed_collect` (`Collect`) | `visibility=public`, `autoActPolicy=mention`, flow id `flow_seed_collect` (`applyCollectFlow`); processes also `autoAct=mention`. Shows in the sidebar. |
-| Bot stub | `bot_seed_dispatch` / `survey` / `review` | Collect invites; profile via openai-stream process |
+| Room | `room_seed_collect` (`Collect`) | `visibility=public`, `autoActPolicy=mention`, flow id `flow_seed_collect` (Collect graph, Reviewer joins); processes also `autoAct=mention`. Shows in the sidebar. |
+| Bot stub | `bot_seed_dispatch` / `survey` / `researcher` / `review` (Dispatcher / Survey / Researcher / Reviewer) | Collect invites; profile via openai-stream process |
 | Room | `room_seed_dev_team` (`Dev Team`) | `visibility=public`, `autoActPolicy=mention`; processes also `autoAct=mention` |
 | Bot stub | `bot_seed_designer` / `developer` / `tester` | Dev Team invites; profile via claude-code process |
 | Room | `room_seed_doc_analysis` (`Docs`) | `visibility=public`, `autoActPolicy=mention`; processes also `autoAct=mention` |
@@ -124,7 +124,7 @@ rm -f apps/server/data/chatao.sqlite
 # or: CHATAO_DB=/tmp/chatao-fresh.sqlite npm run dev:server
 ```
 
-Boot retires prior seed room/bot ids **and** leftover non-seed users listed in `RETIRED_LEGACY_USERNAMES` (currently `yultao`) plus rooms/bots they own — so re-bootstrap without a manual sqlite wipe still cleans those leftovers. Admin + guest + English / Hub / Chain / Dev Team / Docs rooms + nineteen bot token stubs stay. A clean wipe remains the nuclear reset path.
+Boot retires prior seed room/bot ids **and** leftover non-seed users listed in `RETIRED_LEGACY_USERNAMES` (currently `yultao`) plus rooms/bots they own — so re-bootstrap without a manual sqlite wipe still cleans those leftovers. Admin + guest + English / Hub / Chain / Collect / Dev Team / Docs rooms + twenty-three bot token stubs stay. A clean wipe remains the nuclear reset path.
 
 #### Terminal 2 — client
 
@@ -261,7 +261,7 @@ npm start -w @chatao/openai-stream-bot-example
 
 #### Chain (`room_seed_chain`) — openai-stream
 
-Human `@Brief`. Chain's own code hands off Brief → Outline → Compose → Polish (the room only stores `flow_seed_chain`). Before one of those bots sends, mentions become the next bot; Polish clears peer mentions. Duty text is the stage’s work only. Room `autoActPolicy=mention` forces mention-only; processes also use `autoAct=mention`. Included in default `BOOTSTRAP_ROOMS=all` (or `BOOTSTRAP_ROOMS=chain` for Chain-only).
+Human `@Brief`. The Chain graph hands off Brief → Outline → Compose → Polish (the room only stores `flow_seed_chain`). Before one of those bots sends, mentions become the next bot; Polish clears peer mentions. Duty text is the stage’s work only. Room `autoActPolicy=mention` forces mention-only; processes also use `autoAct=mention`. Included in default `BOOTSTRAP_ROOMS=all` (or `BOOTSTRAP_ROOMS=chain` for Chain-only).
 
 **Brief** (`bot_seed_brief`) — intake:
 
@@ -282,24 +282,24 @@ npm start -w @chatao/openai-stream-bot-example
 
 #### Collect (`room_seed_collect`) — openai-stream
 
-Public room on the sidebar. Human `@Dispatch`. Dispatch’s reply that names Survey and Review stands (fan-out). `applyCollectFlow` recomputes who has replied from messages already stored: a peer reply clears bot mentions until both have replied; the last of those replies mentions Dispatch; Dispatch’s following reply clears bot mentions so the summary is for the human. The room stores only `flow_seed_collect`. Room `autoActPolicy=mention`. Included in default `BOOTSTRAP_ROOMS=all` (or `BOOTSTRAP_ROOMS=collect`).
+Public room on the sidebar. One phase per bot: human → Dispatcher → Survey / Researcher → Reviewer → human. A human send routes to Dispatcher; Dispatcher's reply fans out to Survey and Researcher; only Reviewer is the join aggregator, so the first worker reply wakes nobody and the second mentions Reviewer, whose summary mentions the human. Join progress is recomputed from messages already stored, and each bot's prompt includes the recent room transcript (messages after its own last message are the current round). The room stores only `flow_seed_collect`. Room `autoActPolicy=mention`. Included in default `BOOTSTRAP_ROOMS=all` (or `BOOTSTRAP_ROOMS=collect`).
 
-**Dispatch** (`bot_seed_dispatch`):
+**Dispatcher** (`bot_seed_dispatch`):
 
 ```bash
 eval "$(npx tsx scripts/emit-collect-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_dispatch_do_not_use_in_prod \
-CHATAO_BOT_NAME="$DISPATCH_NAME" \
-CHATAO_BOT_ROLE="$DISPATCH_ROLE" \
-CHATAO_BOT_DESCRIPTION="$DISPATCH_DESC" \
-CHATAO_BOT_CAPABILITIES="$DISPATCH_CAPS" \
+CHATAO_BOT_NAME="$DISPATCHER_NAME" \
+CHATAO_BOT_ROLE="$DISPATCHER_ROLE" \
+CHATAO_BOT_DESCRIPTION="$DISPATCHER_DESC" \
+CHATAO_BOT_CAPABILITIES="$DISPATCHER_CAPS" \
 CHATAO_ROOM_ID=room_seed_collect \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 npm start -w @chatao/openai-stream-bot-example
 ```
 
-**Survey** / **Review** — same pattern with `chtb_local_dev_{survey,review}_do_not_use_in_prod` and `$SURVEY_*` / `$REVIEW_*`.
+**Survey** / **Researcher** / **Reviewer** — same pattern with `chtb_local_dev_{survey,researcher,review}_do_not_use_in_prod` and `$SURVEY_*` / `$RESEARCHER_*` / `$REVIEWER_*`.
 
 #### Dev Team (`room_seed_dev_team`) — claude-code
 

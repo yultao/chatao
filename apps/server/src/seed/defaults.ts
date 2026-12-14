@@ -16,7 +16,12 @@
  * (or a fresh `CHATAO_DB`) remains the nuclear reset path.
  */
 
-import { CHAIN_FLOW_ID, COLLECT_FLOW_ID } from '@chatao/protocol';
+import {
+  CHAIN_FLOW_GRAPH,
+  CHAIN_FLOW_ID,
+  COLLECT_FLOW_GRAPH,
+  COLLECT_FLOW_ID,
+} from '@chatao/protocol';
 import type { UserRole } from '../repos/users.js';
 
 /** Shared local-dev password for seeded humans (admin + guest). */
@@ -82,9 +87,9 @@ export const SEED_PUBLIC_ROOMS = {
     flowId: CHAIN_FLOW_ID,
   },
   /**
-   * Dispatch fans out to Survey and Review, then summarizes.
-   * The room only stores the Collect flow id. That code recomputes who has
-   * replied from the transcript. Room `mention` forces mention-only.
+   * Human → Dispatcher → Survey / Researcher → Reviewer → human.
+   * The room only stores the Collect flow id. Only Reviewer is the
+   * graph's join aggregator. Room `mention` forces mention-only.
    */
   collect: {
     id: 'room_seed_collect',
@@ -96,23 +101,24 @@ export const SEED_PUBLIC_ROOMS = {
 } as const;
 
 /**
- * Seeded Chain flow. Behavior is `applyChainFlow`, not a graph stored on the room.
+ * Seeded Chain flow: the Brief → Outline → Compose → Polish graph.
  * Polish is last and clears peer mentions.
  */
 export const SEED_CHAIN_FLOW = {
   id: CHAIN_FLOW_ID,
   name: 'Chain',
-  impl: 'chain' as const,
+  graph: CHAIN_FLOW_GRAPH,
 } as const;
 
 /**
- * Seeded Collect flow, assigned to the Collect room.
- * Behavior is `applyCollectFlow`, not a graph stored on the room.
+ * Seeded Collect flow, assigned to the Collect room: Dispatcher fans
+ * out to Survey and Researcher; Reviewer aggregates (`join: 'all'`)
+ * and reports to the human.
  */
 export const SEED_COLLECT_FLOW = {
   id: COLLECT_FLOW_ID,
   name: 'Collect',
-  impl: 'collect' as const,
+  graph: COLLECT_FLOW_GRAPH,
 } as const;
 
 /** @deprecated Prefer `SEED_PUBLIC_ROOMS.english` — kept for call-site compatibility. */
@@ -310,7 +316,9 @@ export const SEED_BOTS = {
     token: 'chtb_local_dev_polish_do_not_use_in_prod',
     rooms: ['chain'] as const,
   },
-  // —— Collect (`room_seed_collect`) — openai-stream ——
+  // —— Collect (`room_seed_collect`) — openai-stream — Dispatcher / Survey /
+  // Researcher / Reviewer. dispatch/review ids are historical; the bot
+  // process registers the current display name on connect.
   dispatch: {
     id: 'bot_seed_dispatch',
     tokenId: 'tok_seed_dispatch',
@@ -321,6 +329,12 @@ export const SEED_BOTS = {
     id: 'bot_seed_survey',
     tokenId: 'tok_seed_survey',
     token: 'chtb_local_dev_survey_do_not_use_in_prod',
+    rooms: ['collect'] as const,
+  },
+  researcher: {
+    id: 'bot_seed_researcher',
+    tokenId: 'tok_seed_researcher',
+    token: 'chtb_local_dev_researcher_do_not_use_in_prod',
     rooms: ['collect'] as const,
   },
   review: {

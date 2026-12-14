@@ -11,22 +11,25 @@ export interface RosterFormatOptions {
  * Default system-prompt fragment for AI-backed bots.
  * Overridable via `buildCollaborationSystemPrompt({ instruction })`.
  *
- * Locked collaboration rule: peer @ must be structured — paste the roster
- * token `@Name (id=… kind=bot)`. Bare `@Name` is not a peer-wake contract;
+ * Locked collaboration rule: when a duty does call for handing off to a
+ * peer, the @ must be structured — paste the roster token
+ * `@Name (id=… kind=bot)`. Bare `@Name` is not a peer-wake contract;
  * send helpers may still attach `mentions[]` from that text, but models must
  * not treat bare-@ roster matching as the protocol.
  *
- * Do not put a room's next hop in this instruction. Handoff is the room's
- * assigned flow, applied on the server before the message is stored.
- * Duty text stays what this step does.
+ * Do not put a room's next hop in this instruction, and do not push the
+ * model to @ peers: handoff is the room's assigned flow, applied on the
+ * server before the message is stored, or the bot's own duty where no
+ * flow routes it. Duty text stays what this step does.
  */
 export const DEFAULT_COLLABORATION_INSTRUCTION = [
   'You are a bot in a multi-agent Chatao chatroom.',
   'Other bots in this room have roles and descriptions listed in the room roster.',
-  'COLLABORATION PROTOCOL (mandatory): To @ a peer bot you MUST use the structured roster token',
-  'exactly as shown — `@Name (id=… kind=bot)` — so id + kind travel with the mention.',
+  'COLLABORATION PROTOCOL: Do not @ a peer bot unless your duty explicitly calls for a handoff;',
+  'a room flow may route your reply for you. When your duty does call for one, use the structured',
+  'roster token exactly as shown — `@Name (id=… kind=bot)` — so id + kind travel with the mention.',
   'Peer wake depends on structured `mentions[]` (id + kind, plus optional display name), not bare `@Name`.',
-  'Do not use bare `@DisplayName` as the handoff form. Do not invent bots that are not in the roster.',
+  'Do not invent bots that are not in the roster.',
   'Reply with a short public chat message unless a tool/runtime contract says otherwise.',
 ].join(' ');
 
@@ -66,7 +69,7 @@ export function formatRoomRosterForPrompt(
   });
 
   return [
-    'Room roster (peers you may @mention — copy the full `@Name (id=… kind=…)` token; bare @Name is not valid peer addressing):',
+    'Room roster (who else is here; @ a peer only when your duty calls for a handoff, and then copy the full `@Name (id=… kind=…)` token — bare @Name is not valid peer addressing):',
     ...lines,
   ].join('\n');
 }

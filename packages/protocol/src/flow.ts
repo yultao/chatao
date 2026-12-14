@@ -1,41 +1,29 @@
 import type { MessageMention } from './mentions.js';
-import { mentionedBotIds, mentionsFromMessage, parseAnnotatedMentions } from './mentions.js';
+import { mentionsFromMessage, parseAnnotatedMentions } from './mentions.js';
 
 /**
- * Flow code. A room stores only a flow id (or none). It does not keep run
+ * Flow graphs. A room stores only a flow id (or none). It does not keep run
  * state, and it does not decide mentions.
  *
- * Each flow implementation rewrites mentions itself:
- * - `chain` — linear handoff Brief → Outline → Compose → Polish. Polish is
- *   last and clears peer mentions; that reply is the summary the human sees.
- * - `collect` — recomputes, from messages already stored, whether every bot
- *   named on a fan-out has replied. It does not read a graph.
- * - `graph` — this code reads the graph saved on that flow (fan-out, join,
- *   edges back) and mentions the sender's outgoing targets.
+ * Every flow is a graph: bot nodes, one optional human node, directed
+ * edges. Mentions on a send are exactly the sender's outgoing targets on
+ * that graph, with one exception — a bot node marked `join: 'all'` is an
+ * aggregator. It is mentioned only by the reply that completes its join:
+ * every bot with an edge into it has replied since it last spoke. Earlier
+ * replies clear peer mentions and wake nobody. When the aggregator then
+ * speaks, that message is its summary: it addresses its outgoing targets
+ * except the bots it collected from, so a dispatcher that is its own
+ * aggregator does not fan out again until its next message.
  *
- * None of these paths live on the room. This does not decide whether a bot replies.
+ * Chain and Collect are seeded graphs (below), not special code. This
+ * does not decide whether a bot replies.
  */
 
-/** Built-in Chain flow. Its code, not a stored graph, rewrites mentions. */
+/** Seeded Chain flow id. The flow itself is `CHAIN_FLOW_GRAPH`. */
 export const CHAIN_FLOW_ID = 'flow_seed_chain';
 
-/** Built-in Collect flow. Its code, not a stored graph, rewrites mentions. */
+/** Seeded Collect flow id. The flow itself is `COLLECT_FLOW_GRAPH`. */
 export const COLLECT_FLOW_ID = 'flow_seed_collect';
-
-/** Fixed Chain order. The chain implementation does not read edges. */
-export const CHAIN_BOT_IDS = [
-  'bot_seed_brief',
-  'bot_seed_outline',
-  'bot_seed_compose',
-  'bot_seed_polish',
-] as const;
-
-export type FlowImpl = 'chain' | 'graph' | 'collect';
-
-/** Chain and collect rewrite mentions in code. A stored graph does not. */
-export function isCodeDefinedFlow(impl: FlowImpl): boolean {
-  return impl === 'chain' || impl === 'collect';
-}
 
 /** Node id of the single human participant. Bot nodes use the bot id. */
 export const HUMAN_NODE_ID = 'human';
@@ -43,6 +31,12 @@ export const HUMAN_NODE_ID = 'human';
 export interface FlowNode {
   id: string;
   kind: 'bot' | 'human';
+  /**
+   * Aggregator (bot nodes only): mentioned only once every bot with an
+   * edge into this node has replied since this node last spoke. Absent
+   * means the node reacts to each sender immediately.
+   */
+  join?: 'all';
 }
 
 export interface FlowEdge {
@@ -55,13 +49,59 @@ export interface FlowGraph {
   edges: FlowEdge[];
 }
 
+/**
+ * Seeded Chain graph: Brief → Outline → Compose → Polish. Polish has no
+ * outgoing edge, so its reply clears peer mentions and the human sees
+ * that summary. No human node — a human send keeps its own mentions.
+ */
+export const CHAIN_FLOW_GRAPH: FlowGraph = {
+  nodes: [
+    { id: 'bot_seed_brief', kind: 'bot' },
+    { id: 'bot_seed_outline', kind: 'bot' },
+    { id: 'bot_seed_compose', kind: 'bot' },
+    { id: 'bot_seed_polish', kind: 'bot' },
+  ],
+  edges: [
+    { from: 'bot_seed_brief', to: 'bot_seed_outline' },
+    { from: 'bot_seed_outline', to: 'bot_seed_compose' },
+    { from: 'bot_seed_compose', to: 'bot_seed_polish' },
+  ],
+};
+
+/**
+ * Seeded Collect graph, one phase per bot:
+ * human → Dispatcher → Survey / Researcher → Reviewer → human.
+ * Only Reviewer is the aggregator (`join: 'all'`): worker replies stay
+ * quiet until both have replied, the last one mentions Reviewer, and
+ * Reviewer's summary mentions the human. Bot ids are the historical
+ * seed ids (dispatch / survey / review) plus researcher; display names
+ * come from each bot process on register.
+ */
+export const COLLECT_FLOW_GRAPH: FlowGraph = {
+  nodes: [
+    { id: HUMAN_NODE_ID, kind: 'human' },
+    { id: 'bot_seed_dispatch', kind: 'bot' },
+    { id: 'bot_seed_survey', kind: 'bot' },
+    { id: 'bot_seed_researcher', kind: 'bot' },
+    { id: 'bot_seed_review', kind: 'bot', join: 'all' },
+  ],
+  edges: [
+    { from: HUMAN_NODE_ID, to: 'bot_seed_dispatch' },
+    { from: 'bot_seed_dispatch', to: 'bot_seed_survey' },
+    { from: 'bot_seed_dispatch', to: 'bot_seed_researcher' },
+    { from: 'bot_seed_survey', to: 'bot_seed_review' },
+    { from: 'bot_seed_researcher', to: 'bot_seed_review' },
+    { from: 'bot_seed_review', to: HUMAN_NODE_ID },
+  ],
+};
+
 export interface FlowMember {
   id: string;
   kind: string;
   displayName?: string;
 }
 
-/** One message already stored in the room. Collect reads these; chain and graph do not. */
+/** One message already stored in the room. Join progress reads these. */
 export interface FlowTranscriptMessage {
   sender: { id: string; kind: string };
   text?: string;
@@ -70,7 +110,7 @@ export interface FlowTranscriptMessage {
 
 export interface ApplyFlowInput {
   sender: { id: string; kind: string };
-  /** Graph-flow code reads this. Chain and collect ignore it. */
+  /** The graph saved on the room's flow. */
   graph?: FlowGraph | null;
   text: string;
   /** Model mentions already resolved for this send (structured + annotated). */
@@ -78,8 +118,8 @@ export interface ApplyFlowInput {
   /** Roster used to label targets. Human targets expand to user members. */
   members?: readonly FlowMember[];
   /**
-   * Messages already stored, oldest first. Collect recomputes who has replied
-   * from this. Chain and graph ignore it. The room does not store this list.
+   * Messages already stored, oldest first. Join progress is recomputed
+   * from this. The room does not store this list.
    */
   priorMessages?: readonly FlowTranscriptMessage[];
 }
@@ -87,7 +127,7 @@ export interface ApplyFlowInput {
 export interface ApplyFlowResult {
   text: string;
   mentions: MessageMention[];
-  /** True when this flow's code replaced mentions or cleared peer mentions. */
+  /** True when the graph replaced mentions or cleared peer mentions. */
   applied: boolean;
 }
 
@@ -132,6 +172,9 @@ export function validateFlowGraph(raw: unknown): FlowGraphValidation {
     if (item.kind !== 'bot' && item.kind !== 'human') {
       return { ok: false, message: 'each node needs an id and kind bot or human' };
     }
+    if (item.join !== undefined && (item.kind !== 'bot' || item.join !== 'all')) {
+      return { ok: false, message: 'only a bot node can join, and join must be all' };
+    }
     if (item.kind === 'human') {
       if (human) return { ok: false, message: 'a flow can have only one human node' };
       if (id !== HUMAN_NODE_ID) {
@@ -145,7 +188,9 @@ export function validateFlowGraph(raw: unknown): FlowGraphValidation {
       return { ok: false, message: 'a flow cannot repeat a node' };
     }
     nodeIds.add(id);
-    nodes.push({ id, kind: item.kind });
+    const node: FlowNode = { id, kind: item.kind };
+    if (item.join === 'all') node.join = 'all';
+    nodes.push(node);
   }
 
   const edges: FlowEdge[] = [];
@@ -253,6 +298,33 @@ function outgoingNodes(graph: FlowGraph, fromId: string): FlowNode[] {
   return out;
 }
 
+/** Bot nodes with an edge into `nodeId` — the set a join waits for. */
+function incomingBotIds(graph: FlowGraph, nodeId: string): string[] {
+  const kindById = new Map(graph.nodes.map((node) => [node.id, node.kind]));
+  const out: string[] = [];
+  for (const edge of graph.edges) {
+    if (edge.to !== nodeId) continue;
+    if (kindById.get(edge.from) !== 'bot') continue;
+    if (!out.includes(edge.from)) out.push(edge.from);
+  }
+  return out;
+}
+
+/** Bot senders since `nodeId` last spoke (every bot sender if it never has). */
+function spokenSince(
+  prior: readonly FlowTranscriptMessage[],
+  nodeId: string,
+): Set<string> {
+  const spoken = new Set<string>();
+  for (let index = prior.length - 1; index >= 0; index--) {
+    const message = prior[index]!;
+    if (message.sender.kind !== 'bot') continue;
+    if (message.sender.id === nodeId) break;
+    spoken.add(message.sender.id);
+  }
+  return spoken;
+}
+
 interface BuiltMention {
   id: string;
   kind: 'bot' | 'user';
@@ -328,13 +400,6 @@ function placeMentions(
   return { text, mentions };
 }
 
-function unchangedResult(
-  text: string,
-  mentions: readonly MessageMention[] | undefined,
-): ApplyFlowResult {
-  return { text, mentions: mentions ? [...mentions] : [], applied: false };
-}
-
 function clearPeerMentions(input: ApplyFlowInput): ApplyFlowResult {
   const mentions = input.mentions ?? [];
   const text = tidy(stripAnnotated(input.text, (mention) => mention.kind === 'bot'));
@@ -347,123 +412,14 @@ function clearPeerMentions(input: ApplyFlowInput): ApplyFlowResult {
 }
 
 /**
- * Chain flow code. Linear handoff Brief → Outline → Compose → Polish.
- * Polish is last: it clears peer mentions, and that reply is the summary the
- * human sees. A stored graph is not consulted. Senders outside that order are
- * unchanged.
- */
-export function applyChainFlow(input: ApplyFlowInput): ApplyFlowResult {
-  if (input.sender.kind !== 'bot') return unchangedResult(input.text, input.mentions);
-  const index = (CHAIN_BOT_IDS as readonly string[]).indexOf(input.sender.id);
-  if (index < 0) return unchangedResult(input.text, input.mentions);
-  if (index === CHAIN_BOT_IDS.length - 1) return clearPeerMentions(input);
-
-  const nextId = CHAIN_BOT_IDS[index + 1]!;
-  const body = tidy(stripAnnotated(input.text, () => true));
-  const placed = placeMentions(
-    body,
-    mentionsForTargets([{ id: nextId, kind: 'bot' }], input.members),
-  );
-  return { text: placed.text, mentions: placed.mentions, applied: true };
-}
-
-function directedBotIds(message: FlowTranscriptMessage): string[] {
-  return mentionedBotIds(
-    mentionsFromMessage({
-      ...(message.text !== undefined ? { text: message.text } : {}),
-      ...(message.mentions ? { mentions: message.mentions } : {}),
-    }),
-  ).filter((id) => id !== message.sender.id);
-}
-
-interface FanOut {
-  index: number;
-  collectorId: string;
-  expected: string[];
-}
-
-/** Latest bot message that names at least two other bots. Bare @Name does not count. */
-function latestFanOut(prior: readonly FlowTranscriptMessage[]): FanOut | undefined {
-  for (let index = prior.length - 1; index >= 0; index--) {
-    const message = prior[index];
-    if (!message || message.sender.kind !== 'bot') continue;
-    const expected = directedBotIds(message);
-    if (expected.length < 2) continue;
-    return { index, collectorId: message.sender.id, expected };
-  }
-  return undefined;
-}
-
-function fanOutProgress(
-  prior: readonly FlowTranscriptMessage[],
-  fanOut: FanOut,
-): { returned: Set<string>; summarized: boolean } {
-  const expected = new Set(fanOut.expected);
-  const returned = new Set<string>();
-  let summarized = false;
-  for (let index = fanOut.index + 1; index < prior.length; index++) {
-    const message = prior[index];
-    if (!message || message.sender.kind !== 'bot') continue;
-    if (expected.has(message.sender.id)) returned.add(message.sender.id);
-    if (message.sender.id === fanOut.collectorId && returned.size === expected.size) {
-      summarized = true;
-    }
-  }
-  return { returned, summarized };
-}
-
-/** Last fan-out reply wakes the dispatcher. User and room mentions stay. */
-function mentionCollector(input: ApplyFlowInput, collectorId: string): ApplyFlowResult {
-  if (collectorId === input.sender.id) return clearPeerMentions(input);
-  const body = tidy(stripAnnotated(input.text, (mention) => mention.kind === 'bot'));
-  const kept = withoutRanges((input.mentions ?? []).filter((mention) => mention.kind !== 'bot'));
-  const placed = placeMentions(
-    body,
-    mentionsForTargets([{ id: collectorId, kind: 'bot' }], input.members),
-  );
-  return {
-    text: placed.text,
-    mentions: mentionsFromMessage({
-      text: placed.text,
-      mentions: [...kept, ...placed.mentions],
-    }),
-    applied: true,
-  };
-}
-
-/**
- * Collect flow code. Who has replied is recomputed from `priorMessages`.
- * A dispatcher reply that names several other bots stands (fan-out).
- * A named bot's reply clears peer mentions until every named bot has replied;
- * the reply that completes that set mentions the dispatcher.
- * The dispatcher's following reply clears peer mentions so the summary is for
- * the human. A later dispatcher reply can fan out again. A stored graph is ignored.
- */
-export function applyCollectFlow(input: ApplyFlowInput): ApplyFlowResult {
-  if (input.sender.kind !== 'bot') return unchangedResult(input.text, input.mentions);
-  const prior = input.priorMessages ?? [];
-  const fanOut = latestFanOut(prior);
-  if (!fanOut) return unchangedResult(input.text, input.mentions);
-  const { returned, summarized } = fanOutProgress(prior, fanOut);
-  if (summarized) return unchangedResult(input.text, input.mentions);
-
-  const expected = new Set(fanOut.expected);
-  if (expected.has(input.sender.id)) {
-    const stillWaiting = fanOut.expected.some((id) => id !== input.sender.id && !returned.has(id));
-    if (stillWaiting || returned.has(input.sender.id)) return clearPeerMentions(input);
-    return mentionCollector(input, fanOut.collectorId);
-  }
-
-  if (input.sender.id === fanOut.collectorId && returned.size === expected.size) {
-    return clearPeerMentions(input);
-  }
-  return unchangedResult(input.text, input.mentions);
-}
-
-/**
- * Graph flow code. Mentions are exactly this sender's outgoing targets on
- * the graph saved for this flow. No outgoing edges clears peer mentions.
- * A user sender matches the human node. A bot sender matches that bot id.
+ * Run a flow graph. Mentions are exactly this sender's outgoing targets
+ * on the graph saved for this flow. No outgoing edges clears peer
+ * mentions. A user sender matches the human node; a bot sender matches
+ * that bot id; a sender with no node is unchanged.
+ *
+ * Join targets are mentioned only by the reply that completes the join
+ * (see the file header). A human sender mentions join targets directly —
+ * the human is not gated by the barrier.
  */
 export function applyGraphFlow(input: ApplyFlowInput): ApplyFlowResult {
   const mentions = input.mentions ? [...input.mentions] : [];
@@ -478,20 +434,38 @@ export function applyGraphFlow(input: ApplyFlowInput): ApplyFlowResult {
   const node = senderNode(input.sender, graph);
   if (!node) return unchanged();
 
-  const targets = outgoingNodes(graph, node.id);
+  const prior = input.priorMessages ?? [];
+  let targets = outgoingNodes(graph, node.id);
+
+  // Summary: an aggregator speaking after its join completed addresses
+  // everyone except the bots it collected from. For a dispatcher that is
+  // its own aggregator that clears peer mentions; for Collect's Reviewer
+  // the remaining target is the human.
+  if (node.kind === 'bot' && node.join === 'all') {
+    const sources = incomingBotIds(graph, node.id);
+    if (sources.length) {
+      const spoken = spokenSince(prior, node.id);
+      if (sources.every((id) => spoken.has(id))) {
+        targets = targets.filter((target) => !sources.includes(target.id));
+      }
+    }
+  }
+
+  targets = targets.filter((target) => {
+    if (target.kind !== 'bot' || target.join !== 'all') return true;
+    if (input.sender.kind !== 'bot') return true;
+    const sources = incomingBotIds(graph, target.id);
+    if (!sources.length) return true;
+    const spoken = spokenSince(prior, target.id);
+    // Already counted in this round — only the completing reply mentions
+    // the aggregator, so it wakes exactly once.
+    if (spoken.has(input.sender.id)) return false;
+    return sources.every((id) => id === input.sender.id || spoken.has(id));
+  });
+
   if (!targets.length) return clearPeerMentions(input);
 
   const body = tidy(stripAnnotated(input.text, () => true));
   const placed = placeMentions(body, mentionsForTargets(targets, input.members));
   return { text: placed.text, mentions: placed.mentions, applied: true };
-}
-
-/**
- * Run one flow's own code. `impl` selects the implementation.
- * Chain and collect ignore `graph`.
- */
-export function runFlow(input: ApplyFlowInput & { impl: FlowImpl }): ApplyFlowResult {
-  if (input.impl === 'chain') return applyChainFlow(input);
-  if (input.impl === 'collect') return applyCollectFlow(input);
-  return applyGraphFlow(input);
 }

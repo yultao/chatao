@@ -1,7 +1,7 @@
 {
   "name": "@chatao/sdk",
   "version": "0.1.0",
-  "description": "Chatao Protocol v1 bot SDK — WebSocket client helpers for third-party bots",
+  "description": "Chatao Protocol v1 bot SDK \u2014 WebSocket client helpers for third-party bots",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -17,7 +17,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "clean": "rm -rf dist"
+    "clean": "rm -rf dist",
+    "test": "npm run build && node --test dist/room-context.test.js"
   },
   "dependencies": {
     "@chatao/protocol": "*",

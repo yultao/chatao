@@ -2,8 +2,8 @@ import type { RoomAutoActPolicy } from '@chatao/protocol';
 
 /**
  * Room collaboration is one mode at a time.
- * 智能模式 stores no flow. 人工模式 is a flow and mention only.
- * There is no separate control that clears a flow: choosing 智能模式 does.
+ * Smart mode stores no flow. Manual mode is a flow and mention only.
+ * There is no separate control that clears a flow: choosing Smart mode does.
  */
 
 export type CollaborationMode = 'smart' | 'manual';
@@ -11,8 +11,8 @@ export type CollaborationMode = 'smart' | 'manual';
 /** Smart sub-options. Labels are the choice ids. */
 export type SmartChoice = 'always' | 'mentions' | 'bots';
 
-export const SMART_MODE_LABEL = '智能模式';
-export const MANUAL_MODE_LABEL = '人工模式';
+export const SMART_MODE_LABEL = 'Smart mode';
+export const MANUAL_MODE_LABEL = 'Manual mode';
 
 export const SMART_CHOICE_OPTIONS: readonly {
   choice: SmartChoice;
@@ -30,7 +30,7 @@ export type CollaborationDraft = {
   smartChoice: SmartChoice;
   /** True once this draft has a smart sub-option worth restoring. */
   hasSmartChoice: boolean;
-  /** Selected flow in 人工模式. Empty until one is chosen. */
+  /** Selected flow in Manual mode. Empty until one is chosen. */
   flowId: string;
 };
 
@@ -58,7 +58,7 @@ function storedFlowId(flowId: string | null | undefined): string {
   return typeof flowId === 'string' ? flowId.trim() : '';
 }
 
-/** A room with a flow opens on 人工模式. Otherwise 智能模式, with its policy. */
+/** A room with a flow opens on Manual mode. Otherwise Smart mode, with its policy. */
 export function collaborationFromRoom(room: CollaborationRoom): CollaborationDraft {
   const flowId = storedFlowId(room.flowId);
   if (flowId) {
@@ -77,7 +77,7 @@ export function collaborationFromRoom(room: CollaborationRoom): CollaborationDra
   };
 }
 
-/** 智能模式 clears the flow. Restore the previous sub-option, or bots. */
+/** Smart mode clears the flow. Restore the previous sub-option, or bots. */
 export function selectSmartMode(draft: CollaborationDraft): CollaborationDraft {
   if (draft.hasSmartChoice) {
     return { ...draft, mode: 'smart', flowId: '' };
@@ -104,22 +104,22 @@ export function selectSmartChoice(
   };
 }
 
-/** 人工模式 shows flows only. A flow is not chosen until one is selected. */
+/** Manual mode shows flows only. A flow is not chosen until one is selected. */
 export function selectManualMode(draft: CollaborationDraft): CollaborationDraft {
   return { ...draft, mode: 'manual' };
 }
 
-/** Choosing a flow is 人工模式 and forces mention on save. */
+/** Choosing a flow is Manual mode and forces mention on save. */
 export function selectManualFlow(draft: CollaborationDraft, flowId: string): CollaborationDraft {
   return { ...draft, mode: 'manual', flowId: flowId.trim() };
 }
 
-/** Smart sub-options are hidden while 人工模式 is active. */
+/** Smart sub-options are hidden while Manual mode is active. */
 export function showSmartChoices(mode: CollaborationMode): boolean {
   return mode === 'smart';
 }
 
-/** The flow list is the only 人工模式 sub-option. */
+/** The flow list is the only Manual mode sub-option. */
 export function showManualFlows(mode: CollaborationMode): boolean {
   return mode === 'manual';
 }

@@ -20,12 +20,11 @@ CREATE TABLE IF NOT EXISTS sessions (
 
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 
--- A room points at one flow, or none. impl selects that flow's code.
--- graph_json is read only by graph flows. Chain and collect ignore it.
+-- A room points at one flow, or none. Every flow is a graph:
+-- graph_json holds its nodes (bot/human, optional join) and edges.
 CREATE TABLE IF NOT EXISTS flows (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
-  impl TEXT NOT NULL DEFAULT 'graph' CHECK (impl IN ('chain', 'graph', 'collect')),
   graph_json TEXT NOT NULL,
   created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   created_at TEXT NOT NULL,

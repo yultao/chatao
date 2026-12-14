@@ -40,6 +40,10 @@ export function isReplyAlreadySent(err: unknown): boolean {
 }
 import { httpUrlFromWsUrl, listBotRooms } from './http.js';
 import { RoomContext, type RoomParticipant } from './room-context.js';
+import {
+  formatRoomTranscriptForPrompt,
+  type TranscriptFormatOptions,
+} from './transcript.js';
 
 export type MessageHandler = (
   envelope: Envelope,
@@ -101,6 +105,11 @@ export interface ChataoBotConfig {
   maxReconnectDelayMs?: number;
   /** Wait for message.new ACK after sendMessageAndWait. */
   sendAckTimeoutMs?: number;
+  /**
+   * Recent durable messages cached per room for transcript context
+   * (`getRoomHistory` / `buildRoomTranscriptPrompt`). Default 50; 0 disables.
+   */
+  roomHistoryLimit?: number;
 }
 
 /**
@@ -135,8 +144,11 @@ export class ChataoBot {
     runtime?: BotRuntimeIdentity;
   };
 
-  /** Local room rosters (discovery). Updated from room.joined / presence.changed. */
-  readonly roomContext = new RoomContext();
+  /**
+   * Local room state: rosters, reply policy, and capped transcript cache.
+   * Updated from room.joined / presence.changed / message.new.
+   */
+  readonly roomContext: RoomContext;
 
   private socket: WebSocket | null = null;
   private botId: string | null = null;
@@ -187,6 +199,7 @@ export class ChataoBot {
       ...(config.autoAct ? { autoAct: config.autoAct } : {}),
       ...(config.runtime ? { runtime: config.runtime } : {}),
     };
+    this.roomContext = new RoomContext(config.roomHistoryLimit);
     this.displayName = config.botName;
     for (const roomId of this.config.roomIds) {
       this.desiredRooms.add(roomId);
@@ -242,6 +255,27 @@ export class ChataoBot {
 
   getRoomBots(roomId: string): RoomParticipant[] {
     return this.roomContext.getBots(roomId);
+  }
+
+  /** Cached recent messages for a room, oldest to newest. */
+  getRoomHistory(roomId: string, limit?: number): RoomMessage[] {
+    return this.roomContext.getHistory(roomId, limit);
+  }
+
+  /**
+   * Recent room transcript formatted for an LLM prompt. Pass the waking
+   * message as `latestMessageId` with `excludeLatest: true` when the
+   * caller presents that message separately as the trigger, so it is
+   * not duplicated.
+   */
+  buildRoomTranscriptPrompt(
+    roomId: string,
+    opts?: Omit<TranscriptFormatOptions, 'selfId'>,
+  ): string {
+    return formatRoomTranscriptForPrompt(this.roomContext.getHistory(roomId), {
+      ...(opts ?? {}),
+      ...(this.botId ? { selfId: this.botId } : {}),
+    });
   }
 
   /**
@@ -554,6 +588,11 @@ export class ChataoBot {
         const payload = envelope.payload as MessageNewPayload;
         if (payload.message?.sender) {
           this.roomContext.upsertParticipant(payload.message.roomId, payload.message.sender);
+        }
+        // Cache before handlers run so a woken bot's transcript includes
+        // the message that woke it (and every peer message before it).
+        if (payload.message) {
+          this.roomContext.appendMessage(payload.message);
         }
         if (payload.roomAutoActPolicy && payload.message?.roomId) {
           this.roomContext.setRoomAutoAct(payload.message.roomId, payload.roomAutoActPolicy);

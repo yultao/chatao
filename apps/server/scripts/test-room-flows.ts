@@ -7,7 +7,13 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { mentionedBotIds, mentionsFromMessage, HUMAN_NODE_ID } from '@chatao/protocol';
+import {
+  mentionedBotIds,
+  mentionsFromMessage,
+  CHAIN_FLOW_GRAPH,
+  COLLECT_FLOW_GRAPH,
+  HUMAN_NODE_ID,
+} from '@chatao/protocol';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'chatao-flows-'));
 process.env.CHATAO_DB = path.join(dir, 't.sqlite');
@@ -55,20 +61,17 @@ assert.equal(chainPolicyRow.auto_act_policy, 'mention');
 const seeded = getFlowById(SEED_CHAIN_FLOW.id);
 assert.ok(seeded);
 assert.equal(seeded.name, 'Chain');
-assert.equal(seeded.impl, 'chain');
 assert.equal(seeded.created_by, SEED_USERS.admin.id);
-assert.deepEqual(seeded.graph.nodes, []);
-assert.deepEqual(seeded.graph.edges, []);
+assert.deepEqual(seeded.graph, CHAIN_FLOW_GRAPH);
 const collectFlow = getFlowById(SEED_COLLECT_FLOW.id);
 assert.ok(collectFlow);
 assert.equal(collectFlow.name, 'Collect');
-assert.equal(collectFlow.impl, 'collect');
 assert.equal(collectFlow.created_by, SEED_USERS.admin.id);
-assert.deepEqual(collectFlow.graph.nodes, []);
-assert.deepEqual(collectFlow.graph.edges, []);
+assert.deepEqual(collectFlow.graph, COLLECT_FLOW_GRAPH);
 assert.equal(getBotById('bot_seed_brief')?.created_by, SEED_USERS.admin.id);
 assert.equal(getBotById('bot_seed_dispatch')?.created_by, SEED_USERS.admin.id);
 assert.equal(getBotById('bot_seed_survey')?.created_by, SEED_USERS.admin.id);
+assert.equal(getBotById('bot_seed_researcher')?.created_by, SEED_USERS.admin.id);
 assert.equal(getBotById('bot_seed_review')?.created_by, SEED_USERS.admin.id);
 
 for (const room of [
@@ -98,6 +101,16 @@ getDb()
 const brief = { id: 'bot_seed_brief', kind: 'bot' as const, displayName: 'Brief' };
 const outlineId = 'bot_seed_outline';
 const composeId = 'bot_seed_compose';
+
+const edited = prepareDurableMessage({
+  roomId: chain.id,
+  sender: brief,
+  text: 'Ready',
+});
+assert.deepEqual(mentionedBotIds(edited.mentions), ['bot_seed_polish']);
+getDb()
+  .prepare(`UPDATE flows SET graph_json = ? WHERE id = ?`)
+  .run(JSON.stringify(CHAIN_FLOW_GRAPH), SEED_CHAIN_FLOW.id);
 
 const replaced = prepareDurableMessage({
   roomId: chain.id,
@@ -234,89 +247,78 @@ const afterClear = prepareDurableMessage({
 assert.equal(afterClear.text, `Still @Compose (id=${composeId} kind=bot)`);
 assert.deepEqual(mentionedBotIds(afterClear.mentions), [composeId]);
 
-const dispatch = { id: 'bot_seed_dispatch', kind: 'bot' as const, displayName: 'Dispatch' };
+// Collect round: human → Dispatcher → Survey / Researcher → Reviewer → human.
+const dispatcher = { id: 'bot_seed_dispatch', kind: 'bot' as const, displayName: 'Dispatcher' };
 const surveyId = 'bot_seed_survey';
-const reviewId = 'bot_seed_review';
-const fanOutText = `Ask @Survey (id=${surveyId} kind=bot) @Review (id=${reviewId} kind=bot)`;
-const fanOut = prepareDurableMessage({
-  roomId: collectRoom.id,
-  sender: dispatch,
-  text: fanOutText,
-});
-assert.deepEqual(mentionedBotIds(fanOut.mentions), [surveyId, reviewId]);
-insertMessage({
-  roomId: collectRoom.id,
-  sender: dispatch,
-  text: fanOut.text,
-  mentions: fanOut.mentions,
-});
-const early = prepareDurableMessage({
-  roomId: collectRoom.id,
-  sender: { id: surveyId, kind: 'bot', displayName: 'Survey' },
-  text: `Facts @Review (id=${reviewId} kind=bot) @Dispatch (id=${dispatch.id} kind=bot)`,
-});
+const researcherId = 'bot_seed_researcher';
+const reviewerId = 'bot_seed_review';
+const collectSend = (
+  sender: { id: string; kind: 'bot' | 'user'; displayName: string },
+  text: string,
+) => {
+  const prepared = prepareDurableMessage({ roomId: collectRoom.id, sender, text });
+  insertMessage({
+    roomId: collectRoom.id,
+    sender,
+    text: prepared.text,
+    mentions: prepared.mentions,
+  });
+  return prepared;
+};
+const ask = collectSend(
+  { id: 'user_seed_admin', kind: 'user', displayName: 'Admin' },
+  `Population of Bellevue? @Survey (id=${surveyId} kind=bot)`,
+);
+assert.deepEqual(mentionedBotIds(ask.mentions), [dispatcher.id]);
+const fanOut = collectSend(
+  dispatcher,
+  `Survey: scope. Researcher: evidence. @Reviewer (id=${reviewerId} kind=bot)`,
+);
+assert.deepEqual(mentionedBotIds(fanOut.mentions), [surveyId, researcherId]);
+const early = collectSend(
+  { id: surveyId, kind: 'bot', displayName: 'Survey' },
+  `Scope matters @Researcher (id=${researcherId} kind=bot) @Reviewer (id=${reviewerId} kind=bot)`,
+);
 assert.deepEqual(mentionedBotIds(early.mentions), []);
-insertMessage({
-  roomId: collectRoom.id,
-  sender: { id: surveyId, kind: 'bot', displayName: 'Survey' },
-  text: early.text,
-  mentions: early.mentions,
-});
-const last = prepareDurableMessage({
-  roomId: collectRoom.id,
-  sender: { id: reviewId, kind: 'bot', displayName: 'Review' },
-  text: `Risks @Survey (id=${surveyId} kind=bot)`,
-});
-assert.deepEqual(mentionedBotIds(last.mentions), [dispatch.id]);
-insertMessage({
-  roomId: collectRoom.id,
-  sender: { id: reviewId, kind: 'bot', displayName: 'Review' },
-  text: last.text,
-  mentions: last.mentions,
-});
-const summary = prepareDurableMessage({
-  roomId: collectRoom.id,
-  sender: dispatch,
-  text: `Summary @Survey (id=${surveyId} kind=bot) @Review (id=${reviewId} kind=bot)`,
-});
+const duplicate = collectSend(
+  { id: surveyId, kind: 'bot', displayName: 'Survey' },
+  `More scope @Reviewer (id=${reviewerId} kind=bot)`,
+);
+assert.deepEqual(mentionedBotIds(duplicate.mentions), []);
+const last = collectSend(
+  { id: researcherId, kind: 'bot', displayName: 'Researcher' },
+  `About 140,000 in the city. @Survey (id=${surveyId} kind=bot)`,
+);
+assert.deepEqual(mentionedBotIds(last.mentions), [reviewerId]);
+const summary = collectSend(
+  { id: reviewerId, kind: 'bot', displayName: 'Reviewer' },
+  `Bellevue is about 140,000 in the city. @Survey (id=${surveyId} kind=bot)`,
+);
 assert.deepEqual(mentionedBotIds(summary.mentions), []);
-insertMessage({
-  roomId: collectRoom.id,
-  sender: dispatch,
-  text: summary.text,
-  mentions: summary.mentions,
-});
-const again = prepareDurableMessage({
-  roomId: collectRoom.id,
-  sender: dispatch,
-  text: fanOutText,
-});
-assert.deepEqual(mentionedBotIds(again.mentions), [surveyId, reviewId]);
+assert.equal(
+  summary.mentions.some(
+    (mention) => mention.kind === 'user' && mention.id === 'user_seed_admin',
+  ),
+  true,
+);
 
 const renamedChain = updateFlow(SEED_CHAIN_FLOW.id, { name: 'Chain (renamed)' });
 assert.equal(renamedChain?.name, 'Chain (renamed)');
-assert.equal(renamedChain?.impl, 'chain');
 assert.equal(renamedChain?.created_by, SEED_USERS.admin.id);
-assert.equal(
-  updateFlow(SEED_CHAIN_FLOW.id, {
-    graph: {
-      nodes: [{ id: 'bot_seed_polish', kind: 'bot' }],
-      edges: [],
-    },
-  }),
-  undefined,
-);
+const editedChain = updateFlow(SEED_CHAIN_FLOW.id, {
+  graph: {
+    nodes: [{ id: 'bot_seed_polish', kind: 'bot' }],
+    edges: [],
+  },
+});
+assert.deepEqual(editedChain?.graph.nodes, [{ id: 'bot_seed_polish', kind: 'bot' }]);
 assert.equal(getFlowById(SEED_CHAIN_FLOW.id)?.name, 'Chain (renamed)');
-assert.equal(getFlowById(SEED_CHAIN_FLOW.id)?.impl, 'chain');
 const renamedCollect = updateFlow(SEED_COLLECT_FLOW.id, { name: 'Collect (renamed)' });
 assert.equal(renamedCollect?.name, 'Collect (renamed)');
-assert.equal(renamedCollect?.impl, 'collect');
-assert.equal(
-  updateFlow(SEED_COLLECT_FLOW.id, {
-    graph: { nodes: [{ id: 'bot_seed_dispatch', kind: 'bot' }], edges: [] },
-  }),
-  undefined,
-);
+const editedCollect = updateFlow(SEED_COLLECT_FLOW.id, {
+  graph: { nodes: [{ id: 'bot_seed_dispatch', kind: 'bot' }], edges: [] },
+});
+assert.deepEqual(editedCollect?.graph.nodes, [{ id: 'bot_seed_dispatch', kind: 'bot' }]);
 assert.equal(deleteFlow(SEED_CHAIN_FLOW.id), true);
 assert.equal(getFlowById(SEED_CHAIN_FLOW.id), undefined);
 assert.equal(deleteFlow(SEED_COLLECT_FLOW.id), true);
@@ -330,12 +332,10 @@ assert.equal(getRoomById(chain.id)?.name, 'Chain');
 assert.equal(getRoomById(collectRoom.id)?.flowId, SEED_COLLECT_FLOW.id);
 assert.equal(getRoomById(collectRoom.id)?.name, 'Collect');
 const restored = getFlowById(SEED_CHAIN_FLOW.id);
-assert.equal(restored?.impl, 'chain');
 assert.equal(restored?.name, 'Chain');
 assert.equal(restored?.created_by, SEED_USERS.admin.id);
-assert.deepEqual(restored?.graph.nodes, []);
-assert.deepEqual(restored?.graph.edges, []);
-assert.equal(getFlowById(SEED_COLLECT_FLOW.id)?.impl, 'collect');
+assert.deepEqual(restored?.graph, CHAIN_FLOW_GRAPH);
+assert.deepEqual(getFlowById(SEED_COLLECT_FLOW.id)?.graph, COLLECT_FLOW_GRAPH);
 assert.equal(getFlowById(SEED_COLLECT_FLOW.id)?.created_by, SEED_USERS.admin.id);
 getDb()
   .prepare(`UPDATE rooms SET created_by = ? WHERE id = ?`)
@@ -534,21 +534,30 @@ try {
     body: { name: 'Chain' },
   });
   assert.equal(adminRename.status, 200);
-  assert.equal((adminRename.body.flow as { impl: string }).impl, 'chain');
-  const graphRejected = await api(`/api/flows/${SEED_COLLECT_FLOW.id}`, {
+  assert.deepEqual(
+    (adminRename.body.flow as { graph: unknown }).graph,
+    JSON.parse(JSON.stringify(CHAIN_FLOW_GRAPH)) as unknown,
+  );
+  const graphEdited = await api(`/api/flows/${SEED_COLLECT_FLOW.id}`, {
     method: 'PATCH',
     token: token as string,
     body: { graph: { nodes: [], edges: [] } },
   });
-  assert.equal(graphRejected.status, 400);
-  assert.match(String(graphRejected.body.message), /own code/);
+  assert.equal(graphEdited.status, 200);
+  assert.deepEqual((graphEdited.body.flow as { graph: unknown }).graph, {
+    nodes: [],
+    edges: [],
+  });
   const adminCollectRename = await api(`/api/flows/${SEED_COLLECT_FLOW.id}`, {
     method: 'PATCH',
     token: token as string,
-    body: { name: 'Collect' },
+    body: { name: 'Collect', graph: COLLECT_FLOW_GRAPH },
   });
   assert.equal(adminCollectRename.status, 200);
-  assert.equal((adminCollectRename.body.flow as { impl: string }).impl, 'collect');
+  assert.deepEqual(
+    (adminCollectRename.body.flow as { graph: unknown }).graph,
+    JSON.parse(JSON.stringify(COLLECT_FLOW_GRAPH)) as unknown,
+  );
 } finally {
   await new Promise<void>((resolve, reject) => {
     httpServer.close((err) => (err ? reject(err) : resolve()));
@@ -594,9 +603,7 @@ initDb(legacyPath);
 migrateSchema();
 const migratedChain = getFlowById('flow_seed_chain');
 assert.ok(migratedChain);
-assert.equal(migratedChain.impl, 'chain');
-assert.deepEqual(migratedChain.graph.nodes, []);
-assert.deepEqual(migratedChain.graph.edges, []);
+assert.deepEqual(migratedChain.graph, CHAIN_FLOW_GRAPH);
 assert.equal(getRoomById('room_seed_chain')?.flowId, 'flow_seed_chain');
 const migratedSend = prepareDurableMessage({
   roomId: 'room_seed_chain',
@@ -621,8 +628,7 @@ assert.equal(roomCols.some((col) => col.name === 'bot_sequence_json'), false);
 
 seedLocalDev();
 assert.equal(getRoomById('room_seed_chain')?.flowId, SEED_CHAIN_FLOW.id);
-assert.equal(getFlowById(SEED_CHAIN_FLOW.id)?.impl, 'chain');
-assert.deepEqual(getFlowById(SEED_CHAIN_FLOW.id)?.graph.nodes, []);
+assert.deepEqual(getFlowById(SEED_CHAIN_FLOW.id)?.graph, CHAIN_FLOW_GRAPH);
 assert.equal(getRoomById('room_seed_english')?.flowId, migratedEnglish.flowId);
 assert.equal(getRoomById('room_seed_english')?.autoActPolicy, 'mention');
 const seededEnglishRaw = getDb()
@@ -633,7 +639,7 @@ assert.equal(getRoomById('room_seed_hub')?.flowId, null);
 assert.equal(getRoomById('room_seed_hub')?.autoActPolicy, 'mention');
 assert.equal(getRoomById('room_seed_chain')?.autoActPolicy, 'mention');
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.collect.id)?.flowId, SEED_COLLECT_FLOW.id);
-assert.equal(getFlowById(SEED_COLLECT_FLOW.id)?.impl, 'collect');
+assert.deepEqual(getFlowById(SEED_COLLECT_FLOW.id)?.graph, COLLECT_FLOW_GRAPH);
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.collect.id)?.created_by, SEED_USERS.admin.id);
 
 closeDb();
@@ -655,27 +661,72 @@ checked.exec(`
   CREATE TABLE flows (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
-    impl TEXT NOT NULL DEFAULT 'graph' CHECK (impl IN ('chain', 'graph')),
+    impl TEXT NOT NULL DEFAULT 'graph' CHECK (impl IN ('chain', 'graph', 'collect')),
     graph_json TEXT NOT NULL,
     created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
   INSERT INTO flows (id, name, impl, graph_json, created_by, created_at, updated_at)
-  VALUES (
-    'flow_seed_chain', 'Chain', 'chain', '{"nodes":[],"edges":[]}',
-    'user_seed_admin', '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z'
-  );
+  VALUES
+    ('flow_seed_chain', 'Chain', 'chain', '{"nodes":[],"edges":[]}',
+     'user_seed_admin', '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z'),
+    ('flow_seed_collect', 'Collect', 'collect', '{"nodes":[],"edges":[]}',
+     'user_seed_admin', '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z'),
+    ('flow_custom', 'Custom', 'graph',
+     '{"nodes":[{"id":"bot_seed_brief","kind":"bot"}],"edges":[]}',
+     'user_seed_admin', '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z');
 `);
 checked.close();
 initDb(checkedPath);
 migrateSchema();
+const flowCols = getDb()
+  .prepare(`PRAGMA table_info(flows)`)
+  .all() as Array<{ name: string }>;
+assert.equal(flowCols.some((col) => col.name === 'impl'), false);
+assert.deepEqual(getFlowById(SEED_CHAIN_FLOW.id)?.graph, CHAIN_FLOW_GRAPH);
+assert.deepEqual(getFlowById(SEED_COLLECT_FLOW.id)?.graph, COLLECT_FLOW_GRAPH);
+assert.deepEqual(getFlowById('flow_custom')?.graph.nodes, [
+  { id: 'bot_seed_brief', kind: 'bot' },
+]);
+
+// An unedited seeded Collect flow holding the legacy Dispatch-joiner
+// graph converts in place (node/edge order does not matter); an edited
+// graph and a non-seeded flow with the legacy shape are left alone.
+const legacyCollectGraph = {
+  nodes: [
+    { id: 'bot_seed_review', kind: 'bot' },
+    { id: 'bot_seed_dispatch', kind: 'bot', join: 'all' },
+    { id: 'bot_seed_survey', kind: 'bot' },
+  ],
+  edges: [
+    { from: 'bot_seed_review', to: 'bot_seed_dispatch' },
+    { from: 'bot_seed_dispatch', to: 'bot_seed_review' },
+    { from: 'bot_seed_survey', to: 'bot_seed_dispatch' },
+    { from: 'bot_seed_dispatch', to: 'bot_seed_survey' },
+  ],
+};
 getDb()
-  .prepare(
-    `INSERT INTO flows (id, name, impl, graph_json, created_by, created_at, updated_at)
-     VALUES (?, 'Collect', 'collect', '{"nodes":[],"edges":[]}', 'user_seed_admin', ?, ?)`,
-  )
-  .run(SEED_COLLECT_FLOW.id, '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z');
-assert.equal(getFlowById(SEED_COLLECT_FLOW.id)?.impl, 'collect');
+  .prepare(`UPDATE flows SET graph_json = ? WHERE id = ?`)
+  .run(JSON.stringify(legacyCollectGraph), SEED_COLLECT_FLOW.id);
+getDb()
+  .prepare(`UPDATE flows SET graph_json = ? WHERE id = ?`)
+  .run(JSON.stringify(legacyCollectGraph), 'flow_custom');
+migrateSchema();
+assert.deepEqual(getFlowById(SEED_COLLECT_FLOW.id)?.graph, COLLECT_FLOW_GRAPH);
+assert.deepEqual(
+  getFlowById('flow_custom')?.graph.nodes.map((node) => node.id).sort(),
+  ['bot_seed_dispatch', 'bot_seed_review', 'bot_seed_survey'],
+);
+const editedCollectGraph = {
+  nodes: legacyCollectGraph.nodes,
+  edges: legacyCollectGraph.edges.slice(0, 3),
+};
+getDb()
+  .prepare(`UPDATE flows SET name = ?, graph_json = ? WHERE id = ?`)
+  .run('Collect (mine)', JSON.stringify(editedCollectGraph), SEED_COLLECT_FLOW.id);
+migrateSchema();
+assert.equal(getFlowById(SEED_COLLECT_FLOW.id)?.name, 'Collect (mine)');
+assert.deepEqual(getFlowById(SEED_COLLECT_FLOW.id)?.graph.edges, editedCollectGraph.edges);
 closeDb();
 console.log('room flows ok');

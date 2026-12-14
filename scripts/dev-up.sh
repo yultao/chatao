@@ -172,9 +172,10 @@ load_chain_bot_duties() {
 load_collect_bot_duties() {
   # shellcheck disable=SC1090
   eval "$(npx --no-install tsx "$ROOT/scripts/emit-collect-bot-env.ts")"
-  : "${DISPATCH_NAME:?}" "${DISPATCH_ROLE:?}" "${DISPATCH_DESC:?}" "${DISPATCH_CAPS:?}"
+  : "${DISPATCHER_NAME:?}" "${DISPATCHER_ROLE:?}" "${DISPATCHER_DESC:?}" "${DISPATCHER_CAPS:?}"
   : "${SURVEY_NAME:?}" "${SURVEY_ROLE:?}" "${SURVEY_DESC:?}" "${SURVEY_CAPS:?}"
-  : "${REVIEW_NAME:?}" "${REVIEW_ROLE:?}" "${REVIEW_DESC:?}" "${REVIEW_CAPS:?}"
+  : "${RESEARCHER_NAME:?}" "${RESEARCHER_ROLE:?}" "${RESEARCHER_DESC:?}" "${RESEARCHER_CAPS:?}"
+  : "${REVIEWER_NAME:?}" "${REVIEWER_ROLE:?}" "${REVIEWER_DESC:?}" "${REVIEWER_CAPS:?}"
 }
 
 log() { printf '[bootstrap] %s\n' "$*"; }
@@ -589,8 +590,8 @@ fi
 if (( start_collect_bots )); then
   start_openai bot_seed_dispatch \
     chtb_local_dev_dispatch_do_not_use_in_prod \
-    "$DISPATCH_NAME" "$DISPATCH_ROLE" \
-    "$DISPATCH_DESC" "$DISPATCH_CAPS" \
+    "$DISPATCHER_NAME" "$DISPATCHER_ROLE" \
+    "$DISPATCHER_DESC" "$DISPATCHER_CAPS" \
     "$ROOM_COLLECT"
 
   start_openai bot_seed_survey \
@@ -599,10 +600,16 @@ if (( start_collect_bots )); then
     "$SURVEY_DESC" "$SURVEY_CAPS" \
     "$ROOM_COLLECT"
 
+  start_openai bot_seed_researcher \
+    chtb_local_dev_researcher_do_not_use_in_prod \
+    "$RESEARCHER_NAME" "$RESEARCHER_ROLE" \
+    "$RESEARCHER_DESC" "$RESEARCHER_CAPS" \
+    "$ROOM_COLLECT"
+
   start_openai bot_seed_review \
     chtb_local_dev_review_do_not_use_in_prod \
-    "$REVIEW_NAME" "$REVIEW_ROLE" \
-    "$REVIEW_DESC" "$REVIEW_CAPS" \
+    "$REVIEWER_NAME" "$REVIEWER_ROLE" \
+    "$REVIEWER_DESC" "$REVIEWER_CAPS" \
     "$ROOM_COLLECT"
 fi
 
@@ -622,7 +629,7 @@ if (( start_chain_bots )); then
 fi
 if (( start_collect_bots )); then
   ready_rooms+="Collect ($ROOM_COLLECT) — room mention, bots autoAct=mention"$'\n'"  "
-  ready_bots+="Dispatch / Survey / Review — openai-stream"$'\n'"  "
+  ready_bots+="Dispatcher / Survey / Researcher / Reviewer — openai-stream"$'\n'"  "
 fi
 if (( start_dev_team_bots )); then
   ready_rooms+="Dev Team ($ROOM_DEV_TEAM) — room mention, bots autoAct=mention"$'\n'"  "

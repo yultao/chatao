@@ -193,10 +193,21 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
         },
       });
 
+      // A resumed chat already carries the turns this bot acted on, so
+      // seed the room transcript only into a fresh chat; repeating it
+      // every turn would compound inside the resumed context.
       const prompt = [
         bot.buildRoomCollaborationPrompt(message.roomId),
+        ...(createdChat
+          ? [
+              bot.buildRoomTranscriptPrompt(message.roomId, {
+                latestMessageId: message.id,
+                excludeLatest: true,
+              }),
+            ]
+          : []),
         'Reply with a short public chat message only — no markdown fences.',
-        `Room message from ${message.sender.displayName ?? message.sender.id}:`,
+        `Latest message from ${message.sender.displayName ?? message.sender.id} (${message.sender.kind}):`,
         message.text,
       ].join('\n\n');
 

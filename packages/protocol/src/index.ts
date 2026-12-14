@@ -105,16 +105,13 @@ export {
 } from './routing.js';
 
 export {
-  applyChainFlow,
-  applyCollectFlow,
   applyGraphFlow,
   emptyFlowGraph,
-  isCodeDefinedFlow,
   parseStoredFlowGraph,
-  runFlow,
   validateFlowGraph,
-  CHAIN_BOT_IDS,
+  CHAIN_FLOW_GRAPH,
   CHAIN_FLOW_ID,
+  COLLECT_FLOW_GRAPH,
   COLLECT_FLOW_ID,
   HUMAN_NODE_ID,
   type ApplyFlowInput,
@@ -122,7 +119,6 @@ export {
   type FlowEdge,
   type FlowGraph,
   type FlowGraphValidation,
-  type FlowImpl,
   type FlowMember,
   type FlowNode,
   type FlowTranscriptMessage,

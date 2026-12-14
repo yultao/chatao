@@ -3,10 +3,9 @@
  * Disabled with CHATAO_SEED=0 (Render sets this). See seed/defaults.ts.
  */
 import { createHash } from 'node:crypto';
-import { emptyFlowGraph } from '@chatao/protocol';
 import { getDb } from '../db/index.js';
 import { deleteBot, getBotById, getBotTokenById, listBots } from '../repos/bots.js';
-import { upsertFlow } from '../repos/flows.js';
+import { ensureFlow } from '../repos/flows.js';
 import {
   addRoomMember,
   deleteRoom,
@@ -317,18 +316,16 @@ export function seedLocalDev(): void {
 
   retireLegacy(admin.id);
 
-  upsertFlow({
+  ensureFlow({
     id: SEED_CHAIN_FLOW.id,
     name: SEED_CHAIN_FLOW.name,
-    impl: SEED_CHAIN_FLOW.impl,
-    graph: emptyFlowGraph(),
+    graph: SEED_CHAIN_FLOW.graph,
     createdBy: admin.id,
   });
-  upsertFlow({
+  ensureFlow({
     id: SEED_COLLECT_FLOW.id,
     name: SEED_COLLECT_FLOW.name,
-    impl: SEED_COLLECT_FLOW.impl,
-    graph: emptyFlowGraph(),
+    graph: SEED_COLLECT_FLOW.graph,
     createdBy: admin.id,
   });
 

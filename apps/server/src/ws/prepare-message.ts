@@ -6,7 +6,7 @@ import { getRoomById, membersToActors } from '../repos/rooms.js';
 /**
  * Mentions for a durable send.
  *
- * The room contributes only its selected flow id. That flow's code rewrites
+ * The room contributes only its selected flow id. That flow's graph rewrites
  * mentions, or the model's mentions stand when the room has no flow.
  * This function does not track steps or choose edges.
  */

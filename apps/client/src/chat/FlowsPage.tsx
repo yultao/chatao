@@ -3,7 +3,9 @@ import {
   Alert,
   Box,
   Button,
+  Checkbox,
   FormControl,
+  FormControlLabel,
   InputLabel,
   List,
   ListItemButton,
@@ -14,7 +16,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import { HUMAN_NODE_ID, isCodeDefinedFlow, type FlowEdge, type FlowNode } from '@chatao/protocol';
+import { HUMAN_NODE_ID, type FlowEdge, type FlowNode } from '@chatao/protocol';
 import { api } from '../api/http';
 import type { BotListItem, Flow } from '../api/types';
 
@@ -34,6 +36,13 @@ function nodeLabel(node: FlowNode, bots: BotListItem[]): string {
   const name = bot?.displayName?.trim();
   if (name && name !== node.id) return name;
   return node.id;
+}
+
+function flowSummary(flow: Flow): string {
+  const { nodes, edges } = flow.graph;
+  const joins = nodes.filter((node) => node.join === 'all').length;
+  const base = `${nodes.length} nodes · ${edges.length} edges`;
+  return joins ? `${base} · ${joins} join` : base;
 }
 
 export function FlowsPage({
@@ -57,7 +66,6 @@ export function FlowsPage({
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const codeDefined = selected ? isCodeDefinedFlow(selected.impl) : false;
   const canEdit = Boolean(
     selected && (selected.created_by === viewerId || viewerIsAdmin),
   );
@@ -123,10 +131,7 @@ export function FlowsPage({
     setBusy(true);
     setError(null);
     try {
-      await api.updateFlow(
-        selected.id,
-        codeDefined ? { name: trimmed } : { name: trimmed, graph: { nodes, edges } },
-      );
+      await api.updateFlow(selected.id, { name: trimmed, graph: { nodes, edges } });
       await onChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save flow');
@@ -168,6 +173,17 @@ export function FlowsPage({
     setEdges((prev) => prev.filter((edge) => edge.from !== id && edge.to !== id));
     if (edgeFrom === id) setEdgeFrom('');
     if (edgeTo === id) setEdgeTo('');
+  }
+
+  function toggleJoin(id: string, join: boolean) {
+    setNodes((prev) =>
+      prev.map((node) => {
+        if (node.id !== id || node.kind !== 'bot') return node;
+        const next: FlowNode = { id: node.id, kind: node.kind };
+        if (join) next.join = 'all';
+        return next;
+      }),
+    );
   }
 
   function addEdge() {
@@ -223,13 +239,7 @@ export function FlowsPage({
               >
                 <ListItemText
                   primary={flow.name}
-                  secondary={
-                    flow.impl === 'chain'
-                      ? 'Brief → Outline → Compose → Polish'
-                      : flow.impl === 'collect'
-                        ? 'Fan-out, then the dispatcher summarizes'
-                        : `${flow.graph.nodes.length} nodes · ${flow.graph.edges.length} edges`
-                  }
+                  secondary={flowSummary(flow)}
                   primaryTypographyProps={{ noWrap: true, fontWeight: flow.id === selectedId ? 700 : 500 }}
                 />
               </ListItemButton>
@@ -273,19 +283,11 @@ export function FlowsPage({
               </Button>
             </Stack>
 
-            {codeDefined ? (
-              <Typography>
-                {selected.impl === 'chain'
-                  ? 'Chain is linear code: Brief → Outline → Compose → Polish. Polish is last and clears peer mentions, so the human sees that summary. A stored graph is not the handoff.'
-                  : 'Collect rewrites mentions in its own code, from messages already in the room. A dispatcher reply that names several bots stands. Until each of those bots has replied, a peer reply clears bot mentions. The last of those replies mentions the dispatcher. The dispatcher’s following reply clears bot mentions so the summary is for the human. This decision is not drawn in the graph editor.'}
-                {' '}Assign it from a room’s settings. Admin can rename or delete this flow.
-              </Typography>
-            ) : (
-            <>
             <Box>
               <Typography variant="subtitle2">Nodes</Typography>
               <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
-                Bots and one human. Removing a node removes its edges.
+                Bots and one human. Removing a node removes its edges. A join bot is
+                mentioned only after every bot with an edge into it has replied.
               </Typography>
               <Stack spacing={0.75}>
                 {nodes.length === 0 ? (
@@ -298,6 +300,21 @@ export function FlowsPage({
                       <Typography variant="body2" sx={{ flex: 1, minWidth: 0, wordBreak: 'break-all' }}>
                         {nodeLabel(node, bots)}
                       </Typography>
+                      {node.kind === 'bot' ? (
+                        <FormControlLabel
+                          control={
+                            <Checkbox
+                              size="small"
+                              checked={node.join === 'all'}
+                              disabled={!canEdit || busy}
+                              onChange={(e) => toggleJoin(node.id, e.target.checked)}
+                            />
+                          }
+                          label="Join"
+                          slotProps={{ typography: { variant: 'body2' } }}
+                          sx={{ mr: 0 }}
+                        />
+                      ) : null}
                       <Button
                         size="small"
                         disabled={!canEdit || busy}
@@ -424,8 +441,6 @@ export function FlowsPage({
                 </Stack>
               ) : null}
             </Box>
-            </>
-            )}
 
             {canEdit ? (
               !confirmDelete ? (

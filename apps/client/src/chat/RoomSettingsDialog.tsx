@@ -14,7 +14,6 @@ import {
   InputLabel,
   MenuItem,
   Radio,
-  RadioGroup,
   Select,
   Stack,
   TextField,
@@ -223,28 +222,30 @@ export function RoomSettingsDialog({
             />
             {showSmartChoices(draft.mode) ? (
               <Box sx={{ pl: 4 }}>
-                <RadioGroup
-                  name="collaboration-smart"
-                  value={draft.smartChoice}
-                  onChange={(e) => {
-                    setError(null);
-                    setDraft((current) =>
-                      selectSmartChoice(current, e.target.value as SmartChoice),
-                    );
-                  }}
-                >
-                  {SMART_CHOICE_OPTIONS.map((opt) => (
-                    <FormControlLabel
-                      key={opt.choice}
-                      value={opt.choice}
-                      control={<Radio size="small" />}
-                      label={opt.label}
-                    />
-                  ))}
-                </RadioGroup>
-                <FormHelperText>
-                  {roomPolicyHint(smartPolicy)} {SMART_MODE_HINT}
-                </FormHelperText>
+                <FormControl fullWidth size="small" disabled={!canEdit || busy}>
+                  <InputLabel id="collaboration-smart-label">Reply policy</InputLabel>
+                  <Select
+                    labelId="collaboration-smart-label"
+                    label="Reply policy"
+                    name="collaboration-smart"
+                    value={draft.smartChoice}
+                    onChange={(e) => {
+                      setError(null);
+                      setDraft((current) =>
+                        selectSmartChoice(current, e.target.value as SmartChoice),
+                      );
+                    }}
+                  >
+                    {SMART_CHOICE_OPTIONS.map((opt) => (
+                      <MenuItem key={opt.choice} value={opt.choice}>
+                        {opt.label}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                  <FormHelperText>
+                    {roomPolicyHint(smartPolicy)} {SMART_MODE_HINT}
+                  </FormHelperText>
+                </FormControl>
               </Box>
             ) : null}
             <FormControlLabel
@@ -264,26 +265,35 @@ export function RoomSettingsDialog({
             />
             {showManualFlows(draft.mode) ? (
               <Box sx={{ pl: 4 }}>
-                <RadioGroup
-                  name="collaboration-flow"
-                  value={draft.flowId}
-                  onChange={(e) => {
-                    setError(null);
-                    setDraft((current) => selectManualFlow(current, e.target.value));
-                  }}
-                >
-                  {flowChoices.map((flow) => (
-                    <FormControlLabel
-                      key={flow.id}
-                      value={flow.id}
-                      control={<Radio size="small" />}
-                      label={flow.name}
-                    />
-                  ))}
-                </RadioGroup>
-                <FormHelperText>
-                  {draft.flowId.trim() ? MANUAL_MODE_HINT : 'A flow id is required.'}
-                </FormHelperText>
+                <FormControl fullWidth size="small" disabled={!canEdit || busy}>
+                  <InputLabel id="collaboration-flow-label" shrink>
+                    Flow
+                  </InputLabel>
+                  <Select
+                    labelId="collaboration-flow-label"
+                    label="Flow"
+                    name="collaboration-flow"
+                    value={draft.flowId}
+                    displayEmpty
+                    notched
+                    onChange={(e) => {
+                      setError(null);
+                      setDraft((current) => selectManualFlow(current, e.target.value));
+                    }}
+                  >
+                    <MenuItem value="" disabled>
+                      Select a flow
+                    </MenuItem>
+                    {flowChoices.map((flow) => (
+                      <MenuItem key={flow.id} value={flow.id}>
+                        {flow.name}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                  <FormHelperText>
+                    {draft.flowId.trim() ? MANUAL_MODE_HINT : 'A flow id is required.'}
+                  </FormHelperText>
+                </FormControl>
               </Box>
             ) : null}
           </FormControl>

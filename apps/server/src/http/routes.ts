@@ -1,6 +1,5 @@
 import { Router } from 'express';
 import {
-  isCodeDefinedFlow,
   MessageTypes,
   ProtocolLimits,
   roomAutoActPolicyForFlow,
@@ -325,7 +324,7 @@ export function buildApiRouter(): Router {
     let flowId: string | null | undefined;
     if (hasFlow) {
       const raw = body.flowId;
-      // null clears the flow (智能模式). A blank id is 人工模式 with no flow.
+      // null clears the flow (Smart mode). A blank id is Manual mode with no flow.
       if (raw === null) {
         flowId = null;
       } else if (typeof raw === 'string' && !raw.trim()) {
@@ -704,13 +703,6 @@ export function buildApiRouter(): Router {
       return;
     }
     const body = req.body ?? {};
-    if (isCodeDefinedFlow(flow.impl) && body.graph !== undefined) {
-      res.status(400).json({
-        error: 'invalid_payload',
-        message: 'This flow rewrites mentions in its own code',
-      });
-      return;
-    }
     const hasName = typeof body.name === 'string';
     const hasGraph = body.graph !== undefined;
     if (!hasName && !hasGraph) {

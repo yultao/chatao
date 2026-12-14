@@ -66,9 +66,9 @@ export function roomPolicyHint(policy: RoomAutoActPolicy): string {
   return ROOM_AUTO_ACT_POLICY_OPTIONS.find((o) => o.value === policy)?.hint ?? '';
 }
 
-/** 智能模式 keeps the model's mentions. There is no flow on the room. */
+/** Smart mode keeps the model's mentions. There is no flow on the room. */
 export const SMART_MODE_HINT = 'Model mentions stand.';
 
-/** 人工模式 is one flow, and that flow forces mention. */
+/** Manual mode is one flow, and that flow forces mention. */
 export const MANUAL_MODE_HINT =
   'This flow forces mention. Its code rewrites mentions.';

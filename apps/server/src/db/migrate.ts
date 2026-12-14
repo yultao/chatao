@@ -1,3 +1,9 @@
+import {
+  CHAIN_FLOW_GRAPH,
+  COLLECT_FLOW_GRAPH,
+  COLLECT_FLOW_ID,
+  type FlowGraph,
+} from '@chatao/protocol';
 import { getDb } from './index.js';
 import { rows } from './sql.js';
 
@@ -9,19 +15,18 @@ export function migrateSchema(): void {
   migrateRoomVisibilityColumn();
   migrateRoomAutoActPolicy();
   migrateRoomFlows();
-  ensureCollectFlowImpl();
+  migrateFlowImplToGraph();
+  migrateSeededCollectGraph();
   migrateBotAutoActColumn();
   migrateRetiredBotAutoActNever();
   migrateActiveInterlocutorsTable();
   migrateUserRoleColumn();
 }
 
-const EMPTY_GRAPH_JSON = '{"nodes":[],"edges":[]}';
-
 /**
  * Reusable flows. A room stores `flow_id` only (NULL = no flow).
  * A leftover ordered `bot_sequence_json` becomes a graph flow, then the
- * column is dropped. Chain is the code flow `flow_seed_chain`, not that list.
+ * column is dropped. The Chain room gets the seeded Chain graph.
  */
 function migrateRoomFlows(): void {
   getDb().exec(`
@@ -34,7 +39,6 @@ function migrateRoomFlows(): void {
       updated_at TEXT NOT NULL
     );
   `);
-  ensureFlowImplColumn();
   const cols = rows<{ name: string }>(getDb().prepare(`PRAGMA table_info(rooms)`).all());
   const names = new Set(cols.map((c) => c.name));
   if (!names.has('flow_id')) {
@@ -43,7 +47,6 @@ function migrateRoomFlows(): void {
     );
   }
   if (!names.has('bot_sequence_json')) {
-    markChainFlow();
     forceMentionOnFlowRooms();
     return;
   }
@@ -56,8 +59,8 @@ function migrateRoomFlows(): void {
       .all(),
   );
   const insert = getDb().prepare(
-    `INSERT INTO flows (id, name, impl, graph_json, created_by, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO flows (id, name, graph_json, created_by, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO NOTHING`,
   );
   const assign = getDb().prepare(
@@ -74,22 +77,20 @@ function migrateRoomFlows(): void {
     const chainRoom = roomId === 'room_seed_chain';
     const flowId = chainRoom ? 'flow_seed_chain' : `flow_migrated_${roomId}`;
     const name = chainRoom ? 'Chain' : `${String(room.name)} flow`;
-    const impl = chainRoom ? 'chain' : 'graph';
     const graph = chainRoom
-      ? EMPTY_GRAPH_JSON
+      ? JSON.stringify(CHAIN_FLOW_GRAPH)
       : JSON.stringify({
           nodes: ids.map((id) => ({ id, kind: 'bot' as const })),
           edges: ids.slice(0, -1).map((from, index) => ({ from, to: ids[index + 1]! })),
         });
     try {
-      insert.run(flowId, name, impl, graph, room.created_by, now, now);
+      insert.run(flowId, name, graph, room.created_by, now, now);
       assign.run(flowId, roomId);
     } catch (err) {
       console.warn(`[chatao-server] skipped flow migration for room ${roomId}`, err);
     }
   }
   getDb().exec(`ALTER TABLE rooms DROP COLUMN bot_sequence_json`);
-  markChainFlow();
   forceMentionOnFlowRooms();
 }
 
@@ -108,42 +109,40 @@ function forceMentionOnFlowRooms(): void {
     .run();
 }
 
-function ensureFlowImplColumn(): void {
-  const cols = rows<{ name: string }>(getDb().prepare(`PRAGMA table_info(flows)`).all());
-  if (!cols.length || cols.some((col) => col.name === 'impl')) return;
-  getDb().exec(`ALTER TABLE flows ADD COLUMN impl TEXT NOT NULL DEFAULT 'graph'`);
-}
-
 /**
- * Older databases checked impl IN ('chain', 'graph'). Rebuild so 'collect' fits.
- * Tables created without that check are left alone.
+ * Every flow is a graph. Older databases selected flow code with an
+ * `impl` column ('chain' | 'collect' | 'graph') and stored an empty
+ * graph for Chain and Collect. Convert those rows to their seeded
+ * graphs, then rebuild the table without `impl`.
  */
-function ensureCollectFlowImpl(): void {
-  const found = getDb()
-    .prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'flows'`)
-    .get() as { sql?: string } | undefined;
-  const sql = found?.sql ?? '';
-  if (!sql || sql.includes("'collect'")) return;
-  if (!/CHECK\s*\(\s*impl\s+IN/i.test(sql)) return;
+function migrateFlowImplToGraph(): void {
+  const cols = rows<{ name: string }>(getDb().prepare(`PRAGMA table_info(flows)`).all());
+  if (!cols.some((col) => col.name === 'impl')) return;
 
   const db = getDb();
+  db.prepare(`UPDATE flows SET graph_json = ? WHERE impl = 'chain'`).run(
+    JSON.stringify(CHAIN_FLOW_GRAPH),
+  );
+  db.prepare(`UPDATE flows SET graph_json = ? WHERE impl = 'collect'`).run(
+    JSON.stringify(COLLECT_FLOW_GRAPH),
+  );
+
   db.exec('PRAGMA foreign_keys = OFF');
   try {
     db.exec('BEGIN');
     db.exec(`
-      CREATE TABLE flows_impl_rebuild (
+      CREATE TABLE flows_graph_rebuild (
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
-        impl TEXT NOT NULL DEFAULT 'graph' CHECK (impl IN ('chain', 'graph', 'collect')),
         graph_json TEXT NOT NULL,
         created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
-      INSERT INTO flows_impl_rebuild (id, name, impl, graph_json, created_by, created_at, updated_at)
-      SELECT id, name, impl, graph_json, created_by, created_at, updated_at FROM flows;
+      INSERT INTO flows_graph_rebuild (id, name, graph_json, created_by, created_at, updated_at)
+      SELECT id, name, graph_json, created_by, created_at, updated_at FROM flows;
       DROP TABLE flows;
-      ALTER TABLE flows_impl_rebuild RENAME TO flows;
+      ALTER TABLE flows_graph_rebuild RENAME TO flows;
     `);
     db.exec('COMMIT');
   } catch (err) {
@@ -158,15 +157,76 @@ function ensureCollectFlowImpl(): void {
   }
 }
 
-/** Chain's rewrite is its code. A stored graph is not the handoff. */
-function markChainFlow(): void {
+/**
+ * The pre-2026-12-14 seeded Collect graph: Dispatch was its own join
+ * aggregator (Dispatch ⇄ Survey / Review). Kept only to recognize an
+ * unedited seeded Collect flow for `migrateSeededCollectGraph`.
+ */
+const LEGACY_COLLECT_FLOW_GRAPH: FlowGraph = {
+  nodes: [
+    { id: 'bot_seed_dispatch', kind: 'bot', join: 'all' },
+    { id: 'bot_seed_survey', kind: 'bot' },
+    { id: 'bot_seed_review', kind: 'bot' },
+  ],
+  edges: [
+    { from: 'bot_seed_dispatch', to: 'bot_seed_survey' },
+    { from: 'bot_seed_dispatch', to: 'bot_seed_review' },
+    { from: 'bot_seed_survey', to: 'bot_seed_dispatch' },
+    { from: 'bot_seed_review', to: 'bot_seed_dispatch' },
+  ],
+};
+
+/** Node/edge set equality, ignoring order. */
+function sameFlowGraph(a: FlowGraph, b: FlowGraph): boolean {
+  const nodeKey = (node: FlowGraph['nodes'][number]) =>
+    `${node.id}\0${node.kind}\0${node.join ?? ''}`;
+  const edgeKey = (edge: FlowGraph['edges'][number]) => `${edge.from}\0${edge.to}`;
+  const sameSet = (left: string[], right: string[]) =>
+    left.length === right.length &&
+    left.every((key) => new Set(right).has(key));
+  return (
+    sameSet(a.nodes.map(nodeKey), b.nodes.map(nodeKey)) &&
+    sameSet(a.edges.map(edgeKey), b.edges.map(edgeKey))
+  );
+}
+
+/**
+ * Collect became a one-phase graph (human → Dispatcher → Survey /
+ * Researcher → Reviewer → human). Local seed creates the seeded flow
+ * only if missing, and hosted deploys run with seed off, so an existing
+ * seeded Collect flow still holds the legacy graph. Convert it in
+ * place — same flow id, same room assignment — but only when it still
+ * exactly matches the legacy seeded graph. A flow George edited in
+ * the Flows page is left untouched.
+ */
+function migrateSeededCollectGraph(): void {
   const cols = rows<{ name: string }>(getDb().prepare(`PRAGMA table_info(flows)`).all());
-  if (!cols.some((col) => col.name === 'impl')) return;
+  if (!cols.some((col) => col.name === 'graph_json')) return;
+  const row = getDb()
+    .prepare(`SELECT graph_json FROM flows WHERE id = ?`)
+    .get(COLLECT_FLOW_ID) as { graph_json?: unknown } | undefined;
+  if (!row || typeof row.graph_json !== 'string') return;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(row.graph_json) as unknown;
+  } catch {
+    return;
+  }
+  if (
+    !parsed ||
+    typeof parsed !== 'object' ||
+    !Array.isArray((parsed as FlowGraph).nodes) ||
+    !Array.isArray((parsed as FlowGraph).edges)
+  ) {
+    return;
+  }
+  if (!sameFlowGraph(parsed as FlowGraph, LEGACY_COLLECT_FLOW_GRAPH)) return;
   getDb()
-    .prepare(
-      `UPDATE flows SET impl = 'chain', graph_json = ? WHERE id = 'flow_seed_chain'`,
-    )
-    .run(EMPTY_GRAPH_JSON);
+    .prepare(`UPDATE flows SET graph_json = ?, updated_at = ? WHERE id = ?`)
+    .run(JSON.stringify(COLLECT_FLOW_GRAPH), new Date().toISOString(), COLLECT_FLOW_ID);
+  console.log(
+    '[chatao-server] migrated seeded Collect flow to Dispatcher/Survey/Researcher/Reviewer graph',
+  );
 }
 
 /** Ordered bot ids from the retired room column. */

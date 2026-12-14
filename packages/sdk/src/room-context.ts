@@ -3,6 +3,7 @@ import type {
   PresenceStatus,
   RoomAutoActPolicy,
   RoomJoinedPayload,
+  RoomMessage,
 } from '@chatao/protocol';
 import { parseRoomAutoActPolicy } from '@chatao/protocol';
 
@@ -40,14 +41,25 @@ export interface RoomParticipant extends ActorRef {
   presence?: PresenceStatus;
 }
 
+/** Default number of recent messages cached per room for transcript context. */
+export const ROOM_HISTORY_LIMIT = 50;
+
 /**
- * Local per-room roster maintained by the SDK from `room.joined` and
- * `presence.changed` (which also carries discovery profile refreshes).
- * Also caches the room reply override for `shouldAutoAct({ roomPolicy })`.
+ * Local per-room state maintained by the SDK: roster from `room.joined` /
+ * `presence.changed`, the room reply override for
+ * `shouldAutoAct({ roomPolicy })`, and a capped transcript of recent
+ * durable messages (seeded from `room.joined` history, appended on
+ * `message.new`) so a woken bot can see the round it is acting in.
  */
 export class RoomContext {
   private readonly rooms = new Map<string, Map<string, RoomParticipant>>();
   private readonly roomPolicies = new Map<string, RoomAutoActPolicy>();
+  private readonly histories = new Map<string, RoomMessage[]>();
+  private readonly historyLimit: number;
+
+  constructor(historyLimit: number = ROOM_HISTORY_LIMIT) {
+    this.historyLimit = Math.max(0, Math.floor(historyLimit));
+  }
 
   /** Replace or seed the full member list for a room (typically from room.joined). */
   setMembers(roomId: string, members: ActorRef[]): void {
@@ -59,16 +71,56 @@ export class RoomContext {
   }
 
   /**
-   * Apply `room.joined` members and the room reply override.
+   * Apply `room.joined` members, history, and the room reply override.
    * Prefer this over calling `setMembers` alone so `shouldAutoAct` can read policy.
    */
   applyRoomJoined(payload: RoomJoinedPayload): void {
     if (payload.members) {
       this.setMembers(payload.roomId, payload.members);
     }
+    if (payload.history) {
+      this.mergeHistory(payload.roomId, payload.history);
+    }
     if (payload.autoActPolicy !== undefined) {
       this.setRoomAutoAct(payload.roomId, payload.autoActPolicy);
     }
+  }
+
+  /**
+   * Merge a history window into the cached transcript, deduped by
+   * message id and ordered oldest to newest. Used for `room.joined`
+   * history, including re-joins after reconnect.
+   */
+  mergeHistory(roomId: string, messages: readonly RoomMessage[]): void {
+    const byId = new Map<string, RoomMessage>();
+    for (const message of this.histories.get(roomId) ?? []) {
+      byId.set(message.id, message);
+    }
+    for (const message of messages) {
+      if (message.roomId && message.roomId !== roomId) continue;
+      byId.set(message.id, message);
+    }
+    const merged = [...byId.values()].sort((a, b) =>
+      a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0,
+    );
+    this.histories.set(roomId, this.historyLimit === 0 ? [] : merged.slice(-this.historyLimit));
+  }
+
+  /** Append one durable message (`message.new`), deduped by id. */
+  appendMessage(message: RoomMessage): void {
+    if (!message.roomId || this.historyLimit === 0) return;
+    const existing = this.histories.get(message.roomId) ?? [];
+    const without = existing.filter((row) => row.id !== message.id);
+    without.push(message);
+    this.histories.set(message.roomId, without.slice(-this.historyLimit));
+  }
+
+  /** Cached recent messages for a room, oldest to newest. */
+  getHistory(roomId: string, limit?: number): RoomMessage[] {
+    const rows = this.histories.get(roomId) ?? [];
+    if (limit === undefined) return [...rows];
+    const capped = Math.max(0, Math.floor(limit));
+    return capped === 0 ? [] : rows.slice(-capped);
   }
 
   setRoomAutoAct(roomId: string, policy: RoomAutoActPolicy | string): void {
@@ -108,6 +160,7 @@ export class RoomContext {
   clearRoom(roomId: string): void {
     this.rooms.delete(roomId);
     this.roomPolicies.delete(roomId);
+    this.histories.delete(roomId);
   }
 
   getMembers(roomId: string): RoomParticipant[] {

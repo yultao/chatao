@@ -33,7 +33,16 @@ export {
   type BotRoomMembership,
 } from './http.js';
 
-export { RoomContext, mergeActorRef, type RoomParticipant } from './room-context.js';
+export {
+  RoomContext,
+  ROOM_HISTORY_LIMIT,
+  mergeActorRef,
+  type RoomParticipant,
+} from './room-context.js';
+export {
+  formatRoomTranscriptForPrompt,
+  type TranscriptFormatOptions,
+} from './transcript.js';
 
 export {
   DEFAULT_COLLABORATION_INSTRUCTION,
@@ -67,4 +76,5 @@ export {
   type RoomAutoActPolicy,
   type ShouldAutoActInput,
   type BotRuntimeIdentity,
+  type RoomMessage,
 } from '@chatao/protocol';

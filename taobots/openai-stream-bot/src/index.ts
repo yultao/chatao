@@ -144,22 +144,30 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     let lastPublishedLen = 0;
 
     // Standing duty = CHATAO_BOT_DESCRIPTION only (bot/bootstrap sets it).
+    // The duty says what this bot does; the transcript supplies the inputs
+    // (the human ask, peer replies, and this bot's own earlier messages).
     const dutyText = botDescription;
+    const transcript = bot.buildRoomTranscriptPrompt(message.roomId, {
+      latestMessageId: message.id,
+      excludeLatest: true,
+    });
     const systemPrompt = bot.buildRoomCollaborationPrompt(message.roomId, {
       instruction: [
         `You are ${botName} (role: ${botRole}) in a Chatao room.`,
         'STANDING DUTY (already assigned and authoritative):',
         dutyText,
-        'On this auto-act turn you MUST perform that standing duty against the latest human (non-bot) message text and reply in the duty’s required shape.',
+        'On this auto-act turn, perform that standing duty using the room transcript and the latest message, and reply in the duty’s required shape. Messages after your own last message are the current round; earlier messages are context only.',
         'Forbidden: asking what your job is, asking for role clarification, confirming whether to proceed, or any other meta question about your role.',
         'Required: produce the duty output now — never wait for the user to remind you of your duty.',
         'If the duty says stay silent / nothing to add, reply with exactly: [SILENT] (no other text).',
         'Never post whitespace-only replies. Never write instructions about blank/empty lines as the message body.',
+        transcript,
       ].join('\n\n'),
     });
 
+    const senderName = message.sender.displayName ?? message.sender.id;
     for await (const chunk of completionStream({
-      userText: message.text,
+      userText: `Latest message from ${senderName} (${message.sender.kind}):\n${message.text}`,
       systemPrompt,
     })) {
       finalText = chunk.text;

@@ -203,10 +203,20 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
         'If the duty says stay silent / nothing to add, reply with exactly: [SILENT] (no other text).',
         'Otherwise produce the duty output now — never ask what your job is, ask for role clarification, or wait for a reminder.',
         'Other bots in this room have roles and descriptions listed in the room roster.',
-        'COLLABORATION PROTOCOL: When another bot’s duty fits the next handoff, @mention that bot using the full structured roster token `@Name (id=… kind=bot)` (id + kind required). Peer wake uses structured mentions[], not bare `@Name`. Do not invent collaborators.',
+        'COLLABORATION PROTOCOL: Do not @ a peer bot unless your duty explicitly calls for a handoff; a room flow may route your reply for you. When your duty does call for one, @mention that bot using the full structured roster token `@Name (id=… kind=bot)` (id + kind required). Peer wake uses structured mentions[], not bare `@Name`. Do not invent collaborators.',
       ].join('\n\n'),
     });
-    const prompt = `${collab}\n\nUser message:\n${message.text}`;
+    // A resumed session already carries the turns this bot acted on, so
+    // seed the room transcript only into a fresh session; repeating it
+    // every turn would compound inside the resumed context.
+    const transcript = priorSession
+      ? ''
+      : `\n\n${bot.buildRoomTranscriptPrompt(message.roomId, {
+          latestMessageId: message.id,
+          excludeLatest: true,
+        })}`;
+    const senderName = message.sender.displayName ?? message.sender.id;
+    const prompt = `${collab}${transcript}\n\nLatest message from ${senderName} (${message.sender.kind}):\n${message.text}`;
 
     for await (const chunk of runner.run({
       prompt,

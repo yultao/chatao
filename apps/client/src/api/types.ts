@@ -81,8 +81,7 @@ export interface CreateTokenResponse {
 export interface Flow {
   id: string;
   name: string;
-  /** `chain` and `collect` rewrite mentions in code. `graph` uses `graph`. */
-  impl: 'chain' | 'graph' | 'collect';
+  /** Every flow is a graph of nodes and edges. */
   graph: FlowGraph;
   created_by: string;
   created_at: string;
