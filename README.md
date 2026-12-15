@@ -427,7 +427,7 @@ docker compose up --build server
 docker compose --profile ui up --build
 ```
 
-Details: [`docs/stability-phase6.md`](docs/stability-phase6.md).
+Health: `GET http://localhost:8787/api/health`. The `chatao-data` volume is mounted at `/data/chatao.sqlite` in the server container.
 
 ## Developer bots
 
@@ -453,4 +453,4 @@ npm run smoke:sessions
 
 ## Status
 
-MVP phases 1–6: Protocol · Server · Taobot · Mentions · Runtimes · Web UI · Stability/SDK/Docker.
+Protocol v1, server, web client, `@chatao/sdk`, and example bots. Docs: [`docs/protocol-v1.md`](docs/protocol-v1.md), [`docs/sdk.md`](docs/sdk.md), [`docs/deploy-render.md`](docs/deploy-render.md).

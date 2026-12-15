@@ -94,5 +94,3 @@ apps/taobot/
 │   └── smoke-claude.ts
 └── README.md
 ```
-
-See [`docs/runtimes-phase4.md`](../../docs/runtimes-phase4.md).
