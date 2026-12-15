@@ -54,6 +54,10 @@ export interface BotListItem extends ActorRef {
   role?: string;
   createdAt?: string;
   createdBy?: string | null;
+  /** Live socket connected (bot process running). */
+  online?: boolean;
+  /** Rooms the bot is a member of. */
+  rooms?: Array<{ id: string; name: string }>;
 }
 
 export interface PublicBotToken {

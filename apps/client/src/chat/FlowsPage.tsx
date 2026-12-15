@@ -28,6 +28,7 @@ import {
 import { api } from '../api/http';
 import type { BotListItem, Flow, FlowGraph } from '../api/types';
 import { DetailHeader } from './DetailHeader';
+import { FlowGraphIcon } from './sidebarIcons';
 import { FlowCanvas, type FlowSelection } from './FlowCanvas';
 import {
   conditionApplicable,
@@ -1018,8 +1019,9 @@ export function FlowList({
               key={flow.id}
               selected={flow.id === selectedId}
               onClick={() => onSelect(flow.id)}
-              sx={sidebarItemSx}
+              sx={{ ...sidebarItemSx, gap: 1 }}
             >
+              <FlowGraphIcon graph={flow.graph} />
               <ListItemText
                 primary={flow.name}
                 secondary={flowSummary(flow)}

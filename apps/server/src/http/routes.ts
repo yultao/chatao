@@ -777,6 +777,8 @@ export function buildApiRouter(): Router {
         description: b.description,
         createdAt: b.created_at,
         createdBy: b.created_by,
+        online: hub.isActorOnline(b.id),
+        rooms: listRoomsForActor(b.id).map((r) => ({ id: r.id, name: r.name })),
       }),
     );
     res.json({ bots });
@@ -820,6 +822,8 @@ export function buildApiRouter(): Router {
       description: bot.description,
       createdAt: bot.created_at,
       createdBy: bot.created_by,
+      online: hub.isActorOnline(bot.id),
+      rooms: listRoomsForActor(bot.id).map((r) => ({ id: r.id, name: r.name })),
     });
   });
 

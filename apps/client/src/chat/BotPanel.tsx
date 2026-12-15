@@ -18,6 +18,7 @@ import { api } from '../api/http';
 import type { BotListItem, PublicBotToken } from '../api/types';
 import { ink } from '../theme';
 import { summarizeBotDuty } from './botSummary';
+import { BotPolicyIcon } from './sidebarIcons';
 import { DetailHeader } from './DetailHeader';
 import {
   SidebarHeaderButton,
@@ -368,8 +369,9 @@ export function BotList({
                   key={bot.id}
                   selected={bot.id === selectedId}
                   onClick={() => { setSelectedId(bot.id); onSelect?.(bot.id); }}
-                  sx={sidebarItemSx}
+                  sx={{ ...sidebarItemSx, gap: 1 }}
                 >
+                  <BotPolicyIcon autoAct={bot.autoAct} />
                   <ListItemText
                     primary={bot.displayName ?? bot.id}
                     secondary={blurb}
@@ -539,6 +541,20 @@ export function BotPanel({
                           Role · {selected.role}
                         </Typography>
                       ) : null}
+                      <Stack
+                        direction="row"
+                        spacing={0.75}
+                        alignItems="center"
+                        sx={{ mt: 0.5 }}
+                      >
+                        <BotPolicyIcon autoAct={selected.autoAct} tone="paper" />
+                        <Typography variant="body2" color="text.secondary">
+                          Reply policy ·{' '}
+                          {selected.autoAct === 'always'
+                            ? 'Always — replies to every human message (unless @ names someone else)'
+                            : 'Mention only — replies when @-mentioned'}
+                        </Typography>
+                      </Stack>
                       {selected.runtime?.implementation ? (
                         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
                           Runtime · {selected.runtime.implementation}
@@ -548,6 +564,29 @@ export function BotPanel({
                           {selected.runtime.model ? ` · ${selected.runtime.model}` : ''}
                         </Typography>
                       ) : null}
+                      <Stack
+                        direction="row"
+                        spacing={0.75}
+                        alignItems="center"
+                        sx={{ mt: 0.75 }}
+                      >
+                        <Box
+                          component="span"
+                          sx={{
+                            width: 8,
+                            height: 8,
+                            borderRadius: '50%',
+                            bgcolor: selected.online ? 'success.main' : 'grey.400',
+                            flexShrink: 0,
+                          }}
+                        />
+                        <Typography variant="body2" color="text.secondary">
+                          {selected.online ? 'Online' : 'Offline'}
+                          {selected.createdAt
+                            ? ` · Created ${formatWhen(selected.createdAt)}`
+                            : ''}
+                        </Typography>
+                      </Stack>
                     </>
                   }
                 />
@@ -577,6 +616,44 @@ export function BotPanel({
                   ) : (
                     <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>
                       No standing duty / description set.
+                    </Typography>
+                  )}
+                </Box>
+
+                {selected.capabilities?.length ? (
+                  <Box>
+                    <Typography
+                      variant="overline"
+                      color="text.secondary"
+                      sx={{ letterSpacing: '0.08em' }}
+                    >
+                      Capabilities
+                    </Typography>
+                    <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap sx={{ mt: 0.75 }}>
+                      {selected.capabilities.map((cap) => (
+                        <Chip key={cap} size="small" label={cap} variant="outlined" />
+                      ))}
+                    </Stack>
+                  </Box>
+                ) : null}
+
+                <Box>
+                  <Typography
+                    variant="overline"
+                    color="text.secondary"
+                    sx={{ letterSpacing: '0.08em' }}
+                  >
+                    Rooms
+                  </Typography>
+                  {selected.rooms?.length ? (
+                    <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap sx={{ mt: 0.75 }}>
+                      {selected.rooms.map((room) => (
+                        <Chip key={room.id} size="small" label={room.name} />
+                      ))}
+                    </Stack>
+                  ) : (
+                    <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>
+                      Not a member of any room yet.
                     </Typography>
                   )}
                 </Box>

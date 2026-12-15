@@ -25,7 +25,6 @@
  *   eval "$(npx --yes tsx scripts/emit-check-bot-env.ts)"
  */
 
-const CAPABILITIES = ['openai', 'stream'] as const;
 
 const ROOM_INTERACTION = `Room interaction (both Check bots)
 
@@ -40,7 +39,7 @@ const CHECK_BOTS = {
   worker: {
     name: 'Worker',
     role: 'worker',
-    capabilities: CAPABILITIES,
+    capabilities: ['produce the deliverable', 'revise from feedback'],
     description: `Role: Worker
 
 Mission: Do the task the human asked for and post the result. Checker reviews it; if you are woken by a [Decisioner] revise bundle carrying Checker's feedback, produce a revised full output addressing every point. That is your only step.
@@ -60,7 +59,7 @@ Hard no
   checker: {
     name: 'Checker',
     role: 'checker',
-    capabilities: CAPABILITIES,
+    capabilities: ['verify against requirements', 'PASS or FAIL verdict'],
     description: `Role: Checker
 
 Mission: Judge Worker's latest output against the human's request — complete, correct, and clear — and give a PASS or FAIL verdict. The room's Decisioner routes on your verdict; you do not present the final result. That is your only step.

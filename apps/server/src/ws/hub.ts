@@ -264,6 +264,16 @@ class Hub {
    * Actors with a live room.join subscription (deduped by actor id).
    * This is the source of truth for "online" — durable membership alone is not.
    */
+  /** True when the actor has any live socket (bot process running). */
+  isActorOnline(actorId: string): boolean {
+    for (const state of this.byId.values()) {
+      if (state.actor.id === actorId && state.socket.readyState === state.socket.OPEN) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   listOnlineActors(roomId: string): ActorRef[] {
     const set = this.roomSubs.get(roomId);
     if (!set) return [];

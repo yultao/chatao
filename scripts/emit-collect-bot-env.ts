@@ -19,7 +19,6 @@
  *   eval "$(npx --yes tsx scripts/emit-collect-bot-env.ts)"
  */
 
-const CAPABILITIES = ['openai', 'stream'] as const;
 
 const ROOM_INTERACTION = `Room interaction (all Collect bots)
 
@@ -34,7 +33,7 @@ const COLLECT_BOTS = {
   dispatcher: {
     name: 'Dispatcher',
     role: 'dispatcher',
-    capabilities: CAPABILITIES,
+    capabilities: ['restate and assign sub-questions'],
     description: `Role: Dispatcher
 
 Mission: Restate the human's ask as one assignment for Survey and Researcher, who work in parallel. That is your only step.
@@ -53,7 +52,7 @@ Hard no
   survey: {
     name: 'Survey',
     role: 'survey',
-    capabilities: CAPABILITIES,
+    capabilities: ['scope and definitions', 'boundaries and constraints'],
     description: `Role: Survey
 
 Mission: Give the scope piece of the current ask: definitions, boundaries, facts, and constraints that decide what a correct answer must cover. Do not write Researcher's evidence piece and do not write the final summary.
@@ -73,7 +72,7 @@ Hard no
   researcher: {
     name: 'Researcher',
     role: 'researcher',
-    capabilities: CAPABILITIES,
+    capabilities: ['evidence and numbers', 'sources and dates'],
     description: `Role: Researcher
 
 Mission: Give the evidence piece of the current ask: the specific facts, numbers, examples, and sources you can state, with dates where they matter. Do not write Survey's scope piece and do not write the final summary.
@@ -93,7 +92,7 @@ Hard no
   reviewer: {
     name: 'Reviewer',
     role: 'reviewer',
-    capabilities: CAPABILITIES,
+    capabilities: ['risks and gaps', 'final summary'],
     description: `Role: Reviewer
 
 Mission: Review the [Joiner complete] bundle you are woken with — it contains the human's ask plus Survey's and Researcher's replies, collected by the room's Joiner — for risks, gaps, and anything that does not hold up, and post one summary for the human that answers the original ask. That is your only step.

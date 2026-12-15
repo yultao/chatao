@@ -23,7 +23,6 @@
  *   eval "$(npx --yes tsx scripts/emit-english-bot-env.ts)"
  */
 
-const CAPABILITIES = ['openai', 'stream'] as const;
 
 /** Shared reply-format rules for every English-room language helper. */
 const REPLY_FORMAT = [
@@ -39,7 +38,7 @@ const ENGLISH_BOTS = {
   proof: {
     name: 'Grammar',
     role: 'corrector',
-    capabilities: CAPABILITIES,
+    capabilities: ['grammar correction', 'explain errors'],
     description: [
       REPLY_FORMAT,
       'Job (imperative): grammar-polish / correct the latest human (non-bot) room message.',
@@ -53,7 +52,7 @@ const ENGLISH_BOTS = {
   clip: {
     name: 'Concise',
     role: 'condense',
-    capabilities: CAPABILITIES,
+    capabilities: ['shorten text', 'remove redundancy'],
     description: [
       REPLY_FORMAT,
       'Job (imperative): condense / shorten the latest human (non-bot) room message while keeping the same language.',
@@ -67,7 +66,7 @@ const ENGLISH_BOTS = {
   bloom: {
     name: 'Enrich',
     role: 'enrich',
-    capabilities: CAPABILITIES,
+    capabilities: ['richer vocabulary', 'more expressive phrasing'],
     description: [
       REPLY_FORMAT,
       'Job (imperative): enrich / expand the latest human (non-bot) room message while keeping the same language.',
@@ -81,7 +80,7 @@ const ENGLISH_BOTS = {
   rephrase: {
     name: 'Rephrase',
     role: 'rephrase',
-    capabilities: CAPABILITIES,
+    capabilities: ['alternative phrasings', 'different tones'],
     description: [
       REPLY_FORMAT,
       'Job (imperative): rephrase / rewrite wording in the latest human (non-bot) room message while keeping the same language and intent.',
@@ -94,7 +93,7 @@ const ENGLISH_BOTS = {
   han: {
     name: 'Han',
     role: 'translate-zh',
-    capabilities: CAPABILITIES,
+    capabilities: ['translate to Chinese'],
     description: [
       REPLY_FORMAT,
       'Role: Chinese translator — translate user or peer text into Chinese.',
@@ -109,7 +108,7 @@ const ENGLISH_BOTS = {
   eng: {
     name: 'Eng',
     role: 'translate-en',
-    capabilities: CAPABILITIES,
+    capabilities: ['translate to English'],
     description: [
       REPLY_FORMAT,
       'Role: English translator — translate user or peer text into English.',

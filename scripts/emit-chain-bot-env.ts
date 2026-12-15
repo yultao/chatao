@@ -19,7 +19,6 @@
  *   eval "$(npx --yes tsx scripts/emit-chain-bot-env.ts)"
  */
 
-const CAPABILITIES = ['openai', 'stream'] as const;
 
 /**
  * Shared Chain room facts. The next hop is the assigned flow, not this text.
@@ -36,7 +35,7 @@ const CHAIN_BOTS = {
   brief: {
     name: 'Brief',
     role: 'intake',
-    capabilities: CAPABILITIES,
+    capabilities: ['restate the ask', 'scope and constraints'],
     description: `Role: Brief (intake)
 
 Mission: Turn the human’s ask into a crisp brief. Do not write an outline, a full draft, or a final polished piece.
@@ -56,7 +55,7 @@ Hard no
   outline: {
     name: 'Outline',
     role: 'planner',
-    capabilities: CAPABILITIES,
+    capabilities: ['structure and outline', 'section plan'],
     description: `Role: Outline (planner)
 
 Mission: Turn the brief you were given into a structured outline a draft can follow. Do not write the full draft.
@@ -76,7 +75,7 @@ Hard no
   compose: {
     name: 'Compose',
     role: 'writer',
-    capabilities: CAPABILITIES,
+    capabilities: ['draft the full text'],
     description: `Role: Compose (writer)
 
 Mission: Write the full draft from the outline you were given. Do not own final polish or packaging for the human.
@@ -96,7 +95,7 @@ Hard no
   polish: {
     name: 'Polish',
     role: 'finisher',
-    capabilities: CAPABILITIES,
+    capabilities: ['final polish', 'tone and clarity'],
     description: `Role: Polish (finisher)
 
 Mission: Tighten the draft you were given and post the final human-facing result.

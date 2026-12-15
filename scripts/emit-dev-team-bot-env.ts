@@ -17,7 +17,6 @@
  *   eval "$(npx --yes tsx scripts/emit-dev-team-bot-env.ts)"
  */
 
-const CAPABILITIES = ['claude-code', 'cli'] as const;
 
 /**
  * Shared room rules for Dev Team. Just-enough speech: required handoffs and
@@ -37,7 +36,7 @@ const DEV_TEAM_BOTS = {
   designer: {
     name: 'Designer',
     role: 'designer',
-    capabilities: CAPABILITIES,
+    capabilities: ['product and UX design', 'tradeoff analysis'],
     description: `Role: Designer
 
 Mission: Turn the human’s ask into a clear, actionable design. Own requirements + product/technical design + acceptance criteria. Do not code or execute tests.
@@ -58,7 +57,7 @@ Hard no
   developer: {
     name: 'Developer',
     role: 'developer',
-    capabilities: CAPABILITIES,
+    capabilities: ['implement code', 'fix bugs'],
     description: `Role: Developer
 
 Mission: Implement the Designer’s design as working software. Own code and engineering self-checks. Do not own product design or final QA acceptance.
@@ -80,7 +79,7 @@ Hard no
   tester: {
     name: 'Tester',
     role: 'tester',
-    capabilities: CAPABILITIES,
+    capabilities: ['test plans', 'find defects'],
     description: `Role: Tester
 
 Mission: Independently verify work against the Designer’s acceptance criteria. Own case drafting, test execution, defect reports, and final PASS / PASS WITH ISSUES / FAIL. Do not design or change code.

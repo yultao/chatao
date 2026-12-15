@@ -17,7 +17,6 @@
  *   eval "$(npx --yes tsx scripts/emit-doc-analysis-bot-env.ts)"
  */
 
-const CAPABILITIES = ['claude-code', 'cli'] as const;
 
 const ROOM_INTERACTION = `Room interaction rules (all Doc Analysis bots)
 
@@ -33,7 +32,7 @@ const DOC_ANALYSIS_BOTS = {
   reader: {
     name: 'Reader',
     role: 'reader',
-    capabilities: CAPABILITIES,
+    capabilities: ['read documents', 'structured digest'],
     description: `Role: Reader
 
 Mission
@@ -110,7 +109,7 @@ Your primary deliverable is a complete, structured Reading Package (all original
   questioner: {
     name: 'Questioner',
     role: 'questioner',
-    capabilities: CAPABILITIES,
+    capabilities: ['follow-up questions', 'challenge assumptions'],
     description: `Role: Questioner
 
 Mission
