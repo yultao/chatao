@@ -5,11 +5,11 @@
  * env blocks work without UI provisioning. **Never use these in production** —
  * set `CHATAO_SEED=0` on hosted deployments and mint real tokens via the API/UI.
  *
- * Catalog: admin + guest + English + Dev Team + Docs + Hub + Chain + Collect + Check rooms + bot
+ * Catalog: admin + guest + Glass + Devs + Docs + Chain + Collect + Check rooms + bot
  * **token stubs** invited into those rooms. Bot behavioral config (name / role /
  * description / capabilities / autoAct) is NOT seeded — the bot process sets it
  * on `bot.register` via env from `scripts/dev-up.sh` / emit-*-bot-env.ts
- * (English / Hub / Chain → openai-stream; Dev Team + Docs → claude-code).
+ * (Glass / Chain / Collect / Check → openai-stream; Devs + Docs → claude-code).
  *
  * Boot retires prior seed room/bot ids and leftover non-seed users (see
  * `RETIRED_LEGACY_USERNAMES`). A full wipe of `apps/server/data/chatao.sqlite`
@@ -51,14 +51,14 @@ export const SEED_PUBLIC_ROOMS = {
   /** OpenAI language helpers. Room `always` forces every bot to always reply. */
   english: {
     id: 'room_seed_english',
-    name: 'English',
+    name: 'Glass',
     visibility: 'public' as const,
     autoActPolicy: 'always' as const,
   },
   /** Design → implement → test. Room `mention` forces mention-only. Duty chooses @ targets. */
   devTeam: {
     id: 'room_seed_dev_team',
-    name: 'Dev Team',
+    name: 'Devs',
     visibility: 'public' as const,
     autoActPolicy: 'mention' as const,
   },
@@ -66,13 +66,6 @@ export const SEED_PUBLIC_ROOMS = {
   docAnalysis: {
     id: 'room_seed_doc_analysis',
     name: 'Docs',
-    visibility: 'public' as const,
-    autoActPolicy: 'mention' as const,
-  },
-  /** Hub-spoke demo. Room `mention` forces mention-only. Duty chooses @ targets. */
-  hub: {
-    id: 'room_seed_hub',
-    name: 'Hub',
     visibility: 'public' as const,
     autoActPolicy: 'mention' as const,
   },
@@ -89,7 +82,7 @@ export const SEED_PUBLIC_ROOMS = {
     flowId: CHAIN_FLOW_ID,
   },
   /**
-   * Human → Dispatcher → Survey / Researcher → Join(system) → Reviewer → human.
+   * Human → Dispatcher → Survey / Researcher → Joiner(system) → Reviewer → human.
    * The room only stores the Collect flow id. The Joiner bundles both
    * worker replies into a system message mentioning Reviewer.
    * Room `mention` forces mention-only.
@@ -102,8 +95,8 @@ export const SEED_PUBLIC_ROOMS = {
     flowId: COLLECT_FLOW_ID,
   },
   /**
-   * Human → Worker → Checker, Checker branches pass/revise/else
-   * (quality gate, max 3 revise rounds). The room only stores the
+   * Human → Worker → Checker → Decisioner, which branches pass/revise/else
+   * on Checker's PASS/FAIL verdict json (quality gate, max 3 revise rounds). The room only stores the
    * Check flow id. Room `mention` forces mention-only.
    */
   check: {
@@ -138,8 +131,8 @@ export const SEED_COLLECT_FLOW = {
 
 /**
  * Seeded Check flow, assigned to the Check room: Worker drafts, Checker
- * branches on its `ROUTE:` line — pass/else to the human, revise back
- * to Worker, at most 3 revise rounds per human message.
+ * gives a PASS/FAIL verdict, and the Decisioner branches on it — pass/else to the
+ * human, revise back to Worker, at most 3 revise rounds per human message.
  */
 export const SEED_CHECK_FLOW = {
   id: CHECK_FLOW_ID,
@@ -174,8 +167,9 @@ export const RETIRED_LEGACY_USERNAMES = ['yultao'] as const;
 /**
  * Prior seed rooms/bots. Removed on boot so upgrades do not leave duplicates.
  * Fresh DBs never see these. Prefer wiping `chatao.sqlite` for a full reset.
- * Note: `room_seed_glass` was an older room id; today's English room keeps
- * `room_seed_english` (display name was English → Glass → short label → English).
+ * Note: `room_seed_glass` was an older room id; today's Glass room keeps
+ * `room_seed_english`. `room_seed_hub` (Hub) was retired 2026-12-14 with its
+ * four bots; boot deletes the room (and its messages) and the bot stubs.
  */
 export const RETIRED_SEED_ROOM_IDS = [
   'room_seed_inbox',
@@ -185,6 +179,7 @@ export const RETIRED_SEED_ROOM_IDS = [
   'room_seed_forge',
   'room_seed_redink',
   'room_seed_glass',
+  'room_seed_hub',
 ] as const;
 
 export const RETIRED_SEED_BOT_IDS = [
@@ -216,6 +211,10 @@ export const RETIRED_SEED_BOT_IDS = [
   'bot_seed_soft',
   'bot_seed_prism',
   'bot_seed_analyst',
+  'bot_seed_lead',
+  'bot_seed_hub_scout',
+  'bot_seed_crafter',
+  'bot_seed_critic',
 ] as const;
 
 /**
@@ -223,7 +222,7 @@ export const RETIRED_SEED_BOT_IDS = [
  * Behavioral profile is filled by the bot process on register — not here.
  */
 export const SEED_BOTS = {
-  // —— English (`room_seed_english`) — openai-stream ——
+  // —— Glass (`room_seed_english`) — openai-stream ——
   proof: {
     id: 'bot_seed_proof',
     tokenId: 'tok_seed_proof',
@@ -260,7 +259,7 @@ export const SEED_BOTS = {
     token: 'chtb_local_dev_eng_do_not_use_in_prod',
     rooms: ['english'] as const,
   },
-  // —— Dev Team (`room_seed_dev_team`) — claude-code ——
+  // —— Devs (`room_seed_dev_team`) — claude-code ——
   designer: {
     id: 'bot_seed_designer',
     tokenId: 'tok_seed_designer',
@@ -291,31 +290,6 @@ export const SEED_BOTS = {
     tokenId: 'tok_seed_questioner',
     token: 'chtb_local_dev_questioner_do_not_use_in_prod',
     rooms: ['docAnalysis'] as const,
-  },
-  // —— Hub (`room_seed_hub`) — openai-stream ——
-  lead: {
-    id: 'bot_seed_lead',
-    tokenId: 'tok_seed_lead',
-    token: 'chtb_local_dev_lead_do_not_use_in_prod',
-    rooms: ['hub'] as const,
-  },
-  hubScout: {
-    id: 'bot_seed_hub_scout',
-    tokenId: 'tok_seed_hub_scout',
-    token: 'chtb_local_dev_hub_scout_do_not_use_in_prod',
-    rooms: ['hub'] as const,
-  },
-  crafter: {
-    id: 'bot_seed_crafter',
-    tokenId: 'tok_seed_crafter',
-    token: 'chtb_local_dev_crafter_do_not_use_in_prod',
-    rooms: ['hub'] as const,
-  },
-  critic: {
-    id: 'bot_seed_critic',
-    tokenId: 'tok_seed_critic',
-    token: 'chtb_local_dev_critic_do_not_use_in_prod',
-    rooms: ['hub'] as const,
   },
   // —— Chain (`room_seed_chain`) — openai-stream ——
   brief: {

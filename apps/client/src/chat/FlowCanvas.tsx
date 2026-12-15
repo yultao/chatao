@@ -28,11 +28,13 @@ import {
   Typography,
   useTheme,
 } from '@mui/material';
-import type { FlowEdge, FlowNode } from '@chatao/protocol';
+import type { FlowDecisionRule, FlowEdge, FlowNode } from '@chatao/protocol';
 import {
   NODE_HEIGHT,
   NODE_WIDTH,
+  conditionApplicable,
   conditionForNewEdge,
+  maxRoundsApplicable,
   edgeIndexFromCanvasId,
   graphToCanvasEdges,
   graphToCanvasNodes,
@@ -59,6 +61,7 @@ type Props = {
   onRemoveNode: (id: string) => void;
   onToggleJoin: (id: string, join: boolean) => void;
   onSetMaxRounds: (id: string, raw: string) => void;
+  onSetRules: (id: string, rules: FlowDecisionRule[]) => void;
   onSetEdgeCondition: (index: number, condition: string) => void;
   onRemoveEdge: (index: number) => void;
 };
@@ -73,6 +76,83 @@ function FlowNodeCard({ data, selected }: NodeProps<FlowCanvasNode>) {
   const theme = useTheme();
   const human = data.kind === 'human';
   const system = data.kind === 'system';
+  const joiner = system && data.systemOp === 'join';
+  const decisioner = system && data.systemOp === 'decision';
+  const borderColor = selected
+    ? theme.palette.primary.main
+    : human || system
+      ? theme.palette.primary.main
+      : theme.palette.divider;
+
+  if (decisioner) {
+    // Decisioner: diamond card. Two clipped layers fake the border
+    // (clip-path clips a real border); handles stay outside the clipped
+    // layers at the diamond's left/right tips so they remain usable.
+    const firstRule = data.rules?.[0];
+    return (
+      <Box
+        sx={{
+          width: NODE_WIDTH,
+          height: 96,
+          position: 'relative',
+          cursor: 'grab',
+          '&:active': { cursor: 'grabbing' },
+        }}
+      >
+        <Handle type="target" position={Position.Left} style={handleStyle} />
+        <Box
+          sx={{
+            position: 'absolute',
+            inset: 0,
+            clipPath: 'polygon(50% 0, 100% 50%, 50% 100%, 0 50%)',
+            bgcolor: borderColor,
+          }}
+        />
+        <Box
+          sx={{
+            position: 'absolute',
+            inset: '2.5px',
+            clipPath: 'polygon(50% 0, 100% 50%, 50% 100%, 0 50%)',
+            bgcolor: theme.palette.action.hover,
+          }}
+        />
+        <Stack
+          spacing={0.25}
+          alignItems="center"
+          justifyContent="center"
+          sx={{
+            position: 'absolute',
+            inset: 0,
+            px: 4.5,
+            textAlign: 'center',
+            color: theme.palette.text.primary,
+          }}
+        >
+          <Typography variant="body2" fontWeight={700} noWrap title={data.label}>
+            {data.label}
+          </Typography>
+          {firstRule ? (
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              noWrap
+              title={`${firstRule.label}: ${firstRule.expression}`}
+              sx={{ maxWidth: '100%' }}
+            >
+              {firstRule.label}: {firstRule.expression}
+            </Typography>
+          ) : null}
+          {data.maxRounds !== undefined ? (
+            <Typography variant="caption" color="text.secondary">
+              max {data.maxRounds} rounds
+            </Typography>
+          ) : null}
+        </Stack>
+        <Handle type="source" position={Position.Right} style={handleStyle} />
+      </Box>
+    );
+  }
+
   return (
     <Box
       sx={{
@@ -82,12 +162,8 @@ function FlowNodeCard({ data, selected }: NodeProps<FlowCanvasNode>) {
         py: 1,
         borderRadius: 2,
         // System Joiner: double border, distinct from bot/human cards.
-        border: system ? '4px double' : '2px solid',
-        borderColor: selected
-          ? theme.palette.primary.main
-          : human || system
-            ? theme.palette.primary.main
-            : theme.palette.divider,
+        border: joiner ? '4px double' : '2px solid',
+        borderColor,
         bgcolor: human
           ? theme.palette.primary.main
           : system
@@ -109,9 +185,9 @@ function FlowNodeCard({ data, selected }: NodeProps<FlowCanvasNode>) {
       <Typography variant="body2" fontWeight={700} noWrap title={data.label}>
         {data.label}
       </Typography>
-      {system || data.decision || data.join === 'all' || data.maxRounds !== undefined ? (
+      {joiner || data.decision || data.join === 'all' || data.maxRounds !== undefined ? (
         <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
-          {system ? (
+          {joiner ? (
             <Typography
               variant="caption"
               sx={{
@@ -122,7 +198,7 @@ function FlowNodeCard({ data, selected }: NodeProps<FlowCanvasNode>) {
                 fontWeight: 700,
               }}
             >
-              JOIN
+              JOINER
             </Typography>
           ) : null}
           {data.decision ? (
@@ -163,7 +239,7 @@ function FlowNodeCard({ data, selected }: NodeProps<FlowCanvasNode>) {
                 fontWeight: 700,
               }}
             >
-              JOIN all
+              waits for all
             </Typography>
           ) : null}
           {data.maxRounds !== undefined ? (
@@ -190,9 +266,9 @@ function FlowNodeCard({ data, selected }: NodeProps<FlowCanvasNode>) {
 /**
  * Custom edge with lane routing: parallel edges (same node pair) are
  * offset perpendicular by their lane so paths and labels separate, and
- * back-edges (target left of source, e.g. Checker --[revise]--> Worker)
+ * back-edges (target left of source, e.g. Decisioner --[revise]--> Worker)
  * route below the nodes instead of cutting through them. Deeper loops
- * for longer spans keep Checker pass/else (to Human) clear of the
+ * for longer spans keep Decisioner pass/else (to Human) clear of the
  * shorter revise loop (to Worker).
  */
 function FlowEdgePath({
@@ -298,6 +374,7 @@ export function FlowCanvas({
   onRemoveNode,
   onToggleJoin,
   onSetMaxRounds,
+  onSetRules,
   onSetEdgeCondition,
   onRemoveEdge,
 }: Props) {
@@ -397,7 +474,11 @@ export function FlowCanvas({
     (connection: Connection) => {
       const { source, target } = connection;
       if (!canEdit || !source || !target || source === target) return;
-      const condition = conditionForNewEdge(edges, source);
+      const condition = conditionForNewEdge(
+        edges,
+        source,
+        nodes.find((node) => node.id === source),
+      );
       const edge: FlowEdge = condition
         ? { from: source, to: target, condition }
         : { from: source, to: target };
@@ -405,7 +486,7 @@ export function FlowCanvas({
       onEdgesChange([...edges, edge]);
       onSelectionChange({ type: 'edge', index: edges.length });
     },
-    [canEdit, edges, onEdgesChange, onSelectionChange],
+    [canEdit, edges, nodes, onEdgesChange, onSelectionChange],
   );
 
   // Dragging an existing edge's endpoint onto another node rewires it,
@@ -510,20 +591,25 @@ export function FlowCanvas({
         }}
       >
         {selectedNode ? (
-          <Stack
-            direction={{ xs: 'column', sm: 'row' }}
-            spacing={1.5}
-            alignItems={{ sm: 'center' }}
-          >
-            <Typography variant="subtitle2" sx={{ flex: 1, minWidth: 0 }}>
-              {labelFor(selectedNode)}
-              {selectedNode.kind === 'human' ? ' (human)' : ''}
-              {selectedNode.kind === 'system'
-                ? ' (system join — waits for all inbound bots, bundles replies)'
-                : ''}
-            </Typography>
-            {selectedNode.kind === 'bot' ? (
-              <>
+          <Stack spacing={1.5}>
+            <Stack
+              direction={{ xs: 'column', sm: 'row' }}
+              spacing={1.5}
+              alignItems={{ sm: 'center' }}
+            >
+              <Typography variant="subtitle2" sx={{ flex: 1, minWidth: 0 }}>
+                {labelFor(selectedNode)}
+                {selectedNode.kind === 'human' ? ' (human)' : ''}
+                {selectedNode.kind === 'system' && selectedNode.systemOp === 'join'
+                  ? ' (system Joiner — waits for all inbound bots, bundles replies)'
+                  : ''}
+                {selectedNode.kind === 'system' &&
+                selectedNode.systemOp === 'decision'
+                  ? ' (system Decisioner — branches on rules over the upstream output; an else edge is required)'
+                  : ''}
+              </Typography>
+              {selectedNode.kind === 'bot' &&
+              selectedNode.join === 'all' ? (
                 <FormControlLabel
                   control={
                     <Checkbox
@@ -535,9 +621,11 @@ export function FlowCanvas({
                       }
                     />
                   }
-                  label="Join"
+                  label="Wait for all inbound"
                   slotProps={{ typography: { variant: 'body2' } }}
                 />
+              ) : null}
+              {maxRoundsApplicable(selectedNode, nodes, edges) ? (
                 <TextField
                   size="small"
                   type="number"
@@ -548,20 +636,105 @@ export function FlowCanvas({
                   inputProps={{ min: 1, step: 1 }}
                   sx={{ width: 128 }}
                 />
-              </>
-            ) : null}
-            {selectedNode.kind !== 'human' ? (
-              <Button
-                size="small"
-                color="error"
-                disabled={!canEdit}
-                onClick={() => {
-                  onRemoveNode(selectedNode.id);
-                  onSelectionChange(null);
-                }}
-              >
-                Delete node
-              </Button>
+              ) : null}
+              {selectedNode.kind !== 'human' ? (
+                <Button
+                  size="small"
+                  color="error"
+                  disabled={!canEdit}
+                  onClick={() => {
+                    onRemoveNode(selectedNode.id);
+                    onSelectionChange(null);
+                  }}
+                >
+                  Delete node
+                </Button>
+              ) : null}
+            </Stack>
+            {selectedNode.kind === 'system' &&
+            selectedNode.systemOp === 'decision' ? (
+              <Stack spacing={1}>
+                <Typography variant="caption" color="text.secondary">
+                  Rules run in order on the upstream output's last ```json
+                  block plus its text; the first match takes that labelled
+                  edge, no match takes else. Each non-else edge label needs
+                  exactly one rule, and an else edge is required.
+                </Typography>
+                {(selectedNode.rules ?? []).map((rule, index) => (
+                  <Stack
+                    key={index}
+                    direction={{ xs: 'column', sm: 'row' }}
+                    spacing={1}
+                    alignItems={{ sm: 'center' }}
+                  >
+                    <TextField
+                      size="small"
+                      label="Label"
+                      value={rule.label}
+                      disabled={!canEdit}
+                      onChange={(e) =>
+                        onSetRules(
+                          selectedNode.id,
+                          (selectedNode.rules ?? []).map((item, i) =>
+                            i === index ? { ...item, label: e.target.value } : item,
+                          ),
+                        )
+                      }
+                      sx={{ width: 140, flexShrink: 0 }}
+                    />
+                    <TextField
+                      size="small"
+                      label="Expression"
+                      placeholder='verdict == "PASS"'
+                      value={rule.expression}
+                      disabled={!canEdit}
+                      onChange={(e) =>
+                        onSetRules(
+                          selectedNode.id,
+                          (selectedNode.rules ?? []).map((item, i) =>
+                            i === index
+                              ? { ...item, expression: e.target.value }
+                              : item,
+                          ),
+                        )
+                      }
+                      sx={{ flex: 1, minWidth: 0 }}
+                    />
+                    <Button
+                      size="small"
+                      color="error"
+                      disabled={!canEdit}
+                      onClick={() =>
+                        onSetRules(
+                          selectedNode.id,
+                          (selectedNode.rules ?? []).filter((_, i) => i !== index),
+                        )
+                      }
+                    >
+                      Remove rule
+                    </Button>
+                  </Stack>
+                ))}
+                <Button
+                  size="small"
+                  variant="outlined"
+                  disabled={!canEdit}
+                  sx={{ alignSelf: 'flex-start' }}
+                  onClick={() => {
+                    const rules = selectedNode.rules ?? [];
+                    let label = 'branch';
+                    for (let n = 2; rules.some((rule) => rule.label === label); n++) {
+                      label = `branch${n}`;
+                    }
+                    onSetRules(selectedNode.id, [
+                      ...rules,
+                      { label, expression: 'verdict == "PASS"' },
+                    ]);
+                  }}
+                >
+                  Add rule
+                </Button>
+              </Stack>
             ) : null}
           </Stack>
         ) : selectedEdge && selection?.type === 'edge' ? (
@@ -585,17 +758,19 @@ export function FlowCanvas({
                 },
               )}
             </Typography>
-            <TextField
-              size="small"
-              label="Condition"
-              placeholder="unconditional"
-              value={selectedEdge.condition ?? ''}
-              disabled={!canEdit}
-              onChange={(e) =>
-                onSetEdgeCondition(selection.index, e.target.value)
-              }
-              sx={{ width: 180 }}
-            />
+            {conditionApplicable(selectedEdge.from, nodes, edges) ? (
+              <TextField
+                size="small"
+                label="Condition"
+                placeholder="branch label"
+                value={selectedEdge.condition ?? ''}
+                disabled={!canEdit}
+                onChange={(e) =>
+                  onSetEdgeCondition(selection.index, e.target.value)
+                }
+                sx={{ width: 180 }}
+              />
+            ) : null}
             <Button
               size="small"
               color="error"

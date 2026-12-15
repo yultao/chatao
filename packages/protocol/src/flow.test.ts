@@ -5,8 +5,11 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   applyGraphFlow,
+  evaluateDecisionExpression,
+  parseDecisionExpression,
   CHAIN_FLOW_GRAPH,
   COLLECT_FLOW_GRAPH,
+  CHECK_DECISION_NODE_ID,
   COLLECT_JOIN_NODE_ID,
   CHECK_FLOW_GRAPH,
   HUMAN_NODE_ID,
@@ -114,7 +117,7 @@ describe('validateFlowGraph', () => {
     );
   });
 
-  it('accepts a system join node and rejects malformed ones', () => {
+  it('accepts a system Joiner node and rejects malformed ones', () => {
     const bots = [
       { id: 'a', kind: 'bot' },
       { id: 'b', kind: 'bot' },
@@ -250,7 +253,6 @@ describe('validateFlowGraph', () => {
     assert.deepEqual(
       parseStoredFlowGraph(JSON.stringify(COLLECT_FLOW_GRAPH)),
       COLLECT_FLOW_GRAPH,
-  COLLECT_JOIN_NODE_ID,
     );
     assert.deepEqual(
       parseStoredFlowGraph(JSON.stringify(CHECK_FLOW_GRAPH)),
@@ -523,7 +525,7 @@ describe('Chain graph', () => {
 });
 
 describe('Collect graph (system Joiner)', () => {
-  // human → Dispatcher → Survey / Researcher → Join(system) → Reviewer → human.
+  // human → Dispatcher → Survey / Researcher → Joiner(system) → Reviewer → human.
   // Bot ids are the historical seed ids.
   const graph = COLLECT_FLOW_GRAPH;
   const dispatcher = { id: 'bot_seed_dispatch', kind: 'bot', displayName: 'Dispatcher' };
@@ -621,7 +623,8 @@ describe('Collect graph (system Joiner)', () => {
     assert.ok(last.systemMessage);
     assert.equal(last.systemMessage.senderId, COLLECT_JOIN_NODE_ID);
     assert.deepEqual(botIds(last.systemMessage.mentions), [reviewer.id]);
-    assert.match(last.systemMessage.text, /^\[Join complete\] Collected 2 replies\./);
+    assert.match(last.systemMessage.text, /^\[Joiner complete\] Collected 2 replies\./);
+    assert.equal(last.systemMessage.displayName, 'Joiner');
     assert.match(last.systemMessage.text, /Human ask:\nPopulation of Bellevue\?/);
     // Inbound-edge order, latest reply per worker (the duplicate wins).
     assert.match(
@@ -854,10 +857,14 @@ describe('join aggregator separate from dispatcher', () => {
   });
 });
 
-describe('Check graph (conditional edges)', () => {
+describe('Check graph (Decisioner)', () => {
   const worker = { id: 'bot_seed_worker', kind: 'bot', displayName: 'Worker' };
   const checker = { id: 'bot_seed_checker', kind: 'bot', displayName: 'Checker' };
   const checkMembers = [worker, checker, human];
+  const checkerJson = (verdict: string) =>
+    'Assessment.\n```json\n' +
+    JSON.stringify({ verdict, feedback: 'notes' }) +
+    '\n```';
   const sendChecker = (text: string, priorMessages: FlowTranscriptMessage[] = []) =>
     applyGraphFlow({
       sender: checker,
@@ -867,12 +874,431 @@ describe('Check graph (conditional edges)', () => {
       priorMessages,
     });
 
-  it('validates conditional groups and rejects malformed ones', () => {
+  it('validates the seeded graph and round-trips rules/maxRounds', () => {
     assert.equal(validateFlowGraph(CHECK_FLOW_GRAPH).ok, true);
     assert.deepEqual(
       parseStoredFlowGraph(JSON.stringify(CHECK_FLOW_GRAPH)),
       CHECK_FLOW_GRAPH,
     );
+    const decisioner = CHECK_FLOW_GRAPH.nodes.find(
+      (node) => node.id === CHECK_DECISION_NODE_ID,
+    );
+    assert.equal(decisioner?.systemOp, 'decision');
+    assert.equal(decisioner?.maxRounds, 3);
+    assert.deepEqual(decisioner?.rules, [
+      { label: 'pass', expression: 'verdict == "PASS"' },
+      { label: 'revise', expression: 'verdict == "FAIL"' },
+    ]);
+  });
+
+  it('routes human to Worker and Worker to Checker unconditionally', () => {
+    const ask = applyGraphFlow({
+      sender: human,
+      graph: CHECK_FLOW_GRAPH,
+      text: 'Write a short poem',
+      members: checkMembers,
+    });
+    assert.deepEqual(botIds(ask.mentions), [worker.id]);
+    const draft = applyGraphFlow({
+      sender: worker,
+      graph: CHECK_FLOW_GRAPH,
+      text: 'A short poem',
+      members: checkMembers,
+    });
+    assert.deepEqual(botIds(draft.mentions), [checker.id]);
+  });
+
+  it('FAIL verdict revises to Worker; PASS verdict passes to the human', () => {
+    const revise = sendChecker(checkerJson('FAIL'));
+    // Checker reply itself mentions nobody; the Decisioner message does.
+    assert.deepEqual(botIds(revise.mentions), []);
+    assert.ok(revise.systemMessage);
+    assert.equal(revise.systemMessage.senderId, CHECK_DECISION_NODE_ID);
+    assert.equal(revise.systemMessage.displayName, 'Decisioner');
+    assert.match(
+      revise.systemMessage.text,
+      /^\[Decisioner\] revise — verdict == "FAIL" \(verdict="FAIL"\)/,
+    );
+    assert.deepEqual(botIds(revise.systemMessage.mentions), [worker.id]);
+    // Upstream output is packaged for Worker.
+    assert.match(revise.systemMessage.text, /"verdict":"FAIL"/);
+
+    const pass = sendChecker(checkerJson('PASS'));
+    assert.ok(pass.systemMessage);
+    assert.match(
+      pass.systemMessage.text,
+      /^\[Decisioner\] pass — verdict == "PASS" \(verdict="PASS"\)/,
+    );
+    assert.deepEqual(botIds(pass.systemMessage.mentions), []);
+    assert.deepEqual(
+      pass.systemMessage.mentions.map((mention) => `${mention.kind}:${mention.id}`),
+      [`user:${human.id}`],
+    );
+
+    // A lowercase verdict is invalid, not a pass: it takes else.
+    const lowercase = sendChecker(checkerJson('pass'));
+    assert.match(lowercase.systemMessage!.text, /^\[Decisioner\] else —/);
+    assert.deepEqual(botIds(lowercase.systemMessage!.mentions), []);
+  });
+
+  it('missing/unparseable json takes else to the human, with a note', () => {
+    for (const text of [
+      'Looks fine to me',
+      'Assessment.\n```json\nnot json\n```',
+      'Assessment.\n```json\n[1,2]\n```',
+      'Assessment.\n```json\n{"feedback":"no verdict"}\n```',
+      'Assessment.\n```json\n{"verdict":"MAYBE"}\n```',
+    ]) {
+      const result = sendChecker(text);
+      assert.ok(result.systemMessage, text);
+      assert.match(result.systemMessage.text, /^\[Decisioner\] else — no rule matched/, text);
+      assert.deepEqual(botIds(result.systemMessage.mentions), [], text);
+      assert.equal(
+        result.systemMessage.mentions.some((mention) => mention.kind === 'user'),
+        true,
+        text,
+      );
+    }
+    assert.match(
+      sendChecker('no block').systemMessage!.text,
+      /no ```json block/,
+    );
+    assert.match(
+      sendChecker('```json\nnope\n```').systemMessage!.text,
+      /could not parse/,
+    );
+  });
+
+  it('maxRounds caps revise rounds per human message, then else + note', () => {
+    const prior: FlowTranscriptMessage[] = [stored(human, 'Write it')];
+    for (let round = 1; round <= 3; round++) {
+      const result = sendChecker(checkerJson('FAIL'), prior);
+      assert.ok(result.systemMessage);
+      assert.deepEqual(
+        botIds(result.systemMessage.mentions),
+        [worker.id],
+        `round ${round}`,
+      );
+      prior.push(stored(checker, result.text));
+      prior.push(
+        stored(
+          { id: result.systemMessage.senderId, kind: 'system' },
+          result.systemMessage.text,
+          result.systemMessage.mentions,
+        ),
+      );
+      prior.push(stored(worker, `Draft ${round + 1}`));
+    }
+    const capped = sendChecker(checkerJson('FAIL'), prior);
+    assert.ok(capped.systemMessage);
+    assert.match(capped.systemMessage.text, /^\[Decisioner\] else —/);
+    assert.match(capped.systemMessage.text, /\(revise limit reached\)/);
+    assert.deepEqual(botIds(capped.systemMessage.mentions), []);
+    assert.equal(
+      capped.systemMessage.mentions.some((mention) => mention.kind === 'user'),
+      true,
+    );
+
+    // A new human message resets the count.
+    prior.push(stored(human, 'Try again with a shorter version'));
+    const afterReset = sendChecker(checkerJson('FAIL'), prior);
+    assert.deepEqual(botIds(afterReset.systemMessage!.mentions), [worker.id]);
+    assert.doesNotMatch(afterReset.systemMessage!.text, /limit reached/);
+  });
+});
+
+describe('Decisioner DSL', () => {
+  it('compares fields against number/string/bool literals', () => {
+    const fields = { score: 72, verdict: 'ok', done: true, ratio: 0.5 };
+    assert.equal(evaluateDecisionExpression('score < 80', { fields }).matched, true);
+    assert.equal(evaluateDecisionExpression('score >= 72', { fields }).matched, true);
+    assert.equal(evaluateDecisionExpression('ratio > 0.25', { fields }).matched, true);
+    assert.equal(
+      evaluateDecisionExpression('verdict == "ok"', { fields }).matched,
+      true,
+    );
+    assert.equal(
+      evaluateDecisionExpression("verdict != 'bad'", { fields }).matched,
+      true,
+    );
+    assert.equal(evaluateDecisionExpression('done == true', { fields }).matched, true);
+    assert.equal(evaluateDecisionExpression('score <= -1', { fields }).matched, false);
+  });
+
+  it('supports and/or/parens with and binding tighter', () => {
+    const fields = { a: 1, b: 2, c: 3 };
+    assert.equal(
+      evaluateDecisionExpression('a == 1 and b == 2 or c == 9', { fields }).matched,
+      true,
+    );
+    assert.equal(
+      evaluateDecisionExpression('a == 9 and (b == 2 or c == 3)', { fields }).matched,
+      false,
+    );
+    assert.equal(
+      evaluateDecisionExpression('(a == 9 or b == 2) and c == 3', { fields }).matched,
+      true,
+    );
+  });
+
+  it('text predicates and measures read the upstream text', () => {
+    const text = 'Hello world\nsecond line here';
+    assert.equal(
+      evaluateDecisionExpression('text contains "world"', { text }).matched,
+      true,
+    );
+    assert.equal(
+      evaluateDecisionExpression('text not contains "mars"', { text }).matched,
+      true,
+    );
+    assert.equal(
+      evaluateDecisionExpression('text startsWith "Hello"', { text }).matched,
+      true,
+    );
+    assert.equal(
+      evaluateDecisionExpression('text endsWith "here"', { text }).matched,
+      true,
+    );
+    assert.equal(evaluateDecisionExpression('lines(text) == 2', { text }).matched, true);
+    assert.equal(evaluateDecisionExpression('words(text) >= 5', { text }).matched, true);
+    assert.equal(
+      evaluateDecisionExpression('length(text) > 10', { text }).matched,
+      true,
+    );
+    assert.equal(evaluateDecisionExpression('lines(text) == 0', { text: '' }).matched, true);
+  });
+
+  it('missing or wrong-typed fields are false with a note, never a throw', () => {
+    const missing = evaluateDecisionExpression('score >= 80', { fields: {} });
+    assert.equal(missing.matched, false);
+    assert.match(missing.notes.join(' '), /score is missing/);
+    const wrong = evaluateDecisionExpression('score >= 80', {
+      fields: { score: 'high' },
+    });
+    assert.equal(wrong.matched, false);
+    assert.match(wrong.notes.join(' '), /not comparable/);
+    assert.equal(wrong.values.score, '"high"');
+    // An or-branch can still match around a missing field.
+    const either = evaluateDecisionExpression('score >= 80 or text contains "done"', {
+      fields: {},
+      text: 'all done',
+    });
+    assert.equal(either.matched, true);
+    assert.match(either.notes.join(' '), /missing/);
+  });
+
+  it('rejects malformed expressions at parse time', () => {
+    for (const bad of [
+      '',
+      'score >> 80',
+      'score >=',
+      'score >= 80 and',
+      '(score >= 80',
+      'score = 80',
+      'text contains 5',
+      'lines(score) > 2',
+      'score >= 80; evil()',
+      'score >= "unterminated',
+    ]) {
+      assert.throws(() => parseDecisionExpression(bad), Error, bad);
+    }
+  });
+});
+
+describe('Decisioner validation', () => {
+  const base = {
+    nodes: [
+      { id: HUMAN_NODE_ID, kind: 'human' },
+      { id: 'w', kind: 'bot' },
+      { id: 'c', kind: 'bot' },
+      {
+        id: 'sys_decision_1',
+        kind: 'system',
+        systemOp: 'decision',
+        rules: [{ label: 'pass', expression: 'score >= 80' }],
+      },
+    ],
+    edges: [
+      { from: 'c', to: 'sys_decision_1' },
+      { from: 'sys_decision_1', to: HUMAN_NODE_ID, condition: 'pass' },
+      { from: 'sys_decision_1', to: 'w', condition: 'else' },
+    ],
+  };
+
+  it('accepts a well-formed Decisioner and normalizes rule labels', () => {
+    const ok = validateFlowGraph({
+      ...base,
+      nodes: base.nodes.map((node) =>
+        node.id === 'sys_decision_1'
+          ? { ...node, maxRounds: 2, rules: [{ label: 'Pass', expression: ' score >= 80 ' }] }
+          : node,
+      ),
+    });
+    assert.equal(ok.ok, true);
+    if (ok.ok) {
+      const node = ok.graph.nodes.find((n) => n.id === 'sys_decision_1');
+      assert.deepEqual(node?.rules, [{ label: 'pass', expression: 'score >= 80' }]);
+      assert.equal(node?.maxRounds, 2);
+    }
+  });
+
+  it('rejects malformed Decisioners', () => {
+    const decisioner = base.nodes[3]!;
+    const rejected: unknown[] = [
+      // no rules / empty rules / rules on a bot / join on a Decisioner
+      { ...base, nodes: [...base.nodes.slice(0, 3), { id: 'd', kind: 'system', systemOp: 'decision' }] },
+      { ...base, nodes: [...base.nodes.slice(0, 3), { ...decisioner, rules: [] }] },
+      { nodes: [{ id: 'c', kind: 'bot', rules: [{ label: 'x', expression: 'a > 1' }] }], edges: [] },
+      { ...base, nodes: [...base.nodes.slice(0, 3), { ...decisioner, join: 'all' }] },
+      // else rule, duplicate rule label, unparseable expression
+      { ...base, nodes: [...base.nodes.slice(0, 3), { ...decisioner, rules: [{ label: 'else', expression: 'score >= 80' }] }] },
+      {
+        ...base,
+        nodes: [
+          ...base.nodes.slice(0, 3),
+          {
+            ...decisioner,
+            rules: [
+              { label: 'pass', expression: 'score >= 80' },
+              { label: 'pass', expression: 'score >= 90' },
+            ],
+          },
+        ],
+      },
+      { ...base, nodes: [...base.nodes.slice(0, 3), { ...decisioner, rules: [{ label: 'pass', expression: 'score >> 80' }] }] },
+      // two inbound edges / human inbound / no inbound
+      { ...base, edges: [...base.edges, { from: 'w', to: 'sys_decision_1' }] },
+      {
+        ...base,
+        edges: [
+          { from: HUMAN_NODE_ID, to: 'sys_decision_1' },
+          ...base.edges.slice(1),
+        ],
+      },
+      { ...base, edges: base.edges.slice(1) },
+      // missing else, unconditional outbound, branch to a system node
+      {
+        ...base,
+        edges: [
+          base.edges[0],
+          base.edges[1],
+          { from: 'sys_decision_1', to: 'w', condition: 'revise' },
+        ],
+      },
+      {
+        ...base,
+        edges: [base.edges[0], { from: 'sys_decision_1', to: 'w' }],
+      },
+      {
+        nodes: [
+          ...base.nodes,
+          { id: 'sys_join_1', kind: 'system', systemOp: 'join' },
+        ],
+        edges: [
+          ...base.edges,
+          { from: 'sys_decision_1', to: 'sys_join_1', condition: 'go' },
+        ],
+      },
+      // rule label without a matching edge, edge label without a rule
+      {
+        ...base,
+        nodes: [
+          ...base.nodes.slice(0, 3),
+          { ...decisioner, rules: [{ label: 'ship', expression: 'score >= 80' }] },
+        ],
+      },
+      {
+        ...base,
+        edges: [
+          ...base.edges,
+          { from: 'sys_decision_1', to: 'w', condition: 'revise' },
+        ],
+      },
+      // maxRounds on a Joiner / human still rejected
+      { nodes: [{ id: 'j', kind: 'system', systemOp: 'join', maxRounds: 2 }], edges: [] },
+      { nodes: [{ id: HUMAN_NODE_ID, kind: 'human', maxRounds: 2 }], edges: [] },
+    ];
+    for (const graph of rejected) {
+      assert.equal(validateFlowGraph(graph).ok, false, JSON.stringify(graph));
+    }
+  });
+
+  it('allows a Joiner to feed a Decisioner, and chains them at runtime', () => {
+    const graph: FlowGraph = {
+      nodes: [
+        { id: HUMAN_NODE_ID, kind: 'human' },
+        { id: 'bot_a', kind: 'bot' },
+        { id: 'bot_b', kind: 'bot' },
+        { id: 'sys_join_1', kind: 'system', systemOp: 'join' },
+        {
+          id: 'sys_decision_1',
+          kind: 'system',
+          systemOp: 'decision',
+          rules: [{ label: 'pass', expression: 'score >= 80' }],
+        },
+        { id: 'bot_r', kind: 'bot' },
+      ],
+      edges: [
+        { from: 'bot_a', to: 'sys_join_1' },
+        { from: 'bot_b', to: 'sys_join_1' },
+        { from: 'sys_join_1', to: 'sys_decision_1' },
+        { from: 'sys_decision_1', to: 'bot_r', condition: 'pass' },
+        { from: 'sys_decision_1', to: HUMAN_NODE_ID, condition: 'else' },
+      ],
+    };
+    assert.equal(validateFlowGraph(graph).ok, true);
+    const roster = [
+      { id: 'bot_a', kind: 'bot', displayName: 'A' },
+      { id: 'bot_b', kind: 'bot', displayName: 'B' },
+      { id: 'bot_r', kind: 'bot', displayName: 'R' },
+      human,
+    ];
+    const prior: FlowTranscriptMessage[] = [
+      stored(human, 'Judge these'),
+      stored({ id: 'bot_a', kind: 'bot' }, 'Piece A'),
+    ];
+    const completing = applyGraphFlow({
+      sender: { id: 'bot_b', kind: 'bot' },
+      graph,
+      text: 'Piece B\n```json\n{"score": 91}\n```',
+      members: roster,
+      priorMessages: prior,
+    });
+    assert.deepEqual(botIds(completing.mentions), []);
+    assert.ok(completing.systemMessage);
+    // Singular system message: the Decisioner's, over the Joiner bundle.
+    assert.equal(completing.systemMessage.senderId, 'sys_decision_1');
+    assert.equal(completing.systemMessage.displayName, 'Decisioner');
+    assert.match(completing.systemMessage.text, /^\[Decisioner\] pass — score >= 80 \(score=91\)/);
+    assert.match(completing.systemMessage.text, /\[Joiner complete\] Collected 2 replies\./);
+    assert.match(completing.systemMessage.text, /Piece A/);
+    assert.deepEqual(botIds(completing.systemMessage.mentions), ['bot_r']);
+  });
+});
+
+describe('legacy conditional bot edges (ROUTE)', () => {
+  const worker = { id: 'bot_w', kind: 'bot', displayName: 'Worker' };
+  const checker = { id: 'bot_c', kind: 'bot', displayName: 'Checker' };
+  const roster = [worker, checker, human];
+  const graph: FlowGraph = {
+    nodes: [
+      { id: HUMAN_NODE_ID, kind: 'human' },
+      { id: worker.id, kind: 'bot' },
+      { id: checker.id, kind: 'bot', maxRounds: 3 },
+    ],
+    edges: [
+      { from: HUMAN_NODE_ID, to: worker.id },
+      { from: worker.id, to: checker.id },
+      { from: checker.id, to: HUMAN_NODE_ID, condition: 'pass' },
+      { from: checker.id, to: worker.id, condition: 'revise' },
+      { from: checker.id, to: HUMAN_NODE_ID, condition: 'else' },
+    ],
+  };
+  const sendChecker = (text: string, priorMessages: FlowTranscriptMessage[] = []) =>
+    applyGraphFlow({ sender: checker, graph, text, members: roster, priorMessages });
+
+  it('validates conditional groups and rejects malformed ones', () => {
+    assert.equal(validateFlowGraph(graph).ok, true);
     const nodes = [
       { id: HUMAN_NODE_ID, kind: 'human' },
       { id: 'w', kind: 'bot' },
@@ -930,13 +1356,6 @@ describe('Check graph (conditional edges)', () => {
         false,
       );
     }
-    assert.equal(
-      validateFlowGraph({
-        nodes: [{ id: HUMAN_NODE_ID, kind: 'human', maxRounds: 3 }],
-        edges: [],
-      }).ok,
-      false,
-    );
     // Same from/to with different labels is not a duplicate edge.
     const twoToHuman = validateFlowGraph({
       nodes,
@@ -952,23 +1371,6 @@ describe('Check graph (conditional edges)', () => {
         ['pass', 'else'],
       );
     }
-  });
-
-  it('routes human to Worker and Worker to Checker unconditionally', () => {
-    const ask = applyGraphFlow({
-      sender: human,
-      graph: CHECK_FLOW_GRAPH,
-      text: 'Write a haiku about rain',
-      members: checkMembers,
-    });
-    assert.deepEqual(botIds(ask.mentions), [worker.id]);
-    const draft = applyGraphFlow({
-      sender: worker,
-      graph: CHECK_FLOW_GRAPH,
-      text: 'Rain on the window',
-      members: checkMembers,
-    });
-    assert.deepEqual(botIds(draft.mentions), [checker.id]);
   });
 
   it('pass mentions only the human; revise mentions only Worker', () => {
@@ -1021,7 +1423,7 @@ describe('Check graph (conditional edges)', () => {
   });
 
   it('join gating still applies to the selected branch target', () => {
-    const graph: FlowGraph = {
+    const gated: FlowGraph = {
       nodes: [
         { id: HUMAN_NODE_ID, kind: 'human' },
         { id: 'bot_c', kind: 'bot' },
@@ -1034,7 +1436,7 @@ describe('Check graph (conditional edges)', () => {
         { from: 'bot_w', to: 'bot_x' },
       ],
     };
-    const roster = [
+    const gatedRoster = [
       { id: 'bot_c', kind: 'bot', displayName: 'C' },
       { id: 'bot_w', kind: 'bot', displayName: 'W' },
       { id: 'bot_x', kind: 'bot', displayName: 'X' },
@@ -1042,17 +1444,17 @@ describe('Check graph (conditional edges)', () => {
     ];
     const early = applyGraphFlow({
       sender: { id: 'bot_c', kind: 'bot' },
-      graph,
+      graph: gated,
       text: 'Ready.\nROUTE: go',
-      members: roster,
+      members: gatedRoster,
       priorMessages: [],
     });
     assert.deepEqual(botIds(early.mentions), []);
     const completing = applyGraphFlow({
       sender: { id: 'bot_c', kind: 'bot' },
-      graph,
+      graph: gated,
       text: 'Ready.\nROUTE: go',
-      members: roster,
+      members: gatedRoster,
       priorMessages: [stored({ id: 'bot_w', kind: 'bot' }, 'Piece')],
     });
     assert.deepEqual(botIds(completing.mentions), ['bot_x']);

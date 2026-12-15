@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Box, CircularProgress, Typography, useMediaQuery, useTheme } from '@mui/material';
+import { Alert, Box, Button, CircularProgress, Drawer, Typography, useMediaQuery, useTheme } from '@mui/material';
 import type {
   ActorRef,
   EventNewPayload,
@@ -40,15 +40,18 @@ function applyActiveEvents(
 }
 import { nextActiveBotLabel, type ActiveBotLabel } from './activeBot';
 import { BotDetailDialog } from './BotDetailDialog';
-import { BotPanel } from './BotPanel';
+import { BotList, BotPanel, useBotPanel } from './BotPanel';
 import { Composer } from './Composer';
 import { InviteBotDialog } from './InviteBotDialog';
 import { MemberList } from './MemberList';
 import { MessageTimeline } from './MessageTimeline';
-import { FlowsPage } from './FlowsPage';
+import { FlowList, FlowsPage } from './FlowsPage';
 import { RoomList } from './RoomList';
 import { RoomSettingsDialog } from './RoomSettingsDialog';
 import { UserProfileDialog } from './UserProfileDialog';
+import { ink } from '../theme';
+
+type Section = 'rooms' | 'flows' | 'bots';
 
 function mergeMessages(existing: RoomMessage[], incoming: RoomMessage[]): RoomMessage[] {
   const map = new Map<string, RoomMessage>();
@@ -96,7 +99,7 @@ export function ChatShell() {
 
   const [rooms, setRooms] = useState<Room[]>([]);
   const [flows, setFlows] = useState<Flow[]>([]);
-  const [flowsOpen, setFlowsOpen] = useState(false);
+  const [section, setSection] = useState<Section>('rooms');
   const [selectedFlowId, setSelectedFlowId] = useState<string | null>(null);
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
   const [members, setMembers] = useState<ActorRef[]>([]);
@@ -107,14 +110,15 @@ export function ChatShell() {
   const [, setWsStatus] = useState<WsStatus>('idle');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [mobilePane, setMobilePane] = useState<'rooms' | 'chat' | 'members'>('rooms');
-  const [botsOpen, setBotsOpen] = useState(false);
+  const [mobilePane, setMobilePane] = useState<'sidebar' | 'chat' | 'flow' | 'bot'>('sidebar');
+  const [membersOpen, setMembersOpen] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [botDetail, setBotDetail] = useState<ActorRef | null>(null);
   /** Viewer's active bot in the current room, while continuity is open. */
   const [activeBot, setActiveBot] = useState<ActiveBotLabel | null>(null);
+  const botPanel = useBotPanel(section === 'bots');
 
   const socketRef = useRef<RoomSocket | null>(null);
   const activeBotRef = useRef<ActiveBotLabel | null>(null);
@@ -137,10 +141,10 @@ export function ChatShell() {
   );
 
   useEffect(() => {
-    if (!flowsOpen) return;
+    if (section !== 'flows') return;
     if (selectedFlowId && flows.some((flow) => flow.id === selectedFlowId)) return;
     setSelectedFlowId(flows[0]?.id ?? null);
-  }, [flowsOpen, flows, selectedFlowId]);
+  }, [section, flows, selectedFlowId]);
 
   // Keep the active room's chrome snapshot fresh while streaming.
   useEffect(() => {
@@ -462,8 +466,7 @@ export function ChatShell() {
   }
 
   function selectRoom(roomId: string) {
-    setFlowsOpen(false);
-    setBotsOpen(false);
+    setSection('rooms');
     setActiveRoomId(roomId);
     if (isNarrow) setMobilePane('chat');
   }
@@ -495,29 +498,91 @@ export function ChatShell() {
     );
   }
 
-  const roomPane = (
-    <RoomList
-      rooms={rooms}
-      activeRoomId={activeRoomId}
-      onSelect={selectRoom}
-      onCreate={handleCreateRoom}
-      onJoinById={handleJoinById}
-      onOpenBots={() => {
-        setBotsOpen((open) => !open);
-        setFlowsOpen(false);
+  const renderSidebar = (singleSection?: Section) => (
+    <Box
+      sx={{
+        height: '100%',
+        minHeight: 0,
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden',
+        bgcolor: ink.sidebar,
+        color: ink.sidebarText,
       }}
-      onOpenFlows={() => {
-        setFlowsOpen((open) => !open);
-        setBotsOpen(false);
-      }}
-      flowsActive={flowsOpen}
-      botsActive={botsOpen}
-      onOpenProfile={() => setProfileOpen(true)}
-      userLabel={user?.displayName ?? user?.username ?? ''}
-      viewerId={user?.id}
-      viewerRole={user?.role === 'admin' ? 'admin' : 'user'}
-    />
+    >
+      <Box sx={{ px: 2, pt: 2.5, pb: 1.5, flexShrink: 0 }}>
+        <Typography
+          variant="h5"
+          sx={{ color: ink.sidebarBright, letterSpacing: '-0.03em', fontSize: '1.35rem' }}
+        >
+          Chatao
+        </Typography>
+      </Box>
+      <Box sx={{ px: 2, pb: 2, flexShrink: 0 }}>
+        <Button
+          size="small"
+          onClick={() => setProfileOpen(true)}
+          sx={{
+            color: ink.sidebarBright,
+            px: 0,
+            minWidth: 0,
+            justifyContent: 'flex-start',
+            textTransform: 'none',
+            fontWeight: 500,
+            '&:hover': { color: ink.accent, bgcolor: 'transparent' },
+          }}
+        >
+          {user?.displayName ?? user?.username ?? ''}
+        </Button>
+      </Box>
+      {!singleSection || singleSection === 'rooms' ? (
+      <RoomList
+        standalone={Boolean(singleSection)}
+        rooms={rooms}
+        activeRoomId={activeRoomId}
+        onSelect={selectRoom}
+        onCreate={handleCreateRoom}
+        onJoinById={handleJoinById}
+        expanded={!singleSection ? section === 'rooms' : true}
+        onExpand={() => setSection('rooms')}
+        viewerId={user?.id}
+        viewerRole={user?.role === 'admin' ? 'admin' : 'user'}
+      />
+      ) : null}
+      {!singleSection || singleSection === 'flows' ? (
+      <FlowList
+        standalone={Boolean(singleSection)}
+        flows={flows}
+        selectedId={selectedFlowId}
+        onSelect={(id) => {
+          setSelectedFlowId(id);
+          if (isNarrow) setMobilePane('flow');
+        }}
+        onChanged={async () => {
+          await refreshFlows();
+          await refreshRooms();
+        }}
+        expanded={!singleSection ? section === 'flows' : true}
+        onExpand={() => {
+          setSection('flows');
+          void refreshFlows().catch(() => undefined);
+        }}
+      />
+      ) : null}
+      {!singleSection || singleSection === 'bots' ? (
+      <BotList
+        standalone={Boolean(singleSection)}
+        state={botPanel}
+        expanded={!singleSection ? section === 'bots' : true}
+        onExpand={() => setSection('bots')}
+        onSelect={() => {
+          if (isNarrow) setMobilePane('bot');
+        }}
+      />
+      ) : null}
+    </Box>
   );
+  const sidebar = renderSidebar();
 
   const chatPane = activeRoom ? (
     <Box
@@ -546,6 +611,12 @@ export function ChatShell() {
             setSettingsOpen(true);
             void refreshFlows().catch(() => undefined);
           }}
+          onOpenMembers={isNarrow ? () => setMembersOpen(true) : undefined}
+          onClearHistory={
+            user && (activeRoom.created_by === user.id || user.role === 'admin')
+              ? () => handleClearRoomHistory(activeRoom.id)
+              : undefined
+          }
         />
       </Box>
       <Composer members={members} disabled={!activeRoomId} onSend={handleSend} />
@@ -567,16 +638,10 @@ export function ChatShell() {
       }}
       viewerId={user.id}
       viewerIsAdmin={user.role === 'admin'}
-      onBack={isNarrow ? () => setFlowsOpen(false) : undefined}
     />
   ) : null;
 
-  const botsPane = (
-    <BotPanel
-      activeRoomId={activeRoomId}
-      onBack={isNarrow ? () => setBotsOpen(false) : undefined}
-    />
-  );
+  const botsPane = <BotPanel state={botPanel} activeRoomId={activeRoomId} />;
 
   const memberPane = (
     <MemberList
@@ -619,13 +684,8 @@ export function ChatShell() {
           room={activeRoom}
           flows={flows.map((flow) => ({ id: flow.id, name: flow.name }))}
           canEdit={Boolean(user && activeRoom.created_by === user.id)}
-          canClear={Boolean(
-            user &&
-              (activeRoom.created_by === user.id || user.role === 'admin'),
-          )}
           onClose={() => setSettingsOpen(false)}
           onSave={(input) => handleUpdateRoom(activeRoom.id, input)}
-          onClearHistory={() => handleClearRoomHistory(activeRoom.id)}
           onDelete={() => handleDeleteRoom(activeRoom.id)}
         />
       ) : null}
@@ -641,18 +701,21 @@ export function ChatShell() {
     </>
   );
 
-  if (isNarrow && (flowsOpen || botsOpen)) {
-    return (
-      <>
-        <Box sx={{ flex: 1, minHeight: 0, width: '100%', height: '100%', overflow: 'hidden' }}>
-          {flowsOpen ? flowsPane : botsPane}
-        </Box>
-        {overlays}
-      </>
-    );
-  }
-
   if (isNarrow) {
+    const tabs = [
+      ['rooms', 'Rooms'],
+      ['flows', 'Flows'],
+      ['bots', 'Bots'],
+      ['chat', 'Chat'],
+    ] as const;
+    const activeTab =
+      mobilePane === 'sidebar'
+        ? section
+        : mobilePane === 'flow'
+          ? 'flows'
+          : mobilePane === 'bot'
+            ? 'bots'
+            : 'chat';
     return (
       <>
         <Box
@@ -676,23 +739,25 @@ export function ChatShell() {
               bgcolor: 'background.paper',
             }}
           >
-            {(
-              [
-                ['rooms', 'Rooms'],
-                ['chat', 'Chat'],
-                ['members', 'Members'],
-              ] as const
-            ).map(([id, label]) => (
+            {tabs.map(([id, label]) => (
               <Box
                 key={id}
                 component="button"
-                onClick={() => setMobilePane(id)}
+                onClick={() => {
+                  if (id === 'rooms' || id === 'flows' || id === 'bots') {
+                    setSection(id);
+                    setMobilePane('sidebar');
+                    if (id === 'flows') void refreshFlows().catch(() => undefined);
+                  } else {
+                    setMobilePane('chat');
+                  }
+                }}
                 sx={{
                   flex: 1,
                   py: 1.25,
                   border: 0,
-                  bgcolor: mobilePane === id ? 'rgba(15,118,110,0.1)' : 'transparent',
-                  color: mobilePane === id ? 'primary.dark' : 'text.secondary',
+                  bgcolor: activeTab === id ? 'rgba(15,118,110,0.1)' : 'transparent',
+                  color: activeTab === id ? 'primary.dark' : 'text.secondary',
                   fontWeight: 600,
                   fontFamily: 'inherit',
                   cursor: 'pointer',
@@ -703,11 +768,27 @@ export function ChatShell() {
             ))}
           </Box>
           <Box sx={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-            {mobilePane === 'rooms' ? roomPane : null}
+            {mobilePane === 'sidebar' ? renderSidebar(section) : null}
             {mobilePane === 'chat' ? chatPane : null}
-            {mobilePane === 'members' ? memberPane : null}
+            {mobilePane === 'flow' ? flowsPane : null}
+            {mobilePane === 'bot' ? botsPane : null}
           </Box>
         </Box>
+        <Drawer
+          anchor="right"
+          open={membersOpen}
+          onClose={() => setMembersOpen(false)}
+          slotProps={{
+            paper: { sx: { width: 'min(320px, 88vw)', display: 'flex', flexDirection: 'column' } },
+          }}
+        >
+          <Box sx={{ display: 'flex', justifyContent: 'flex-end', px: 1, pt: 1 }}>
+            <Button size="small" onClick={() => setMembersOpen(false)}>
+              Close
+            </Button>
+          </Box>
+          <Box sx={{ flex: 1, minHeight: 0 }}>{memberPane}</Box>
+        </Drawer>
         {overlays}
       </>
     );
@@ -722,18 +803,19 @@ export function ChatShell() {
           width: '100%',
           height: '100%',
           display: 'grid',
-          gridTemplateColumns: flowsOpen || botsOpen
-            ? '260px minmax(0, 1fr)'
-            : '260px minmax(0, 1fr) 260px',
+          gridTemplateColumns:
+            section === 'rooms'
+              ? '260px minmax(0, 1fr) 260px'
+              : '260px minmax(0, 1fr)',
           gridTemplateRows: 'minmax(0, 1fr)',
           overflow: 'hidden',
           bgcolor: 'background.paper',
           '& > *': { minHeight: 0, minWidth: 0, overflow: 'hidden' },
         }}
       >
-        {roomPane}
-        {flowsOpen ? flowsPane : botsOpen ? botsPane : chatPane}
-        {flowsOpen || botsOpen ? null : memberPane}
+        {sidebar}
+        {section === 'flows' ? flowsPane : section === 'bots' ? botsPane : chatPane}
+        {section === 'rooms' ? memberPane : null}
       </Box>
       {overlays}
     </>

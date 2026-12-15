@@ -47,8 +47,6 @@ type Props = {
   room: Room;
   flows: FlowOption[];
   canEdit: boolean;
-  /** Owner or admin — clear history only. */
-  canClear: boolean;
   onClose: () => void;
   onSave: (input: {
     name?: string;
@@ -56,7 +54,6 @@ type Props = {
     autoActPolicy?: RoomAutoActPolicy;
     flowId?: string | null;
   }) => Promise<void>;
-  onClearHistory: () => Promise<void>;
   onDelete: () => Promise<void>;
 };
 
@@ -65,10 +62,8 @@ export function RoomSettingsDialog({
   room,
   flows,
   canEdit,
-  canClear,
   onClose,
   onSave,
-  onClearHistory,
   onDelete,
 }: Props) {
   const [name, setName] = useState(room.name);
@@ -76,7 +71,6 @@ export function RoomSettingsDialog({
   const [draft, setDraft] = useState<CollaborationDraft>(() => collaborationFromRoom(room));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [confirmClear, setConfirmClear] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
@@ -85,7 +79,6 @@ export function RoomSettingsDialog({
     setVisibility(roomVisibility(room));
     setDraft(collaborationFromRoom(room));
     setError(null);
-    setConfirmClear(false);
     setConfirmDelete(false);
   }, [open, room]);
 
@@ -125,22 +118,6 @@ export function RoomSettingsDialog({
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save room');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleClearHistory() {
-    if (!canClear) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await onClearHistory();
-      setConfirmClear(false);
-      onClose();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to clear history');
-      setConfirmClear(false);
     } finally {
       setBusy(false);
     }
@@ -308,13 +285,11 @@ export function RoomSettingsDialog({
 
           {!canEdit ? (
             <Alert severity="info">
-              {canClear
-                ? 'Only the room creator can edit name, visibility, and collaboration. You can clear history.'
-                : 'Only the room creator can change these settings.'}
+              Only the room creator can change these settings.
             </Alert>
           ) : null}
 
-          {canClear || canEdit ? (
+          {canEdit ? (
             <Box
               sx={{
                 pt: 1,
@@ -322,75 +297,34 @@ export function RoomSettingsDialog({
                 borderColor: 'divider',
               }}
             >
-              <Stack spacing={2}>
-                {canClear ? (
-                  !confirmClear ? (
-                    <Button
-                      color="warning"
-                      disabled={busy || confirmDelete}
-                      onClick={() => {
-                        setConfirmDelete(false);
-                        setConfirmClear(true);
-                      }}
-                    >
-                      Clear history…
-                    </Button>
-                  ) : (
-                    <Stack spacing={1}>
-                      <Alert severity="warning">
-                        Clear all messages in “{room.name}”? This cannot be undone.
-                      </Alert>
-                      <Stack direction="row" spacing={1}>
-                        <Button
-                          color="warning"
-                          variant="contained"
-                          disabled={busy}
-                          onClick={() => void handleClearHistory()}
-                        >
-                          Clear permanently
-                        </Button>
-                        <Button disabled={busy} onClick={() => setConfirmClear(false)}>
-                          Cancel
-                        </Button>
-                      </Stack>
-                    </Stack>
-                  )
-                ) : null}
-
-                {canEdit ? (
-                  !confirmDelete ? (
+              {!confirmDelete ? (
+                <Button
+                  color="error"
+                  disabled={busy}
+                  onClick={() => setConfirmDelete(true)}
+                >
+                  Delete room…
+                </Button>
+              ) : (
+                <Stack spacing={1}>
+                  <Alert severity="warning">
+                    Delete “{room.name}”? Messages and memberships will be removed.
+                  </Alert>
+                  <Stack direction="row" spacing={1}>
                     <Button
                       color="error"
-                      disabled={busy || confirmClear}
-                      onClick={() => {
-                        setConfirmClear(false);
-                        setConfirmDelete(true);
-                      }}
+                      variant="contained"
+                      disabled={busy}
+                      onClick={() => void handleDelete()}
                     >
-                      Delete room…
+                      Delete permanently
                     </Button>
-                  ) : (
-                    <Stack spacing={1}>
-                      <Alert severity="warning">
-                        Delete “{room.name}”? Messages and memberships will be removed.
-                      </Alert>
-                      <Stack direction="row" spacing={1}>
-                        <Button
-                          color="error"
-                          variant="contained"
-                          disabled={busy}
-                          onClick={() => void handleDelete()}
-                        >
-                          Delete permanently
-                        </Button>
-                        <Button disabled={busy} onClick={() => setConfirmDelete(false)}>
-                          Cancel
-                        </Button>
-                      </Stack>
-                    </Stack>
-                  )
-                ) : null}
-              </Stack>
+                    <Button disabled={busy} onClick={() => setConfirmDelete(false)}>
+                      Cancel
+                    </Button>
+                  </Stack>
+                </Stack>
+              )}
             </Box>
           ) : null}
         </Stack>

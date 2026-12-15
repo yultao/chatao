@@ -106,6 +106,8 @@ export {
 
 export {
   applyGraphFlow,
+  evaluateDecisionExpression,
+  parseDecisionExpression,
   parseRouteLabel,
   emptyFlowGraph,
   parseStoredFlowGraph,
@@ -114,6 +116,7 @@ export {
   CHAIN_FLOW_ID,
   COLLECT_FLOW_GRAPH,
   COLLECT_FLOW_ID,
+  CHECK_DECISION_NODE_ID,
   COLLECT_JOIN_NODE_ID,
   CHECK_FLOW_GRAPH,
   CHECK_FLOW_ID,
@@ -123,6 +126,9 @@ export {
   type FlowEdge,
   type FlowGraph,
   type FlowGraphValidation,
+  type DecisionEvaluation,
+  type DecisionExpression,
+  type FlowDecisionRule,
   type FlowMember,
   type FlowNode,
   type FlowSystemMessage,

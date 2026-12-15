@@ -23,7 +23,7 @@ export function prepareDurableMessage(opts: {
 }): {
   text: string;
   mentions: MessageMention[];
-  /** Joiner bundle to persist + broadcast after this message, if any. */
+  /** Joiner/Decisioner system message to persist + broadcast after this message, if any. */
   systemMessage?: FlowSystemMessage;
 } {
   const resolved = mentionsFromMessage({

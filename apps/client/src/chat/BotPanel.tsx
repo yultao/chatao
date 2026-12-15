@@ -5,10 +5,6 @@ import {
   Button,
   Chip,
   CircularProgress,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
   Divider,
   List,
   ListItem,
@@ -22,15 +18,18 @@ import { api } from '../api/http';
 import type { BotListItem, PublicBotToken } from '../api/types';
 import { ink } from '../theme';
 import { summarizeBotDuty } from './botSummary';
+import { DetailHeader } from './DetailHeader';
+import {
+  SidebarHeaderButton,
+  SidebarSection,
+  sidebarFieldSx,
+  sidebarItemSx,
+  sidebarSecondarySx,
+} from './SidebarSection';
 
-type Props = {
-  /** Optional room id for taobot helper copy after create. */
-  activeRoomId?: string | null;
-  /** Narrow layout: leave this panel and return to the room list. */
-  onBack?: () => void;
-};
-
-export function BotPanel({ activeRoomId, onBack }: Props) {
+/** Bots list + detail state, shared by the sidebar section and detail pane.
+ *  Loads lazily the first time the BOTS section is opened. */
+export function useBotPanel(enabled: boolean) {
   const [bots, setBots] = useState<BotListItem[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [tokens, setTokens] = useState<PublicBotToken[]>([]);
@@ -63,7 +62,10 @@ export function BotPanel({ activeRoomId, onBack }: Props) {
     setTokens(list);
   }, []);
 
+  const [loaded, setLoaded] = useState(false);
   useEffect(() => {
+    if (!enabled || loaded) return;
+    setLoaded(true);
     let cancelled = false;
     async function load() {
       setLoading(true);
@@ -84,7 +86,12 @@ export function BotPanel({ activeRoomId, onBack }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [refreshBots]);
+  }, [enabled, loaded, refreshBots]);
+
+  useEffect(() => {
+    setRenaming(false);
+    setConfirmDelete(false);
+  }, [selectedId]);
 
   useEffect(() => {
     if (!selectedId) {
@@ -235,6 +242,191 @@ export function BotPanel({ activeRoomId, onBack }: Props) {
     }
   }
 
+  return {
+    bots,
+    selected,
+    selectedId,
+    setSelectedId,
+    tokens,
+    loading,
+    error,
+    setError,
+    creating,
+    setCreating,
+    name,
+    setName,
+    description,
+    setDescription,
+    busy,
+    revealedToken,
+    setRevealedToken,
+    tokenWarning,
+    setTokenWarning,
+    newTokenLabel,
+    setNewTokenLabel,
+    renaming,
+    setRenaming,
+    renameValue,
+    setRenameValue,
+    confirmDelete,
+    setConfirmDelete,
+    handleCreate,
+    handleCreateToken,
+    handleRevoke,
+    startRename,
+    handleRename,
+    handleDeleteBot,
+    copyText,
+  };
+}
+
+export type BotPanelState = ReturnType<typeof useBotPanel>;
+
+/** BOTS accordion section: header + inline create form + scrolling list. */
+export function BotList({
+  state,
+  expanded,
+  onExpand,
+  standalone,
+  onSelect,
+}: {
+  state: BotPanelState;
+  expanded: boolean;
+  onExpand: () => void;
+  standalone?: boolean;
+  onSelect?: (id: string) => void;
+}) {
+  const {
+    bots,
+    selectedId,
+    setSelectedId,
+    loading,
+    creating,
+    setCreating,
+    name,
+    setName,
+    description,
+    setDescription,
+    busy,
+    handleCreate,
+  } = state;
+  return (
+    <SidebarSection
+      label="Bots"
+      expanded={expanded}
+      onExpand={onExpand}
+      standalone={standalone}
+      headerActions={
+        <SidebarHeaderButton onClick={() => setCreating((v) => !v)}>
+          {creating ? 'Cancel' : 'New'}
+        </SidebarHeaderButton>
+      }
+    >
+      {creating ? (
+        <Box component="form" onSubmit={handleCreate} sx={{ px: 2, pb: 1.5, flexShrink: 0 }}>
+          <TextField
+            size="small"
+            fullWidth
+            placeholder="Bot name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            autoFocus
+            sx={sidebarFieldSx}
+          />
+          <TextField
+            size="small"
+            fullWidth
+            placeholder="Description"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            sx={sidebarFieldSx}
+          />
+          <Button
+            type="submit"
+            fullWidth
+            variant="contained"
+            size="small"
+            disabled={busy || !name.trim()}
+          >
+            Create bot
+          </Button>
+        </Box>
+      ) : null}
+      {loading ? (
+        <Box sx={{ display: 'grid', placeItems: 'center', py: 4, flex: 1 }}>
+          <CircularProgress size={22} />
+        </Box>
+      ) : (
+        <List dense disablePadding sx={{ flex: 1, minHeight: 0, overflow: 'auto', px: 1 }}>
+          {bots.length === 0 ? (
+            <Typography variant="body2" sx={{ px: 1.5, py: 2, opacity: 0.7 }}>
+              No bots yet. Create one to get a token.
+            </Typography>
+          ) : (
+            bots.map((bot) => {
+              const blurb =
+                summarizeBotDuty({ role: bot.role, description: bot.description }) ??
+                bot.id;
+              return (
+                <ListItemButton
+                  key={bot.id}
+                  selected={bot.id === selectedId}
+                  onClick={() => { setSelectedId(bot.id); onSelect?.(bot.id); }}
+                  sx={sidebarItemSx}
+                >
+                  <ListItemText
+                    primary={bot.displayName ?? bot.id}
+                    secondary={blurb}
+                    primaryTypographyProps={{
+                      noWrap: true,
+                      fontWeight: bot.id === selectedId ? 600 : 500,
+                    }}
+                    secondaryTypographyProps={{ noWrap: true, sx: sidebarSecondarySx }}
+                  />
+                </ListItemButton>
+              );
+            })
+          )}
+        </List>
+      )}
+    </SidebarSection>
+  );
+}
+
+/** Bot detail pane (main area): alerts above, detail scrolls independently. */
+export function BotPanel({
+  state,
+  activeRoomId,
+}: {
+  state: BotPanelState;
+  activeRoomId?: string | null;
+}) {
+  const {
+    selected,
+    tokens,
+    error,
+    setError,
+    busy,
+    revealedToken,
+    setRevealedToken,
+    tokenWarning,
+    setTokenWarning,
+    newTokenLabel,
+    setNewTokenLabel,
+    renaming,
+    setRenaming,
+    renameValue,
+    setRenameValue,
+    confirmDelete,
+    setConfirmDelete,
+    handleCreateToken,
+    handleRevoke,
+    startRename,
+    handleRename,
+    handleDeleteBot,
+    copyText,
+  } = state;
+
   return (
     <Box
       sx={{
@@ -246,20 +438,7 @@ export function BotPanel({ activeRoomId, onBack }: Props) {
         bgcolor: 'background.paper',
       }}
     >
-      <Stack
-        direction="row"
-        alignItems="center"
-        justifyContent="space-between"
-        sx={{ px: 2, py: 1.5, flexShrink: 0 }}
-      >
-        <Typography variant="h6">Bots</Typography>
-        {onBack ? (
-          <Button size="small" onClick={onBack}>
-            Back to rooms
-          </Button>
-        ) : null}
-      </Stack>
-      <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+      <Box sx={{ flexShrink: 0 }}>
         {error ? (
           <Alert severity="warning" onClose={() => setError(null)} sx={{ borderRadius: 0 }}>
             {error}
@@ -326,171 +505,39 @@ export function BotPanel({ activeRoomId, onBack }: Props) {
           </Alert>
         ) : null}
 
-        <Box
-          sx={{
-            display: 'grid',
-            gridTemplateColumns: { xs: '1fr', sm: '220px 1fr' },
-            minHeight: 320,
-          }}
-        >
-          <Box
-            sx={{
-              borderRight: { sm: '1px solid' },
-              borderColor: { sm: 'divider' },
-              bgcolor: 'rgba(247,250,252,0.9)',
-            }}
-          >
-            <Stack
-              direction="row"
-              alignItems="center"
-              justifyContent="space-between"
-              sx={{ px: 1.5, py: 1 }}
-            >
-              <Typography variant="overline" sx={{ letterSpacing: '0.1em', color: 'text.secondary' }}>
-                Bots
-              </Typography>
-              <Button size="small" onClick={() => setCreating((v) => !v)}>
-                {creating ? 'Cancel' : 'New'}
-              </Button>
-            </Stack>
-
-            {creating ? (
-              <Box component="form" onSubmit={handleCreate} sx={{ px: 1.5, pb: 1.5 }}>
-                <TextField
-                  size="small"
-                  fullWidth
-                  label="Name"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  autoFocus
-                  sx={{ mb: 1 }}
-                />
-                <TextField
-                  size="small"
-                  fullWidth
-                  label="Description"
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  sx={{ mb: 1 }}
-                />
-                <Button
-                  type="submit"
-                  fullWidth
-                  variant="contained"
-                  size="small"
-                  disabled={busy || !name.trim()}
-                >
-                  Create bot
-                </Button>
-              </Box>
-            ) : null}
-
-            {loading ? (
-              <Box sx={{ display: 'grid', placeItems: 'center', py: 4 }}>
-                <CircularProgress size={22} />
-              </Box>
-            ) : (
-              <List dense disablePadding>
-                {bots.length === 0 ? (
-                  <Typography variant="body2" color="text.secondary" sx={{ px: 2, py: 2 }}>
-                    No bots yet. Create one to get a token.
-                  </Typography>
-                ) : (
-                  bots.map((bot) => {
-                    const blurb =
-                      summarizeBotDuty({
-                        role: bot.role,
-                        description: bot.description,
-                      }) ?? bot.id;
-                    return (
-                      <ListItemButton
-                        key={bot.id}
-                        selected={bot.id === selectedId}
-                        onClick={() => setSelectedId(bot.id)}
-                      >
-                        <ListItemText
-                          primary={bot.displayName ?? bot.id}
-                          secondary={blurb}
-                          primaryTypographyProps={{ fontWeight: 600, noWrap: true }}
-                          secondaryTypographyProps={{ noWrap: true, fontSize: 11 }}
-                        />
-                      </ListItemButton>
-                    );
-                  })
-                )}
-              </List>
-            )}
-          </Box>
-
-          <Box sx={{ p: 2 }}>
+      </Box>
+      <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto', p: 2.5 }}>
+        <Box sx={{ width: '100%' }}>
             {!selected ? (
               <Typography color="text.secondary">Select or create a bot.</Typography>
             ) : (
               <Stack spacing={2}>
-                <Box>
-                  {renaming ? (
-                    <Box component="form" onSubmit={handleRename}>
-                      <TextField
-                        size="small"
-                        fullWidth
-                        label="Display name"
-                        value={renameValue}
-                        onChange={(e) => setRenameValue(e.target.value)}
-                        autoFocus
-                        sx={{ mb: 1 }}
-                      />
-                      <Stack direction="row" spacing={1}>
-                        <Button
-                          type="submit"
-                          size="small"
-                          variant="contained"
-                          disabled={busy || !renameValue.trim()}
-                        >
-                          Save name
-                        </Button>
-                        <Button
-                          size="small"
-                          disabled={busy}
-                          onClick={() => setRenaming(false)}
-                        >
-                          Cancel
-                        </Button>
-                      </Stack>
-                    </Box>
-                  ) : (
+                <DetailHeader
+                  name={selected.displayName ?? selected.id}
+                  id={selected.id}
+                  renameLabel="Display name"
+                  busy={busy}
+                  renaming={renaming}
+                  renameValue={renameValue}
+                  onRenameValueChange={setRenameValue}
+                  onStartRename={startRename}
+                  onCancelRename={() => setRenaming(false)}
+                  onSubmitRename={(e) => void handleRename(e)}
+                  confirmDelete={confirmDelete}
+                  onConfirmDeleteChange={setConfirmDelete}
+                  onDelete={() => void handleDeleteBot()}
+                  deleteTitle="Delete bot?"
+                  deleteBody={
                     <>
-                      <Stack
-                        direction="row"
-                        alignItems="flex-start"
-                        justifyContent="space-between"
-                        spacing={1}
-                      >
-                        <Box sx={{ minWidth: 0 }}>
-                          <Typography variant="h6" sx={{ fontFamily: '"Syne", sans-serif' }}>
-                            {selected.displayName ?? selected.id}
-                          </Typography>
-                          <Typography
-                            variant="caption"
-                            color="text.secondary"
-                            sx={{ fontFamily: 'ui-monospace, monospace' }}
-                          >
-                            {selected.id}
-                          </Typography>
-                        </Box>
-                        <Stack direction="row" spacing={0.5} flexShrink={0}>
-                          <Button size="small" disabled={busy} onClick={startRename}>
-                            Rename
-                          </Button>
-                          <Button
-                            size="small"
-                            color="error"
-                            disabled={busy}
-                            onClick={() => setConfirmDelete(true)}
-                          >
-                            Delete
-                          </Button>
-                        </Stack>
-                      </Stack>
+                      Delete{' '}
+                      <Box component="span" fontWeight={700}>
+                        {selected.displayName ?? selected.id}
+                      </Box>
+                      ? Active tokens will be revoked and room memberships removed.
+                    </>
+                  }
+                  subheader={
+                    <>
                       {selected.role ? (
                         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
                           Role · {selected.role}
@@ -506,8 +553,8 @@ export function BotPanel({ activeRoomId, onBack }: Props) {
                         </Typography>
                       ) : null}
                     </>
-                  )}
-                </Box>
+                  }
+                />
 
                 <Box>
                   <Typography
@@ -636,40 +683,9 @@ export function BotPanel({ activeRoomId, onBack }: Props) {
                 </Alert>
               </Stack>
             )}
-          </Box>
         </Box>
       </Box>
 
-      <Dialog
-        open={confirmDelete}
-        onClose={() => (!busy ? setConfirmDelete(false) : undefined)}
-        maxWidth="xs"
-        fullWidth
-      >
-        <DialogTitle>Delete bot?</DialogTitle>
-        <DialogContent>
-          <Typography variant="body2">
-            Delete{' '}
-            <Box component="span" fontWeight={700}>
-              {selected?.displayName ?? selected?.id ?? 'this bot'}
-            </Box>
-            ? Active tokens will be revoked and room memberships removed.
-          </Typography>
-        </DialogContent>
-        <DialogActions>
-          <Button disabled={busy} onClick={() => setConfirmDelete(false)}>
-            Cancel
-          </Button>
-          <Button
-            color="error"
-            variant="contained"
-            disabled={busy}
-            onClick={() => void handleDeleteBot()}
-          >
-            Delete
-          </Button>
-        </DialogActions>
-      </Dialog>
     </Box>
   );
 }

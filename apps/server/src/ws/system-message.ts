@@ -5,15 +5,16 @@ import { hub } from './hub.js';
 import { finalizeMessageNewPayload } from './message-new-payload.js';
 
 /**
- * Persist and broadcast a flow system message (Joiner bundle) after the
- * worker message that completed the join. Sender kind is `system`, id is
- * the system node id — that stored message is also the round boundary
- * the executor reads on later sends. The bundle mentions the downstream
- * node, which wakes through normal mention auto-act.
+ * Persist and broadcast a flow system message (Joiner bundle or
+ * Decisioner branch) after the message that triggered it. Sender kind
+ * is `system`, id is the system node id, display name is 'Joiner' or
+ * 'Decisioner' — that stored message is also the round/branch history
+ * the executor reads on later sends. It mentions the downstream node,
+ * which wakes through normal mention auto-act.
  *
  * Collaboration depth is inherited from the triggering message and the
- * tracker is not advanced: a Joiner is deterministic plumbing inside the
- * same chain, not a new root and not a bot hop.
+ * tracker is not advanced: a Joiner/Decisioner is deterministic
+ * plumbing inside the same chain, not a new root and not a bot hop.
  */
 export function publishFlowSystemMessage(opts: {
   roomId: string;
@@ -26,7 +27,7 @@ export function publishFlowSystemMessage(opts: {
     sender: {
       id: opts.systemMessage.senderId,
       kind: 'system',
-      displayName: 'Join',
+      displayName: opts.systemMessage.displayName,
     },
     text: opts.systemMessage.text,
     ...(opts.systemMessage.mentions.length

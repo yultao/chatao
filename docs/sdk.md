@@ -85,7 +85,7 @@ TaoBot: `CHATAO_BOT_ROLE` selects the handler (`echo|relay|agentao|claude`) and 
 
 ## 6. Run the example
 
-Local-dev seed (default on server boot) provisions `admin` (role admin) + `guest` (role user) + English (`autoActPolicy=always`), Hub, Chain, Collect, Check, Dev Team, and Docs (`autoActPolicy=mention`) + twenty-five bot **token stubs** invited into those rooms. Password for both seed users is `1234`. Bot name/role/description/capabilities/autoAct are not seeded — set them via env so `bot.register` publishes the profile. English processes use `CHATAO_BOT_AUTO_ACT=always`; the other seeded rooms' processes use `mention`. The room override still wins if those disagree. English / Hub / Chain / Collect / Check bots run openai-stream; Dev Team and Docs bots run claude-code. **Seed tokens are local-only; never use them in production.** Wipe `apps/server/data/chatao.sqlite` after catalog changes.
+Local-dev seed (default on server boot) provisions `admin` (role admin) + `guest` (role user) + Glass (`autoActPolicy=always`), Chain, Collect, Check, Devs, and Docs (`autoActPolicy=mention`) + twenty-one bot **token stubs** invited into those rooms. Password for both seed users is `1234`. Bot name/role/description/capabilities/autoAct are not seeded — set them via env so `bot.register` publishes the profile. Glass processes use `CHATAO_BOT_AUTO_ACT=always`; the other seeded rooms' processes use `mention`. The room override still wins if those disagree. Glass / Chain / Collect / Check bots run openai-stream; Devs and Docs bots run claude-code. **Seed tokens are local-only; never use them in production.** Wipe `apps/server/data/chatao.sqlite` after catalog changes.
 
 ```bash
 npm run build -w @chatao/protocol -w @chatao/sdk

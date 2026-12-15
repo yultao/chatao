@@ -41,7 +41,7 @@ const human: ActorRef = {
   displayName: 'G',
 };
 
-/** Dev Team roster used for send-side bare-@Name enrich (SDK / UI). */
+/** Devs roster used for send-side bare-@Name enrich (SDK / UI). */
 const devTeamRoster: ActorRef[] = [designer, developer, tester, human];
 
 describe('parseAnnotatedMentions', () => {
@@ -292,7 +292,7 @@ describe('shouldAutoAct peer cascade + structured mentions', () => {
   });
 
   it('peer A @ B must not wake prior speaker C via reply-to continuity', () => {
-    // Dev Team handoff: Developer @Tester while replying to Designer's message.
+    // Devs handoff: Developer @Tester while replying to Designer's message.
     // Designer must stay quiet — only Tester wakes.
     const text =
       '@Tester (id=bot_seed_tester kind=bot) implementation ready — please verify.';

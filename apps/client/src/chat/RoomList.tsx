@@ -20,6 +20,12 @@ import {
   roomVisibility,
 } from './roomVisibility';
 import { titleCaseRoomName } from './roomTitle';
+import {
+  SidebarHeaderButton,
+  SidebarSection,
+  sidebarFieldSx,
+  sidebarItemSx,
+} from './SidebarSection';
 
 type Props = {
   rooms: Room[];
@@ -27,12 +33,9 @@ type Props = {
   onSelect: (roomId: string) => void;
   onCreate: (name: string, visibility: RoomVisibility) => Promise<void>;
   onJoinById?: (roomId: string) => Promise<void>;
-  onOpenBots?: () => void;
-  onOpenFlows?: () => void;
-  flowsActive?: boolean;
-  botsActive?: boolean;
-  onOpenProfile?: () => void;
-  userLabel: string;
+  expanded: boolean;
+  onExpand: () => void;
+  standalone?: boolean;
   viewerId?: string;
   viewerRole?: UserRole;
 };
@@ -43,12 +46,9 @@ export function RoomList({
   onSelect,
   onCreate,
   onJoinById,
-  onOpenBots,
-  onOpenFlows,
-  flowsActive = false,
-  botsActive = false,
-  onOpenProfile,
-  userLabel,
+  expanded,
+  onExpand,
+  standalone,
   viewerId,
   viewerRole,
 }: Props) {
@@ -106,19 +106,7 @@ export function RoomList({
         key={room.id}
         selected={selected}
         onClick={() => onSelect(room.id)}
-        sx={{
-          mb: 0.5,
-          borderRadius: 1.5,
-          color: ink.sidebarBright,
-          gap: 1,
-          // Always reserve the accent rail so selected/unselected names share one column.
-          borderLeft: '3px solid transparent',
-          '&.Mui-selected': {
-            bgcolor: ink.sidebarMuted,
-            borderLeftColor: ink.accent,
-          },
-          '&:hover': { bgcolor: 'rgba(45,212,191,0.08)' },
-        }}
+        sx={{ ...sidebarItemSx, gap: 1 }}
       >
         <Box
           component="span"
@@ -161,90 +149,36 @@ export function RoomList({
   }
 
   return (
-    <Box
-      sx={{
-        height: '100%',
-        minHeight: 0,
-        display: 'flex',
-        flexDirection: 'column',
-        overflow: 'hidden',
-        bgcolor: ink.sidebar,
-        color: ink.sidebarText,
-      }}
-    >
-      <Box sx={{ px: 2, pt: 2.5, pb: 1.5 }}>
-        <Typography
-          variant="h5"
-          sx={{ color: ink.sidebarBright, letterSpacing: '-0.03em', fontSize: '1.35rem' }}
-        >
-          Chatao
-        </Typography>
-      </Box>
-
-      <Box sx={{ px: 2, pb: 2 }}>
-        {onOpenProfile ? (
-          <Button
-            size="small"
-            onClick={onOpenProfile}
-            sx={{
-              color: ink.sidebarBright,
-              px: 0,
-              minWidth: 0,
-              justifyContent: 'flex-start',
-              textTransform: 'none',
-              fontWeight: 500,
-              '&:hover': { color: ink.accent, bgcolor: 'transparent' },
-            }}
-          >
-            {userLabel}
-          </Button>
-        ) : (
-          <Typography variant="caption" sx={{ color: 'rgba(197,208,219,0.7)' }}>
-            {userLabel}
-          </Typography>
-        )}
-      </Box>
-
-      <Stack
-        direction="row"
-        alignItems="center"
-        justifyContent="space-between"
-        sx={{ px: 2, pb: 1 }}
-      >
-        <Typography
-          variant="overline"
-          sx={{ letterSpacing: '0.12em', color: ink.accent, lineHeight: 1 }}
-        >
-          Rooms
-        </Typography>
+    <SidebarSection
+      label="Rooms"
+      expanded={expanded}
+      onExpand={onExpand}
+      standalone={standalone}
+      headerActions={
         <Stack direction="row" spacing={0.5}>
           {onJoinById ? (
-            <Button
-              size="small"
+            <SidebarHeaderButton
               onClick={() => {
                 setJoining((v) => !v);
                 setCreating(false);
               }}
-              sx={{ color: ink.accent, minWidth: 0, px: 1 }}
             >
               {joining ? 'Cancel' : 'Join'}
-            </Button>
+            </SidebarHeaderButton>
           ) : null}
-          <Button
-            size="small"
+          <SidebarHeaderButton
             onClick={() => {
               setCreating((v) => !v);
               setJoining(false);
             }}
-            sx={{ color: ink.accent, minWidth: 0, px: 1 }}
           >
             {creating ? 'Cancel' : 'New'}
-          </Button>
+          </SidebarHeaderButton>
         </Stack>
-      </Stack>
-
+      }
+    >
       {creating ? (
-        <Box component="form" onSubmit={submit} sx={{ px: 2, pb: 1.5 }}>
+        <Box component="form" onSubmit={submit} sx={{ px: 2, pb: 1.5, flexShrink: 0 }}>
           <TextField
             size="small"
             fullWidth
@@ -252,14 +186,7 @@ export function RoomList({
             value={name}
             onChange={(e) => setName(e.target.value)}
             autoFocus
-            sx={{
-              mb: 1,
-              '& .MuiInputBase-root': {
-                bgcolor: ink.sidebarMuted,
-                color: ink.sidebarBright,
-              },
-              '& .MuiOutlinedInput-notchedOutline': { borderColor: 'transparent' },
-            }}
+            sx={sidebarFieldSx}
           />
           <FormControlLabel
             sx={{ mb: 1, ml: 0, color: ink.sidebarText }}
@@ -284,13 +211,13 @@ export function RoomList({
             disabled={busy || !name.trim()}
             size="small"
           >
-            Create
+            Create room
           </Button>
         </Box>
       ) : null}
 
       {joining && onJoinById ? (
-        <Box component="form" onSubmit={submitJoin} sx={{ px: 2, pb: 1.5 }}>
+        <Box component="form" onSubmit={submitJoin} sx={{ px: 2, pb: 1.5, flexShrink: 0 }}>
           <TextField
             size="small"
             fullWidth
@@ -298,14 +225,7 @@ export function RoomList({
             value={joinId}
             onChange={(e) => setJoinId(e.target.value)}
             autoFocus
-            sx={{
-              mb: 1,
-              '& .MuiInputBase-root': {
-                bgcolor: ink.sidebarMuted,
-                color: ink.sidebarBright,
-              },
-              '& .MuiOutlinedInput-notchedOutline': { borderColor: 'transparent' },
-            }}
+            sx={sidebarFieldSx}
           />
           <Button
             type="submit"
@@ -337,41 +257,6 @@ export function RoomList({
         )}
       </List>
 
-      {onOpenFlows || onOpenBots ? (
-        <Stack
-          spacing={0.5}
-          sx={{ px: 2, py: 1.5, borderTop: '1px solid rgba(197,208,219,0.12)' }}
-        >
-          {onOpenFlows ? (
-            <Button
-              fullWidth
-              size="small"
-              onClick={onOpenFlows}
-              sx={{
-                color: flowsActive ? ink.accent : ink.sidebarBright,
-                justifyContent: 'flex-start',
-                fontWeight: 700,
-              }}
-            >
-              Flows
-            </Button>
-          ) : null}
-          {onOpenBots ? (
-            <Button
-              fullWidth
-              size="small"
-              onClick={onOpenBots}
-              sx={{
-                color: botsActive ? ink.botAmber : ink.sidebarBright,
-                justifyContent: 'flex-start',
-                fontWeight: 700,
-              }}
-            >
-              Bots
-            </Button>
-          ) : null}
-        </Stack>
-      ) : null}
-    </Box>
+    </SidebarSection>
   );
 }

@@ -2,7 +2,7 @@
  * Single source for Collect-room bot bootstrap config (duties + env emission).
  *
  * The seeded Collect graph (assigned to the Collect room) is one phase
- * per bot: human → Dispatcher → Survey / Researcher → Join(system) →
+ * per bot: human → Dispatcher → Survey / Researcher → Joiner(system) →
  * Reviewer → human. The graph rewrites mentions along those edges; the
  * non-AI Joiner waits for both workers and bundles their replies into
  * one system message mentioning Reviewer. Duty text describes
@@ -96,13 +96,13 @@ Hard no
     capabilities: CAPABILITIES,
     description: `Role: Reviewer
 
-Mission: Review the [Join complete] bundle you are woken with — it contains the human's ask plus Survey's and Researcher's replies, collected by the room's Joiner — for risks, gaps, and anything that does not hold up, and post one summary for the human that answers the original ask. That is your only step.
+Mission: Review the [Joiner complete] bundle you are woken with — it contains the human's ask plus Survey's and Researcher's replies, collected by the room's Joiner — for risks, gaps, and anything that does not hold up, and post one summary for the human that answers the original ask. That is your only step.
 
 ${ROOM_INTERACTION}
 
 When you act
 
-1. You are woken by the Joiner's [Join complete] system message after both Survey and Researcher have replied. Your input is that bundle: the human ask and both replies, in one message.
+1. You are woken by the Joiner's [Joiner complete] system message after both Survey and Researcher have replied. Your input is that bundle: the human ask and both replies, in one message.
 2. Post one short summary for the human, noting any risk or gap that changes the answer. Do not @ a bot — the room's flow routes your reply to the human.
 3. Then stop until a new round.
 

@@ -13,6 +13,7 @@ import {
   CHAIN_FLOW_GRAPH,
   CHECK_FLOW_GRAPH,
   COLLECT_FLOW_GRAPH,
+  CHECK_DECISION_NODE_ID,
   COLLECT_JOIN_NODE_ID,
   HUMAN_NODE_ID,
 } from '@chatao/protocol';
@@ -51,6 +52,12 @@ assert.equal(collectRoom.flowId, SEED_COLLECT_FLOW.id);
 assert.equal(collectRoom.autoActPolicy, 'mention');
 assert.equal(collectRoom.visibility, 'public');
 assert.equal(collectRoom.created_by, SEED_USERS.admin.id);
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.english.id)?.name, 'Glass');
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.devTeam.id)?.name, 'Devs');
+assert.equal(getRoomById('room_seed_hub'), undefined);
+for (const hubBotId of ['bot_seed_lead', 'bot_seed_hub_scout', 'bot_seed_crafter', 'bot_seed_critic']) {
+  assert.equal(getBotById(hubBotId), undefined);
+}
 getDb().prepare(`UPDATE rooms SET auto_act_policy = 'always' WHERE id = ?`).run(collectRoom.id);
 getDb().prepare(`UPDATE rooms SET auto_act_policy = 'always' WHERE id = ?`).run(chain.id);
 migrateSchema();
@@ -92,7 +99,6 @@ assert.equal(getBotById('bot_seed_checker')?.created_by, SEED_USERS.admin.id);
 
 for (const room of [
   SEED_PUBLIC_ROOMS.english,
-  SEED_PUBLIC_ROOMS.hub,
   SEED_PUBLIC_ROOMS.devTeam,
   SEED_PUBLIC_ROOMS.docAnalysis,
 ]) {
@@ -275,7 +281,7 @@ const afterClear = prepareDurableMessage({
 assert.equal(afterClear.text, `Still @Compose (id=${composeId} kind=bot)`);
 assert.deepEqual(mentionedBotIds(afterClear.mentions), [composeId]);
 
-// Collect round: human → Dispatcher → Survey / Researcher → Join(system)
+// Collect round: human → Dispatcher → Survey / Researcher → Joiner(system)
 // → Reviewer → human. The completing worker reply mentions nobody; the
 // Joiner system message bundles both replies and mentions Reviewer.
 const dispatcher = { id: 'bot_seed_dispatch', kind: 'bot' as const, displayName: 'Dispatcher' };
@@ -299,7 +305,7 @@ const collectSend = (
       sender: {
         id: prepared.systemMessage.senderId,
         kind: 'system',
-        displayName: 'Join',
+        displayName: prepared.systemMessage.displayName,
       },
       text: prepared.systemMessage.text,
       mentions: prepared.systemMessage.mentions,
@@ -337,7 +343,8 @@ assert.deepEqual(mentionedBotIds(last.mentions), []);
 assert.ok(last.systemMessage);
 assert.equal(last.systemMessage.senderId, COLLECT_JOIN_NODE_ID);
 assert.deepEqual(mentionedBotIds(last.systemMessage.mentions), [reviewerId]);
-assert.match(last.systemMessage.text, /^\[Join complete\] Collected 2 replies\./);
+assert.match(last.systemMessage.text, /^\[Joiner complete\] Collected 2 replies\./);
+assert.equal(last.systemMessage.displayName, 'Joiner');
 assert.match(last.systemMessage.text, /Human ask:\nPopulation of Bellevue\?/);
 // Seed bots have not registered display names in this test, so the
 // bundle falls back to bot ids (live, bot.register sets the names).
@@ -348,6 +355,7 @@ const storedJoin = listRoomMessages(collectRoom.id, 50).find(
 );
 assert.ok(storedJoin);
 assert.equal(storedJoin.sender.id, COLLECT_JOIN_NODE_ID);
+assert.equal(storedJoin.sender.displayName, 'Joiner');
 assert.deepEqual(mentionedBotIds(storedJoin.mentions ?? []), [reviewerId]);
 const summary = collectSend(
   { id: reviewerId, kind: 'bot', displayName: 'Reviewer' },
@@ -361,10 +369,15 @@ assert.equal(
   true,
 );
 
-// Check round: human → Worker → Checker --[revise]--> Worker (×3, capped)
-// then --[else]--> human; a fresh human ask resets, then --[pass]--> human.
+// Check round: human → Worker → Checker → Decisioner. Checker ends with
+// a PASS/FAIL verdict json block; the Decisioner branches revise (×3, capped) then
+// else to the human; a fresh human ask resets, then pass to the human.
 const worker = { id: 'bot_seed_worker', kind: 'bot' as const, displayName: 'Worker' };
 const checker = { id: 'bot_seed_checker', kind: 'bot' as const, displayName: 'Checker' };
+const checkerJson = (verdict: string) =>
+  'Assessment.\n```json\n' +
+  JSON.stringify({ verdict, feedback: 'notes' }) +
+  '\n```';
 const checkSend = (
   sender: { id: string; kind: 'bot' | 'user'; displayName: string },
   text: string,
@@ -376,53 +389,89 @@ const checkSend = (
     text: prepared.text,
     mentions: prepared.mentions,
   });
+  if (prepared.systemMessage) {
+    insertMessage({
+      roomId: checkRoom.id,
+      sender: {
+        id: prepared.systemMessage.senderId,
+        kind: 'system',
+        displayName: prepared.systemMessage.displayName,
+      },
+      text: prepared.systemMessage.text,
+      mentions: prepared.systemMessage.mentions,
+    });
+  }
   return prepared;
 };
 const checkAsk = checkSend(
   { id: 'user_seed_admin', kind: 'user', displayName: 'Admin' },
-  'Write a haiku about rain',
+  'Write a short poem',
 );
 assert.deepEqual(mentionedBotIds(checkAsk.mentions), [worker.id]);
 for (let round = 1; round <= 3; round++) {
   const draft = checkSend(worker, `Draft ${round}`);
   assert.deepEqual(mentionedBotIds(draft.mentions), [checker.id]);
-  const revise = checkSend(checker, `Fix point ${round}.\nROUTE: revise`);
-  assert.deepEqual(mentionedBotIds(revise.mentions), [worker.id], `revise ${round}`);
+  const revise = checkSend(checker, checkerJson('FAIL'));
+  // Checker mentions nobody; the Decisioner message wakes Worker.
+  assert.deepEqual(mentionedBotIds(revise.mentions), []);
+  assert.ok(revise.systemMessage);
+  assert.equal(revise.systemMessage.senderId, CHECK_DECISION_NODE_ID);
+  assert.equal(revise.systemMessage.displayName, 'Decisioner');
+  assert.match(revise.systemMessage.text, /^\[Decisioner\] revise — .*verdict="FAIL"/);
+  assert.deepEqual(mentionedBotIds(revise.systemMessage.mentions), [worker.id], `revise ${round}`);
 }
 const draft4 = checkSend(worker, 'Draft 4');
 assert.deepEqual(mentionedBotIds(draft4.mentions), [checker.id]);
-const capped = checkSend(checker, 'Still missing the deadline.\nROUTE: revise');
-assert.deepEqual(mentionedBotIds(capped.mentions), []);
+const capped = checkSend(checker, checkerJson('FAIL'));
+assert.ok(capped.systemMessage);
+assert.match(capped.systemMessage.text, /^\[Decisioner\] else —/);
+assert.match(capped.systemMessage.text, /\(revise limit reached\)/);
+assert.deepEqual(mentionedBotIds(capped.systemMessage.mentions), []);
 assert.equal(
-  capped.mentions.some(
+  capped.systemMessage.mentions.some(
     (mention) => mention.kind === 'user' && mention.id === 'user_seed_admin',
   ),
   true,
 );
-assert.match(capped.text, /\(revise limit reached\)/);
+const storedDecision = listRoomMessages(checkRoom.id, 50).find(
+  (message) => message.sender.kind === 'system',
+);
+assert.ok(storedDecision);
+assert.equal(storedDecision.sender.id, CHECK_DECISION_NODE_ID);
+assert.equal(storedDecision.sender.displayName, 'Decisioner');
 const checkAsk2 = checkSend(
   { id: 'user_seed_admin', kind: 'user', displayName: 'Admin' },
   'Shorter this time',
 );
 assert.deepEqual(mentionedBotIds(checkAsk2.mentions), [worker.id]);
-checkSend(worker, 'Rain / on the window / soft drum');
-const passed = checkSend(checker, 'Rain / on the window / soft drum\nROUTE: pass');
-assert.deepEqual(mentionedBotIds(passed.mentions), []);
+checkSend(worker, 'A short poem, revised');
+const passed = checkSend(checker, checkerJson('PASS'));
+assert.ok(passed.systemMessage);
+assert.match(passed.systemMessage.text, /^\[Decisioner\] pass — .*verdict="PASS"/);
+assert.deepEqual(mentionedBotIds(passed.systemMessage.mentions), []);
 assert.equal(
-  passed.mentions.some(
+  passed.systemMessage.mentions.some(
     (mention) => mention.kind === 'user' && mention.id === 'user_seed_admin',
   ),
   true,
 );
 checkSend(worker, 'Another draft');
-const noRoute = checkSend(checker, 'I forgot the route line');
-assert.deepEqual(mentionedBotIds(noRoute.mentions), []);
+const noJson = checkSend(checker, 'I forgot the json block');
+assert.ok(noJson.systemMessage);
+assert.match(noJson.systemMessage.text, /^\[Decisioner\] else — no rule matched/);
+assert.deepEqual(mentionedBotIds(noJson.systemMessage.mentions), []);
 assert.equal(
-  noRoute.mentions.some(
+  noJson.systemMessage.mentions.some(
     (mention) => mention.kind === 'user' && mention.id === 'user_seed_admin',
   ),
   true,
 );
+
+checkSend(worker, 'Yet another draft');
+const badVerdict = checkSend(checker, checkerJson('MAYBE'));
+assert.ok(badVerdict.systemMessage);
+assert.match(badVerdict.systemMessage.text, /^\[Decisioner\] else — no rule matched/);
+assert.deepEqual(mentionedBotIds(badVerdict.systemMessage.mentions), []);
 
 const renamedChain = updateFlow(SEED_CHAIN_FLOW.id, { name: 'Chain (renamed)' });
 assert.equal(renamedChain?.name, 'Chain (renamed)');
@@ -717,7 +766,8 @@ legacy.exec(`
      '["bot_seed_polish","bot_seed_brief"]', 'user_seed_admin', '2020-01-01T00:00:00.000Z'),
     ('room_seed_english', 'English', 'public', 'always',
      '["bot_seed_proof","bot_seed_clip"]', 'user_seed_admin', '2020-01-01T00:00:00.000Z'),
-    ('room_seed_hub', 'Hub', 'public', 'mention', NULL, 'user_seed_admin', '2020-01-01T00:00:00.000Z');
+    ('room_seed_hub', 'Hub', 'public', 'mention', NULL, 'user_seed_admin', '2020-01-01T00:00:00.000Z'),
+    ('room_seed_dev_team', 'Dev Team', 'public', 'mention', NULL, 'user_seed_admin', '2020-01-01T00:00:00.000Z');
 `);
 legacy.close();
 
@@ -741,7 +791,9 @@ const migratedEnglishRaw = getDb()
   .get('room_seed_english') as { auto_act_policy: string };
 assert.equal(migratedEnglishRaw.auto_act_policy, 'mention');
 assert.equal(getFlowById(migratedEnglish.flowId)?.graph.edges.length, 1);
-assert.equal(getRoomById('room_seed_hub')?.flowId, null);
+assert.equal(getRoomById('room_seed_hub'), undefined);
+assert.equal(getRoomById('room_seed_english')?.name, 'Glass');
+assert.equal(getRoomById('room_seed_dev_team')?.name, 'Devs');
 const roomCols = getDb()
   .prepare(`PRAGMA table_info(rooms)`)
   .all() as Array<{ name: string }>;
@@ -757,8 +809,9 @@ const seededEnglishRaw = getDb()
   .prepare(`SELECT auto_act_policy FROM rooms WHERE id = ?`)
   .get('room_seed_english') as { auto_act_policy: string };
 assert.equal(seededEnglishRaw.auto_act_policy, 'mention');
-assert.equal(getRoomById('room_seed_hub')?.flowId, null);
-assert.equal(getRoomById('room_seed_hub')?.autoActPolicy, 'mention');
+assert.equal(getRoomById('room_seed_hub'), undefined);
+assert.equal(getRoomById('room_seed_english')?.name, 'Glass');
+assert.equal(getRoomById('room_seed_dev_team')?.name, 'Devs');
 assert.equal(getRoomById('room_seed_chain')?.autoActPolicy, 'mention');
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.collect.id)?.flowId, SEED_COLLECT_FLOW.id);
 assert.deepEqual(getFlowById(SEED_COLLECT_FLOW.id)?.graph, COLLECT_FLOW_GRAPH);
@@ -881,5 +934,104 @@ getDb()
 migrateSchema();
 assert.equal(getFlowById(SEED_COLLECT_FLOW.id)?.name, 'Collect (mine)');
 assert.deepEqual(getFlowById(SEED_COLLECT_FLOW.id)?.graph.edges, editedCollectGraph.edges);
+
+// An unedited seeded Check flow holding the old ROUTE-branching graph
+// converts to the Decisioner graph in place; an edited Check graph and
+// a non-seeded flow with the old shape are left alone.
+const previousCheckGraph = {
+  nodes: [
+    { id: 'human', kind: 'human' },
+    { id: 'bot_seed_worker', kind: 'bot' },
+    { id: 'bot_seed_checker', kind: 'bot', maxRounds: 3 },
+  ],
+  edges: [
+    { from: 'human', to: 'bot_seed_worker' },
+    { from: 'bot_seed_worker', to: 'bot_seed_checker' },
+    { from: 'bot_seed_checker', to: 'human', condition: 'pass' },
+    { from: 'bot_seed_checker', to: 'bot_seed_worker', condition: 'revise' },
+    { from: 'bot_seed_checker', to: 'human', condition: 'else' },
+  ],
+};
+getDb()
+  .prepare(
+    `INSERT INTO flows (id, name, graph_json, created_by, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  )
+  .run(
+    SEED_CHECK_FLOW.id,
+    'Check',
+    JSON.stringify(previousCheckGraph),
+    'user_seed_admin',
+    '2020-01-01T00:00:00.000Z',
+    '2020-01-01T00:00:00.000Z',
+  );
+getDb()
+  .prepare(`UPDATE flows SET graph_json = ? WHERE id = ?`)
+  .run(JSON.stringify(previousCheckGraph), 'flow_custom');
+migrateSchema();
+assert.deepEqual(getFlowById(SEED_CHECK_FLOW.id)?.graph, CHECK_FLOW_GRAPH);
+assert.equal(
+  getFlowById('flow_custom')?.graph.nodes.some((node) => node.kind === 'system'),
+  false,
+);
+// The intermediate score-rules Decisioner graph (synced before the
+// PASS/FAIL simplification; server may have restarted on it) also
+// converts in place, keeping saved canvas positions; the same shape on
+// a non-seeded flow is left alone.
+const scoreCheckGraph = {
+  nodes: [
+    { id: 'human', kind: 'human' },
+    { id: 'bot_seed_worker', kind: 'bot', position: { x: 10, y: 20 } },
+    { id: 'bot_seed_checker', kind: 'bot' },
+    {
+      id: 'sys_decision_check',
+      kind: 'system',
+      systemOp: 'decision',
+      maxRounds: 3,
+      rules: [
+        { label: 'pass', expression: 'score >= 80 and blockingIssues == 0' },
+        { label: 'revise', expression: 'score < 80 or blockingIssues > 0' },
+      ],
+    },
+  ],
+  edges: [
+    { from: 'human', to: 'bot_seed_worker' },
+    { from: 'bot_seed_worker', to: 'bot_seed_checker' },
+    { from: 'bot_seed_checker', to: 'sys_decision_check' },
+    { from: 'sys_decision_check', to: 'human', condition: 'pass' },
+    { from: 'sys_decision_check', to: 'bot_seed_worker', condition: 'revise' },
+    { from: 'sys_decision_check', to: 'human', condition: 'else' },
+  ],
+};
+getDb()
+  .prepare(`UPDATE flows SET graph_json = ? WHERE id = ?`)
+  .run(JSON.stringify(scoreCheckGraph), SEED_CHECK_FLOW.id);
+getDb()
+  .prepare(`UPDATE flows SET graph_json = ? WHERE id = ?`)
+  .run(JSON.stringify(scoreCheckGraph), 'flow_custom');
+migrateSchema();
+assert.deepEqual(getFlowById(SEED_CHECK_FLOW.id)?.graph, {
+  ...CHECK_FLOW_GRAPH,
+  nodes: CHECK_FLOW_GRAPH.nodes.map((node) =>
+    node.id === 'bot_seed_worker' ? { ...node, position: { x: 10, y: 20 } } : node,
+  ),
+});
+assert.deepEqual(
+  getFlowById('flow_custom')?.graph.nodes.find(
+    (node) => node.id === 'sys_decision_check',
+  )?.rules,
+  scoreCheckGraph.nodes[3].rules,
+);
+const editedCheckGraph = {
+  nodes: previousCheckGraph.nodes.map((node) =>
+    node.id === 'bot_seed_checker' ? { ...node, maxRounds: 5 } : node,
+  ),
+  edges: previousCheckGraph.edges,
+};
+getDb()
+  .prepare(`UPDATE flows SET graph_json = ? WHERE id = ?`)
+  .run(JSON.stringify(editedCheckGraph), SEED_CHECK_FLOW.id);
+migrateSchema();
+assert.deepEqual(getFlowById(SEED_CHECK_FLOW.id)?.graph, editedCheckGraph);
 closeDb();
 console.log('room flows ok');

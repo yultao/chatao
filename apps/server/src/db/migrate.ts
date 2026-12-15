@@ -1,5 +1,7 @@
 import {
   CHAIN_FLOW_GRAPH,
+  CHECK_FLOW_GRAPH,
+  CHECK_FLOW_ID,
   COLLECT_FLOW_GRAPH,
   COLLECT_FLOW_ID,
   type FlowGraph,
@@ -17,10 +19,12 @@ export function migrateSchema(): void {
   migrateRoomFlows();
   migrateFlowImplToGraph();
   migrateSeededCollectGraph();
+  migrateSeededCheckGraph();
   migrateBotAutoActColumn();
   migrateRetiredBotAutoActNever();
   migrateActiveInterlocutorsTable();
   migrateUserRoleColumn();
+  migrateSeedRoomCatalog();
 }
 
 /**
@@ -198,7 +202,14 @@ const PREVIOUS_COLLECT_FLOW_GRAPH: FlowGraph = {
 /** Node/edge set equality, ignoring order (layout positions ignored). */
 function sameFlowGraph(a: FlowGraph, b: FlowGraph): boolean {
   const nodeKey = (node: FlowGraph['nodes'][number]) =>
-    `${node.id}\0${node.kind}\0${node.join ?? ''}\0${node.systemOp ?? ''}\0${node.maxRounds ?? ''}`;
+    `${node.id}\0${node.kind}\0${node.join ?? ''}\0${node.systemOp ?? ''}\0${node.maxRounds ?? ''}\0${JSON.stringify(
+      (node.rules ?? []).map((rule) => [
+        typeof rule?.label === 'string' ? rule.label.trim().toLowerCase() : rule?.label,
+        typeof rule?.expression === 'string'
+          ? rule.expression.trim()
+          : rule?.expression,
+      ]),
+    )}`;
   const edgeKey = (edge: FlowGraph['edges'][number]) =>
     `${edge.from}\0${edge.to}\0${edge.condition ?? ''}`;
   const sameSet = (left: string[], right: string[]) =>
@@ -211,20 +222,21 @@ function sameFlowGraph(a: FlowGraph, b: FlowGraph): boolean {
 }
 
 /**
- * Collect is a one-phase graph with a system Joiner (human → Dispatcher →
- * Survey / Researcher → Join → Reviewer → human). Local seed creates the
- * seeded flow only if missing, and hosted deploys run with seed off, so
- * an existing seeded Collect flow may still hold an older seeded graph.
- * Convert it in place — same flow id, same room assignment — but only
- * when it still exactly matches an older seeded graph. A flow George
- * edited in the Flows page is left untouched.
+ * Convert a seeded flow in place — same flow id, same room assignment —
+ * but only when it still exactly matches an older seeded graph. A flow
+ * George edited in the Flows page is left untouched.
  */
-function migrateSeededCollectGraph(): void {
+function migrateSeededFlowGraph(
+  flowId: string,
+  oldGraphs: FlowGraph[],
+  newGraph: FlowGraph,
+  logLine: string,
+): void {
   const cols = rows<{ name: string }>(getDb().prepare(`PRAGMA table_info(flows)`).all());
   if (!cols.some((col) => col.name === 'graph_json')) return;
   const row = getDb()
     .prepare(`SELECT graph_json FROM flows WHERE id = ?`)
-    .get(COLLECT_FLOW_ID) as { graph_json?: unknown } | undefined;
+    .get(flowId) as { graph_json?: unknown } | undefined;
   if (!row || typeof row.graph_json !== 'string') return;
   let parsed: unknown;
   try {
@@ -240,17 +252,109 @@ function migrateSeededCollectGraph(): void {
   ) {
     return;
   }
-  if (
-    !sameFlowGraph(parsed as FlowGraph, LEGACY_COLLECT_FLOW_GRAPH) &&
-    !sameFlowGraph(parsed as FlowGraph, PREVIOUS_COLLECT_FLOW_GRAPH)
-  ) {
+  if (!oldGraphs.some((old) => sameFlowGraph(parsed as FlowGraph, old))) {
     return;
   }
+  // Layout positions are not part of the seeded shape; keep any the
+  // user saved on the canvas for nodes that survive the conversion.
+  const positions = new Map<string, { x: number; y: number }>(
+    (parsed as FlowGraph).nodes.flatMap((node) =>
+      node.position ? [[node.id, node.position] as const] : [],
+    ),
+  );
+  const migrated: FlowGraph = {
+    ...newGraph,
+    nodes: newGraph.nodes.map((node) => {
+      const position = positions.get(node.id);
+      return position ? { ...node, position } : node;
+    }),
+  };
   getDb()
     .prepare(`UPDATE flows SET graph_json = ?, updated_at = ? WHERE id = ?`)
-    .run(JSON.stringify(COLLECT_FLOW_GRAPH), new Date().toISOString(), COLLECT_FLOW_ID);
-  console.log(
-    '[chatao-server] migrated seeded Collect flow to Dispatcher/Survey/Researcher/Join/Reviewer graph',
+    .run(JSON.stringify(migrated), new Date().toISOString(), flowId);
+  console.log(logLine);
+}
+
+/**
+ * Collect is a one-phase graph with a system Joiner (human → Dispatcher →
+ * Survey / Researcher → Joiner → Reviewer → human). Local seed creates the
+ * seeded flow only if missing, and hosted deploys run with seed off, so
+ * an existing seeded Collect flow may still hold an older seeded graph.
+ */
+function migrateSeededCollectGraph(): void {
+  migrateSeededFlowGraph(
+    COLLECT_FLOW_ID,
+    [LEGACY_COLLECT_FLOW_GRAPH, PREVIOUS_COLLECT_FLOW_GRAPH],
+    COLLECT_FLOW_GRAPH,
+    '[chatao-server] migrated seeded Collect flow to Dispatcher/Survey/Researcher/Joiner/Reviewer graph',
+  );
+}
+
+/**
+ * Previous seeded Check graph (before the Decisioner): Checker branched
+ * on its `ROUTE:` line with `maxRounds: 3` on Checker. Kept only to
+ * recognize an unedited seeded Check flow for `migrateSeededCheckGraph`.
+ */
+const PREVIOUS_CHECK_FLOW_GRAPH: FlowGraph = {
+  nodes: [
+    { id: 'human', kind: 'human' },
+    { id: 'bot_seed_worker', kind: 'bot' },
+    { id: 'bot_seed_checker', kind: 'bot', maxRounds: 3 },
+  ],
+  edges: [
+    { from: 'human', to: 'bot_seed_worker' },
+    { from: 'bot_seed_worker', to: 'bot_seed_checker' },
+    { from: 'bot_seed_checker', to: 'human', condition: 'pass' },
+    { from: 'bot_seed_checker', to: 'bot_seed_worker', condition: 'revise' },
+    { from: 'bot_seed_checker', to: 'human', condition: 'else' },
+  ],
+};
+
+/**
+ * Intermediate seeded Check graph: Decisioner branching on Checker's
+ * score fields. Kept only to recognize an unedited seeded Check flow
+ * for `migrateSeededCheckGraph` (it may have been synced and the server
+ * restarted before the PASS/FAIL verdict simplification).
+ */
+const SCORE_CHECK_FLOW_GRAPH: FlowGraph = {
+  nodes: [
+    { id: 'human', kind: 'human' },
+    { id: 'bot_seed_worker', kind: 'bot' },
+    { id: 'bot_seed_checker', kind: 'bot' },
+    {
+      id: 'sys_decision_check',
+      kind: 'system',
+      systemOp: 'decision',
+      maxRounds: 3,
+      rules: [
+        { label: 'pass', expression: 'score >= 80 and blockingIssues == 0' },
+        { label: 'revise', expression: 'score < 80 or blockingIssues > 0' },
+      ],
+    },
+  ],
+  edges: [
+    { from: 'human', to: 'bot_seed_worker' },
+    { from: 'bot_seed_worker', to: 'bot_seed_checker' },
+    { from: 'bot_seed_checker', to: 'sys_decision_check' },
+    { from: 'sys_decision_check', to: 'human', condition: 'pass' },
+    { from: 'sys_decision_check', to: 'bot_seed_worker', condition: 'revise' },
+    { from: 'sys_decision_check', to: 'human', condition: 'else' },
+  ],
+};
+
+/**
+ * Check is human → Worker → Checker → Decisioner (pass/revise/else on
+ * Checker's PASS/FAIL verdict json, `maxRounds: 3` on the Decisioner).
+ * An unedited seeded Check flow still holding either older seeded
+ * graph — ROUTE-branching Checker, or score-rules Decisioner — converts
+ * in place; an edited or non-seeded flow is left untouched.
+ */
+function migrateSeededCheckGraph(): void {
+  migrateSeededFlowGraph(
+    CHECK_FLOW_ID,
+    [PREVIOUS_CHECK_FLOW_GRAPH, SCORE_CHECK_FLOW_GRAPH],
+    CHECK_FLOW_GRAPH,
+    '[chatao-server] migrated seeded Check flow to Worker/Checker/Decisioner graph',
   );
 }
 
@@ -366,4 +470,51 @@ CREATE TABLE IF NOT EXISTS room_active_interlocutors (
 CREATE INDEX IF NOT EXISTS idx_room_active_interlocutors_bot
   ON room_active_interlocutors(bot_id);
 `);
+}
+
+/**
+ * Seeded-room catalog changes that must apply on every boot, including
+ * hosted deploys with CHATAO_SEED=0 (seed itself is local-dev only):
+ * - `room_seed_english` is renamed to Glass, `room_seed_dev_team` to Devs
+ *   (ids unchanged, so history/memberships survive; forced for these seed
+ *   ids per owner direction).
+ * - Hub (`room_seed_hub`) and its four bots are retired: the room row is
+ *   deleted (FK cascades members/messages/mentions/sessions — Hub history
+ *   is destroyed) and the bot rows are deleted (cascades tokens/sessions;
+ *   memberships dropped first). No flow graph references the Hub bots.
+ * Idempotent: after the first boot the rows are gone / names already match.
+ */
+function migrateSeedRoomCatalog(): void {
+  const db = getDb();
+  const renames: Array<[string, string]> = [
+    ['room_seed_english', 'Glass'],
+    ['room_seed_dev_team', 'Devs'],
+  ];
+  for (const [roomId, name] of renames) {
+    const row = db.prepare(`SELECT name FROM rooms WHERE id = ?`).get(roomId) as
+      | { name: string }
+      | undefined;
+    if (row && row.name !== name) {
+      db.prepare(`UPDATE rooms SET name = ? WHERE id = ?`).run(name, roomId);
+      console.log(`[chatao-server] renamed seeded room ${roomId} '${row.name}' -> '${name}'`);
+    }
+  }
+  const hubBotIds = [
+    'bot_seed_lead',
+    'bot_seed_hub_scout',
+    'bot_seed_crafter',
+    'bot_seed_critic',
+  ];
+  let removedBots = 0;
+  for (const botId of hubBotIds) {
+    db.prepare(`DELETE FROM room_members WHERE actor_id = ? AND actor_kind = 'bot'`).run(botId);
+    const result = db.prepare(`DELETE FROM bots WHERE id = ?`).run(botId);
+    removedBots += Number(result.changes ?? 0);
+  }
+  const roomResult = db.prepare(`DELETE FROM rooms WHERE id = 'room_seed_hub'`).run();
+  if (Number(roomResult.changes ?? 0) > 0 || removedBots > 0) {
+    console.log(
+      `[chatao-server] retired Hub room (room_seed_hub) and ${removedBots} Hub bot(s)`,
+    );
+  }
 }

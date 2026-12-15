@@ -1,5 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
-import { Avatar, Box, IconButton, Menu, MenuItem, Stack, Typography } from '@mui/material';
+import {
+  Alert,
+  Avatar,
+  Box,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
+  IconButton,
+  Menu,
+  MenuItem,
+  Stack,
+  Typography,
+} from '@mui/material';
 import type { EventNewPayload, RoomMessage } from '@chatao/protocol';
 import { ink } from '../theme';
 import {
@@ -20,6 +35,10 @@ type Props = {
   messages: RoomMessage[];
   liveEvents: EventNewPayload[];
   onOpenSettings?: () => void;
+  /** Narrow layout only: opens the members drawer. */
+  onOpenMembers?: () => void;
+  /** Room creator/admin only: clear history. Menu item hidden when absent. */
+  onClearHistory?: () => Promise<void>;
 };
 
 function initials(name: string): string {
@@ -47,14 +66,34 @@ export function MessageTimeline({
   messages,
   liveEvents,
   onOpenSettings,
+  onOpenMembers,
+  onClearHistory,
 }: Props) {
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const [collabOpen, setCollabOpen] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [clearBusy, setClearBusy] = useState(false);
+  const [clearError, setClearError] = useState<string | null>(null);
   const menuOpen = Boolean(menuAnchor);
 
   function closeMenu() {
     setMenuAnchor(null);
+  }
+
+  async function handleClearHistory() {
+    if (!onClearHistory) return;
+    setClearBusy(true);
+    setClearError(null);
+    try {
+      await onClearHistory();
+      setConfirmClear(false);
+    } catch (err) {
+      // Handler also surfaces the error in the chat pane; keep dialog open to retry.
+      setClearError(err instanceof Error ? err.message : 'Failed to clear history');
+    } finally {
+      setClearBusy(false);
+    }
   }
   const activeEvents = inProgressCards(liveEvents);
   // Re-scroll as thinking/status bodies grow (event count alone may stay flat).
@@ -123,7 +162,12 @@ export function MessageTimeline({
         >
           {botLabel ?? '\u00a0'}
         </Typography>
-        <Box sx={{ justifySelf: 'end', flexShrink: 0 }}>
+        <Box sx={{ justifySelf: 'end', flexShrink: 0, display: 'flex', alignItems: 'center' }}>
+          {onOpenMembers ? (
+            <Button size="small" onClick={onOpenMembers} sx={{ minWidth: 0 }}>
+              Members
+            </Button>
+          ) : null}
           <IconButton
             size="small"
             aria-label="Room menu"
@@ -172,6 +216,17 @@ export function MessageTimeline({
             >
               Timelines
             </MenuItem>
+            {onClearHistory ? (
+              <MenuItem
+                onClick={() => {
+                  closeMenu();
+                  setClearError(null);
+                  setConfirmClear(true);
+                }}
+              >
+                Clear
+              </MenuItem>
+            ) : null}
           </Menu>
         </Box>
       </Box>
@@ -182,6 +237,36 @@ export function MessageTimeline({
         messages={messages}
         onClose={() => setCollabOpen(false)}
       />
+
+      <Dialog
+        open={confirmClear}
+        onClose={clearBusy ? undefined : () => setConfirmClear(false)}
+        maxWidth="xs"
+        fullWidth
+      >
+        <DialogTitle>Clear history?</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2}>
+            <DialogContentText>
+              Clear history in {roomName}? Messages are deleted for everyone.
+            </DialogContentText>
+            {clearError ? <Alert severity="error">{clearError}</Alert> : null}
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={clearBusy} onClick={() => setConfirmClear(false)}>
+            Cancel
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            disabled={clearBusy}
+            onClick={() => void handleClearHistory()}
+          >
+            Clear
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Box
         sx={{

@@ -1,5 +1,5 @@
 import { MarkerType, type Edge, type Node } from '@xyflow/react';
-import type { FlowEdge, FlowNode } from '@chatao/protocol';
+import type { FlowDecisionRule, FlowEdge, FlowNode } from '@chatao/protocol';
 
 /**
  * Pure conversion + layout for the canvas flow editor. The draft graph in
@@ -11,10 +11,15 @@ import type { FlowEdge, FlowNode } from '@chatao/protocol';
 export interface FlowCanvasNodeData extends Record<string, unknown> {
   label: string;
   kind: 'bot' | 'human' | 'system';
-  systemOp?: 'join';
+  systemOp?: 'join' | 'decision';
+  /** Decisioner branch rules (systemOp 'decision' only). */
+  rules?: FlowDecisionRule[];
   join?: 'all';
   maxRounds?: number;
-  /** True when this bot's outgoing edges are conditional (branch point). */
+  /**
+   * True when this bot's outgoing edges are conditional (legacy ROUTE
+   * branch point). A Decisioner node is a branch point by systemOp.
+   */
   decision?: boolean;
 }
 
@@ -38,6 +43,53 @@ export const LAYER_GAP_X = 330;
 export const LAYER_GAP_Y = 176;
 /** Vertical separation between parallel edges sharing a node pair. */
 export const EDGE_LANE_GAP = 44;
+
+/**
+ * A sender branches when it chooses among labelled outgoing edges:
+ * a Decisioner (by rules) or a bot whose outgoing edges are conditional
+ * (legacy ROUTE). Only a branching sender's outbound edges carry a
+ * condition; edges from Human, a Joiner, or a plain bot never do.
+ */
+export function isBranchingSender(
+  node: FlowNode | undefined,
+  edges: FlowEdge[],
+): boolean {
+  if (!node) return false;
+  if (node.kind === 'system') return node.systemOp === 'decision';
+  if (node.kind !== 'bot') return false;
+  return edges.some((edge) => edge.from === node.id && edge.condition);
+}
+
+export function conditionApplicable(
+  fromId: string,
+  nodes: FlowNode[],
+  edges: FlowEdge[],
+): boolean {
+  return isBranchingSender(
+    nodes.find((node) => node.id === fromId),
+    edges,
+  );
+}
+
+/**
+ * Max rounds only caps a branching sender that can loop back to a bot
+ * (e.g. Decisioner --[revise]--> Worker). Plain bots and branch points
+ * whose conditional edges only reach Human have nothing to cap.
+ */
+export function maxRoundsApplicable(
+  node: FlowNode,
+  nodes: FlowNode[],
+  edges: FlowEdge[],
+): boolean {
+  if (!isBranchingSender(node, edges)) return false;
+  return edges.some(
+    (edge) =>
+      edge.from === node.id &&
+      edge.condition &&
+      edge.condition !== 'else' &&
+      nodes.find((item) => item.id === edge.to)?.kind === 'bot',
+  );
+}
 
 export function canvasEdgeId(index: number): string {
   return `edge-${index}`;
@@ -149,6 +201,7 @@ export function graphToCanvasNodes(
       label: labelFor(node),
       kind: node.kind,
       ...(node.systemOp ? { systemOp: node.systemOp } : {}),
+      ...(node.rules ? { rules: node.rules } : {}),
       ...(node.join ? { join: node.join } : {}),
       ...(node.maxRounds !== undefined ? { maxRounds: node.maxRounds } : {}),
       ...(node.kind === 'bot' && decisionIds.has(node.id)
@@ -160,7 +213,7 @@ export function graphToCanvasNodes(
 
 /**
  * Lane offsets for edges grouped by unordered node pair, so parallel
- * edges (Checker --[pass]--> Human and Checker --[else]--> Human) and
+ * edges (Decisioner --[pass]--> Human and Decisioner --[else]--> Human) and
  * opposite-direction pairs get distinct paths instead of overlapping.
  * Offsets are centered on 0 and signed relative to each edge's own
  * direction of travel.
@@ -248,14 +301,22 @@ export function reconnectFlowEdge(
  * Condition for an edge drawn on the canvas. A sender whose outgoing
  * edges are already conditional needs a fresh unique label (the user
  * renames it in the inspector); everyone else gets an unconditional edge.
+ * A Decisioner's outgoing edges are always conditional, so its first
+ * drawn edge is labelled too — pass, then revise, then else.
  */
 export function conditionForNewEdge(
   edges: FlowEdge[],
   from: string,
+  fromNode?: FlowNode,
 ): string | undefined {
   const outgoing = edges.filter((edge) => edge.from === from);
-  if (!outgoing.some((edge) => edge.condition)) return undefined;
   const labels = new Set(outgoing.map((edge) => edge.condition));
+  if (fromNode?.kind === 'system' && fromNode.systemOp === 'decision') {
+    for (const label of ['pass', 'revise', 'else']) {
+      if (!labels.has(label)) return label;
+    }
+  }
+  if (!outgoing.some((edge) => edge.condition)) return undefined;
   if (!labels.has('branch')) return 'branch';
   for (let n = 2; ; n++) {
     if (!labels.has(`branch${n}`)) return `branch${n}`;
