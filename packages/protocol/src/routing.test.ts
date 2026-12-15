@@ -175,34 +175,62 @@ describe('shouldAutoAct peer cascade + structured mentions', () => {
     assert.deepEqual(decision, { act: true, via: 'always' });
   });
 
-  it('room always forces a mention bot to reply to a human', () => {
+  it('human @ of one bot: unmentioned always bots stand down', () => {
+    const mentions = [{ id: designer.id, kind: 'bot' as const, displayName: 'Designer' }];
+    const mentioned = shouldAutoAct({
+      botId: designer.id,
+      sender: human,
+      mentions,
+      botAutoAct: 'always',
+      roomPolicy: 'decide',
+    });
+    const other = shouldAutoAct({
+      botId: developer.id,
+      sender: human,
+      mentions,
+      botAutoAct: 'always',
+      roomPolicy: 'decide',
+    });
+    assert.deepEqual(mentioned, { act: true, via: 'always' });
+    assert.deepEqual(other, { act: false, reason: 'not_mentioned' });
+  });
+
+  it('human message with no @ wakes every always bot', () => {
+    for (const botId of [designer.id, developer.id]) {
+      const decision = shouldAutoAct({
+        botId,
+        sender: human,
+        text: 'please build this',
+        botAutoAct: 'always',
+        roomPolicy: 'decide',
+      });
+      assert.deepEqual(decision, { act: true, via: 'always' });
+    }
+  });
+
+  it('human @ of only another human wakes no bot', () => {
     const decision = shouldAutoAct({
       botId: developer.id,
       sender: human,
-      text: 'please build this',
-      botAutoAct: 'mention',
-      roomPolicy: 'always',
+      mentions: [{ id: 'user_2', kind: 'user', displayName: 'Other' }],
+      botAutoAct: 'always',
+      roomPolicy: 'decide',
     });
-    assert.deepEqual(decision, { act: true, via: 'always' });
+    assert.deepEqual(decision, { act: false, reason: 'not_mentioned' });
   });
 
-  it('room always still requires a peer @', () => {
-    const plain = shouldAutoAct({
+  it('human @ of this bot plus another bot still wakes this bot', () => {
+    const decision = shouldAutoAct({
       botId: developer.id,
-      sender: designer,
-      text: 'status update',
-      botAutoAct: 'mention',
-      roomPolicy: 'always',
+      sender: human,
+      mentions: [
+        { id: designer.id, kind: 'bot', displayName: 'Designer' },
+        { id: developer.id, kind: 'bot', displayName: 'Developer' },
+      ],
+      botAutoAct: 'always',
+      roomPolicy: 'decide',
     });
-    const mentioned = shouldAutoAct({
-      botId: developer.id,
-      sender: designer,
-      text: '@Developer (id=bot_seed_developer kind=bot) go',
-      botAutoAct: 'mention',
-      roomPolicy: 'always',
-    });
-    assert.deepEqual(plain, { act: false, reason: 'not_mentioned' });
-    assert.deepEqual(mentioned, { act: true, via: 'mention' });
+    assert.deepEqual(decision, { act: true, via: 'always' });
   });
 
   it('room mention forces an always bot down to mention-only', () => {
@@ -241,7 +269,7 @@ describe('shouldAutoAct peer cascade + structured mentions', () => {
     });
     assert.deepEqual(mentionBot, { act: false, reason: 'not_mentioned' });
     assert.deepEqual(alwaysBot, { act: true, via: 'always' });
-    assert.equal(resolveEffectiveAutoAct('mention', 'always'), 'always');
+    assert.equal(resolveEffectiveAutoAct('mention', 'decide'), 'mention');
     assert.equal(resolveEffectiveAutoAct('always', 'mention'), 'mention');
     assert.equal(resolveEffectiveAutoAct('always', 'decide'), 'always');
   });
@@ -492,28 +520,28 @@ describe('parseAutoActMode', () => {
 
 describe('roomAutoActPolicyForFlow', () => {
   it('locks a room with a flow to mention', () => {
-    assert.equal(roomAutoActPolicyForFlow('flow_seed_chain', 'always'), 'mention');
+    assert.equal(roomAutoActPolicyForFlow('flow_seed_chain', 'decide'), 'mention');
     assert.equal(roomAutoActPolicyForFlow('flow_seed_chain', 'decide'), 'mention');
     assert.equal(roomAutoActPolicyForFlow('flow_seed_chain', 'mention'), 'mention');
   });
 
-  it('keeps always, mention, and decide when the room has no flow', () => {
-    assert.equal(roomAutoActPolicyForFlow(null, 'always'), 'always');
+  it('keeps mention and decide when the room has no flow', () => {
+    assert.equal(roomAutoActPolicyForFlow(null, 'decide'), 'decide');
     assert.equal(roomAutoActPolicyForFlow(undefined, 'mention'), 'mention');
     assert.equal(roomAutoActPolicyForFlow('', 'decide'), 'decide');
-    assert.equal(roomAutoActPolicyForFlow('  ', 'always'), 'always');
+    assert.equal(roomAutoActPolicyForFlow('  ', 'mention'), 'mention');
   });
 });
 
 describe('parseRoomAutoActPolicy', () => {
-  it('keeps the three public room values', () => {
-    assert.equal(parseRoomAutoActPolicy('always'), 'always');
+  it('keeps the two public room values', () => {
     assert.equal(parseRoomAutoActPolicy('mention'), 'mention');
     assert.equal(parseRoomAutoActPolicy('decide'), 'decide');
   });
 
-  it('maps leftover stored names onto the three room values', () => {
-    assert.equal(parseRoomAutoActPolicy('open'), 'always');
+  it('maps leftover stored names onto the two room values', () => {
+    assert.equal(parseRoomAutoActPolicy('always'), 'decide');
+    assert.equal(parseRoomAutoActPolicy('open'), 'decide');
     assert.equal(parseRoomAutoActPolicy('mention_only'), 'mention');
     assert.equal(parseRoomAutoActPolicy('mention-only'), 'mention');
     assert.equal(parseRoomAutoActPolicy('bots_decide'), 'decide');

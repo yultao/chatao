@@ -48,12 +48,12 @@ export const SEED_USERS = {
 
 /** Stable public rooms — everyone can join; private rooms are typed for ACL. */
 export const SEED_PUBLIC_ROOMS = {
-  /** OpenAI language helpers. Room `always` forces every bot to always reply. */
+  /** OpenAI language helpers. Room `decide`; each Glass bot process is `always`. */
   english: {
     id: 'room_seed_english',
     name: 'Glass',
     visibility: 'public' as const,
-    autoActPolicy: 'always' as const,
+    autoActPolicy: 'decide' as const,
   },
   /** Design → implement → test. Room `mention` forces mention-only. Duty chooses @ targets. */
   devTeam: {

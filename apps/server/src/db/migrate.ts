@@ -399,10 +399,11 @@ function migrateRoomVisibilityColumn(): void {
 }
 
 /**
- * Room reply override (`always` | `mention` | `decide`).
+ * Room reply override (`mention` | `decide`; no room-level `always`).
  * Continuity is a hard rule, not a room column — drop that leftover.
- * Rewrite stored `open` / `mention_only` / `bots_decide` / `default` onto the
- * three public values. Those old strings are not accepted on the API.
+ * Rewrite stored `always` / `open` / `mention_only` / `bots_decide` /
+ * `default` onto the two public values (retired room `always` → `decide`;
+ * bots keep their own setting). Those old strings are not accepted on the API.
  */
 function migrateRoomAutoActPolicy(): void {
   const cols = rows<{ name: string }>(getDb().prepare(`PRAGMA table_info(rooms)`).all());
@@ -415,12 +416,20 @@ function migrateRoomAutoActPolicy(): void {
       `ALTER TABLE rooms ADD COLUMN auto_act_policy TEXT NOT NULL DEFAULT 'decide'`,
     );
   }
+  const retired = rows<{ n: number }>(
+    getDb()
+      .prepare(
+        `SELECT COUNT(*) AS n FROM rooms
+         WHERE lower(trim(auto_act_policy)) IN ('always', 'open')`,
+      )
+      .all(),
+  )[0]?.n;
   getDb()
     .prepare(
       `UPDATE rooms
        SET auto_act_policy = CASE lower(trim(auto_act_policy))
-         WHEN 'open' THEN 'always'
-         WHEN 'always' THEN 'always'
+         WHEN 'open' THEN 'decide'
+         WHEN 'always' THEN 'decide'
          WHEN 'mention' THEN 'mention'
          WHEN 'mention_only' THEN 'mention'
          WHEN 'mention-only' THEN 'mention'
@@ -433,9 +442,14 @@ function migrateRoomAutoActPolicy(): void {
          ELSE 'decide'
        END
        WHERE auto_act_policy IS NULL
-          OR auto_act_policy NOT IN ('always', 'mention', 'decide')`,
+          OR auto_act_policy NOT IN ('mention', 'decide')`,
     )
     .run();
+  if (retired) {
+    console.log(
+      `[chatao-server] migrated ${retired} room(s) from retired autoActPolicy always to decide`,
+    );
+  }
 }
 
 function migrateBotAutoActColumn(): void {

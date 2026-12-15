@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS rooms (
   name TEXT NOT NULL,
   -- public: anyone may join; private: membership required (ACL stub for later).
   visibility TEXT NOT NULL DEFAULT 'public' CHECK (visibility IN ('public', 'private')),
-  -- Room reply override: always | mention | decide.
+  -- Room reply override: mention | decide.
   -- always forces every bot to always reply; mention forces mention-only;
   -- decide does not override (each bot uses its own always|mention).
   -- A non-null flow_id requires mention. No flow keeps all three.

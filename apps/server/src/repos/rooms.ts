@@ -19,7 +19,7 @@ export interface RoomRow {
   id: string;
   name: string;
   visibility: RoomVisibility;
-  /** Room reply override: always | mention | decide. */
+  /** Room reply override: mention | decide. */
   autoActPolicy: RoomAutoActPolicy;
   /** Assigned flow id. Null means no flow and model mentions stand. */
   flowId: string | null;

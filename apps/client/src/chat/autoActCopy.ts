@@ -19,11 +19,6 @@ export const ROOM_AUTO_ACT_POLICY_OPTIONS: RoomPolicyOption[] = [
     hint: 'Do not override. Each bot uses its own always or mention setting.',
   },
   {
-    value: 'always',
-    label: 'Always',
-    hint: 'Force every bot in this room to reply to human messages without @. Other bots still need @.',
-  },
-  {
     value: 'mention',
     label: 'Mention',
     hint: 'Force every bot in this room down to mention-only. After a human @s a bot, later messages without @ keep following that bot until the human @s someone else.',
@@ -41,12 +36,12 @@ export const BOT_AUTO_ACT_OPTIONS: BotAutoActOption[] = [
   {
     value: 'mention',
     label: 'Mention',
-    hint: 'Replies when @mentioned, and keeps following that human\'s messages without @ until they @ someone else. A room set to always overrides this.',
+    hint: 'Replies when @mentioned, and keeps following that human\'s messages without @ until they @ someone else.',
   },
   {
     value: 'always',
     label: 'Always',
-    hint: 'Replies to human messages without @. A room set to mention overrides this.',
+    hint: 'Replies to human messages without @, unless the message @s someone else. A room set to mention overrides this.',
   },
 ];
 

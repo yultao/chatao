@@ -59,10 +59,15 @@ for (const hubBotId of ['bot_seed_lead', 'bot_seed_hub_scout', 'bot_seed_crafter
   assert.equal(getBotById(hubBotId), undefined);
 }
 getDb().prepare(`UPDATE rooms SET auto_act_policy = 'always' WHERE id = ?`).run(collectRoom.id);
+getDb()
+  .prepare(`UPDATE rooms SET auto_act_policy = 'always' WHERE id = ?`)
+  .run(SEED_PUBLIC_ROOMS.english.id);
 getDb().prepare(`UPDATE rooms SET auto_act_policy = 'always' WHERE id = ?`).run(chain.id);
 migrateSchema();
 assert.equal(getRoomById(chain.id)?.autoActPolicy, 'mention');
 assert.equal(getRoomById(collectRoom.id)?.autoActPolicy, 'mention');
+// Retired room-level always migrates to decide (bots keep their own setting).
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.english.id)?.autoActPolicy, 'decide');
 const chainPolicyRow = getDb()
   .prepare(`SELECT auto_act_policy FROM rooms WHERE id = ?`)
   .get(chain.id) as { auto_act_policy: string };
@@ -173,7 +178,7 @@ assert.deepEqual(mentionedBotIds(human.mentions), [composeId]);
 assert.equal(human.text.includes('Start '), true);
 
 const english = getRoomById(SEED_PUBLIC_ROOMS.english.id)!;
-assert.equal(english.autoActPolicy, 'always');
+assert.equal(english.autoActPolicy, 'decide');
 assert.equal(english.flowId, null);
 const englishSend = prepareDurableMessage({
   roomId: english.id,
@@ -231,7 +236,7 @@ const assignedPolicyRow = getDb()
   .prepare(`SELECT auto_act_policy FROM rooms WHERE id = ?`)
   .get(english.id) as { auto_act_policy: string };
 assert.equal(assignedPolicyRow.auto_act_policy, 'mention');
-const locked = updateRoom(english.id, { autoActPolicy: 'always' });
+const locked = updateRoom(english.id, { autoActPolicy: 'decide' });
 assert.equal(locked?.flowId, savedFlow.id);
 assert.equal(locked?.autoActPolicy, 'mention');
 const renamed = updateRoom(english.id, { name: 'English renamed' });
@@ -272,7 +277,7 @@ const cleared = updateRoom(english.id, { flowId: null, name: 'English' });
 assert.equal(cleared?.flowId, null);
 assert.equal(cleared?.autoActPolicy, 'mention');
 assert.equal(updateRoom(english.id, { autoActPolicy: 'decide' })?.autoActPolicy, 'decide');
-assert.equal(updateRoom(english.id, { autoActPolicy: 'always' })?.autoActPolicy, 'always');
+assert.equal(updateRoom(english.id, { autoActPolicy: 'mention' })?.autoActPolicy, 'mention');
 const afterClear = prepareDurableMessage({
   roomId: english.id,
   sender: brief,
@@ -561,14 +566,22 @@ try {
   const token = login.body.sessionToken;
   assert.equal(typeof token, 'string');
 
+  const rejectedAlways = await api('/api/rooms', {
+    method: 'POST',
+    token: token as string,
+    body: { name: 'Retired policy', autoActPolicy: 'always' },
+  });
+  assert.equal(rejectedAlways.status, 400);
+  assert.match(String(rejectedAlways.body.message), /mention or decide/);
+
   const created = await api('/api/rooms', {
     method: 'POST',
     token: token as string,
-    body: { name: 'Policy lock', autoActPolicy: 'always' },
+    body: { name: 'Policy lock', autoActPolicy: 'decide' },
   });
   assert.equal(created.status, 201);
   const createdRoom = created.body.room as { id: string; autoActPolicy: string; flowId: string | null };
-  assert.equal(createdRoom.autoActPolicy, 'always');
+  assert.equal(createdRoom.autoActPolicy, 'decide');
   assert.equal(createdRoom.flowId ?? null, null);
   const roomId = createdRoom.id;
 
@@ -595,7 +608,7 @@ try {
     body: { autoActPolicy: 'always' },
   });
   assert.equal(rejected.status, 400);
-  assert.match(String(rejected.body.message), /mention/);
+  assert.match(String(rejected.body.message), /mention or decide/);
   assert.equal(getRoomById(roomId)?.autoActPolicy, 'mention');
   assert.equal(getRoomById(roomId)?.flowId, SEED_CHAIN_FLOW.id);
 
@@ -610,11 +623,11 @@ try {
   const restored = await api(`/api/rooms/${roomId}`, {
     method: 'PATCH',
     token: token as string,
-    body: { flowId: null, autoActPolicy: 'always' },
+    body: { flowId: null, autoActPolicy: 'decide' },
   });
   assert.equal(restored.status, 200);
   assert.equal((restored.body.room as { flowId: string | null }).flowId, null);
-  assert.equal((restored.body.room as { autoActPolicy: string }).autoActPolicy, 'always');
+  assert.equal((restored.body.room as { autoActPolicy: string }).autoActPolicy, 'decide');
 
   const mentionOnly = await api(`/api/rooms/${roomId}`, {
     method: 'PATCH',
@@ -643,7 +656,7 @@ try {
   assert.equal(blankFlow.status, 400);
   assert.match(String(blankFlow.body.message), /flow id is required/i);
 
-  for (const policy of ['always', 'mention', 'decide'] as const) {
+  for (const policy of ['mention', 'decide'] as const) {
     const locked = await api(`/api/rooms/${roomId}`, {
       method: 'PATCH',
       token: token as string,
@@ -685,7 +698,7 @@ try {
     const denied = await api(`/api/rooms/${seeded.id}`, {
       method: 'PATCH',
       token: guestToken as string,
-      body: { flowId: null, autoActPolicy: 'always' },
+      body: { flowId: null, autoActPolicy: 'decide' },
     });
     assert.equal(denied.status, 403);
     assert.equal(getRoomById(seeded.id)?.flowId, seeded.flowId);
@@ -767,7 +780,9 @@ legacy.exec(`
     ('room_seed_english', 'English', 'public', 'always',
      '["bot_seed_proof","bot_seed_clip"]', 'user_seed_admin', '2020-01-01T00:00:00.000Z'),
     ('room_seed_hub', 'Hub', 'public', 'mention', NULL, 'user_seed_admin', '2020-01-01T00:00:00.000Z'),
-    ('room_seed_dev_team', 'Dev Team', 'public', 'mention', NULL, 'user_seed_admin', '2020-01-01T00:00:00.000Z');
+    ('room_seed_dev_team', 'Dev Team', 'public', 'mention', NULL, 'user_seed_admin', '2020-01-01T00:00:00.000Z'),
+    ('room_custom_always', 'Custom', 'public', 'always', NULL, 'user_seed_admin', '2020-01-01T00:00:00.000Z'),
+    ('room_custom_open', 'Custom open', 'public', 'open', NULL, 'user_seed_admin', '2020-01-01T00:00:00.000Z');
 `);
 legacy.close();
 
@@ -792,6 +807,8 @@ const migratedEnglishRaw = getDb()
 assert.equal(migratedEnglishRaw.auto_act_policy, 'mention');
 assert.equal(getFlowById(migratedEnglish.flowId)?.graph.edges.length, 1);
 assert.equal(getRoomById('room_seed_hub'), undefined);
+assert.equal(getRoomById('room_custom_always')?.autoActPolicy, 'decide');
+assert.equal(getRoomById('room_custom_open')?.autoActPolicy, 'decide');
 assert.equal(getRoomById('room_seed_english')?.name, 'Glass');
 assert.equal(getRoomById('room_seed_dev_team')?.name, 'Devs');
 const roomCols = getDb()

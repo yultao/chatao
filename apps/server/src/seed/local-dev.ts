@@ -147,7 +147,7 @@ function ensurePublicRoom(
     id: string;
     name: string;
     visibility: 'public' | 'private';
-    autoActPolicy: 'always' | 'mention' | 'decide';
+    autoActPolicy: 'mention' | 'decide';
     /** When set, re-seed assigns this flow. Omitted leaves any saved assignment. */
     flowId?: string;
   },

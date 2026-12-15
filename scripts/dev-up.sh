@@ -15,7 +15,7 @@
 #   CHATAO_WS_URL WS origin  (default: ws://127.0.0.1:8787/ws)
 #   OPENAI_*      openai-stream (Glass/Chain/Collect/Check) — repo-root .env or shell env
 #   CHATAO_BOT_AUTO_ACT — mention|always (default mention). Glass processes are always.
-#   Room autoActPolicy is seeded (Glass always; Chain/Collect/Check/Devs/Docs mention) and overrides the process.
+#   Room autoActPolicy is seeded (Glass decide + bots always; Chain/Collect/Check/Devs/Docs mention).
 #   CHATAO_CLAUDE_PROVIDER / MODEL / OLLAMA_BASE_URL — Devs + Docs (default ollama; .env or shell env)
 #   CHATAO_ENV_FILE — env file to load (default: $ROOT/.env; see .env.example)
 #   CLAUDE_* / ANTHROPIC_* — inherited by claude-code bots when provider=anthropic
@@ -637,7 +637,7 @@ fi
 ready_rooms=""
 ready_bots=""
 if (( start_english_bots )); then
-  ready_rooms+="Glass ($ROOM_ENGLISH) — room always, bots autoAct=always"$'\n'"  "
+  ready_rooms+="Glass ($ROOM_ENGLISH) — room decide, bots autoAct=always"$'\n'"  "
   ready_bots+="Grammar / Concise / Enrich / Rephrase / Han / Eng — openai-stream"$'\n'"  "
 fi
 if (( start_chain_bots )); then
