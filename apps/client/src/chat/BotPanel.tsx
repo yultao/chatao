@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   Alert,
   Box,
@@ -62,31 +62,30 @@ export function useBotPanel(enabled: boolean) {
     setTokens(list);
   }, []);
 
-  const [loaded, setLoaded] = useState(false);
+  const loadedRef = useRef(false);
   useEffect(() => {
-    if (!enabled || loaded) return;
-    setLoaded(true);
+    if (!enabled || loadedRef.current) return;
+    loadedRef.current = true;
     let cancelled = false;
     async function load() {
       setLoading(true);
       setError(null);
       try {
         const list = await refreshBots();
-        if (cancelled) return;
         if (list.length && !selectedId) {
           setSelectedId(list[0]!.id);
         }
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to load bots');
       } finally {
-        if (!cancelled) setLoading(false);
+        setLoading(false);
       }
     }
     void load();
     return () => {
       cancelled = true;
     };
-  }, [enabled, loaded, refreshBots]);
+  }, [enabled, refreshBots]);
 
   useEffect(() => {
     setRenaming(false);
