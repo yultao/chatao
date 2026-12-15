@@ -19,7 +19,7 @@ export function SidebarSection({
   label: string;
   expanded: boolean;
   onExpand: () => void;
-  /** Narrow single-section mode: no accordion siblings, so no chevron. */
+  /** Narrow single-section mode: no accordion siblings. */
   standalone?: boolean;
   /** New / Join buttons; rendered only while expanded. */
   headerActions?: ReactNode;
@@ -59,7 +59,6 @@ export function SidebarSection({
             fontWeight: expanded ? 700 : 500,
           }}
         >
-          {standalone ? '' : expanded ? '▾ ' : '▸ '}
           {label}
         </Typography>
         {expanded ? headerActions : null}

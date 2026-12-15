@@ -12,3 +12,4 @@ coverage/
 apps/server/data/
 *.sqlite
 *.sqlite-*
+package-lock.json
