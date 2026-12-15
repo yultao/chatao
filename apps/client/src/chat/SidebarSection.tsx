@@ -13,14 +13,11 @@ export function SidebarSection({
   expanded,
   onExpand,
   headerActions,
-  standalone = false,
   children,
 }: {
   label: string;
   expanded: boolean;
   onExpand: () => void;
-  /** Narrow single-section mode: no accordion siblings. */
-  standalone?: boolean;
   /** New / Join buttons; rendered only while expanded. */
   headerActions?: ReactNode;
   children?: ReactNode;

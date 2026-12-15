@@ -537,7 +537,6 @@ export function ChatShell() {
       </Box>
       {!singleSection || singleSection === 'rooms' ? (
       <RoomList
-        standalone={Boolean(singleSection)}
         rooms={rooms}
         activeRoomId={activeRoomId}
         onSelect={selectRoom}
@@ -551,7 +550,6 @@ export function ChatShell() {
       ) : null}
       {!singleSection || singleSection === 'flows' ? (
       <FlowList
-        standalone={Boolean(singleSection)}
         flows={flows}
         selectedId={selectedFlowId}
         onSelect={(id) => {
@@ -571,7 +569,6 @@ export function ChatShell() {
       ) : null}
       {!singleSection || singleSection === 'bots' ? (
       <BotList
-        standalone={Boolean(singleSection)}
         state={botPanel}
         expanded={!singleSection ? section === 'bots' : true}
         onExpand={() => setSection('bots')}

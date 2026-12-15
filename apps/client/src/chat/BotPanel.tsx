@@ -287,13 +287,11 @@ export function BotList({
   state,
   expanded,
   onExpand,
-  standalone,
   onSelect,
 }: {
   state: BotPanelState;
   expanded: boolean;
   onExpand: () => void;
-  standalone?: boolean;
   onSelect?: (id: string) => void;
 }) {
   const {
@@ -315,7 +313,6 @@ export function BotList({
       label="Bots"
       expanded={expanded}
       onExpand={onExpand}
-      standalone={standalone}
       headerActions={
         <SidebarHeaderButton onClick={() => setCreating((v) => !v)}>
           {creating ? 'Cancel' : 'New'}

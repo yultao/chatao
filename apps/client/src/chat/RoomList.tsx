@@ -35,7 +35,6 @@ type Props = {
   onJoinById?: (roomId: string) => Promise<void>;
   expanded: boolean;
   onExpand: () => void;
-  standalone?: boolean;
   viewerId?: string;
   viewerRole?: UserRole;
 };
@@ -48,7 +47,6 @@ export function RoomList({
   onJoinById,
   expanded,
   onExpand,
-  standalone,
   viewerId,
   viewerRole,
 }: Props) {
@@ -153,7 +151,6 @@ export function RoomList({
       label="Rooms"
       expanded={expanded}
       onExpand={onExpand}
-      standalone={standalone}
       headerActions={
         <Stack direction="row" spacing={0.5}>
           {onJoinById ? (

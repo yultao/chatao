@@ -935,7 +935,6 @@ export function FlowList({
   onChanged,
   expanded,
   onExpand,
-  standalone,
 }: {
   flows: Flow[];
   selectedId: string | null;
@@ -943,7 +942,6 @@ export function FlowList({
   onChanged: () => Promise<void>;
   expanded: boolean;
   onExpand: () => void;
-  standalone?: boolean;
 }) {
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
@@ -976,7 +974,6 @@ export function FlowList({
       label="Flows"
       expanded={expanded}
       onExpand={onExpand}
-      standalone={standalone}
       headerActions={
         <SidebarHeaderButton onClick={() => setCreating((v) => !v)}>
           {creating ? 'Cancel' : 'New'}
