@@ -14,8 +14,8 @@
 #   CHATAO_URL    HTTP origin (default: http://127.0.0.1:8787)
 #   CHATAO_WS_URL WS origin  (default: ws://127.0.0.1:8787/ws)
 #   OPENAI_*      openai-stream (Glass/Chain/Collect/Check) — repo-root .env or shell env
-#   CHATAO_BOT_AUTO_ACT — mention|always (default mention). Glass processes are always except Han (mention).
-#   Room autoActPolicy is seeded (Glass decide + bots always except Han mention; Chain/Collect/Check/Devs/Docs mention).
+#   CHATAO_BOT_AUTO_ACT — mention|always (default mention). Glass processes are always except Eng (mention).
+#   Room autoActPolicy is seeded (Glass decide + bots always except Eng mention; Chain/Collect/Check/Devs/Docs mention).
 #   CHATAO_CLAUDE_PROVIDER / MODEL / OLLAMA_BASE_URL — Devs + Docs (default ollama; .env or shell env)
 #   CHATAO_ENV_FILE — env file to load (default: $ROOT/.env; see .env.example)
 #   CLAUDE_* / ANTHROPIC_* — inherited by claude-code bots when provider=anthropic
@@ -94,7 +94,7 @@ CHATAO_CLAUDE_MODEL="${CHATAO_CLAUDE_MODEL:-qwen3}"
 CHATAO_CLAUDE_OLLAMA_BASE_URL="${CHATAO_CLAUDE_OLLAMA_BASE_URL:-http://127.0.0.1:11434}"
 export CHATAO_CLAUDE_PROVIDER CHATAO_CLAUDE_MODEL CHATAO_CLAUDE_OLLAMA_BASE_URL
 
-# Default mention. Glass processes pass always explicitly except Han mention (reply without @).
+# Default mention. Glass processes pass always explicitly except Eng mention (reply without @).
 CHATAO_BOT_AUTO_ACT="${CHATAO_BOT_AUTO_ACT:-mention}"
 export CHATAO_BOT_AUTO_ACT
 
@@ -524,13 +524,13 @@ if (( start_english_bots )); then
     chtb_local_dev_han_do_not_use_in_prod \
     "$HAN_NAME" "$HAN_ROLE" \
     "$HAN_DESC" "$HAN_CAPS" \
-    "$ROOM_ENGLISH" mention
+    "$ROOM_ENGLISH" always
 
   start_openai bot_seed_eng \
     chtb_local_dev_eng_do_not_use_in_prod \
     "$ENG_NAME" "$ENG_ROLE" \
     "$ENG_DESC" "$ENG_CAPS" \
-    "$ROOM_ENGLISH" always
+    "$ROOM_ENGLISH" mention
 fi
 
 if (( start_dev_team_bots )); then
@@ -637,7 +637,7 @@ fi
 ready_rooms=""
 ready_bots=""
 if (( start_english_bots )); then
-  ready_rooms+="Glass ($ROOM_ENGLISH) — room decide, bots autoAct=always except Han mention"$'\n'"  "
+  ready_rooms+="Glass ($ROOM_ENGLISH) — room decide, bots autoAct=always except Eng mention"$'\n'"  "
   ready_bots+="Grammar / Concise / Enrich / Rephrase / Han / Eng — openai-stream"$'\n'"  "
 fi
 if (( start_chain_bots )); then
