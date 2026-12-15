@@ -212,6 +212,7 @@ async function main(): Promise<void> {
     token: human.sessionToken,
     body: {
       name: 'Echo',
+      role: 'echo',
       description: 'Auto-join smoke Echo',
       capabilities: ['echo'],
     },

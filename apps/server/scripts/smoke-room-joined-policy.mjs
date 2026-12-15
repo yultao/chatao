@@ -1,6 +1,6 @@
 /**
  * Smoke: room.joined and bot memberships carry the room reply override.
- * bot.register still persists the bot's own always|mention onto members.
+ * Reply policy is the bots row. bot.register must not overwrite it.
  * A room `mention` override is announced even when the bot itself is `always`.
  */
 import { randomUUID } from 'node:crypto';
@@ -96,7 +96,13 @@ if (patched.status !== 200 || patched.data.room?.autoActPolicy !== 'mention') {
 const made = await api('/api/bots', {
   method: 'POST',
   token: sessionToken,
-  body: { name: `Bot ${suffix}` },
+  body: {
+    name: `Bot ${suffix}`,
+    role: 'smoke',
+    description: 'Policy smoke duty',
+    capabilities: ['echo'],
+    autoAct: 'always',
+  },
 });
 if (made.status !== 201 && made.status !== 200) {
   throw new Error(`create bot ${made.status} ${JSON.stringify(made.data)}`);
@@ -131,13 +137,22 @@ ws.send(
   JSON.stringify(
     envelope('bot.register', {
       name: `Bot ${suffix}`,
-      autoAct: 'always',
+      role: 'clobber',
+      description: 'should not overwrite duty',
+      capabilities: ['nope'],
+      autoAct: 'mention',
     }),
   ),
 );
 const registeredBot = await waitFor(ws, 'bot.registered');
 if (registeredBot.payload?.bot?.autoAct !== 'always') {
-  throw new Error(`register missing autoAct: ${JSON.stringify(registeredBot.payload)}`);
+  throw new Error(`register clobbered autoAct: ${JSON.stringify(registeredBot.payload)}`);
+}
+if (registeredBot.payload?.bot?.role !== 'smoke') {
+  throw new Error(`register clobbered role: ${JSON.stringify(registeredBot.payload)}`);
+}
+if (registeredBot.payload?.bot?.description !== 'Policy smoke duty') {
+  throw new Error(`register clobbered duty: ${JSON.stringify(registeredBot.payload)}`);
 }
 
 ws.send(

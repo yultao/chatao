@@ -7,31 +7,18 @@
  *   CHATAO_WS_URL     (optional, default ws://127.0.0.1:8787/ws)
  *   CHATAO_URL        (optional — HTTP origin; derived from WS URL if unset)
  *   CHATAO_BOT_NAME   (optional, default EchoSdk)
- *   CHATAO_BOT_ROLE   (optional, default echo) — discovery duty label
- *   CHATAO_BOT_DESCRIPTION (optional)
- *   CHATAO_BOT_CAPABILITIES (optional, comma-separated)
- *   CHATAO_BOT_AUTO_ACT (optional: mention|always — default mention). Room policy can override.
+ *
+ * Role, duty, capabilities, and reply policy are the server bots row.
+ * CHATAO_BOT_ROLE / CHATAO_BOT_DESCRIPTION / CHATAO_BOT_CAPABILITIES /
+ * CHATAO_BOT_AUTO_ACT are not writers.
  */
 import type { MessageNewPayload } from '@chatao/protocol';
-import {
-  ChataoBot,
-  isReplyAlreadySent,
-  resolveBotAutoActFromEnv,
-  shouldAutoAct,
-} from '@chatao/sdk';
+import { ChataoBot, isReplyAlreadySent, shouldAutoAct } from '@chatao/sdk';
 
 function requireEnv(name: string): string {
   const v = process.env[name]?.trim();
   if (!v) throw new Error(`${name} is required`);
   return v;
-}
-
-function parseCapabilities(raw: string | undefined, fallback: string[]): string[] {
-  if (!raw?.trim()) return fallback;
-  return raw
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
 }
 
 const wsUrl =
@@ -40,23 +27,12 @@ const httpUrl = process.env.CHATAO_URL?.replace(/\/$/, '');
 const botToken = requireEnv('CHATAO_BOT_TOKEN');
 const roomId = process.env.CHATAO_ROOM_ID?.trim() || undefined;
 const botName = process.env.CHATAO_BOT_NAME?.trim() || 'EchoSdk';
-const botRole = process.env.CHATAO_BOT_ROLE?.trim() || 'echo';
-const botDescription =
-  process.env.CHATAO_BOT_DESCRIPTION?.trim() ||
-  'Echo — repeats @mentioned messages for protocol / discovery tests';
-const capabilities = parseCapabilities(process.env.CHATAO_BOT_CAPABILITIES, ['echo']);
-
-const botAutoAct = resolveBotAutoActFromEnv(process.env);
 
 const bot = new ChataoBot({
   wsUrl,
   ...(httpUrl ? { httpUrl } : {}),
   botToken,
   botName,
-  botRole,
-  botDescription,
-  capabilities,
-  autoAct: botAutoAct,
   runtime: { implementation: 'echo' },
   ...(roomId ? { roomIds: [roomId] } : {}),
 });
@@ -72,7 +48,7 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     text: message.text,
     ...(message.mentions ? { mentions: message.mentions } : {}),
     ...(collaborationDepth !== undefined ? { collaborationDepth } : {}),
-    botAutoAct,
+    botAutoAct: bot.getAutoAct(),
     ...(roomAutoActPolicy ? { roomPolicy: roomAutoActPolicy } : {}),
     ...(autoActContext ? { autoActContext } : {}),
   });

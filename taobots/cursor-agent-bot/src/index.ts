@@ -13,9 +13,10 @@
  *   CHATAO_WS_URL     (optional, default ws://127.0.0.1:8787/ws)
  *   CHATAO_URL        (optional — HTTP origin; derived from WS URL if unset)
  *   CHATAO_BOT_NAME   (optional, default CursorAgent)
- *   CHATAO_BOT_ROLE   (optional, default cursor-agent)
- *   CHATAO_BOT_DESCRIPTION (optional)
- *   CHATAO_BOT_CAPABILITIES (optional, comma-separated)
+ *
+ * Standing duty, role, capabilities, and reply policy are the server bots row.
+ * CHATAO_BOT_ROLE / CHATAO_BOT_DESCRIPTION / CHATAO_BOT_CAPABILITIES /
+ * CHATAO_BOT_AUTO_ACT are not writers. Model, workdir, and CLI flags stay here.
  *
  * Env (Cursor CLI):
  *   CURSOR_AGENT_BIN / PATH (`agent` or `cursor-agent`)
@@ -29,7 +30,6 @@
  *   CURSOR_STREAM_PARTIAL (default 1 with stream-json) → --stream-partial-output
  *   CURSOR_TIMEOUT_MS (default 600000)
  *   CURSOR_EXTRA_ARGS space-separated extra CLI args
- *   CHATAO_BOT_AUTO_ACT — mention|always (default mention). Room policy can override.
  */
 import type { MessageNewPayload } from '@chatao/protocol';
 import {
@@ -37,7 +37,6 @@ import {
   getBotSession,
   httpUrlFromWsUrl,
   isReplyAlreadySent,
-  resolveBotAutoActFromEnv,
   shouldAutoAct,
   upsertBotSession,
 } from '@chatao/sdk';
@@ -55,14 +54,6 @@ function requireEnv(name: string): string {
   return v;
 }
 
-function parseCapabilities(raw: string | undefined, fallback: string[]): string[] {
-  if (!raw?.trim()) return fallback;
-  return raw
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-}
-
 const wsUrl =
   process.env.CHATAO_WS_URL?.replace(/\/$/, '') ?? 'ws://127.0.0.1:8787/ws';
 const httpUrl =
@@ -70,14 +61,6 @@ const httpUrl =
 const botToken = requireEnv('CHATAO_BOT_TOKEN');
 const roomId = process.env.CHATAO_ROOM_ID?.trim() || undefined;
 const botName = process.env.CHATAO_BOT_NAME?.trim() || 'CursorAgent';
-const botRole = process.env.CHATAO_BOT_ROLE?.trim() || 'cursor-agent';
-const botDescription =
-  process.env.CHATAO_BOT_DESCRIPTION?.trim() ||
-  'Cursor Agent CLI bot — runs agent -p; may @mention peer bots from the room roster';
-const capabilities = parseCapabilities(process.env.CHATAO_BOT_CAPABILITIES, [
-  'cursor',
-  'agent',
-]);
 
 const cli = loadCursorCliConfig();
 const workQueue = new SerialQueue();
@@ -88,17 +71,11 @@ if (!isCursorCliAvailable(cli.bin)) {
   );
 }
 
-const botAutoAct = resolveBotAutoActFromEnv(process.env);
-
 const bot = new ChataoBot({
   wsUrl,
   httpUrl,
   botToken,
   botName,
-  botRole,
-  botDescription,
-  capabilities,
-  autoAct: botAutoAct,
   runtime: {
     implementation: 'cursor-agent',
     ...(cli.model ? { model: cli.model } : {}),
@@ -127,7 +104,7 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     text: message.text,
     ...(message.mentions ? { mentions: message.mentions } : {}),
     ...(collaborationDepth !== undefined ? { collaborationDepth } : {}),
-    botAutoAct,
+    botAutoAct: bot.getAutoAct(),
     ...(roomAutoActPolicy ? { roomPolicy: roomAutoActPolicy } : {}),
     ...(autoActContext ? { autoActContext } : {}),
   });
@@ -196,7 +173,12 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
       // A resumed chat already carries the turns this bot acted on, so
       // seed the room transcript only into a fresh chat; repeating it
       // every turn would compound inside the resumed context.
+      const dutyText =
+        bot.getDuty().trim() || 'No standing duty is set on the server.';
       const prompt = [
+        `You are ${bot.getDisplayName()} (role: ${bot.getBotRole().trim() || 'unspecified'}) in a Chatao room.`,
+        'STANDING DUTY (already assigned and authoritative):',
+        dutyText,
         bot.buildRoomCollaborationPrompt(message.roomId),
         ...(createdChat
           ? [

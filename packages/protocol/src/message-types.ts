@@ -8,7 +8,7 @@ export const MessageTypes = {
   /** Server → Bot: connection accepted; includes session metadata. */
   BotConnected: 'bot.connected',
 
-  /** Bot → Server: register or update bot profile (name, avatar, capabilities). */
+  /** Bot → Server: announce name, avatar, and runtime. Profile fields stay on the server. */
   BotRegister: 'bot.register',
   /** Server → Bot: registration acknowledged with canonical bot identity. */
   BotRegistered: 'bot.registered',

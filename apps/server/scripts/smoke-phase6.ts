@@ -101,7 +101,13 @@ async function main() {
   }>('/api/bots', {
     method: 'POST',
     token: session,
-    body: { name: `Bot${suffix}`, capabilities: ['echo'], tokenLabel: 'primary' },
+    body: {
+      name: `Bot${suffix}`,
+      role: 'echo',
+      description: 'Phase 6 smoke duty',
+      capabilities: ['echo'],
+      tokenLabel: 'primary',
+    },
   });
   if (createStatus !== 201) throw new Error(`create bot failed: ${createStatus}`);
   const botId = botBody.bot.id;

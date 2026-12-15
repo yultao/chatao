@@ -45,9 +45,6 @@ npm run dev:server
 eval "$(npx tsx scripts/emit-doc-analysis-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_reader_do_not_use_in_prod \
 CHATAO_BOT_NAME="$READER_NAME" \
-CHATAO_BOT_ROLE="$READER_ROLE" \
-CHATAO_BOT_DESCRIPTION="$READER_DESC" \
-CHATAO_BOT_CAPABILITIES=cursor,agent \
 CHATAO_ROOM_ID=room_seed_doc_analysis \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \

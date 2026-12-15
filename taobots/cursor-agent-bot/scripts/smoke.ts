@@ -174,7 +174,12 @@ async function main(): Promise<void> {
   }>('/api/bots', {
     method: 'POST',
     token: user.sessionToken,
-    body: { name: `CursorSmoke_${tag}`, capabilities: ['cursor', 'agent'] },
+    body: {
+      name: `CursorSmoke_${tag}`,
+      role: 'smoke',
+      description: 'Smoke cursor-agent duty',
+      capabilities: ['cursor', 'agent'],
+    },
   });
 
   await api(`/api/rooms/${room.room.id}/bots`, {
@@ -220,8 +225,6 @@ async function main(): Promise<void> {
     httpUrl: BASE,
     botToken: created.token,
     botName: created.bot.displayName ?? `CursorSmoke_${tag}`,
-    botDescription: 'smoke cursor-agent-bot',
-    capabilities: ['cursor', 'agent'],
   });
 
   bot.on('messageNew', async (_env, payload: MessageNewPayload) => {

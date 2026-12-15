@@ -6,7 +6,7 @@ Third-party bot that streams an OpenAI-compatible Chat Completions response into
 2. `event.publish` `thinking`, then incremental `status` frames with `data.stream` / `data.text` (Runtime Event stream — not chat history)
 3. One durable `message.send` with the full reply
 
-Bot profile (name / role / description / capabilities / autoAct) is process env → `bot.register` only. Standing duty: `CHATAO_BOT_DESCRIPTION` is the primary system instruction (short default if unset). This example only reads `CHATAO_BOT_*` / `OPENAI_*` env — English / Hub / Chain bootstrap live in `scripts/emit-english-bot-env.ts`, `scripts/emit-hub-bot-env.ts`, and `scripts/emit-chain-bot-env.ts` (exported by `scripts/dev-up.sh`); server seed is token stubs + room invites only. Bot runtime does not read `NOTES.md` / `CLAUDE.md` or other duty files. Empty / `[SILENT]` model output stays silent (no durable chat message).
+Name is `CHATAO_BOT_NAME`. Role, duty, capabilities, and reply policy are the server bot row. After connect, the standing system prompt is that duty (or a short fallback when the row is blank). Model, base URL, and API key stay in `OPENAI_*`. The process does not read `NOTES.md` / `CLAUDE.md`. Empty / `[SILENT]` model output stays silent (no durable chat message).
 
 Uses `@chatao/sdk` only — no server changes required.
 
@@ -22,9 +22,7 @@ Local seed bots: `Grammar` / `Concise` / `Enrich` / `Rephrase` / `Han` / `Eng` i
 | `CHATAO_ROOM_ID` | no | Optional; durable invite memberships are auto-joined via `GET /api/bots/me/rooms` |
 | `CHATAO_WS_URL` | no | Default `ws://127.0.0.1:8787/ws` |
 | `CHATAO_URL` | no | HTTP origin (derived from WS URL if unset) |
-| `CHATAO_BOT_NAME` | no | Default `OpenAiStream` |
-| `CHATAO_BOT_ROLE` | no | Discovery role label (default `openai-stream`) |
-| `CHATAO_BOT_DESCRIPTION` | no | Standing duty for the system prompt (short default if unset) |
+| `CHATAO_BOT_NAME` | no | Display name announced on `bot.register`. Default `OpenAiStream` |
 | `OPENAI_API_KEY` | no | Env overrides. With default Ollama base, absent key → placeholder `ollama` (live). Non-Ollama bases need a real key or mock. |
 | `OPENAI_BASE_URL` | no | Default `http://127.0.0.1:11434/v1` (Ollama OpenAI-compatible) |
 | `OPENAI_MODEL` | no | Default `qwen3` |
@@ -41,9 +39,6 @@ npm run dev:server   # terminal 1 — wipe apps/server/data/chatao.sqlite first 
 eval "$(npx tsx scripts/emit-english-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_rephrase_do_not_use_in_prod \
 CHATAO_BOT_NAME="$REPHRASE_NAME" \
-CHATAO_BOT_ROLE="$REPHRASE_ROLE" \
-CHATAO_BOT_DESCRIPTION="$REPHRASE_DESC" \
-CHATAO_BOT_CAPABILITIES="$REPHRASE_CAPS" \
 CHATAO_ROOM_ID=room_seed_english \
 npm start -w @chatao/openai-stream-bot-example
 

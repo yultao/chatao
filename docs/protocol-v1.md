@@ -75,7 +75,7 @@ Human clients use a separate auth path (e.g. HTTP session / cookie then WS upgra
 
 | Type | Direction | Purpose |
 | --- | --- | --- |
-| `bot.register` | Bot → Server | Register or update profile (name, avatar, role, description, capabilities, runtime). |
+| `bot.register` | Bot → Server | Announce name, avatar, and runtime. Role, duty, capabilities, and reply policy stay on the server. |
 | `bot.registered` | Server → Bot | Ack with canonical `ActorRef` (`kind: "bot"`) including discovery fields. |
 
 **`bot.register` payload**
@@ -83,9 +83,6 @@ Human clients use a separate auth path (e.g. HTTP session / cookie then WS upgra
 ```json
 {
   "name": "Echo",
-  "role": "echo",
-  "description": "Repeats mentioned messages for protocol tests",
-  "capabilities": ["echo"],
   "avatarUrl": "optional",
   "runtime": {
     "implementation": "echo",
@@ -96,7 +93,7 @@ Human clients use a separate auth path (e.g. HTTP session / cookie then WS upgra
 }
 ```
 
-Discovery fields (`role`, `description`, `capabilities`, `runtime`) are stored on the bot profile and returned on room member lists / `room.joined`. After a successful register, the server also re-fans `presence.changed` into rooms the bot already belongs to so peers refresh their local roster. `runtime` is bot-reported identity only (implementation / model / provider / safe params) — omit secrets, API keys, and local paths; the UI shows it read-only.
+`bot.register` accepts name, optional avatar, and optional runtime. Role, duty (`description`), capabilities, and reply policy (`autoAct`) are server columns, set by seed or the owner HTTP API, and ignored if an old client still sends them. `bot.registered` echoes the server profile. After a successful register, the server re-fans `presence.changed` into rooms the bot already belongs to so peers refresh their local roster. `runtime` is bot-reported identity only (implementation / model / provider / safe params) — omit secrets, API keys, and local paths; the UI shows it read-only. A bot reads its own duty from `bot.registered` and uses that as the standing prompt. Peer rosters show role and capabilities only, not duty.
 
 ### 3.3 Rooms
 
@@ -203,13 +200,13 @@ See §7 for the full auto-act scheme.
 | Field | Who | Purpose |
 | --- | --- | --- |
 | `id`, `kind`, `displayName`, `avatarUrl` | user \| bot | Identity / UI |
-| `role` | bot (optional) | Short duty label |
-| `description` | bot (optional) | What the bot can do (primary discovery text) |
-| `capabilities` | bot (optional) | Free-form tags |
-| `autoAct` | bot (optional) | `mention` \| `always`. A room `autoActPolicy` can override this. |
-| `runtime` | bot (optional) | Safe runtime identity (`implementation`, `model`, `provider`, `params`) |
+| `role` | bot (optional) | Short role label. Server column; not written by `bot.register`. |
+| `description` | bot (optional) | Standing duty. Server column. The bot uses its own; peer rosters omit it. |
+| `capabilities` | bot (optional) | Free-form tags. Server column. |
+| `autoAct` | bot (optional) | Reply policy `mention` \| `always` (no bot-level `decide`). Server column. A room `autoActPolicy` can override it. |
+| `runtime` | bot (optional) | Safe runtime identity (`implementation`, `model`, `provider`, `params`). Process-reported on `bot.register`. |
 
-Humans typically omit discovery fields. Bots set them via `bot.register`. Runtime is not editable via room/server settings.
+Humans typically omit discovery fields. Role, duty, capabilities, and reply policy are edited on the server (seed or owner HTTP). Runtime is process-reported and not a server setting.
 
 ---
 
@@ -247,7 +244,7 @@ Whether a bot replies is the bot's own `autoAct`, unless the room override says 
 | `mention` | Structured `@`, or later human messages without `@` until that human `@`s someone else |
 | `always` | Every non-bot message that does not @ someone else, plus a peer `@` (a human @ of one bot wakes only the mentioned bots) |
 
-Set via `ActorRef.autoAct` / `bot.register.autoAct` / env `CHATAO_BOT_AUTO_ACT`. Persisted on the bot profile and returned on room member lists. Legacy `never` / `off` / `none` and retired bot-level `decide` parse as `mention`.
+Stored on the bots row (`autoAct`) and returned on `bot.registered` and room member lists. Seed and the owner HTTP API write it. `bot.register` and `CHATAO_BOT_AUTO_ACT` do not. Legacy `never` / `off` / `none` and retired bot-level `decide` parse as `mention` when reading a stored row. HTTP create/update accept only `always` or `mention`.
 
 Room `autoActPolicy` is an override, not a second copy of the bot setting. It is stored on the room, editable in room settings, and carried on `room.joined` (`autoActPolicy`) and `message.new` (`roomAutoActPolicy`).
 

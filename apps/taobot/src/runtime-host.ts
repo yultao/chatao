@@ -176,6 +176,7 @@ async function handleMessage(
     message,
     collaborationDepth: readCollaborationDepth(opts.payload),
     hasInFlightTaskInRoom: opts.inFlight.has(message.roomId),
+    botAutoAct: client.getAutoAct(),
     textMentionFallback: opts.textFallback,
     displayName: client.getDisplayName(),
     ...(opts.payload.roomAutoActPolicy
@@ -220,6 +221,7 @@ async function handleMessage(
         opts.runtime.handle({
           botId,
           botName: client.getDisplayName(),
+          duty: client.getDuty(),
           message,
           envelope: opts.envelope,
           payload: opts.payload,

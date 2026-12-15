@@ -236,9 +236,11 @@ export const api = {
 
   createBot(input: {
     name: string;
-    description?: string;
+    role: string;
+    description: string;
+    capabilities: string[];
+    autoAct?: 'mention' | 'always';
     avatarUrl?: string;
-    capabilities?: string[];
     tokenLabel?: string;
   }): Promise<CreateBotResponse> {
     return request('/api/bots', {
@@ -249,11 +251,20 @@ export const api = {
 
   renameBot(
     botId: string,
-    input: { name?: string; displayName?: string; description?: string },
+    input: {
+      name?: string;
+      displayName?: string;
+      role?: string;
+      description?: string;
+      capabilities?: string[];
+      autoAct?: 'mention' | 'always';
+    },
   ): Promise<{
     bot: ActorRef & { kind: 'bot' };
+    role?: string | null;
     capabilities: string[];
     description: string | null;
+    autoAct?: 'mention' | 'always';
   }> {
     return request(`/api/bots/${encodeURIComponent(botId)}`, {
       method: 'PATCH',

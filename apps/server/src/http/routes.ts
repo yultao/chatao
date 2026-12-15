@@ -22,6 +22,8 @@ import {
   revokeBotToken,
   botToActor,
   botCapabilities,
+  parseBotAutoAct,
+  parseCapabilityList,
   tokenToPublic,
   updateBotProfile,
   userOwnsBot,
@@ -785,18 +787,47 @@ export function buildApiRouter(): Router {
   });
 
   api.post('/bots', requireUser, (req: AuthedRequest, res) => {
-    const { name, avatarUrl, role, description, capabilities, tokenLabel } = req.body ?? {};
+    const { name, avatarUrl, role, description, capabilities, autoAct, tokenLabel } =
+      req.body ?? {};
     if (typeof name !== 'string' || !name.trim()) {
       res.status(400).json({ error: 'invalid_payload', message: 'name required' });
+      return;
+    }
+    if (typeof role !== 'string' || !role.trim()) {
+      res.status(400).json({ error: 'invalid_payload', message: 'role required' });
+      return;
+    }
+    if (typeof description !== 'string' || !description.trim()) {
+      res.status(400).json({ error: 'invalid_payload', message: 'duty required' });
+      return;
+    }
+    const caps = parseCapabilityList(capabilities);
+    if (!caps) {
+      res.status(400).json({
+        error: 'invalid_payload',
+        message: 'capabilities required',
+      });
+      return;
+    }
+    const replyPolicy =
+      autoAct === undefined || autoAct === null || autoAct === ''
+        ? 'mention'
+        : parseBotAutoAct(autoAct);
+    if (!replyPolicy) {
+      res.status(400).json({
+        error: 'invalid_payload',
+        message: 'reply policy must be always or mention',
+      });
       return;
     }
     const { bot, token, tokenMeta } = createBot({
       name,
       createdBy: req.user!.id,
+      role,
+      description,
+      capabilities: caps,
+      autoAct: replyPolicy,
       ...(typeof avatarUrl === 'string' ? { avatarUrl } : {}),
-      ...(typeof role === 'string' ? { role } : {}),
-      ...(typeof description === 'string' ? { description } : {}),
-      ...(Array.isArray(capabilities) ? { capabilities: capabilities.map(String) } : {}),
       ...(typeof tokenLabel === 'string' ? { tokenLabel } : {}),
     });
     res.status(201).json({
@@ -855,17 +886,56 @@ export function buildApiRouter(): Router {
       typeof req.body?.description === 'string' ? req.body.description : undefined;
     const avatarUrl =
       typeof req.body?.avatarUrl === 'string' ? req.body.avatarUrl : undefined;
+    if (role !== undefined && !role.trim()) {
+      res.status(400).json({ error: 'invalid_payload', message: 'role required' });
+      return;
+    }
+    if (description !== undefined && !description.trim()) {
+      res.status(400).json({ error: 'invalid_payload', message: 'duty required' });
+      return;
+    }
+    const hasCapabilities = req.body?.capabilities !== undefined;
+    const capabilities = hasCapabilities
+      ? parseCapabilityList(req.body.capabilities)
+      : undefined;
+    if (hasCapabilities && !capabilities) {
+      res.status(400).json({
+        error: 'invalid_payload',
+        message: 'capabilities required',
+      });
+      return;
+    }
+    const hasAutoAct =
+      req.body?.autoAct !== undefined &&
+      req.body?.autoAct !== null &&
+      req.body?.autoAct !== '';
+    const autoAct = hasAutoAct ? parseBotAutoAct(req.body.autoAct) : undefined;
+    if (hasAutoAct && !autoAct) {
+      res.status(400).json({
+        error: 'invalid_payload',
+        message: 'reply policy must be always or mention',
+      });
+      return;
+    }
     const updated = updateBotProfile(bot.id, {
       name: rawName,
       ...(role !== undefined ? { role } : {}),
       ...(description !== undefined ? { description } : {}),
+      ...(capabilities ? { capabilities } : {}),
+      ...(autoAct ? { autoAct } : {}),
       ...(avatarUrl !== undefined ? { avatarUrl } : {}),
     });
+    const actor = botToActor(updated);
+    const online = hub.isActorOnline(updated.id);
+    for (const room of listRoomsForActor(updated.id)) {
+      hub.broadcastPresence(room.id, actor, online ? 'online' : 'offline');
+    }
     res.json({
-      bot: { ...botToActor(updated), createdBy: updated.created_by, createdAt: updated.created_at },
+      bot: { ...actor, createdBy: updated.created_by, createdAt: updated.created_at },
       role: updated.role,
       capabilities: botCapabilities(updated),
       description: updated.description,
+      autoAct: actor.autoAct,
       createdAt: updated.created_at,
       createdBy: updated.created_by,
     });

@@ -111,7 +111,12 @@ async function main() {
     {
       method: 'POST',
       headers: { authorization: `Bearer ${user.sessionToken}` },
-      body: JSON.stringify({ name: `AEBot_${tag}` }),
+      body: JSON.stringify({
+        name: `AEBot_${tag}`,
+        role: 'echo',
+        description: 'Active events smoke duty',
+        capabilities: ['echo'],
+      }),
     },
   );
 

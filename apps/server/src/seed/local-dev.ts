@@ -91,37 +91,82 @@ function ensureUser(spec: {
 
 /**
  * Ensure a local-dev bot row + token exist for connect.
- * Inserts a minimal stub only (placeholder name, empty profile). Does not
- * overwrite name/role/description/capabilities/autoAct on re-seed — those are
- * owned by the bot process via `bot.register`.
+ * Inserts the server-owned profile (name, role, duty, capabilities, reply
+ * policy). On re-seed, refreshes the token and fills a blank profile, and
+ * does not overwrite a duty someone already saved in the UI.
  */
 function ensureBot(spec: {
   id: string;
   tokenId: string;
   token: string;
+  name: string;
+  role: string;
+  description: string;
+  capabilities: readonly string[];
+  autoAct: 'always' | 'mention';
   createdBy: string;
 }): void {
   const tokenHash = hashToken(spec.token);
   const tokenPrefix = spec.token.slice(0, 12);
   const now = nowIso();
   const db = getDb();
+  const capabilitiesJson = JSON.stringify([...spec.capabilities]);
 
   const existing = getBotById(spec.id);
   if (!existing) {
-    // Placeholder name until the bot process registers its real profile.
     db.prepare(
       `INSERT INTO bots (
          id, name, token_hash, token_prefix, avatar_url, role, description,
-         capabilities_json, created_by, created_at, updated_at
-       ) VALUES (?, ?, ?, ?, NULL, NULL, NULL, '[]', ?, ?, ?)`,
-    ).run(spec.id, spec.id, tokenHash, tokenPrefix, spec.createdBy, now, now);
+         capabilities_json, auto_act, created_by, created_at, updated_at
+       ) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      spec.id,
+      spec.name,
+      tokenHash,
+      tokenPrefix,
+      spec.role,
+      spec.description,
+      capabilitiesJson,
+      spec.autoAct,
+      spec.createdBy,
+      now,
+      now,
+    );
   } else {
-    // Refresh connect credentials only — never reset behavioral profile fields.
-    db.prepare(
-      `UPDATE bots
-       SET token_hash = ?, token_prefix = ?, created_by = ?, updated_at = ?
-       WHERE id = ?`,
-    ).run(tokenHash, tokenPrefix, spec.createdBy, now, spec.id);
+    const blank = !existing.role?.trim() && !existing.description?.trim();
+    if (blank) {
+      db.prepare(
+        `UPDATE bots
+         SET name = ?,
+             token_hash = ?,
+             token_prefix = ?,
+             role = ?,
+             description = ?,
+             capabilities_json = ?,
+             auto_act = ?,
+             created_by = ?,
+             updated_at = ?
+         WHERE id = ?`,
+      ).run(
+        spec.name,
+        tokenHash,
+        tokenPrefix,
+        spec.role,
+        spec.description,
+        capabilitiesJson,
+        spec.autoAct,
+        spec.createdBy,
+        now,
+        spec.id,
+      );
+    } else {
+      // Keep a saved profile. Refresh connect credentials only.
+      db.prepare(
+        `UPDATE bots
+         SET token_hash = ?, token_prefix = ?, created_by = ?, updated_at = ?
+         WHERE id = ?`,
+      ).run(tokenHash, tokenPrefix, spec.createdBy, now, spec.id);
+    }
   }
 
   const tokenRow = getBotTokenById(spec.tokenId);
@@ -362,7 +407,7 @@ export function seedLocalDev(): void {
   console.log(
     `[chatao-server] local-dev seed ready: users admin+guest (pw ${SEED_USERS.admin.password}), ` +
       `rooms ${rooms.map((r) => `${r.name}=${r.id}`).join(', ')}, ` +
-      `bot stubs ${bots.map((b) => b.id).join(', ')} (profile via bot.register), ` +
+      `bots ${bots.map((b) => b.id).join(', ')} (role/duty/capabilities/reply policy on the server), ` +
       `flows ${SEED_CHAIN_FLOW.name}=${SEED_CHAIN_FLOW.id} on Chain, ` +
       `${SEED_COLLECT_FLOW.name}=${SEED_COLLECT_FLOW.id} on Collect, ` +
       `${SEED_CHECK_FLOW.name}=${SEED_CHECK_FLOW.id} on Check — tokens in README (not for production)`,

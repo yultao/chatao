@@ -3,6 +3,7 @@ import {
   PROTOCOL_VERSION,
   ProtocolLimits,
   enrichMentionsForSend,
+  type ActorRef,
   type AutoActMode,
   type BotConnectedPayload,
   type BotRegisteredPayload,
@@ -74,19 +75,11 @@ export interface ChataoBotConfig {
   botToken: string;
   /** Display name sent on bot.register. */
   botName: string;
-  /** Short duty label announced for agent discovery (`CHATAO_BOT_ROLE`). */
-  botRole?: string;
-  botDescription?: string;
-  capabilities?: string[];
-  /**
-   * Bot auto-act preference announced on `bot.register` / member roster.
-   * `mention` (default) | `always`. Typically from `CHATAO_BOT_AUTO_ACT`
-   * via `resolveBotAutoActFromEnv`. A room `autoActPolicy` can override it.
-   */
-  autoAct?: AutoActMode;
   /**
    * Safe runtime identity announced on `bot.register` (implementation / model /
    * provider / params). Bot-side report only — omit secrets and local paths.
+   * Role, duty, capabilities, and reply policy are read from the server row
+   * after connect. They are not sent on register.
    */
   runtime?: BotRuntimeIdentity;
   /**
@@ -130,9 +123,6 @@ export class ChataoBot {
       | 'httpUrl'
       | 'botToken'
       | 'botName'
-      | 'botRole'
-      | 'botDescription'
-      | 'capabilities'
       | 'autoJoinMemberships'
       | 'reconnectDelayMs'
       | 'maxReconnectDelayMs'
@@ -140,7 +130,6 @@ export class ChataoBot {
     >
   > & {
     roomIds: string[];
-    autoAct?: AutoActMode;
     runtime?: BotRuntimeIdentity;
   };
 
@@ -162,6 +151,12 @@ export class ChataoBot {
   /** True after membership discovery + room.join bootstrap for the current socket. */
   private bootstrapComplete = false;
   private readonly desiredRooms = new Set<string>();
+  /** Server bots-row profile, filled from `bot.registered` (and later self presence). */
+  private serverRole = '';
+  private serverDuty = '';
+  private serverCapabilities: string[] = [];
+  private serverAutoAct: AutoActMode = 'mention';
+  private registeredResolvers: Array<(info: BotRegisteredPayload) => void> = [];
   private readonly handlers: {
     [K in keyof ChataoBotEvents]?: Array<ChataoBotEvents[K]>;
   } = {};
@@ -188,15 +183,11 @@ export class ChataoBot {
       httpUrl: config.httpUrl ?? httpUrlFromWsUrl(config.wsUrl),
       botToken: config.botToken,
       botName: config.botName,
-      botRole: config.botRole ?? '',
-      botDescription: config.botDescription ?? '',
-      capabilities: config.capabilities ?? [],
       roomIds: config.roomIds ?? [],
       autoJoinMemberships: config.autoJoinMemberships !== false,
       reconnectDelayMs: config.reconnectDelayMs ?? 1_000,
       maxReconnectDelayMs: config.maxReconnectDelayMs ?? 30_000,
       sendAckTimeoutMs: config.sendAckTimeoutMs ?? ProtocolLimits.sendAckTimeoutMs,
-      ...(config.autoAct ? { autoAct: config.autoAct } : {}),
       ...(config.runtime ? { runtime: config.runtime } : {}),
     };
     this.roomContext = new RoomContext(config.roomHistoryLimit);
@@ -244,8 +235,48 @@ export class ChataoBot {
     return this.displayName;
   }
 
+  /** Role from the server bots row. Empty until `bot.registered`. */
   getBotRole(): string {
-    return this.config.botRole;
+    return this.serverRole;
+  }
+
+  /** Standing duty (`description`) from the server bots row. */
+  getDuty(): string {
+    return this.serverDuty;
+  }
+
+  /** Reply policy from the server bots row. `mention` until registered. */
+  getAutoAct(): AutoActMode {
+    return this.serverAutoAct;
+  }
+
+  /** Capability tags from the server bots row. */
+  getCapabilities(): string[] {
+    return [...this.serverCapabilities];
+  }
+
+  private applyOwnProfile(actor: ActorRef | undefined): void {
+    if (!actor) return;
+    if (this.botId && actor.id !== this.botId) return;
+    if (actor.displayName) this.displayName = actor.displayName;
+    if (actor.role !== undefined) this.serverRole = actor.role;
+    if (actor.description !== undefined) this.serverDuty = actor.description;
+    if (actor.capabilities) this.serverCapabilities = [...actor.capabilities];
+    if (actor.autoAct === 'always' || actor.autoAct === 'mention') {
+      this.serverAutoAct = actor.autoAct;
+    }
+  }
+
+  private waitForRegistered(): Promise<BotRegisteredPayload> {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        reject(new Error('Timeout waiting for bot.registered'));
+      }, this.config.sendAckTimeoutMs);
+      this.registeredResolvers.push((info) => {
+        clearTimeout(timer);
+        resolve(info);
+      });
+    });
   }
 
   /** Snapshot of known participants for a room (local Room Context). */
@@ -559,10 +590,12 @@ export class ChataoBot {
 
       case MessageTypes.BotRegistered: {
         const payload = envelope.payload as BotRegisteredPayload;
-        if (payload.bot?.displayName) {
-          this.displayName = payload.bot.displayName;
-        }
-        this.log(`bot.registered name=${payload.bot?.displayName ?? '?'} id=${payload.bot?.id}`);
+        this.applyOwnProfile(payload.bot);
+        this.log(
+          `bot.registered name=${payload.bot?.displayName ?? '?'} id=${payload.bot?.id} dutyChars=${this.serverDuty.length} autoAct=${this.serverAutoAct}`,
+        );
+        const waiters = this.registeredResolvers.splice(0);
+        for (const resolve of waiters) resolve(payload);
         this.emit('registered', payload);
         return;
       }
@@ -571,6 +604,8 @@ export class ChataoBot {
         const payload = envelope.payload as RoomJoinedPayload;
         // Track server-pushed joins (invite while already connected) for reconnect.
         if (payload.roomId) this.desiredRooms.add(payload.roomId);
+        const self = payload.members?.find((member) => member.id === this.botId);
+        if (self) this.applyOwnProfile(self);
         this.roomContext.applyRoomJoined(payload);
         this.log(
           `room.joined roomId=${payload.roomId} members=${payload.members?.length ?? 0} history=${payload.history?.length ?? 0} policy=${payload.autoActPolicy ?? 'decide'}`,
@@ -640,6 +675,9 @@ export class ChataoBot {
 
       case MessageTypes.PresenceChanged: {
         const payload = envelope.payload as PresenceChangedPayload;
+        if (payload.actor && this.botId && payload.actor.id === this.botId) {
+          this.applyOwnProfile(payload.actor);
+        }
         const roomId = payload.roomId ?? envelope.roomId;
         if (roomId && payload.actor) {
           if (payload.status === 'offline') {
@@ -671,16 +709,14 @@ export class ChataoBot {
   }
 
   private async postConnectBootstrap(): Promise<void> {
+    const registered = this.waitForRegistered();
     this.send(
       makeEnvelope(MessageTypes.BotRegister, {
         name: this.config.botName,
-        ...(this.config.botRole ? { role: this.config.botRole } : {}),
-        description: this.config.botDescription,
-        capabilities: this.config.capabilities,
-        ...(this.config.autoAct ? { autoAct: this.config.autoAct } : {}),
         ...(this.config.runtime ? { runtime: this.config.runtime } : {}),
       }),
     );
+    await registered;
 
     if (this.config.autoJoinMemberships) {
       await this.refreshMembershipRooms();

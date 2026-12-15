@@ -11,6 +11,7 @@ import {
   type EventPublishPayload,
   type MessageNewPayload,
   type MessageSendPayload,
+  type AutoActMode,
   type RoomJoinedPayload,
 } from '@chatao/protocol';
 import WebSocket from 'ws';
@@ -55,6 +56,10 @@ export class TaobotClient {
   private readonly desiredRooms = new Set<string>();
   /** Local room roster for send-side mentions[] enrich (from room.joined). */
   private readonly roomMembers = new Map<string, ActorRef[]>();
+  private serverRole = '';
+  private serverDuty = '';
+  private serverAutoAct: AutoActMode = 'mention';
+  private registeredResolvers: Array<(info: BotRegisteredPayload) => void> = [];
   private readonly handlers: {
     [K in keyof TaobotClientEvents]?: Array<TaobotClientEvents[K]>;
   } = {};
@@ -106,6 +111,39 @@ export class TaobotClient {
 
   getDisplayName(): string {
     return this.displayName;
+  }
+
+  /** Standing duty from the server bots row. */
+  getDuty(): string {
+    return this.serverDuty;
+  }
+
+  /** Reply policy from the server bots row. */
+  getAutoAct(): AutoActMode {
+    return this.serverAutoAct;
+  }
+
+  private applyOwnProfile(actor: ActorRef | undefined): void {
+    if (!actor) return;
+    if (this.botId && actor.id !== this.botId) return;
+    if (actor.displayName) this.displayName = actor.displayName;
+    if (actor.role !== undefined) this.serverRole = actor.role;
+    if (actor.description !== undefined) this.serverDuty = actor.description;
+    if (actor.autoAct === 'always' || actor.autoAct === 'mention') {
+      this.serverAutoAct = actor.autoAct;
+    }
+  }
+
+  private waitForRegistered(): Promise<BotRegisteredPayload> {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        reject(new Error('Timeout waiting for bot.registered'));
+      }, ProtocolLimits.sendAckTimeoutMs);
+      this.registeredResolvers.push((info) => {
+        clearTimeout(timer);
+        resolve(info);
+      });
+    });
   }
 
   /** Rooms currently tracked for join / soft-reconnect re-join. */
@@ -297,10 +335,12 @@ export class TaobotClient {
 
       case MessageTypes.BotRegistered: {
         const payload = envelope.payload as BotRegisteredPayload;
-        if (payload.bot?.displayName) {
-          this.displayName = payload.bot.displayName;
-        }
-        this.log(`bot.registered name=${payload.bot?.displayName ?? '?'} id=${payload.bot?.id}`);
+        this.applyOwnProfile(payload.bot);
+        this.log(
+          `bot.registered name=${payload.bot?.displayName ?? '?'} id=${payload.bot?.id} role=${this.serverRole} dutyChars=${this.serverDuty.length}`,
+        );
+        const waiters = this.registeredResolvers.splice(0);
+        for (const resolve of waiters) resolve(payload);
         this.emit('registered', payload);
         return;
       }
@@ -311,6 +351,8 @@ export class TaobotClient {
         if (payload.roomId) this.desiredRooms.add(payload.roomId);
         if (payload.members?.length) {
           this.roomMembers.set(payload.roomId, [...payload.members]);
+          const self = payload.members.find((member) => member.id === this.botId);
+          if (self) this.applyOwnProfile(self);
         }
         this.log(
           `room.joined roomId=${payload.roomId} members=${payload.members?.length ?? 0} history=${payload.history?.length ?? 0}`,
@@ -350,7 +392,12 @@ export class TaobotClient {
         return;
       }
 
-      case MessageTypes.PresenceChanged:
+      case MessageTypes.PresenceChanged: {
+        const actor = (envelope.payload as { actor?: ActorRef } | undefined)?.actor;
+        if (actor && this.botId && actor.id === this.botId) this.applyOwnProfile(actor);
+        return;
+      }
+
       case MessageTypes.EventNew:
       case MessageTypes.RoomLeft:
         // Acknowledge silently for Phase 2.
@@ -362,17 +409,16 @@ export class TaobotClient {
   }
 
   private async postConnectBootstrap(): Promise<void> {
-    // Profile register (separate from auth per locked defaults).
+    // Name and runtime only. Role, duty, capabilities, and reply policy stay
+    // on the server row and come back on bot.registered.
+    const registered = this.waitForRegistered();
     this.send(
       makeEnvelope(MessageTypes.BotRegister, {
         name: this.config.botName,
-        role: this.config.botDuty,
-        description: this.config.botDescription,
-        capabilities: this.config.capabilities,
-        autoAct: this.config.autoAct,
         runtime: this.config.runtime,
       }),
     );
+    await registered;
 
     await this.refreshMembershipRooms();
 

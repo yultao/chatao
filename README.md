@@ -56,7 +56,7 @@ npm run bootstrap:local
 - Logs: `~/Taobots/logs/`
 - Glass / Chain / Collect / Check bots use `taobots/openai-stream-bot` (defaults: Ollama `http://127.0.0.1:11434/v1` + `qwen3`; `OPENAI_MOCK=1` offline)
 - Devs + Docs bots use `taobots/claude-code-bot` (`CHATAO_CLAUDE_PROVIDER` defaults to `ollama` in `dev-up.sh`; mock when `claude` missing; workdirs under `~/Taobots/taobot_{designer,developer,tester,reader,questioner}/`)
-- Bootstrap defaults `CHATAO_BOT_AUTO_ACT=mention`. Glass processes are started with `always`. Seeded Glass room policy is `decide` (its bots are `always`; @ one bot and only it replies, no @ and all reply); Chain, Collect, Check, Devs, and Docs are `mention`. There is no room-level `always`.
+- Seeded reply policy lives on each bot row: Glass bots are `always` except Eng (`mention`); every other seeded bot is `mention`. Seeded Glass room policy is `decide` (its `always` bots all reply when nobody is @-mentioned; @ one bot and only it replies); Chain, Collect, Check, Devs, and Docs rooms are `mention`. There is no room-level `always`.
 - Ctrl-C stops everything
 
 Skip steps with `SKIP_INSTALL=1` / `SKIP_BUILD=1`. Override log home with `TAOBOT_HOME=…`. Select rooms with `BOOTSTRAP_ROOMS=all|english|chain|collect|check|devteam|docanalysis` (default `all`).
@@ -77,13 +77,8 @@ One env file only: repo-root `.env` (gitignored; copy `.env.example`), loaded by
 
 | Knob | Single place |
 | --- | --- |
-| Glass-room bot name / role / description / capabilities | `scripts/emit-english-bot-env.ts` → `dev-up.sh` → `CHATAO_BOT_*` → openai-stream `bot.register` |
-| Chain-room bot name / role / description / capabilities | `scripts/emit-chain-bot-env.ts` → `dev-up.sh` → `CHATAO_BOT_*` → openai-stream `bot.register` |
-| Collect-room bot name / role / description / capabilities | `scripts/emit-collect-bot-env.ts` → `dev-up.sh` → `CHATAO_BOT_*` → openai-stream `bot.register` |
-| Check-room bot name / role / description / capabilities | `scripts/emit-check-bot-env.ts` → `dev-up.sh` → `CHATAO_BOT_*` → openai-stream `bot.register` |
-| Devs bot name / role / description / capabilities | `scripts/emit-dev-team-bot-env.ts` → `dev-up.sh` → `CHATAO_BOT_*` → claude-code `bot.register` |
-| Docs bot name / role / description / capabilities | `scripts/emit-doc-analysis-bot-env.ts` → `dev-up.sh` → `CHATAO_BOT_*` → claude-code `bot.register` |
-| Bot `autoAct` (`mention` \| `always`) | Env `CHATAO_BOT_AUTO_ACT` → `bot.register` / bot profile. Bootstrap default `mention`; Glass processes are `always`. Not server-seeded. |
+| Seeded bot role / duty / capabilities / reply policy | `apps/server/src/seed/bot-profiles.ts` → bots table on seed. Emit scripts print display names only. `bot.register` does not write these. |
+| Bot `autoAct` (`mention` \| `always`) | Bots row. Seed: Glass `always` except Eng `mention`; every other seeded bot `mention`. Owner UI can edit. No bot-level `decide`. |
 | Room `autoActPolicy` (`mention` \| `decide`) | Room row + settings UI. `mention` forces mention-only; `decide` leaves each bot's own setting (no room-level `always`; stored legacy `always` migrates to `decide`). Smart mode (no flow) uses those two; Manual mode requires a flow and is `mention` only. Choosing Smart mode clears the flow. Seed: Glass `decide` (no flow; bots `always`), Chain / Collect / Check / Devs / Docs `mention` (Chain, Collect, and Check have their seeded flows). |
 | Room flow | A room stores only a flow id, or none. Every flow is a graph of nodes and edges, edited on the Flows page; mentions become the sender's outgoing targets. A system Joiner node (`kind: 'system'`, `systemOp: 'join'`) is non-AI: it waits for every bot with an edge into it to reply, then the server posts one `[Joiner complete]` system message (sender display name `Joiner`) bundling the ask and replies and mentioning its single outgoing target, which may be a Decisioner (a legacy bot node marked `join: 'all'` still works as an aggregator). A system Decisioner node (`systemOp: 'decision'`) is also non-AI: one inbound edge, conditional outgoing edges with exactly one `else`, and `rules` matching the non-`else` labels; it evaluates the rules on the upstream output's last ```json block plus its text (field comparisons, `text contains/startsWith/endsWith`, `lines/words/length(text)`, `and`/`or`/parens — no eval) and posts one `[Decisioner] <label> — <reason>` system message packaging the upstream output and mentioning the branch target; no match (incl. missing/unparseable json) takes `else`. Chain is the seeded Brief → Outline → Compose → Polish graph; Polish is last and clears peer mentions (`flow_seed_chain`, assigned to Chain). Collect is the seeded one-phase graph human → Dispatcher → Survey / Researcher → Joiner(system) → Reviewer → human (`flow_seed_collect`, assigned to Collect). Check is the seeded quality-gate graph human → Worker → Checker → Decisioner (`sys_decision_check`, `maxRounds: 3`, rules `pass: verdict == "PASS"` / `revise: verdict == "FAIL"`) with conditional edges Decisioner --[pass]--> human, Decisioner --[revise]--> Worker, Decisioner --[else]--> human (`flow_seed_check`, assigned to Check): Checker ends its message with a ```json verdict block and does not present the final result, the Decisioner mentions only the selected branch, a missing/unparseable block takes `else`, and a fourth revise since the last human message takes `else` with a `(revise limit reached)` note. A bot's or Decisioner's outgoing edges are all conditional or all unconditional (legacy bot branches still select via a final `ROUTE: <label>` line), labels are unique with exactly one `else`, and conditions/rules/maxRounds are edited in the Flows page canvas inspector or table editor (Condition field per edge, rule label+expression rows and Max rounds per Decisioner/bot node); node `position` is canvas layout only and ignored by the executor. An unedited seeded Collect or Check flow still holding an older seeded graph (legacy Dispatch-joiner, Reviewer `join: 'all'`, or ROUTE-branching Checker) is migrated in place on startup; edited flows are left alone. Admin owns every seeded room, bot, and flow and can rename, edit, or delete them; the local-dev seed creates Chain, Collect, and Check only when missing, so edits survive restarts. Other rooms start with none. |
 | `OPENAI_BASE_URL` / `OPENAI_MODEL` / `OPENAI_API_KEY` / `OPENAI_MOCK` | Repo-root `.env` (see `.env.example`) or shell env; defaults in `scripts/dev-up.sh` (exported to Glass / Chain / Collect / Check openai-stream bots) |
@@ -91,7 +86,7 @@ One env file only: repo-root `.env` (gitignored; copy `.env.example`), loaded by
 | Claude backend (`ollama` default \| `anthropic`) | `CHATAO_CLAUDE_PROVIDER` (+ `CHATAO_CLAUDE_MODEL` / `CHATAO_CLAUDE_OLLAMA_BASE_URL`) — repo-root `.env` or shell env, defaults in `dev-up.sh`; applied by claude-code-bot for Devs + Docs bots (`CHATAO_CLAUDE_MODEL` is ollama-only; anthropic forces no model) |
 | Bot room pin | Env `CHATAO_ROOM_ID` only |
 
-Whether a bot replies is its own `autoAct` after the room override (`shouldAutoAct`). A room with a flow is mention only. Continuity is human↔bot: after a human @s or replies to a bot, that bot keeps following the human’s messages without @ until the human @-mentions someone else. A bot message does not continue a thread. Rooms without a flow keep the model's mentions. Every flow is a graph: mentions become that sender's outgoing targets, a Joiner bundles every inbound bot's reply into one `[Joiner complete]` system message (Chain is a linear graph ending at Polish; Collect's Joiner feeds Reviewer), a Decisioner branches on rules over the upstream output (Check: pass/revise/else on Checker's PASS/FAIL verdict, capped by `maxRounds`), and a legacy bot with conditional outgoing edges mentions only the branch its final `ROUTE: <label>` line selects. Duty text describes the step, not the next hop. See `docs/protocol-v1.md` §7. Server seed sets room `autoActPolicy`, the Chain, Collect, and Check flows, plus token stubs and invites — bot name/role/description/autoAct still come from the process. Admin owns every seeded room, bot, and flow.
+Whether a bot replies is its own `autoAct` after the room override (`shouldAutoAct`). A room with a flow is mention only. Continuity is human↔bot: after a human @s or replies to a bot, that bot keeps following the human’s messages without @ until the human @-mentions someone else. A bot message does not continue a thread. Rooms without a flow keep the model's mentions. Every flow is a graph: mentions become that sender's outgoing targets, a Joiner bundles every inbound bot's reply into one `[Joiner complete]` system message (Chain is a linear graph ending at Polish; Collect's Joiner feeds Reviewer), a Decisioner branches on rules over the upstream output (Check: pass/revise/else on Checker's PASS/FAIL verdict, capped by `maxRounds`), and a legacy bot with conditional outgoing edges mentions only the branch its final `ROUTE: <label>` line selects. Duty text describes the step, not the next hop. See `docs/protocol-v1.md` §7. Server seed sets room `autoActPolicy`, the Chain, Collect, and Check flows, invites, and each bot's name, role, duty, capabilities, and reply policy. After connect the process reads its duty from that row. Admin owns every seeded room, bot, and flow.
 
 ### Manual terminals (optional)
 
@@ -146,7 +141,7 @@ Log in as `admin` / `1234` (or `guest` / `1234`), open **Glass**, **Chain**, **C
 
 ### Bot terminals (copy-paste)
 
-Tokens are fixed for local clone→run (no UI bot create required). Seed invites stubs into their rooms; pin `CHATAO_ROOM_ID` when you want that room only. Prefer `npm run bootstrap:local` so bot profile/`OPENAI_*` come from one place. Manual starts must set `CHATAO_BOT_*` from the matching emit script.
+Tokens are fixed for local clone→run (no UI bot create required). Seed writes each bot's profile and invites it into its room; pin `CHATAO_ROOM_ID` when you want that room only. Prefer `npm run bootstrap:local`. Manual starts set `CHATAO_BOT_NAME` from the matching emit script. Role, duty, capabilities, and reply policy come from the server row.
 
 #### Glass (`room_seed_english`) — openai-stream
 
@@ -158,11 +153,7 @@ Shared reply shape in each duty: modified/translated content, then one empty sep
 eval "$(npx tsx scripts/emit-english-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_proof_do_not_use_in_prod \
 CHATAO_BOT_NAME="$PROOF_NAME" \
-CHATAO_BOT_ROLE="$PROOF_ROLE" \
-CHATAO_BOT_DESCRIPTION="$PROOF_DESC" \
-CHATAO_BOT_CAPABILITIES="$PROOF_CAPS" \
 CHATAO_ROOM_ID=room_seed_english \
-CHATAO_BOT_AUTO_ACT=always \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 npm start -w @chatao/openai-stream-bot-example
@@ -174,11 +165,7 @@ npm start -w @chatao/openai-stream-bot-example
 eval "$(npx tsx scripts/emit-english-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_clip_do_not_use_in_prod \
 CHATAO_BOT_NAME="$CLIP_NAME" \
-CHATAO_BOT_ROLE="$CLIP_ROLE" \
-CHATAO_BOT_DESCRIPTION="$CLIP_DESC" \
-CHATAO_BOT_CAPABILITIES="$CLIP_CAPS" \
 CHATAO_ROOM_ID=room_seed_english \
-CHATAO_BOT_AUTO_ACT=always \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 npm start -w @chatao/openai-stream-bot-example
@@ -190,11 +177,7 @@ npm start -w @chatao/openai-stream-bot-example
 eval "$(npx tsx scripts/emit-english-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_bloom_do_not_use_in_prod \
 CHATAO_BOT_NAME="$BLOOM_NAME" \
-CHATAO_BOT_ROLE="$BLOOM_ROLE" \
-CHATAO_BOT_DESCRIPTION="$BLOOM_DESC" \
-CHATAO_BOT_CAPABILITIES="$BLOOM_CAPS" \
 CHATAO_ROOM_ID=room_seed_english \
-CHATAO_BOT_AUTO_ACT=always \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 npm start -w @chatao/openai-stream-bot-example
@@ -206,11 +189,7 @@ npm start -w @chatao/openai-stream-bot-example
 eval "$(npx tsx scripts/emit-english-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_rephrase_do_not_use_in_prod \
 CHATAO_BOT_NAME="$REPHRASE_NAME" \
-CHATAO_BOT_ROLE="$REPHRASE_ROLE" \
-CHATAO_BOT_DESCRIPTION="$REPHRASE_DESC" \
-CHATAO_BOT_CAPABILITIES="$REPHRASE_CAPS" \
 CHATAO_ROOM_ID=room_seed_english \
-CHATAO_BOT_AUTO_ACT=always \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 npm start -w @chatao/openai-stream-bot-example
@@ -222,11 +201,7 @@ npm start -w @chatao/openai-stream-bot-example
 eval "$(npx tsx scripts/emit-english-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_han_do_not_use_in_prod \
 CHATAO_BOT_NAME="$HAN_NAME" \
-CHATAO_BOT_ROLE="$HAN_ROLE" \
-CHATAO_BOT_DESCRIPTION="$HAN_DESC" \
-CHATAO_BOT_CAPABILITIES="$HAN_CAPS" \
 CHATAO_ROOM_ID=room_seed_english \
-CHATAO_BOT_AUTO_ACT=always \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 npm start -w @chatao/openai-stream-bot-example
@@ -238,11 +213,7 @@ npm start -w @chatao/openai-stream-bot-example
 eval "$(npx tsx scripts/emit-english-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_eng_do_not_use_in_prod \
 CHATAO_BOT_NAME="$ENG_NAME" \
-CHATAO_BOT_ROLE="$ENG_ROLE" \
-CHATAO_BOT_DESCRIPTION="$ENG_DESC" \
-CHATAO_BOT_CAPABILITIES="$ENG_CAPS" \
 CHATAO_ROOM_ID=room_seed_english \
-CHATAO_BOT_AUTO_ACT=always \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 npm start -w @chatao/openai-stream-bot-example
@@ -258,9 +229,6 @@ Human `@Brief`. The Chain graph hands off Brief → Outline → Compose → Poli
 eval "$(npx tsx scripts/emit-chain-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_brief_do_not_use_in_prod \
 CHATAO_BOT_NAME="$BRIEF_NAME" \
-CHATAO_BOT_ROLE="$BRIEF_ROLE" \
-CHATAO_BOT_DESCRIPTION="$BRIEF_DESC" \
-CHATAO_BOT_CAPABILITIES="$BRIEF_CAPS" \
 CHATAO_ROOM_ID=room_seed_chain \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
@@ -279,9 +247,6 @@ Public room on the sidebar. One phase per bot: human → Dispatcher → Survey /
 eval "$(npx tsx scripts/emit-collect-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_dispatch_do_not_use_in_prod \
 CHATAO_BOT_NAME="$DISPATCHER_NAME" \
-CHATAO_BOT_ROLE="$DISPATCHER_ROLE" \
-CHATAO_BOT_DESCRIPTION="$DISPATCHER_DESC" \
-CHATAO_BOT_CAPABILITIES="$DISPATCHER_CAPS" \
 CHATAO_ROOM_ID=room_seed_collect \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
@@ -300,9 +265,6 @@ Public room on the sidebar. Quality gate: human → Worker → Checker → Decis
 eval "$(npx tsx scripts/emit-check-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_worker_do_not_use_in_prod \
 CHATAO_BOT_NAME="$WORKER_NAME" \
-CHATAO_BOT_ROLE="$WORKER_ROLE" \
-CHATAO_BOT_DESCRIPTION="$WORKER_DESC" \
-CHATAO_BOT_CAPABILITIES="$WORKER_CAPS" \
 CHATAO_ROOM_ID=room_seed_check \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
@@ -319,10 +281,6 @@ npm start -w @chatao/openai-stream-bot-example
 eval "$(npx tsx scripts/emit-dev-team-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_designer_do_not_use_in_prod \
 CHATAO_BOT_NAME="$DESIGNER_NAME" \
-CHATAO_BOT_ROLE="$DESIGNER_ROLE" \
-CHATAO_BOT_DESCRIPTION="$DESIGNER_DESC" \
-CHATAO_BOT_CAPABILITIES="$DESIGNER_CAPS" \
-CHATAO_BOT_AUTO_ACT=mention \
 CHATAO_ROOM_ID=room_seed_dev_team \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
@@ -336,10 +294,6 @@ npm start -w @chatao/claude-code-bot-example
 eval "$(npx tsx scripts/emit-dev-team-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_developer_do_not_use_in_prod \
 CHATAO_BOT_NAME="$DEVELOPER_NAME" \
-CHATAO_BOT_ROLE="$DEVELOPER_ROLE" \
-CHATAO_BOT_DESCRIPTION="$DEVELOPER_DESC" \
-CHATAO_BOT_CAPABILITIES="$DEVELOPER_CAPS" \
-CHATAO_BOT_AUTO_ACT=mention \
 CHATAO_ROOM_ID=room_seed_dev_team \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
@@ -353,10 +307,6 @@ npm start -w @chatao/claude-code-bot-example
 eval "$(npx tsx scripts/emit-dev-team-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_tester_do_not_use_in_prod \
 CHATAO_BOT_NAME="$TESTER_NAME" \
-CHATAO_BOT_ROLE="$TESTER_ROLE" \
-CHATAO_BOT_DESCRIPTION="$TESTER_DESC" \
-CHATAO_BOT_CAPABILITIES="$TESTER_CAPS" \
-CHATAO_BOT_AUTO_ACT=mention \
 CHATAO_ROOM_ID=room_seed_dev_team \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
@@ -373,10 +323,6 @@ npm start -w @chatao/claude-code-bot-example
 eval "$(npx tsx scripts/emit-doc-analysis-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_reader_do_not_use_in_prod \
 CHATAO_BOT_NAME="$READER_NAME" \
-CHATAO_BOT_ROLE="$READER_ROLE" \
-CHATAO_BOT_DESCRIPTION="$READER_DESC" \
-CHATAO_BOT_CAPABILITIES="$READER_CAPS" \
-CHATAO_BOT_AUTO_ACT=mention \
 CHATAO_ROOM_ID=room_seed_doc_analysis \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
@@ -390,10 +336,6 @@ npm start -w @chatao/claude-code-bot-example
 eval "$(npx tsx scripts/emit-doc-analysis-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_questioner_do_not_use_in_prod \
 CHATAO_BOT_NAME="$QUESTIONER_NAME" \
-CHATAO_BOT_ROLE="$QUESTIONER_ROLE" \
-CHATAO_BOT_DESCRIPTION="$QUESTIONER_DESC" \
-CHATAO_BOT_CAPABILITIES="$QUESTIONER_CAPS" \
-CHATAO_BOT_AUTO_ACT=mention \
 CHATAO_ROOM_ID=room_seed_doc_analysis \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \

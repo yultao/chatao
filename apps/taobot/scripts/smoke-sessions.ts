@@ -217,7 +217,12 @@ async function main(): Promise<void> {
 
   const created = await api<{ bot: { id: string }; token: string }>('/api/bots', {
     token: human.sessionToken,
-    body: { name: 'Echo', description: 'Phase 4 session smoke', capabilities: ['echo'] },
+    body: {
+      name: 'Echo',
+      role: 'echo',
+      description: 'Phase 4 session smoke',
+      capabilities: ['echo'],
+    },
   });
 
   const humanWs = await connectUserWs(human.sessionToken);

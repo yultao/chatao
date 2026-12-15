@@ -5,11 +5,13 @@
  * env blocks work without UI provisioning. **Never use these in production** —
  * set `CHATAO_SEED=0` on hosted deployments and mint real tokens via the API/UI.
  *
- * Catalog: admin + guest + Glass + Devs + Docs + Chain + Collect + Check rooms + bot
- * **token stubs** invited into those rooms. Bot behavioral config (name / role /
- * description / capabilities / autoAct) is NOT seeded — the bot process sets it
- * on `bot.register` via env from `scripts/dev-up.sh` / emit-*-bot-env.ts
- * (Glass / Chain / Collect / Check → openai-stream; Devs + Docs → claude-code).
+ * Catalog: admin + guest + Glass + Devs + Docs + Chain + Collect + Check rooms +
+ * bots invited into those rooms. Role, duty (`description`), capabilities, and
+ * reply policy (`autoAct`) are seeded from `bot-profiles.ts` (the text the
+ * emit scripts used to publish on `bot.register`). The bot process does not
+ * write those fields. Glass / Chain / Collect / Check run openai-stream;
+ * Devs + Docs run claude-code. Model, timeout, tools, workdir, API key, and
+ * CLI path stay on the process.
  *
  * Boot retires prior seed room/bot ids and leftover non-seed users (see
  * `RETIRED_LEGACY_USERNAMES`). A full wipe of `apps/server/data/chatao.sqlite`
@@ -25,6 +27,7 @@ import {
   CHECK_FLOW_ID,
 } from '@chatao/protocol';
 import type { UserRole } from '../repos/users.js';
+import { SEED_BOT_PROFILES, type SeedBotProfile } from './bot-profiles.js';
 
 /** Shared local-dev password for seeded humans (admin + guest). */
 export const LOCAL_DEV_PASSWORD = '1234';
@@ -146,10 +149,10 @@ export const SEED_PUBLIC_ROOM = SEED_PUBLIC_ROOMS.english;
 export type SeedRoomKey = keyof typeof SEED_PUBLIC_ROOMS;
 
 /**
- * Local connect stub only: stable id + token + room invites.
- * No name/role/description/capabilities/autoAct — those come from the bot process.
+ * Local connect identity plus the server-owned profile
+ * (name, role, duty, capabilities, reply policy).
  */
-export type SeedBotStub = {
+export type SeedBotStub = SeedBotProfile & {
   id: string;
   tokenId: string;
   /** Local-only. Do not use in production. */
@@ -218,42 +221,48 @@ export const RETIRED_SEED_BOT_IDS = [
 ] as const;
 
 /**
- * Bot token stubs invited into seeded public rooms.
- * Behavioral profile is filled by the bot process on register — not here.
+ * Seeded bots invited into public rooms.
+ * Profile (name, role, duty, capabilities, reply policy) is written by seed.
  */
 export const SEED_BOTS = {
   // —— Glass (`room_seed_english`) — openai-stream ——
   proof: {
+    ...SEED_BOT_PROFILES.proof,
     id: 'bot_seed_proof',
     tokenId: 'tok_seed_proof',
     token: 'chtb_local_dev_proof_do_not_use_in_prod',
     rooms: ['english'] as const,
   },
   clip: {
+    ...SEED_BOT_PROFILES.clip,
     id: 'bot_seed_clip',
     tokenId: 'tok_seed_clip',
     token: 'chtb_local_dev_clip_do_not_use_in_prod',
     rooms: ['english'] as const,
   },
   bloom: {
+    ...SEED_BOT_PROFILES.bloom,
     id: 'bot_seed_bloom',
     tokenId: 'tok_seed_bloom',
     token: 'chtb_local_dev_bloom_do_not_use_in_prod',
     rooms: ['english'] as const,
   },
   rephrase: {
+    ...SEED_BOT_PROFILES.rephrase,
     id: 'bot_seed_rephrase',
     tokenId: 'tok_seed_rephrase',
     token: 'chtb_local_dev_rephrase_do_not_use_in_prod',
     rooms: ['english'] as const,
   },
   han: {
+    ...SEED_BOT_PROFILES.han,
     id: 'bot_seed_han',
     tokenId: 'tok_seed_han',
     token: 'chtb_local_dev_han_do_not_use_in_prod',
     rooms: ['english'] as const,
   },
   eng: {
+    ...SEED_BOT_PROFILES.eng,
     id: 'bot_seed_eng',
     tokenId: 'tok_seed_eng',
     token: 'chtb_local_dev_eng_do_not_use_in_prod',
@@ -261,18 +270,21 @@ export const SEED_BOTS = {
   },
   // —— Devs (`room_seed_dev_team`) — claude-code ——
   designer: {
+    ...SEED_BOT_PROFILES.designer,
     id: 'bot_seed_designer',
     tokenId: 'tok_seed_designer',
     token: 'chtb_local_dev_designer_do_not_use_in_prod',
     rooms: ['devTeam'] as const,
   },
   developer: {
+    ...SEED_BOT_PROFILES.developer,
     id: 'bot_seed_developer',
     tokenId: 'tok_seed_developer',
     token: 'chtb_local_dev_developer_do_not_use_in_prod',
     rooms: ['devTeam'] as const,
   },
   tester: {
+    ...SEED_BOT_PROFILES.tester,
     id: 'bot_seed_tester',
     tokenId: 'tok_seed_tester',
     token: 'chtb_local_dev_tester_do_not_use_in_prod',
@@ -280,12 +292,14 @@ export const SEED_BOTS = {
   },
   // —— Docs (`room_seed_doc_analysis`) — claude-code ——
   reader: {
+    ...SEED_BOT_PROFILES.reader,
     id: 'bot_seed_reader',
     tokenId: 'tok_seed_reader',
     token: 'chtb_local_dev_reader_do_not_use_in_prod',
     rooms: ['docAnalysis'] as const,
   },
   questioner: {
+    ...SEED_BOT_PROFILES.questioner,
     id: 'bot_seed_questioner',
     tokenId: 'tok_seed_questioner',
     token: 'chtb_local_dev_questioner_do_not_use_in_prod',
@@ -293,51 +307,58 @@ export const SEED_BOTS = {
   },
   // —— Chain (`room_seed_chain`) — openai-stream ——
   brief: {
+    ...SEED_BOT_PROFILES.brief,
     id: 'bot_seed_brief',
     tokenId: 'tok_seed_brief',
     token: 'chtb_local_dev_brief_do_not_use_in_prod',
     rooms: ['chain'] as const,
   },
   outline: {
+    ...SEED_BOT_PROFILES.outline,
     id: 'bot_seed_outline',
     tokenId: 'tok_seed_outline',
     token: 'chtb_local_dev_outline_do_not_use_in_prod',
     rooms: ['chain'] as const,
   },
   compose: {
+    ...SEED_BOT_PROFILES.compose,
     id: 'bot_seed_compose',
     tokenId: 'tok_seed_compose',
     token: 'chtb_local_dev_compose_do_not_use_in_prod',
     rooms: ['chain'] as const,
   },
   polish: {
+    ...SEED_BOT_PROFILES.polish,
     id: 'bot_seed_polish',
     tokenId: 'tok_seed_polish',
     token: 'chtb_local_dev_polish_do_not_use_in_prod',
     rooms: ['chain'] as const,
   },
   // —— Collect (`room_seed_collect`) — openai-stream — Dispatcher / Survey /
-  // Researcher / Reviewer. dispatch/review ids are historical; the bot
-  // process registers the current display name on connect.
+  // Researcher / Reviewer. dispatch/review ids are historical.
   dispatch: {
+    ...SEED_BOT_PROFILES.dispatch,
     id: 'bot_seed_dispatch',
     tokenId: 'tok_seed_dispatch',
     token: 'chtb_local_dev_dispatch_do_not_use_in_prod',
     rooms: ['collect'] as const,
   },
   survey: {
+    ...SEED_BOT_PROFILES.survey,
     id: 'bot_seed_survey',
     tokenId: 'tok_seed_survey',
     token: 'chtb_local_dev_survey_do_not_use_in_prod',
     rooms: ['collect'] as const,
   },
   researcher: {
+    ...SEED_BOT_PROFILES.researcher,
     id: 'bot_seed_researcher',
     tokenId: 'tok_seed_researcher',
     token: 'chtb_local_dev_researcher_do_not_use_in_prod',
     rooms: ['collect'] as const,
   },
   review: {
+    ...SEED_BOT_PROFILES.review,
     id: 'bot_seed_review',
     tokenId: 'tok_seed_review',
     token: 'chtb_local_dev_review_do_not_use_in_prod',
@@ -345,12 +366,14 @@ export const SEED_BOTS = {
   },
   // —— Check (`room_seed_check`) — openai-stream — Worker / Checker.
   worker: {
+    ...SEED_BOT_PROFILES.worker,
     id: 'bot_seed_worker',
     tokenId: 'tok_seed_worker',
     token: 'chtb_local_dev_worker_do_not_use_in_prod',
     rooms: ['check'] as const,
   },
   checker: {
+    ...SEED_BOT_PROFILES.checker,
     id: 'bot_seed_checker',
     tokenId: 'tok_seed_checker',
     token: 'chtb_local_dev_checker_do_not_use_in_prod',

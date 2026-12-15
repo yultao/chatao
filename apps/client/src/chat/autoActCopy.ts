@@ -31,7 +31,7 @@ export type BotAutoActOption = {
   hint: string;
 };
 
-/** Bot profile `autoAct` — read-only in the client. */
+/** Bot profile `autoAct` (`always` | `mention`). */
 export const BOT_AUTO_ACT_OPTIONS: BotAutoActOption[] = [
   {
     value: 'mention',

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Local bootstrap: install, build, then start server + client +
 # Glass / Chain / Collect / Check openai-stream bots + Devs + Docs claude-code bots.
-# Duty comes from CHATAO_BOT_DESCRIPTION only (no NOTES.md / CLAUDE.md).
+# Duty, role, capabilities, and reply policy are seeded on the server.
+# Bot processes read duty after connect. They do not write those fields.
 # Ctrl-C stops the whole process group.
 #
 # Usage (from repo root):
@@ -14,8 +15,8 @@
 #   CHATAO_URL    HTTP origin (default: http://127.0.0.1:8787)
 #   CHATAO_WS_URL WS origin  (default: ws://127.0.0.1:8787/ws)
 #   OPENAI_*      openai-stream (Glass/Chain/Collect/Check) — repo-root .env or shell env
-#   CHATAO_BOT_AUTO_ACT — mention|always (default mention). Glass processes are always except Eng (mention).
-#   Room autoActPolicy is seeded (Glass decide + bots always except Eng mention; Chain/Collect/Check/Devs/Docs mention).
+#   Room autoActPolicy is seeded (Glass decide; Chain/Collect/Check/Devs/Docs mention).
+#   Bot reply policy is seeded (Glass always except Eng mention; every other bot mention).
 #   CHATAO_CLAUDE_PROVIDER / MODEL / OLLAMA_BASE_URL — Devs + Docs (default ollama; .env or shell env)
 #   CHATAO_ENV_FILE — env file to load (default: $ROOT/.env; see .env.example)
 #   CLAUDE_* / ANTHROPIC_* — inherited by claude-code bots when provider=anthropic
@@ -23,14 +24,15 @@
 #   SKIP_INSTALL=1  skip npm install
 #   SKIP_BUILD=1    skip npm run build
 #
-# Bot process config (name/role/description/capabilities):
+# Display names (process CHATAO_BOT_NAME only):
 #   Glass → scripts/emit-english-bot-env.ts → openai-stream
 #   Chain → scripts/emit-chain-bot-env.ts → openai-stream
 #   Collect → scripts/emit-collect-bot-env.ts → openai-stream
 #   Check → scripts/emit-check-bot-env.ts → openai-stream
 #   Devs → scripts/emit-dev-team-bot-env.ts → claude-code-bot
 #   Docs → scripts/emit-doc-analysis-bot-env.ts → claude-code-bot
-# Server seed keeps token stubs + room invites only — no behavioral profile.
+# Role, duty, capabilities, and reply policy are server seed
+# (apps/server/src/seed/bot-profiles.ts), not process env.
 # Reset seed DB (required after catalog changes / to drop guest + old rooms):
 #   rm -f apps/server/data/chatao.sqlite
 set -euo pipefail
@@ -94,10 +96,6 @@ CHATAO_CLAUDE_MODEL="${CHATAO_CLAUDE_MODEL:-qwen3}"
 CHATAO_CLAUDE_OLLAMA_BASE_URL="${CHATAO_CLAUDE_OLLAMA_BASE_URL:-http://127.0.0.1:11434}"
 export CHATAO_CLAUDE_PROVIDER CHATAO_CLAUDE_MODEL CHATAO_CLAUDE_OLLAMA_BASE_URL
 
-# Default mention. Glass processes pass always explicitly except Eng mention (reply without @).
-CHATAO_BOT_AUTO_ACT="${CHATAO_BOT_AUTO_ACT:-mention}"
-export CHATAO_BOT_AUTO_ACT
-
 TAOBOT_HOME="${TAOBOT_HOME:-$HOME/Taobots}"
 CHATAO_URL="${CHATAO_URL:-http://127.0.0.1:8787}"
 CHATAO_WS_URL="${CHATAO_WS_URL:-ws://127.0.0.1:8787/ws}"
@@ -156,58 +154,43 @@ case "$BOOTSTRAP_ROOMS" in
     ;;
 esac
 
-# Bot profile + duty — single sources under scripts/ (not server seed).
-# Exported as CHATAO_BOT_NAME / ROLE / DESCRIPTION / CAPABILITIES.
+# Display names only. Profile fields are server seed.
 # Loaded after npm install so tsx is available.
 load_english_bot_duties() {
   # shellcheck disable=SC1090
   eval "$(npx --no-install tsx "$ROOT/scripts/emit-english-bot-env.ts")"
-  : "${PROOF_NAME:?}" "${PROOF_ROLE:?}" "${PROOF_DESC:?}" "${PROOF_CAPS:?}"
-  : "${CLIP_NAME:?}" "${CLIP_ROLE:?}" "${CLIP_DESC:?}" "${CLIP_CAPS:?}"
-  : "${BLOOM_NAME:?}" "${BLOOM_ROLE:?}" "${BLOOM_DESC:?}" "${BLOOM_CAPS:?}"
-  : "${REPHRASE_NAME:?}" "${REPHRASE_ROLE:?}" "${REPHRASE_DESC:?}" "${REPHRASE_CAPS:?}"
-  : "${HAN_NAME:?}" "${HAN_ROLE:?}" "${HAN_DESC:?}" "${HAN_CAPS:?}"
-  : "${ENG_NAME:?}" "${ENG_ROLE:?}" "${ENG_DESC:?}" "${ENG_CAPS:?}"
+  : "${PROOF_NAME:?}" "${CLIP_NAME:?}" "${BLOOM_NAME:?}"
+  : "${REPHRASE_NAME:?}" "${HAN_NAME:?}" "${ENG_NAME:?}"
 }
 
 load_dev_team_bot_duties() {
   # shellcheck disable=SC1090
   eval "$(npx --no-install tsx "$ROOT/scripts/emit-dev-team-bot-env.ts")"
-  : "${DESIGNER_NAME:?}" "${DESIGNER_ROLE:?}" "${DESIGNER_DESC:?}" "${DESIGNER_CAPS:?}"
-  : "${DEVELOPER_NAME:?}" "${DEVELOPER_ROLE:?}" "${DEVELOPER_DESC:?}" "${DEVELOPER_CAPS:?}"
-  : "${TESTER_NAME:?}" "${TESTER_ROLE:?}" "${TESTER_DESC:?}" "${TESTER_CAPS:?}"
+  : "${DESIGNER_NAME:?}" "${DEVELOPER_NAME:?}" "${TESTER_NAME:?}"
 }
 
 load_doc_analysis_bot_duties() {
   # shellcheck disable=SC1090
   eval "$(npx --no-install tsx "$ROOT/scripts/emit-doc-analysis-bot-env.ts")"
-  : "${READER_NAME:?}" "${READER_ROLE:?}" "${READER_DESC:?}" "${READER_CAPS:?}"
-  : "${QUESTIONER_NAME:?}" "${QUESTIONER_ROLE:?}" "${QUESTIONER_DESC:?}" "${QUESTIONER_CAPS:?}"
+  : "${READER_NAME:?}" "${QUESTIONER_NAME:?}"
 }
 
 load_chain_bot_duties() {
   # shellcheck disable=SC1090
   eval "$(npx --no-install tsx "$ROOT/scripts/emit-chain-bot-env.ts")"
-  : "${BRIEF_NAME:?}" "${BRIEF_ROLE:?}" "${BRIEF_DESC:?}" "${BRIEF_CAPS:?}"
-  : "${OUTLINE_NAME:?}" "${OUTLINE_ROLE:?}" "${OUTLINE_DESC:?}" "${OUTLINE_CAPS:?}"
-  : "${COMPOSE_NAME:?}" "${COMPOSE_ROLE:?}" "${COMPOSE_DESC:?}" "${COMPOSE_CAPS:?}"
-  : "${POLISH_NAME:?}" "${POLISH_ROLE:?}" "${POLISH_DESC:?}" "${POLISH_CAPS:?}"
+  : "${BRIEF_NAME:?}" "${OUTLINE_NAME:?}" "${COMPOSE_NAME:?}" "${POLISH_NAME:?}"
 }
 
 load_check_bot_duties() {
   # shellcheck disable=SC1090
   eval "$(npx --no-install tsx "$ROOT/scripts/emit-check-bot-env.ts")"
-  : "${WORKER_NAME:?}" "${WORKER_ROLE:?}" "${WORKER_DESC:?}" "${WORKER_CAPS:?}"
-  : "${CHECKER_NAME:?}" "${CHECKER_ROLE:?}" "${CHECKER_DESC:?}" "${CHECKER_CAPS:?}"
+  : "${WORKER_NAME:?}" "${CHECKER_NAME:?}"
 }
 
 load_collect_bot_duties() {
   # shellcheck disable=SC1090
   eval "$(npx --no-install tsx "$ROOT/scripts/emit-collect-bot-env.ts")"
-  : "${DISPATCHER_NAME:?}" "${DISPATCHER_ROLE:?}" "${DISPATCHER_DESC:?}" "${DISPATCHER_CAPS:?}"
-  : "${SURVEY_NAME:?}" "${SURVEY_ROLE:?}" "${SURVEY_DESC:?}" "${SURVEY_CAPS:?}"
-  : "${RESEARCHER_NAME:?}" "${RESEARCHER_ROLE:?}" "${RESEARCHER_DESC:?}" "${RESEARCHER_CAPS:?}"
-  : "${REVIEWER_NAME:?}" "${REVIEWER_ROLE:?}" "${REVIEWER_DESC:?}" "${REVIEWER_CAPS:?}"
+  : "${DISPATCHER_NAME:?}" "${SURVEY_NAME:?}" "${RESEARCHER_NAME:?}" "${REVIEWER_NAME:?}"
 }
 
 log() { printf '[bootstrap] %s\n' "$*"; }
@@ -404,8 +387,6 @@ if (( start_doc_analysis_bots )); then
   load_doc_analysis_bot_duties
   log "Docs bot config from scripts/emit-doc-analysis-bot-env.ts (claude-code)"
 fi
-log "CHATAO_BOT_AUTO_ACT=$CHATAO_BOT_AUTO_ACT"
-
 if [[ "${SKIP_BUILD:-0}" != "1" ]]; then
   log "npm run build"
   npm run build
@@ -436,24 +417,20 @@ wait_health
 assert_seed_rooms
 start_bg client npm run dev:client
 
-# Glass: openai-stream (OPENAI_* from editable vars at top of this script).
-# Profile + duty come from bot-side env only (no workdir / NOTES.md / server seed).
+# Glass / Chain / Collect / Check: openai-stream.
+# Name is process env. Role, duty, capabilities, and reply policy are the server row.
+# Drop any inherited profile env so it cannot be treated as a writer.
 start_openai() {
-  local bot_id="$1" token="$2" name="$3" role="$4" description="$5" capabilities="$6" room_id="$7"
-  local auto_act="${8:-$CHATAO_BOT_AUTO_ACT}"
+  local bot_id="$1" token="$2" name="$3" room_id="$4"
   local slug
   slug="$(bot_log_slug "$bot_id")"
   start_bg "$slug" \
-    env \
+    env -u CHATAO_BOT_ROLE -u CHATAO_BOT_DESCRIPTION -u CHATAO_BOT_CAPABILITIES -u CHATAO_BOT_AUTO_ACT \
     CHATAO_BOT_TOKEN="$token" \
     CHATAO_BOT_NAME="$name" \
-    CHATAO_BOT_ROLE="$role" \
-    CHATAO_BOT_DESCRIPTION="$description" \
-    CHATAO_BOT_CAPABILITIES="$capabilities" \
     CHATAO_ROOM_ID="$room_id" \
     CHATAO_URL="$CHATAO_URL" \
     CHATAO_WS_URL="$CHATAO_WS_URL" \
-    CHATAO_BOT_AUTO_ACT="$auto_act" \
     OPENAI_BASE_URL="$OPENAI_BASE_URL" \
     OPENAI_MODEL="$OPENAI_MODEL" \
     OPENAI_API_KEY="$OPENAI_API_KEY" \
@@ -461,29 +438,24 @@ start_openai() {
     npm --prefix "$ROOT" start -w @chatao/openai-stream-bot-example
 }
 
-# Devs + Docs: claude-code-bot. Duty = CHATAO_BOT_DESCRIPTION; workdir is CLI cwd only.
+# Devs + Docs: claude-code-bot. Duty is the server row; workdir is CLI cwd only.
 # Same CHATAO_CLAUDE_* for Designer / Developer / Tester / Reader / Questioner (provider from block above).
 # Sandbox workdirs under $TAOBOT_HOME → default skip-permissions so non-interactive -p
 # does not hang on tool prompts (override with CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS=0).
 start_claude() {
-  local bot_id="$1" token="$2" name="$3" role="$4" description="$5" capabilities="$6" room_id="$7"
-  local auto_act="${8:-$CHATAO_BOT_AUTO_ACT}"
+  local bot_id="$1" token="$2" name="$3" room_id="$4"
   local slug workdir skip_perms
   slug="$(bot_log_slug "$bot_id")"
   workdir="$(bot_workdir "$bot_id")"
   mkdir -p "$workdir"
   skip_perms="${CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS:-1}"
   start_bg "$slug" \
-    env \
+    env -u CHATAO_BOT_ROLE -u CHATAO_BOT_DESCRIPTION -u CHATAO_BOT_CAPABILITIES -u CHATAO_BOT_AUTO_ACT \
     CHATAO_BOT_TOKEN="$token" \
     CHATAO_BOT_NAME="$name" \
-    CHATAO_BOT_ROLE="$role" \
-    CHATAO_BOT_DESCRIPTION="$description" \
-    CHATAO_BOT_CAPABILITIES="$capabilities" \
     CHATAO_ROOM_ID="$room_id" \
     CHATAO_URL="$CHATAO_URL" \
     CHATAO_WS_URL="$CHATAO_WS_URL" \
-    CHATAO_BOT_AUTO_ACT="$auto_act" \
     CHATAO_WORKDIR="$workdir" \
     CLAUDE_WORKDIR="$workdir" \
     CLAUDE_STREAM=1 \
@@ -498,72 +470,61 @@ start_claude() {
 if (( start_english_bots )); then
   start_openai bot_seed_proof \
     chtb_local_dev_proof_do_not_use_in_prod \
-    "$PROOF_NAME" "$PROOF_ROLE" \
-    "$PROOF_DESC" "$PROOF_CAPS" \
-    "$ROOM_ENGLISH" always
+    "$PROOF_NAME" \
+    "$ROOM_ENGLISH"
 
   start_openai bot_seed_clip \
     chtb_local_dev_clip_do_not_use_in_prod \
-    "$CLIP_NAME" "$CLIP_ROLE" \
-    "$CLIP_DESC" "$CLIP_CAPS" \
-    "$ROOM_ENGLISH" always
+    "$CLIP_NAME" \
+    "$ROOM_ENGLISH"
 
   start_openai bot_seed_bloom \
     chtb_local_dev_bloom_do_not_use_in_prod \
-    "$BLOOM_NAME" "$BLOOM_ROLE" \
-    "$BLOOM_DESC" "$BLOOM_CAPS" \
-    "$ROOM_ENGLISH" always
+    "$BLOOM_NAME" \
+    "$ROOM_ENGLISH"
 
   start_openai bot_seed_rephrase \
     chtb_local_dev_rephrase_do_not_use_in_prod \
-    "$REPHRASE_NAME" "$REPHRASE_ROLE" \
-    "$REPHRASE_DESC" "$REPHRASE_CAPS" \
-    "$ROOM_ENGLISH" always
+    "$REPHRASE_NAME" \
+    "$ROOM_ENGLISH"
 
   start_openai bot_seed_han \
     chtb_local_dev_han_do_not_use_in_prod \
-    "$HAN_NAME" "$HAN_ROLE" \
-    "$HAN_DESC" "$HAN_CAPS" \
-    "$ROOM_ENGLISH" always
+    "$HAN_NAME" \
+    "$ROOM_ENGLISH"
 
   start_openai bot_seed_eng \
     chtb_local_dev_eng_do_not_use_in_prod \
-    "$ENG_NAME" "$ENG_ROLE" \
-    "$ENG_DESC" "$ENG_CAPS" \
-    "$ROOM_ENGLISH" mention
+    "$ENG_NAME" \
+    "$ROOM_ENGLISH"
 fi
 
 if (( start_dev_team_bots )); then
   start_claude bot_seed_designer \
     chtb_local_dev_designer_do_not_use_in_prod \
-    "$DESIGNER_NAME" "$DESIGNER_ROLE" \
-    "$DESIGNER_DESC" "$DESIGNER_CAPS" \
+    "$DESIGNER_NAME" \
     "$ROOM_DEV_TEAM"
 
   start_claude bot_seed_developer \
     chtb_local_dev_developer_do_not_use_in_prod \
-    "$DEVELOPER_NAME" "$DEVELOPER_ROLE" \
-    "$DEVELOPER_DESC" "$DEVELOPER_CAPS" \
+    "$DEVELOPER_NAME" \
     "$ROOM_DEV_TEAM"
 
   start_claude bot_seed_tester \
     chtb_local_dev_tester_do_not_use_in_prod \
-    "$TESTER_NAME" "$TESTER_ROLE" \
-    "$TESTER_DESC" "$TESTER_CAPS" \
+    "$TESTER_NAME" \
     "$ROOM_DEV_TEAM"
 fi
 
 if (( start_doc_analysis_bots )); then
   start_claude bot_seed_reader \
     chtb_local_dev_reader_do_not_use_in_prod \
-    "$READER_NAME" "$READER_ROLE" \
-    "$READER_DESC" "$READER_CAPS" \
+    "$READER_NAME" \
     "$ROOM_DOC_ANALYSIS"
 
   start_claude bot_seed_questioner \
     chtb_local_dev_questioner_do_not_use_in_prod \
-    "$QUESTIONER_NAME" "$QUESTIONER_ROLE" \
-    "$QUESTIONER_DESC" "$QUESTIONER_CAPS" \
+    "$QUESTIONER_NAME" \
     "$ROOM_DOC_ANALYSIS"
 fi
 
@@ -571,66 +532,56 @@ fi
 if (( start_chain_bots )); then
   start_openai bot_seed_brief \
     chtb_local_dev_brief_do_not_use_in_prod \
-    "$BRIEF_NAME" "$BRIEF_ROLE" \
-    "$BRIEF_DESC" "$BRIEF_CAPS" \
+    "$BRIEF_NAME" \
     "$ROOM_CHAIN"
 
   start_openai bot_seed_outline \
     chtb_local_dev_outline_do_not_use_in_prod \
-    "$OUTLINE_NAME" "$OUTLINE_ROLE" \
-    "$OUTLINE_DESC" "$OUTLINE_CAPS" \
+    "$OUTLINE_NAME" \
     "$ROOM_CHAIN"
 
   start_openai bot_seed_compose \
     chtb_local_dev_compose_do_not_use_in_prod \
-    "$COMPOSE_NAME" "$COMPOSE_ROLE" \
-    "$COMPOSE_DESC" "$COMPOSE_CAPS" \
+    "$COMPOSE_NAME" \
     "$ROOM_CHAIN"
 
   start_openai bot_seed_polish \
     chtb_local_dev_polish_do_not_use_in_prod \
-    "$POLISH_NAME" "$POLISH_ROLE" \
-    "$POLISH_DESC" "$POLISH_CAPS" \
+    "$POLISH_NAME" \
     "$ROOM_CHAIN"
 fi
 
 if (( start_collect_bots )); then
   start_openai bot_seed_dispatch \
     chtb_local_dev_dispatch_do_not_use_in_prod \
-    "$DISPATCHER_NAME" "$DISPATCHER_ROLE" \
-    "$DISPATCHER_DESC" "$DISPATCHER_CAPS" \
+    "$DISPATCHER_NAME" \
     "$ROOM_COLLECT"
 
   start_openai bot_seed_survey \
     chtb_local_dev_survey_do_not_use_in_prod \
-    "$SURVEY_NAME" "$SURVEY_ROLE" \
-    "$SURVEY_DESC" "$SURVEY_CAPS" \
+    "$SURVEY_NAME" \
     "$ROOM_COLLECT"
 
   start_openai bot_seed_researcher \
     chtb_local_dev_researcher_do_not_use_in_prod \
-    "$RESEARCHER_NAME" "$RESEARCHER_ROLE" \
-    "$RESEARCHER_DESC" "$RESEARCHER_CAPS" \
+    "$RESEARCHER_NAME" \
     "$ROOM_COLLECT"
 
   start_openai bot_seed_review \
     chtb_local_dev_review_do_not_use_in_prod \
-    "$REVIEWER_NAME" "$REVIEWER_ROLE" \
-    "$REVIEWER_DESC" "$REVIEWER_CAPS" \
+    "$REVIEWER_NAME" \
     "$ROOM_COLLECT"
 fi
 
 if (( start_check_bots )); then
   start_openai bot_seed_worker \
     chtb_local_dev_worker_do_not_use_in_prod \
-    "$WORKER_NAME" "$WORKER_ROLE" \
-    "$WORKER_DESC" "$WORKER_CAPS" \
+    "$WORKER_NAME" \
     "$ROOM_CHECK"
 
   start_openai bot_seed_checker \
     chtb_local_dev_checker_do_not_use_in_prod \
-    "$CHECKER_NAME" "$CHECKER_ROLE" \
-    "$CHECKER_DESC" "$CHECKER_CAPS" \
+    "$CHECKER_NAME" \
     "$ROOM_CHECK"
 fi
 
@@ -687,8 +638,8 @@ cat <<EOF
   UI:       http://127.0.0.1:5173  (login admin|guest / 1234)
   API:      $CHATAO_URL
   Rooms:    ${ready_rooms}
-  Bots:     ${ready_bots}profile via bot env (register), not server seed
-  Config:   CHATAO_BOT_NAME/ROLE/DESCRIPTION/CAPABILITIES + AUTO_ACT=$CHATAO_BOT_AUTO_ACT
+  Bots:     ${ready_bots}role, duty, capabilities, and reply policy on the server
+  Config:   CHATAO_BOT_NAME only (profile is the bots row)
   Select:   BOOTSTRAP_ROOMS=all|english|chain|collect|check|devteam|docanalysis (current: $BOOTSTRAP_ROOMS)
   Logs:     $LOG_DIR/<taobot_<slug>|server|client>.log
   ${claude_line}

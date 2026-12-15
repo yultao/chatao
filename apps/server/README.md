@@ -32,17 +32,17 @@ Unless `CHATAO_SEED=0`, boot ensures:
 | User | `admin` | role `admin`, password `1234` |
 | User | `guest` | role `user`, password `1234` |
 | Room | `room_seed_english` (`English`) | `visibility=public`, `autoActPolicy=always`; process `autoAct=always` |
-| Bot stub | `bot_seed_proof` / `clip` / `bloom` / `rephrase` / `han` / `eng` | tokens + English invites only; profile via bot process on `bot.register` |
+| Bot | `bot_seed_proof` / `clip` / `bloom` / `rephrase` / `han` / `eng` | English invites; role, duty, capabilities, and reply policy seeded on the bots row |
 | Room | `room_seed_hub` (`Hub`) | `visibility=public`, `autoActPolicy=mention`; process `autoAct=mention` |
-| Bot stub | `bot_seed_lead` / `hub_scout` / `crafter` / `critic` | Hub invites; profile via openai-stream `bot.register` |
+| Bot | `bot_seed_lead` / `hub_scout` / `crafter` / `critic` | Hub invites; role, duty, capabilities, and reply policy seeded on the bots row |
 | Room | `room_seed_chain` (`Chain`) | `visibility=public`, `autoActPolicy=mention`, flow id `flow_seed_chain` (Chain code rewrites Brief → Outline → Compose → Polish); process `autoAct=mention` |
-| Bot stub | `bot_seed_brief` / `outline` / `compose` / `polish` | Chain invites; profile via openai-stream `bot.register` |
+| Bot | `bot_seed_brief` / `outline` / `compose` / `polish` | Chain invites; role, duty, capabilities, and reply policy seeded on the bots row |
 | Room | `room_seed_collect` (`Collect`) | `visibility=public`, `autoActPolicy=mention`, flow id `flow_seed_collect` (`applyCollectFlow`); process `autoAct=mention` |
-| Bot stub | `bot_seed_dispatch` / `survey` / `review` | Collect invites; profile via openai-stream `bot.register` |
+| Bot | `bot_seed_dispatch` / `survey` / `review` | Collect invites; role, duty, capabilities, and reply policy seeded on the bots row |
 | Room | `room_seed_dev_team` (`Dev Team`) | `visibility=public`, `autoActPolicy=mention`; process `autoAct=mention` |
-| Bot stub | `bot_seed_designer` / `developer` / `tester` | Dev Team invites; profile via claude-code `bot.register` |
+| Bot | `bot_seed_designer` / `developer` / `tester` | Dev Team invites; role, duty, capabilities, and reply policy seeded on the bots row |
 | Room | `room_seed_doc_analysis` (`Docs`) | `visibility=public`, `autoActPolicy=mention`; process `autoAct=mention` |
-| Bot stub | `bot_seed_reader` / `questioner` | Docs invites; profile via claude-code `bot.register` |
+| Bot | `bot_seed_reader` / `questioner` | Docs invites; role, duty, capabilities, and reply policy seeded on the bots row |
 
 Deterministic bot tokens (local-only — **do not use in production**):
 
@@ -120,7 +120,7 @@ Manual UI path: room list **Ren** / **Del** (creator only, confirm on delete); s
 | POST | `/api/rooms/:id/join` | session | Join room (durable membership) |
 | GET/POST | `/api/rooms/:id/messages` | session | Query / create durable messages |
 | GET/POST | `/api/bots` | session | List bots / create bot (returns token once) |
-| PATCH/PUT | `/api/bots/:id` | session (owner) | Rename bot `{ name\|displayName }` |
+| PATCH/PUT | `/api/bots/:id` | session (owner) | Update bot `{ name\|displayName, role?, description?, capabilities?, autoAct? }`. Role, duty, and capabilities are required on create. `autoAct` is `always` or `mention`. |
 | DELETE | `/api/bots/:id` | session (owner) | Delete bot (revokes tokens, drops memberships) |
 | POST | `/api/rooms/:id/bots` | session | Invite bot into room (durable membership) |
 | DELETE | `/api/rooms/:id/members/:actorId` | session (owner or admin) | Remove another human or bot. Self-removal is rejected. |
@@ -136,7 +136,7 @@ Bot HTTP: `Authorization: Bearer chtb_…`.
 
 - Endpoint: `ws://host:8787/ws`
 - **Humans:** authenticate via session cookie / `?token=` / Bearer on the upgrade — **no `user.connect` frame** (Protocol v1).
-- **Bots:** connect without a user session; first frame must be `bot.connect` with bot token → `bot.connected`. Profile updates use separate `bot.register` → `bot.registered` (name, role, description, capabilities, autoAct).
+- **Bots:** connect without a user session; first frame must be `bot.connect` with bot token → `bot.connected`. `bot.register` announces name, avatar, and runtime; `bot.registered` returns the server role, duty, capabilities, and reply policy.
 - Soft reconnect: room subscriptions are **not** restored; re-`room.join` after reconnect.
 - `room.joined` includes members (each bot's `autoAct`) and, for the joining human, `activeBot` while continuity with a bot is still open.
 - On `room.join`, after `room.joined`, the server syncs `presence.changed` (online) for every actor already subscribed in that room to the joining socket, then broadcasts the joiner as online. Durable `members` alone do not imply online.
