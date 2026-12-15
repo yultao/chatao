@@ -11,21 +11,20 @@
  *   CHATAO_WS_URL     (optional, default ws://127.0.0.1:8787/ws)
  *   CHATAO_URL        (optional — HTTP origin; derived from WS URL if unset)
  *   CHATAO_BOT_NAME   (optional, default ClaudeCode)
- *   CHATAO_BOT_ROLE   (optional, default claude-code)
- *   CHATAO_BOT_DESCRIPTION (optional)
- *   CHATAO_BOT_CAPABILITIES (optional, comma-separated)
  *   CLAUDE_BIN / CLAUDE_CODE_BIN, CLAUDE_WORKDIR / CHATAO_WORKDIR, CLAUDE_STREAM=1,
  *   CLAUDE_TIMEOUT_MS, CLAUDE_ALLOWED_TOOLS, CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS,
  *   CLAUDE_MOCK=1, CHATAO_CLAUDE_PROVIDER=anthropic|ollama,
  *   CHATAO_CLAUDE_MODEL / CHATAO_CLAUDE_OLLAMA_BASE_URL (ollama), ANTHROPIC_* — see ./cli.ts
- *   CHATAO_BOT_AUTO_ACT — mention|always (default mention). Room policy can override.
+ *
+ * Standing duty, role, capabilities, and reply policy are the server bots row,
+ * read after connect. CHATAO_BOT_ROLE / CHATAO_BOT_DESCRIPTION /
+ * CHATAO_BOT_CAPABILITIES / CHATAO_BOT_AUTO_ACT are not writers.
  */
 import type { MessageNewPayload } from '@chatao/protocol';
 import {
   ChataoBot,
   getBotSession,
   isReplyAlreadySent,
-  resolveBotAutoActFromEnv,
   shouldAutoAct,
   upsertBotSession,
 } from '@chatao/sdk';
@@ -41,42 +40,20 @@ function requireEnv(name: string): string {
   return v;
 }
 
-function parseCapabilities(raw: string | undefined, fallback: string[]): string[] {
-  if (!raw?.trim()) return fallback;
-  return raw
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-}
-
 const wsUrl =
   process.env.CHATAO_WS_URL?.replace(/\/$/, '') ?? 'ws://127.0.0.1:8787/ws';
 const httpUrl = process.env.CHATAO_URL?.replace(/\/$/, '');
 const botToken = requireEnv('CHATAO_BOT_TOKEN');
 const roomId = process.env.CHATAO_ROOM_ID?.trim() || undefined;
 const botName = process.env.CHATAO_BOT_NAME?.trim() || 'ClaudeCode';
-const botRole = process.env.CHATAO_BOT_ROLE?.trim() || 'claude-code';
-const botDescription =
-  process.env.CHATAO_BOT_DESCRIPTION?.trim() ||
-  'Claude Code CLI bot — runs local claude -p; may @mention peer bots from the room roster';
-const capabilities = parseCapabilities(process.env.CHATAO_BOT_CAPABILITIES, [
-  'claude-code',
-  'cli',
-]);
 
 const runner = createClaudeRunner();
-
-const botAutoAct = resolveBotAutoActFromEnv(process.env);
 
 const bot = new ChataoBot({
   wsUrl,
   ...(httpUrl ? { httpUrl } : {}),
   botToken,
   botName,
-  botRole,
-  botDescription,
-  capabilities,
-  autoAct: botAutoAct,
   runtime: {
     implementation: 'claude-code',
     provider: runner.provider,
@@ -143,7 +120,7 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     text: message.text,
     ...(message.mentions ? { mentions: message.mentions } : {}),
     ...(collaborationDepth !== undefined ? { collaborationDepth } : {}),
-    botAutoAct,
+    botAutoAct: bot.getAutoAct(),
     ...(roomAutoActPolicy ? { roomPolicy: roomAutoActPolicy } : {}),
     ...(autoActContext ? { autoActContext } : {}),
   });
@@ -192,11 +169,12 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     let lastThinkingPublishedLen = 0;
     let lastToolPublished = '';
 
-    // Standing duty = CHATAO_BOT_DESCRIPTION only (bot/bootstrap sets it).
-    const dutyText = botDescription;
+    const dutyText =
+      bot.getDuty().trim() || 'No standing duty is set on the server.';
+    const roleText = bot.getBotRole().trim() || 'unspecified';
     const collab = bot.buildRoomCollaborationPrompt(message.roomId, {
       instruction: [
-        `You are ${botName} (role: ${botRole}) in a Chatao room.`,
+        `You are ${bot.getDisplayName()} (role: ${roleText}) in a Chatao room.`,
         'STANDING DUTY (already assigned and authoritative):',
         dutyText,
         'On this auto-act turn, follow that standing duty.',
@@ -477,5 +455,5 @@ if (rooms.length === 0) {
   );
 }
 console.log(
-  `[claude-code-bot] online as ${bot.getDisplayName()} (${bot.getBotId()}) role=${bot.getBotRole()} mode=${runner.mode} provider=${runner.provider}${runner.model ? ` model=${runner.model}` : ''} stream=${runner.stream} bin=${runner.bin} workdir=${runner.workdir} rooms=${rooms.join(',') || '(none)'} dutyChars=${botDescription.length}`,
+  `[claude-code-bot] online as ${bot.getDisplayName()} (${bot.getBotId()}) role=${bot.getBotRole()} mode=${runner.mode} provider=${runner.provider}${runner.model ? ` model=${runner.model}` : ''} stream=${runner.stream} bin=${runner.bin} workdir=${runner.workdir} rooms=${rooms.join(',') || '(none)'} autoAct=${bot.getAutoAct()} dutyChars=${bot.getDuty().length}`,
 );

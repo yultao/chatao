@@ -5,9 +5,11 @@
  * (stream: true), publish incremental Runtime Events (`thinking` / `status`
  * with stream data), then one durable `message.send` of the full reply.
  *
- * Standing duty comes from `CHATAO_BOT_DESCRIPTION` (short default if unset).
- * That text is the primary system instruction so the model does not need the
- * user to re-explain the job each turn. Bot runtime does not read duty files.
+ * Standing duty is the server bots-row description, read after connect.
+ * That text is the primary system instruction. Role, capabilities, and reply
+ * policy are also server fields. This process does not write them.
+ * `CHATAO_BOT_ROLE` / `CHATAO_BOT_DESCRIPTION` / `CHATAO_BOT_CAPABILITIES` /
+ * `CHATAO_BOT_AUTO_ACT`, if still set, are ignored.
  *
  * Env:
  *   CHATAO_BOT_TOKEN  (required)
@@ -15,22 +17,13 @@
  *   CHATAO_WS_URL     (optional, default ws://127.0.0.1:8787/ws)
  *   CHATAO_URL        (optional — HTTP origin; derived from WS URL if unset)
  *   CHATAO_BOT_NAME   (optional, default OpenAiStream)
- *   CHATAO_BOT_ROLE   (optional, default openai-stream)
- *   CHATAO_BOT_DESCRIPTION (optional — standing duty; short default if unset)
- *   CHATAO_BOT_CAPABILITIES (optional, comma-separated)
  *   OPENAI_API_KEY    (optional; default Ollama uses placeholder `ollama`)
  *   OPENAI_BASE_URL   (optional, default http://127.0.0.1:11434/v1)
  *   OPENAI_MODEL      (optional, default qwen3)
  *   OPENAI_MOCK=1     (force offline mock; overrides live Ollama/OpenAI)
- *   CHATAO_BOT_AUTO_ACT (optional: mention|always — default mention). Room policy can override.
  */
 import type { MessageNewPayload } from '@chatao/protocol';
-import {
-  ChataoBot,
-  isReplyAlreadySent,
-  resolveBotAutoActFromEnv,
-  shouldAutoAct,
-} from '@chatao/sdk';
+import { ChataoBot, isReplyAlreadySent, shouldAutoAct } from '@chatao/sdk';
 import { createOpenAiStreamer, resolveOpenAiConfig } from './stream.js';
 
 function requireEnv(name: string): string {
@@ -39,45 +32,23 @@ function requireEnv(name: string): string {
   return v;
 }
 
-function parseCapabilities(raw: string | undefined, fallback: string[]): string[] {
-  if (!raw?.trim()) return fallback;
-  return raw
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-}
-
 const wsUrl =
   process.env.CHATAO_WS_URL?.replace(/\/$/, '') ?? 'ws://127.0.0.1:8787/ws';
 const httpUrl = process.env.CHATAO_URL?.replace(/\/$/, '');
 const botToken = requireEnv('CHATAO_BOT_TOKEN');
 const roomId = process.env.CHATAO_ROOM_ID?.trim() || undefined;
 const botName = process.env.CHATAO_BOT_NAME?.trim() || 'OpenAiStream';
-const botRole = process.env.CHATAO_BOT_ROLE?.trim() || 'openai-stream';
-const botDescription =
-  process.env.CHATAO_BOT_DESCRIPTION?.trim() ||
-  'OpenAI streaming bot — answers with Chat Completions; may @mention peer bots from the room roster';
-const capabilities = parseCapabilities(process.env.CHATAO_BOT_CAPABILITIES, [
-  'openai',
-  'stream',
-]);
 
 const { stream: completionStream, mode, model } = createOpenAiStreamer();
 const openAiCfg = resolveOpenAiConfig();
 const runtimeProvider =
   mode === 'mock' ? 'mock' : openAiCfg.usingOllamaDefault ? 'ollama' : 'openai';
 
-const botAutoAct = resolveBotAutoActFromEnv(process.env);
-
 const bot = new ChataoBot({
   wsUrl,
   ...(httpUrl ? { httpUrl } : {}),
   botToken,
   botName,
-  botRole,
-  botDescription,
-  capabilities,
-  autoAct: botAutoAct,
   runtime: {
     implementation: 'openai',
     model,
@@ -105,7 +76,7 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     text: message.text,
     ...(message.mentions ? { mentions: message.mentions } : {}),
     ...(collaborationDepth !== undefined ? { collaborationDepth } : {}),
-    botAutoAct,
+    botAutoAct: bot.getAutoAct(),
     ...(roomAutoActPolicy ? { roomPolicy: roomAutoActPolicy } : {}),
     ...(autoActContext ? { autoActContext } : {}),
     hasInFlightTaskInRoom: inFlightRooms.has(message.roomId),
@@ -143,17 +114,17 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     let lastPublishAt = 0;
     let lastPublishedLen = 0;
 
-    // Standing duty = CHATAO_BOT_DESCRIPTION only (bot/bootstrap sets it).
-    // The duty says what this bot does; the transcript supplies the inputs
-    // (the human ask, peer replies, and this bot's own earlier messages).
-    const dutyText = botDescription;
+    // Standing duty is the server bots-row description.
+    const dutyText =
+      bot.getDuty().trim() || 'No standing duty is set on the server.';
+    const roleText = bot.getBotRole().trim() || 'unspecified';
     const transcript = bot.buildRoomTranscriptPrompt(message.roomId, {
       latestMessageId: message.id,
       excludeLatest: true,
     });
     const systemPrompt = bot.buildRoomCollaborationPrompt(message.roomId, {
       instruction: [
-        `You are ${botName} (role: ${botRole}) in a Chatao room.`,
+        `You are ${bot.getDisplayName()} (role: ${roleText}) in a Chatao room.`,
         'STANDING DUTY (already assigned and authoritative):',
         dutyText,
         'On this auto-act turn, perform that standing duty using the room transcript and the latest message, and reply in the duty’s required shape. Messages after your own last message are the current round; earlier messages are context only.',
@@ -266,5 +237,5 @@ if (rooms.length === 0) {
   );
 }
 console.log(
-  `[openai-stream-bot] online as ${bot.getDisplayName()} (${bot.getBotId()}) role=${bot.getBotRole()} mode=${mode} model=${model} rooms=${rooms.join(',') || '(none)'} dutyChars=${botDescription.length}`,
+  `[openai-stream-bot] online as ${bot.getDisplayName()} (${bot.getBotId()}) role=${bot.getBotRole()} autoAct=${bot.getAutoAct()} mode=${mode} model=${model} rooms=${rooms.join(',') || '(none)'} dutyChars=${bot.getDuty().length}`,
 );

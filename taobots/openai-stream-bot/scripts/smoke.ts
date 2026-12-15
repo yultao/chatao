@@ -165,7 +165,12 @@ async function main(): Promise<void> {
   }>('/api/bots', {
     method: 'POST',
     token: user.sessionToken,
-    body: { name: `OpenAiSmoke_${tag}`, capabilities: ['openai', 'stream'] },
+    body: {
+      name: `OpenAiSmoke_${tag}`,
+      role: 'smoke',
+      description: 'Smoke openai-stream duty',
+      capabilities: ['openai', 'stream'],
+    },
   });
 
   await api(`/api/rooms/${room.room.id}/bots`, {
@@ -212,8 +217,6 @@ async function main(): Promise<void> {
     httpUrl: BASE,
     botToken: created.token,
     botName: created.bot.displayName ?? `OpenAiSmoke_${tag}`,
-    botDescription: 'smoke openai-stream-bot',
-    capabilities: ['openai', 'stream'],
     // No roomIds — auto-join durable membership from invite.
   });
 

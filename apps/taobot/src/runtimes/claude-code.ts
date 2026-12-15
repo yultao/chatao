@@ -110,8 +110,11 @@ export function createClaudeCodeRuntime(
       ];
 
       try {
+        const dutyText = ctx.duty?.trim() || 'No standing duty is set on the server.';
         const prompt = [
           'You are a bot in a multi-agent chatroom (Chatao).',
+          'STANDING DUTY (already assigned and authoritative):',
+          dutyText,
           'Reply with a short public chat message only — no markdown fences.',
           `Room message from ${ctx.message.sender.displayName ?? ctx.message.sender.id}:`,
           ctx.message.text,

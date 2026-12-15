@@ -11,6 +11,8 @@ import type { BotSessionRecord, BotSessionPatch } from '../sessions.js';
 export interface RuntimeContext {
   botId: string;
   botName: string;
+  /** Standing duty from the server bots row. Empty when unset. */
+  duty?: string;
   message: RoomMessage;
   envelope: Envelope;
   payload: MessageNewPayload;

@@ -191,7 +191,12 @@ async function main(): Promise<void> {
   }>('/api/bots', {
     method: 'POST',
     token: user.sessionToken,
-    body: { name: `ClaudeSmoke_${tag}`, capabilities: ['claude-code', 'cli'] },
+    body: {
+      name: `ClaudeSmoke_${tag}`,
+      role: 'smoke',
+      description: 'Smoke claude-code duty',
+      capabilities: ['claude-code', 'cli'],
+    },
   });
 
   await api(`/api/rooms/${room.room.id}/bots`, {
@@ -247,8 +252,6 @@ async function main(): Promise<void> {
     httpUrl: BASE,
     botToken: created.token,
     botName: created.bot.displayName ?? `ClaudeSmoke_${tag}`,
-    botDescription: 'smoke claude-code-bot',
-    capabilities: ['claude-code', 'cli'],
   });
 
   const runtimeSessions = new Map<string, string>();

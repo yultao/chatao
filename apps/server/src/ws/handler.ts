@@ -252,13 +252,12 @@ function handleBotRegister(state: ConnectionState, envelope: ProtocolMessage): v
     return;
   }
 
+  // Role, duty, capabilities, and reply policy live on the bots row.
+  // Register may still carry them from an older process; ignore them so
+  // they cannot clobber the server record. Name and runtime stay process-owned.
   const updated = updateBotProfile(state.actor.id, {
     name: payload.name,
     ...(payload.avatarUrl !== undefined ? { avatarUrl: payload.avatarUrl } : {}),
-    ...(payload.role !== undefined ? { role: payload.role } : {}),
-    ...(payload.description !== undefined ? { description: payload.description } : {}),
-    ...(payload.capabilities !== undefined ? { capabilities: payload.capabilities } : {}),
-    ...(payload.autoAct !== undefined ? { autoAct: payload.autoAct } : {}),
     ...(payload.runtime !== undefined ? { runtime: payload.runtime } : {}),
   });
 

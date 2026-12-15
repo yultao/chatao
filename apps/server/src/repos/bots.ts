@@ -120,6 +120,23 @@ export function migrateLegacyBotTokens(): void {
   }
 }
 
+/** `always` | `mention` only. Bot-level `decide` and anything else is rejected. */
+export function parseBotAutoAct(
+  value: unknown,
+): ActorAutoAct | undefined {
+  if (typeof value !== 'string') return undefined;
+  const v = value.trim().toLowerCase();
+  if (v === 'always' || v === 'mention') return v;
+  return undefined;
+}
+
+export function parseCapabilityList(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const caps = value.map((item) => String(item).trim()).filter(Boolean);
+  if (!caps.length) return undefined;
+  return caps;
+}
+
 export function createBot(input: {
   name: string;
   createdBy?: string;
@@ -127,6 +144,8 @@ export function createBot(input: {
   role?: string;
   description?: string;
   capabilities?: string[];
+  /** Reply policy. Omitted → mention. */
+  autoAct?: ActorAutoAct;
   tokenLabel?: string;
 }): { bot: BotRow; token: string; tokenMeta: PublicBotToken } {
   const id = newId('bot');
@@ -138,8 +157,8 @@ export function createBot(input: {
   db.prepare(
     `INSERT INTO bots (
        id, name, token_hash, token_prefix, avatar_url, role, description,
-       capabilities_json, created_by, created_at, updated_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       capabilities_json, auto_act, created_by, created_at, updated_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     id,
     input.name.trim(),
@@ -149,6 +168,7 @@ export function createBot(input: {
     input.role?.trim() || null,
     input.description ?? null,
     capabilitiesJson,
+    input.autoAct ?? 'mention',
     input.createdBy ?? null,
     now,
     now,

@@ -150,6 +150,7 @@ async function main(): Promise<void> {
     token: human.sessionToken,
     body: {
       name: 'Claude',
+      role: 'claude',
       description: 'Phase 4 Claude Code smoke',
       capabilities: ['claude'],
     },

@@ -99,9 +99,11 @@ export async function createBot(
   sessionToken: string,
   input: {
     name: string;
+    role: string;
+    description: string;
+    capabilities: string[];
+    autoAct?: 'mention' | 'always';
     avatarUrl?: string;
-    description?: string;
-    capabilities?: string[];
     tokenLabel?: string;
   },
 ): Promise<CreatedBotResponse> {

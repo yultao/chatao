@@ -146,6 +146,7 @@ async function main(): Promise<void> {
     token: human.sessionToken,
     body: {
       name: 'Echo',
+      role: 'echo',
       description: 'Phase 2 smoke Echo',
       capabilities: ['echo'],
     },

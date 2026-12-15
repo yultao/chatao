@@ -6,17 +6,23 @@ import {
   Chip,
   CircularProgress,
   Divider,
+  FormControl,
+  InputLabel,
   List,
   ListItem,
   ListItemButton,
   ListItemText,
+  MenuItem,
+  Select,
   Stack,
   TextField,
   Typography,
 } from '@mui/material';
+import type { ActorAutoAct } from '@chatao/protocol';
 import { api } from '../api/http';
 import type { BotListItem, PublicBotToken } from '../api/types';
 import { ink } from '../theme';
+import { BOT_AUTO_ACT_OPTIONS } from './autoActCopy';
 import { summarizeBotDuty } from './botSummary';
 import { BotPolicyIcon } from './sidebarIcons';
 import { DetailHeader } from './DetailHeader';
@@ -39,8 +45,16 @@ export function useBotPanel(enabled: boolean) {
 
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
+  const [role, setRole] = useState('');
   const [description, setDescription] = useState('');
+  const [capabilitiesText, setCapabilitiesText] = useState('');
+  const [autoAct, setAutoAct] = useState<ActorAutoAct>('mention');
   const [busy, setBusy] = useState(false);
+
+  const [profileRole, setProfileRole] = useState('');
+  const [profileDuty, setProfileDuty] = useState('');
+  const [profileCaps, setProfileCaps] = useState('');
+  const [profilePolicy, setProfilePolicy] = useState<ActorAutoAct>('mention');
 
   const [revealedToken, setRevealedToken] = useState<string | null>(null);
   const [tokenWarning, setTokenWarning] = useState<string | null>(null);
@@ -91,7 +105,12 @@ export function useBotPanel(enabled: boolean) {
   useEffect(() => {
     setRenaming(false);
     setConfirmDelete(false);
-  }, [selectedId]);
+    if (!selected) return;
+    setProfileRole(selected.role ?? '');
+    setProfileDuty(selected.description ?? '');
+    setProfileCaps((selected.capabilities ?? []).join(', '));
+    setProfilePolicy(selected.autoAct === 'always' ? 'always' : 'mention');
+  }, [selectedId, selected]);
 
   useEffect(() => {
     if (!selectedId) {
@@ -112,21 +131,35 @@ export function useBotPanel(enabled: boolean) {
     };
   }, [selectedId, refreshTokens]);
 
+  function parseCaps(raw: string): string[] {
+    return raw
+      .split(',')
+      .map((part) => part.trim())
+      .filter(Boolean);
+  }
+
   async function handleCreate(e: FormEvent) {
     e.preventDefault();
-    if (!name.trim()) return;
+    const caps = parseCaps(capabilitiesText);
+    if (!name.trim() || !role.trim() || !description.trim() || caps.length === 0) return;
     setBusy(true);
     setError(null);
     try {
       const res = await api.createBot({
         name: name.trim(),
-        ...(description.trim() ? { description: description.trim() } : {}),
+        role: role.trim(),
+        description: description.trim(),
+        capabilities: caps,
+        autoAct,
         tokenLabel: 'primary',
       });
       setRevealedToken(res.token);
       setTokenWarning(res.warning);
       setName('');
+      setRole('');
       setDescription('');
+      setCapabilitiesText('');
+      setAutoAct('mention');
       setCreating(false);
       const list = await refreshBots();
       setSelectedId(res.bot.id);
@@ -135,7 +168,9 @@ export function useBotPanel(enabled: boolean) {
           {
             ...res.bot,
             capabilities: res.capabilities,
-            ...(description.trim() ? { description: description.trim() } : {}),
+            role: role.trim(),
+            description: description.trim(),
+            autoAct,
           },
           ...prev,
         ]);
@@ -214,6 +249,45 @@ export function useBotPanel(enabled: boolean) {
     }
   }
 
+  async function handleSaveProfile(e: FormEvent) {
+    e.preventDefault();
+    if (!selectedId || !selected) return;
+    const caps = parseCaps(profileCaps);
+    if (!profileRole.trim() || !profileDuty.trim() || caps.length === 0) {
+      setError('Role, duty, and at least one capability are required.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api.renameBot(selectedId, {
+        name: selected.displayName ?? selected.id,
+        role: profileRole.trim(),
+        description: profileDuty.trim(),
+        capabilities: caps,
+        autoAct: profilePolicy,
+      });
+      setBots((prev) =>
+        prev.map((b) =>
+          b.id === selectedId
+            ? {
+                ...b,
+                ...res.bot,
+                role: res.role ?? res.bot.role ?? profileRole.trim(),
+                description: res.description ?? profileDuty.trim(),
+                capabilities: res.capabilities,
+                autoAct: res.autoAct ?? res.bot.autoAct ?? profilePolicy,
+              }
+            : b,
+        ),
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save bot profile');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleDeleteBot() {
     if (!selectedId) return;
     setBusy(true);
@@ -255,8 +329,22 @@ export function useBotPanel(enabled: boolean) {
     setCreating,
     name,
     setName,
+    role,
+    setRole,
     description,
     setDescription,
+    capabilitiesText,
+    setCapabilitiesText,
+    autoAct,
+    setAutoAct,
+    profileRole,
+    setProfileRole,
+    profileDuty,
+    setProfileDuty,
+    profileCaps,
+    setProfileCaps,
+    profilePolicy,
+    setProfilePolicy,
     busy,
     revealedToken,
     setRevealedToken,
@@ -271,6 +359,7 @@ export function useBotPanel(enabled: boolean) {
     confirmDelete,
     setConfirmDelete,
     handleCreate,
+    handleSaveProfile,
     handleCreateToken,
     handleRevoke,
     startRename,
@@ -303,11 +392,22 @@ export function BotList({
     setCreating,
     name,
     setName,
+    role,
+    setRole,
     description,
     setDescription,
+    capabilitiesText,
+    setCapabilitiesText,
+    autoAct,
+    setAutoAct,
     busy,
     handleCreate,
   } = state;
+  const createReady =
+    Boolean(name.trim()) &&
+    Boolean(role.trim()) &&
+    Boolean(description.trim()) &&
+    capabilitiesText.split(',').some((part) => part.trim());
   return (
     <SidebarSection
       label="Bots"
@@ -328,22 +428,63 @@ export function BotList({
             value={name}
             onChange={(e) => setName(e.target.value)}
             autoFocus
+            required
             sx={sidebarFieldSx}
           />
           <TextField
             size="small"
             fullWidth
-            placeholder="Description"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Role"
+            value={role}
+            onChange={(e) => setRole(e.target.value)}
+            required
             sx={sidebarFieldSx}
           />
+          <TextField
+            size="small"
+            fullWidth
+            placeholder="Duty"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            required
+            multiline
+            minRows={2}
+            sx={sidebarFieldSx}
+          />
+          <TextField
+            size="small"
+            fullWidth
+            placeholder="Capabilities, commas"
+            value={capabilitiesText}
+            onChange={(e) => setCapabilitiesText(e.target.value)}
+            required
+            sx={sidebarFieldSx}
+          />
+          <TextField
+            select
+            size="small"
+            fullWidth
+            label="Reply policy"
+            value={autoAct}
+            onChange={(e) => setAutoAct(e.target.value as ActorAutoAct)}
+            sx={{
+              ...sidebarFieldSx,
+              '& .MuiSelect-icon': { color: ink.sidebarText },
+              '& .MuiSelect-select': { color: ink.sidebarBright },
+            }}
+          >
+            {BOT_AUTO_ACT_OPTIONS.map((opt) => (
+              <MenuItem key={opt.value} value={opt.value}>
+                {opt.label}
+              </MenuItem>
+            ))}
+          </TextField>
           <Button
             type="submit"
             fullWidth
             variant="contained"
             size="small"
-            disabled={busy || !name.trim()}
+            disabled={busy || !createReady}
           >
             Create bot
           </Button>
@@ -417,6 +558,15 @@ export function BotPanel({
     setRenameValue,
     confirmDelete,
     setConfirmDelete,
+    profileRole,
+    setProfileRole,
+    profileDuty,
+    setProfileDuty,
+    profileCaps,
+    setProfileCaps,
+    profilePolicy,
+    setProfilePolicy,
+    handleSaveProfile,
     handleCreateToken,
     handleRevoke,
     startRename,
@@ -591,51 +741,67 @@ export function BotPanel({
                   }
                 />
 
-                <Box>
-                  <Typography
-                    variant="overline"
-                    color="text.secondary"
-                    sx={{ letterSpacing: '0.08em' }}
-                  >
-                    Duty
-                  </Typography>
-                  {selected.description?.trim() ? (
-                    <Typography
-                      variant="body2"
-                      color="text.secondary"
-                      sx={{
-                        mt: 0.75,
-                        whiteSpace: 'pre-wrap',
-                        lineHeight: 1.55,
-                        maxHeight: 220,
-                        overflow: 'auto',
-                      }}
+                <Box component="form" onSubmit={(e) => void handleSaveProfile(e)}>
+                  <Stack spacing={1.5}>
+                    <TextField
+                      size="small"
+                      fullWidth
+                      label="Role"
+                      value={profileRole}
+                      onChange={(e) => setProfileRole(e.target.value)}
+                      required
+                    />
+                    <FormControl size="small" fullWidth>
+                      <InputLabel id="bot-reply-policy">Reply policy</InputLabel>
+                      <Select
+                        labelId="bot-reply-policy"
+                        label="Reply policy"
+                        value={profilePolicy}
+                        onChange={(e) => setProfilePolicy(e.target.value as ActorAutoAct)}
+                      >
+                        {BOT_AUTO_ACT_OPTIONS.map((opt) => (
+                          <MenuItem key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </MenuItem>
+                        ))}
+                      </Select>
+                    </FormControl>
+                    <TextField
+                      size="small"
+                      fullWidth
+                      label="Capabilities"
+                      helperText="Comma-separated"
+                      value={profileCaps}
+                      onChange={(e) => setProfileCaps(e.target.value)}
+                      required
+                    />
+                    <TextField
+                      size="small"
+                      fullWidth
+                      label="Duty"
+                      value={profileDuty}
+                      onChange={(e) => setProfileDuty(e.target.value)}
+                      required
+                      multiline
+                      minRows={4}
+                      maxRows={16}
+                    />
+                    <Button
+                      type="submit"
+                      variant="contained"
+                      size="small"
+                      disabled={
+                        busy ||
+                        !profileRole.trim() ||
+                        !profileDuty.trim() ||
+                        !profileCaps.split(',').some((part) => part.trim())
+                      }
+                      sx={{ alignSelf: 'flex-start' }}
                     >
-                      {selected.description}
-                    </Typography>
-                  ) : (
-                    <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>
-                      No standing duty / description set.
-                    </Typography>
-                  )}
+                      Save profile
+                    </Button>
+                  </Stack>
                 </Box>
-
-                {selected.capabilities?.length ? (
-                  <Box>
-                    <Typography
-                      variant="overline"
-                      color="text.secondary"
-                      sx={{ letterSpacing: '0.08em' }}
-                    >
-                      Capabilities
-                    </Typography>
-                    <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap sx={{ mt: 0.75 }}>
-                      {selected.capabilities.map((cap) => (
-                        <Chip key={cap} size="small" label={cap} variant="outlined" />
-                      ))}
-                    </Stack>
-                  </Box>
-                ) : null}
 
                 <Box>
                   <Typography

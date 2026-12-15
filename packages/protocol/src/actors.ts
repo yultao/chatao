@@ -2,8 +2,9 @@
 export type ActorKind = 'user' | 'bot' | 'system';
 
 /**
- * Bot auto-act preference announced on the profile / `bot.register`.
+ * Bot reply policy stored on the bots row.
  * Enforced by `shouldAutoAct` (see `@chatao/protocol` routing). Default: mention.
+ * No bot-level `decide` — that word is a room override only.
  */
 export type ActorAutoAct = 'mention' | 'always';
 
@@ -28,8 +29,9 @@ export interface BotRuntimeIdentity {
 
 /**
  * Public identity for room members, message senders, and presence fan-out.
- * Bots SHOULD populate discovery fields (`role`, `description`, `capabilities`)
- * via `bot.register` so peers can build a room roster without knowing the runtime.
+ * Role, duty (`description`), and capabilities are server profile fields.
+ * Peers build a roster from role and capabilities; duty stays the bot's own
+ * standing prompt.
  */
 export interface ActorRef {
   id: string;

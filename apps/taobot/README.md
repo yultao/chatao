@@ -5,7 +5,7 @@ Independent Taobot process that speaks **Protocol v1** against Chatao Server. Sh
 ## What it does
 
 1. Open WebSocket → `bot.connect` / `bot.connected`
-2. `bot.register` / `bot.registered` (profile separate from auth)
+2. `bot.register` (name + runtime) / `bot.registered` (server role, duty, capabilities, reply policy)
 3. Fetch durable memberships (`GET /api/bots/me/rooms`) + optional `CHATAO_ROOM_ID` → `room.join` each
 4. Receive `message.new`; send `message.send`
 5. Publish Runtime Events via `event.publish` (not chat history)
@@ -15,7 +15,7 @@ Independent Taobot process that speaks **Protocol v1** against Chatao Server. Sh
 ### Auto-act rule
 
 - All room bots **receive** every public `message.new`.
-- Auto-act only when `shouldAutoAct()` is true: bot `autoAct` (`mention` \| `always` from `CHATAO_BOT_AUTO_ACT`) after the room override (`always` \| `mention` \| `decide` on `message.new`), structured mentions, human continuity, no self-trigger, not busy, collaboration depth under cap.
+- Auto-act only when `shouldAutoAct()` is true: bot `autoAct` (`mention` \| `always` from the server row) after the room override (`mention` \| `decide` on `message.new`), structured mentions, human continuity, no self-trigger, not busy, collaboration depth under cap.
 - After restart, messages at/before `BotSession.lastSeenMessageId` are skipped.
 
 ### Runtimes (`CHATAO_BOT_ROLE`)
@@ -39,7 +39,6 @@ npm run dev:server
 CHATAO_BOT_TOKEN=chtb_… \
 CHATAO_BOT_NAME=echo \
 CHATAO_BOT_ROLE=echo \
-CHATAO_BOT_DESCRIPTION='Echo protocol test' \
 CHATAO_ROOM_ID=room_seed_english \
 npm run dev -w @chatao/taobot
 ```
@@ -62,7 +61,7 @@ npm run smoke:claude     # Live Claude if CLI present; else honest SKIP
 | --- | --- | --- |
 | `CHATAO_BOT_TOKEN` | yes | UI/`POST /api/bots` (or seed openai tokens for `taobots/openai-stream-bot`) |
 | `CHATAO_ROOM_ID` | no | Also join/ensure this room (memberships auto-joined) |
-| `CHATAO_BOT_ROLE` | no | `echo` (default), `relay`, `agentao`, `claude` |
+| `CHATAO_BOT_ROLE` | no | Handler selector: `echo` (default), `relay`, `agentao`, `claude`. Not the server role. |
 | `CHATAO_PEER_BOT_ID` | Relay | Echo bot id to mention |
 | `CHATAO_URL` / `CHATAO_WS_URL` | no | Defaults to `127.0.0.1:8787` |
 | `ECHO_TEXT_MENTION` | no | `1` enables `@Name` text fallback (Echo) |

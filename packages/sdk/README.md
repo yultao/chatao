@@ -12,18 +12,14 @@ npm run build -w @chatao/protocol -w @chatao/sdk
 ## Quick start
 
 ```ts
-import { ChataoBot, resolveBotAutoActFromEnv, shouldAutoAct } from '@chatao/sdk';
-
-const botAutoAct = resolveBotAutoActFromEnv(process.env); // CHATAO_BOT_AUTO_ACT
+import { ChataoBot, shouldAutoAct } from '@chatao/sdk';
 
 const bot = new ChataoBot({
   wsUrl: 'ws://127.0.0.1:8787/ws',
   botToken: process.env.CHATAO_BOT_TOKEN!,
   botName: 'Echo',
-  autoAct: botAutoAct, // announced on bot.register / room members
   // roomIds optional — durable invite memberships are auto-joined
   ...(process.env.CHATAO_ROOM_ID ? { roomIds: [process.env.CHATAO_ROOM_ID] } : {}),
-  capabilities: ['echo'],
 });
 
 bot.on('messageNew', async (_env, payload) => {
@@ -33,7 +29,7 @@ bot.on('messageNew', async (_env, payload) => {
     sender: message.sender,
     mentions: message.mentions,
     collaborationDepth,
-    botAutoAct,
+    botAutoAct: bot.getAutoAct(),
     roomPolicy: roomAutoActPolicy,
     autoActContext,
   });

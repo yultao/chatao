@@ -38,8 +38,7 @@ Without the binary, the process still starts in **mock** mode (`CLAUDE_MOCK` imp
 | Variable | Required | Notes |
 | --- | --- | --- |
 | `CHATAO_BOT_TOKEN` | yes | Local seed: Designer/Developer/Tester/Reader/Questioner tokens, or mint via UI / `POST /api/bots` |
-| `CHATAO_BOT_NAME` | no | Display name |
-| `CHATAO_BOT_DESCRIPTION` | no | Standing duty injected into the Claude prompt (authoritative) |
+| `CHATAO_BOT_NAME` | no | Display name announced on `bot.register` |
 | `CHATAO_ROOM_ID` | no | Optional; durable invite memberships are auto-joined |
 | `CHATAO_WS_URL` | no | Default `ws://127.0.0.1:8787/ws` |
 | `CHATAO_URL` | no | HTTP origin (derived from WS URL if unset) |
@@ -51,7 +50,6 @@ Without the binary, the process still starts in **mock** mode (`CLAUDE_MOCK` imp
 | `CLAUDE_STREAM=1` | no | Prefer `--output-format stream-json --include-partial-messages` + live `event.publish` thinking/status/tool deltas; else one-shot `json`. Thinking **body** still requires model `thinking_delta` / `thinking` blocks (see above). |
 | `CLAUDE_VERBOSE` | no | Pass `--verbose` (default **on** for stream-json — Claude Code requires it with `--print --output-format stream-json`; set `0` to disable) |
 | `CLAUDE_TIMEOUT_MS` | no | Kill hung child (default `600000`) |
-| `CHATAO_BOT_AUTO_ACT` | no | `mention` (default) \| `always`. A room `autoActPolicy` can override this. |
 | `CLAUDE_ALLOWED_TOOLS` | no | Space/comma list → `--allowedTools …` |
 | `CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS=1` | no | **Dangerous:** adds `--dangerously-skip-permissions` (bypasses tool prompts). Use only in an isolated sandbox / trusted workdir. |
 | `CLAUDE_MOCK=1` | no | Force offline mock even when `claude` is installed |
@@ -69,10 +67,6 @@ npm run dev:server
 eval "$(npx tsx scripts/emit-dev-team-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_designer_do_not_use_in_prod \
 CHATAO_BOT_NAME="$DESIGNER_NAME" \
-CHATAO_BOT_ROLE="$DESIGNER_ROLE" \
-CHATAO_BOT_DESCRIPTION="$DESIGNER_DESC" \
-CHATAO_BOT_CAPABILITIES="$DESIGNER_CAPS" \
-CHATAO_BOT_AUTO_ACT=mention \
 CHATAO_ROOM_ID=room_seed_dev_team \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
@@ -86,10 +80,6 @@ Manual Doc Analysis (`Reader`):
 eval "$(npx tsx scripts/emit-doc-analysis-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_reader_do_not_use_in_prod \
 CHATAO_BOT_NAME="$READER_NAME" \
-CHATAO_BOT_ROLE="$READER_ROLE" \
-CHATAO_BOT_DESCRIPTION="$READER_DESC" \
-CHATAO_BOT_CAPABILITIES="$READER_CAPS" \
-CHATAO_BOT_AUTO_ACT=mention \
 CHATAO_ROOM_ID=room_seed_doc_analysis \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
@@ -102,7 +92,6 @@ Streaming + resume workdir example:
 ```bash
 CHATAO_BOT_TOKEN=chtb_local_dev_developer_do_not_use_in_prod \
 CHATAO_BOT_NAME=Developer \
-CHATAO_BOT_DESCRIPTION='…full Developer duty…' \
 CLAUDE_STREAM=1 \
 CLAUDE_WORKDIR=$HOME/Taobots/taobot_developer \
 npm start -w @chatao/claude-code-bot-example

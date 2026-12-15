@@ -36,21 +36,11 @@ export interface BotConnectedPayload {
 export interface BotRegisterPayload {
   name: string;
   avatarUrl?: string;
-  /** Short duty label announced for agent discovery. */
-  role?: string;
-  /** What this bot can do — important for peer discovery / LLM rosters. */
-  description?: string;
-  /** Free-form capability tags (e.g. "echo", "code", "claude"). */
-  capabilities?: string[];
-  /**
-   * When this bot auto-acts on durable room messages.
-   * `mention` (default) | `always`. Peers may read it from ActorRef.
-   * The room override is `autoActPolicy`, not this field.
-   */
-  autoAct?: ActorAutoAct;
   /**
    * Safe runtime identity (implementation / model / provider / params).
    * Bot-side report only — omit secrets, API keys, and local paths.
+   * Role, duty, capabilities, and reply policy are server columns and are
+   * not accepted here.
    */
   runtime?: BotRuntimeIdentity;
 }
@@ -60,7 +50,7 @@ export interface BotRegisteredPayload {
   role?: string;
   description?: string;
   capabilities?: string[];
-  /** Echo of registered `autoAct` when set. */
+  /** Server reply policy (`mention` | `always`) from the bots row. */
   autoAct?: ActorAutoAct;
   /** Echo of registered safe runtime identity when set. */
   runtime?: BotRuntimeIdentity;
@@ -94,8 +84,9 @@ export interface RoomMessage {
 export interface RoomJoinedPayload {
   roomId: string;
   /**
-   * Durable members. Bot entries include discovery fields from the bot profile
-   * (`role`, `description`, `capabilities`, `autoAct`) when registered.
+   * Durable members. Bot entries include server profile fields
+   * (`role`, `description`, `capabilities`, `autoAct`). Roster prompts show
+   * other bots' role and capabilities only, not their duty.
    */
   members?: ActorRef[];
   history?: RoomMessage[];

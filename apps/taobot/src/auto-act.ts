@@ -1,5 +1,4 @@
 import {
-  resolveBotAutoActFromEnv,
   resolveEffectiveAutoAct,
   shouldAutoAct,
   type AutoActContext,
@@ -29,7 +28,7 @@ export function decideAutoAct(opts: {
   autoActContext?: AutoActContext;
 }): AutoActDecision & { viaTextFallback?: boolean } {
   const { botId, message } = opts;
-  const botAutoAct = opts.botAutoAct ?? resolveBotAutoActFromEnv(process.env);
+  const botAutoAct = opts.botAutoAct ?? 'mention';
   const roomPolicy = opts.roomPolicy ?? 'decide';
 
   if (message.sender.id === botId) {
@@ -65,7 +64,7 @@ export function decideAutoAct(opts: {
   return decision;
 }
 
-/** Build shouldAutoAct inputs from a live `message.new` payload + env profile. */
+/** Build shouldAutoAct inputs from a live `message.new` payload. */
 export function autoActInputFromPayload(
   botId: string,
   payload: MessageNewPayload,
@@ -86,7 +85,7 @@ export function autoActInputFromPayload(
     ...(extra?.hasInFlightTaskInRoom !== undefined
       ? { hasInFlightTaskInRoom: extra.hasInFlightTaskInRoom }
       : {}),
-    botAutoAct: extra?.botAutoAct ?? resolveBotAutoActFromEnv(process.env),
+    botAutoAct: extra?.botAutoAct ?? 'mention',
     roomPolicy: extra?.roomPolicy ?? payload.roomAutoActPolicy ?? 'decide',
     ...(payload.autoActContext ? { autoActContext: payload.autoActContext } : {}),
   };

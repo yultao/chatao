@@ -161,7 +161,13 @@ async function main() {
   }>('/api/bots', {
     method: 'POST',
     token: ownerToken,
-    body: { name: `Bot ${suffix}`, tokenLabel: 'primary' },
+    body: {
+      name: `Bot ${suffix}`,
+      role: 'echo',
+      description: 'Rename smoke duty',
+      capabilities: ['echo'],
+      tokenLabel: 'primary',
+    },
   });
   assert(createBotStatus === 201, `create bot failed: ${createBotStatus}`);
   const botId = createdBot.bot.id;
