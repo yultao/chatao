@@ -10,7 +10,7 @@
  *   CLAUDE_VERBOSE=0              — omit `--verbose` (default: on for stream-json;
  *                                   Claude Code requires `--verbose` with
  *                                   `--print --output-format stream-json`)
- *   CLAUDE_TIMEOUT_MS             — kill hung child (default 120000)
+ *   CLAUDE_TIMEOUT_MS             — kill hung child (default 600000)
  *   CLAUDE_ALLOWED_TOOLS          — space/comma list → `--allowedTools …`
  *   CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS=1
  *     → `--dangerously-skip-permissions` (DANGEROUS: bypasses tool prompts;
@@ -143,9 +143,9 @@ export function resolveClaudeWorkdir(env: NodeJS.ProcessEnv = process.env): stri
 
 export function resolveClaudeTimeoutMs(env: NodeJS.ProcessEnv = process.env): number {
   const raw = env.CLAUDE_TIMEOUT_MS?.trim();
-  if (!raw) return 120_000;
+  if (!raw) return 600_000;
   const n = Number(raw);
-  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 120_000;
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 600_000;
 }
 
 export function preferStreamJson(env: NodeJS.ProcessEnv = process.env): boolean {

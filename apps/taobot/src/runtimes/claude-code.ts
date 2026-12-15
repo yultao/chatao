@@ -129,7 +129,7 @@ export function createClaudeCodeRuntime(
           prompt,
         ];
 
-        const output = await runCli(bin, args, 120_000);
+        const output = await runCli(bin, args, 600_000);
         events.push({
           kind: 'completed',
           summary: 'Claude Code turn finished',
