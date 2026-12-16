@@ -38,7 +38,9 @@ See [`docs/protocol-v1.md`](docs/protocol-v1.md) and [`packages/protocol`](packa
 
 ## Quick start (one command)
 
-Install, build, then start **server + client + twenty-two bots** (Glass / Chain / Collect / Check / Agentao openai-stream; Devs + Docs claude-code):
+The machine must already have **Node.js 22+** (this includes `npm` and `npx`), the **Claude Code CLI** (`claude`), and **uv** (`uvx`). Those are not in the clone. Node 22 is required because the server uses `node:sqlite`. Live Devs and Docs bots need `claude` (if it is missing they mock). MCP servers that launch with `uvx` need `uv`. Playwright and context7 MCP use `npx`.
+
+From a fresh clone, one command creates `.env` from `.env.example` when `.env` is missing, installs dependencies, builds, and starts **server + client + twenty-two bots** (Glass / Chain / Collect / Check / Agentao openai-stream; Devs + Docs claude-code). The server creates `apps/server/data/chatao.sqlite` and seeds it on boot.
 
 ```bash
 npm run bootstrap:local
@@ -64,17 +66,13 @@ Skip steps with `SKIP_INSTALL=1` / `SKIP_BUILD=1`. Override log home with `TAOBO
 
 ### Per-machine config (`.env`)
 
-Defaults target a home setup: OpenAI bots → local Ollama (`qwen3`), Claude bots → Ollama (`qwen3`). On another machine, copy the template and uncomment one block:
-
-```bash
-cp .env.example .env   # gitignored; holds your API key, never commit it
-```
+Defaults target a home setup: OpenAI bots → local Ollama (`qwen3`), Claude bots → Ollama (`qwen3`). `npm run bootstrap:local` copies `.env.example` to `.env` when `.env` is missing (gitignored; it holds your API key, never commit it). The template is commented out, so defaults apply until you uncomment one block in `.env`.
 
 Company example: gateway `OPENAI_BASE_URL` / `OPENAI_MODEL` / `OPENAI_API_KEY` for the OpenAI bots, plus `CHATAO_CLAUDE_PROVIDER=anthropic` for the Claude bots (model is not forced for anthropic — Claude Code uses its own default/login, or `ANTHROPIC_MODEL` if set). Variables already set in your shell win over `.env`, so one-off overrides like `OPENAI_MODEL=other bash scripts/start-all.sh` still work. `CHATAO_ENV_FILE` points start-all.sh at a different file.
 
 ### Config map (one knob → one place)
 
-One env file only: repo-root `.env` (gitignored; copy `.env.example`), loaded by `scripts/start-all.sh` before its defaults. Shell environment wins over `.env`. No dotenv in server/client, no `openai.env` / `.env.local` stacks.
+One env file only: repo-root `.env` (gitignored; `scripts/start-all.sh` creates it from `.env.example` when missing), loaded by `scripts/start-all.sh` before its defaults. Shell environment wins over `.env`. No dotenv in server/client, no `openai.env` / `.env.local` stacks.
 
 | Knob | Single place |
 | --- | --- |
