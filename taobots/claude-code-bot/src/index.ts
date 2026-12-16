@@ -136,6 +136,7 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
   const priorSession = await loadRuntimeSession(message.roomId);
 
   try {
+    bot.acknowledgeWake(message.roomId, message.id);
     const startSummary = priorSession
       ? `Thinking… (resuming ${runner.mode}${runner.stream ? ', stream' : ''})`
       : `Thinking… (${runner.mode}${runner.stream ? ', stream' : ''}${

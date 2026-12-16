@@ -638,6 +638,38 @@ function handleEventPublish(state: ConnectionState, envelope: ProtocolMessage): 
     return;
   }
 
+  // Wake ack: live fan-out only. Not history, not in-flight, not a new wake.
+  if (payload.kind === 'wake') {
+    const messageId = payload.data?.messageId;
+    if (typeof messageId !== 'string' || !messageId.trim()) {
+      hub.sendError(state.id, 'invalid_payload', 'wake requires data.messageId', {
+        failedMessageId: envelope.id,
+        roomId,
+      });
+      return;
+    }
+    const wakePayload = {
+      eventId: newId('evt'),
+      roomId,
+      actor: state.actor,
+      kind: payload.kind,
+      createdAt: nowIso(),
+      data: { messageId },
+      ...(envelope.correlationId !== undefined
+        ? { correlationId: envelope.correlationId }
+        : {}),
+    };
+    hub.broadcastToRoomIncludingSender(
+      roomId,
+      makeEnvelope(MessageTypes.EventNew, wakePayload, {
+        roomId,
+        senderId: state.actor.id,
+        ...(envelope.correlationId ? { correlationId: envelope.correlationId } : {}),
+      }),
+    );
+    return;
+  }
+
   const taskId = payload.taskId ?? envelope.correlationId ?? envelope.id;
 
   // In-flight busy: when starting a new task while one is open, return explicit error.

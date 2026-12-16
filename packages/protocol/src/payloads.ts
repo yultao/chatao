@@ -11,7 +11,13 @@ export type RuntimeEventKind =
   | 'status'
   | 'completed'
   | 'failed'
-  | 'custom';
+  | 'custom'
+  /**
+   * Wake ack. A bot emits this when it decides to act on a `message.new`.
+   * `data.messageId` is that message; `event.new.actor` is the bot.
+   * Not chat history: do not persist it, do not call `shouldAutoAct`, do not wake a bot.
+   */
+  | 'wake';
 
 // --- Auth / connect ---------------------------------------------------------
 
@@ -160,6 +166,12 @@ export interface MessageNewPayload {
 }
 
 // --- Runtime events (ephemeral / session stream) ----------------------------
+
+export interface MessageDeletedPayload {
+  roomId: string;
+  /** Durable message ids removed from the room, including the one that was targeted. */
+  messageIds: string[];
+}
 
 export interface EventPublishPayload {
   roomId: string;

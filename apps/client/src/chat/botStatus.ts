@@ -95,6 +95,7 @@ export function statusLabel(kind: RuntimeEventKind, streaming = false): string {
 }
 
 export function isActiveKind(kind: RuntimeEventKind): boolean {
+  // `wake` is an icon under a message, not the in-progress card.
   return (
     kind === 'thinking' ||
     kind === 'tool_call' ||
@@ -102,6 +103,13 @@ export function isActiveKind(kind: RuntimeEventKind): boolean {
     kind === 'status' ||
     kind === 'custom'
   );
+}
+
+/** Message id a wake ack points at, or null when the event is not a wake. */
+export function wakeTargetMessageId(event: EventNewPayload): string | null {
+  if (event.kind !== 'wake') return null;
+  const messageId = dataRecord(event)?.messageId;
+  return typeof messageId === 'string' && messageId.trim() ? messageId : null;
 }
 
 /**
@@ -114,6 +122,7 @@ export function mergeLiveBotEvents(
   payload: EventNewPayload,
   limit = 12,
 ): EventNewPayload[] {
+  if (payload.kind === 'wake') return prev;
   const next = prev.filter((e) => e.actor.id !== payload.actor.id);
   return [...next, payload].slice(-limit);
 }
@@ -156,6 +165,7 @@ export function applyBotEvent(
   prev: Record<string, BotRuntimeStatus>,
   event: EventNewPayload,
 ): Record<string, BotRuntimeStatus> {
+  if (event.kind === 'wake') return prev;
   if (event.actor.kind !== 'bot') return prev;
   const next = { ...prev };
   const prior = prev[event.actor.id];

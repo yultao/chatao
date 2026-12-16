@@ -26,6 +26,11 @@ export const MessageTypes = {
   MessageSend: 'message.send',
   /** Server → Room subscribers: a chat message was accepted and is durable history. */
   MessageNew: 'message.new',
+  /**
+   * Server → Room subscribers: durable messages were removed.
+   * Not a room message and not history. Must not call shouldAutoAct or wake a bot.
+   */
+  MessageDeleted: 'message.deleted',
 
   /** Bot → Server (or Server → subscribers): publish a runtime event (not chat history). */
   EventPublish: 'event.publish',
@@ -64,6 +69,7 @@ export const ServerToClientTypes = [
   MessageTypes.RoomJoined,
   MessageTypes.RoomLeft,
   MessageTypes.MessageNew,
+  MessageTypes.MessageDeleted,
   MessageTypes.EventNew,
   MessageTypes.PresenceChanged,
   MessageTypes.Heartbeat,

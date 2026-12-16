@@ -3,6 +3,7 @@ import {
   ProtocolLimits,
   type Envelope,
   type EventNewPayload,
+  type MessageDeletedPayload,
   type MessageNewPayload,
   type PresenceChangedPayload,
   type ProtocolMessage,
@@ -17,6 +18,7 @@ export type RoomSocketHandlers = {
   onStatus?: (status: WsStatus) => void;
   onRoomJoined?: (payload: RoomJoinedPayload, envelope: ProtocolMessage) => void;
   onMessageNew?: (payload: MessageNewPayload, envelope: ProtocolMessage) => void;
+  onMessageDeleted?: (payload: MessageDeletedPayload, envelope: ProtocolMessage) => void;
   onEventNew?: (payload: EventNewPayload, envelope: ProtocolMessage) => void;
   onPresenceChanged?: (payload: PresenceChangedPayload, envelope: ProtocolMessage) => void;
   onError?: (message: string, envelope?: ProtocolMessage) => void;
@@ -190,6 +192,9 @@ export class RoomSocket {
         break;
       case MessageTypes.MessageNew:
         this.handlers.onMessageNew?.(envelope.payload as MessageNewPayload, envelope);
+        break;
+      case MessageTypes.MessageDeleted:
+        this.handlers.onMessageDeleted?.(envelope.payload as MessageDeletedPayload, envelope);
         break;
       case MessageTypes.EventNew:
         this.handlers.onEventNew?.(envelope.payload as EventNewPayload, envelope);

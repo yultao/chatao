@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type Response } from 'express';
 import {
   MessageTypes,
   ProtocolLimits,
@@ -30,6 +30,7 @@ import {
 } from '../repos/bots.js';
 import {
   clearRoomMessages,
+  deleteRoomMessages,
   insertMessage,
   IdempotencyConflictError,
   ReplyAlreadySentError,
@@ -583,6 +584,52 @@ export function buildApiRouter(): Router {
     }
     const deleted = clearRoomMessages(roomId);
     res.json({ ok: true, roomId, deleted });
+  });
+
+  function removeDurableMessages(
+    req: AuthedRequest,
+    res: Response,
+    scope: 'one' | 'earlier',
+  ): void {
+    const roomId = req.params.roomId ?? '';
+    const messageId = req.params.messageId ?? '';
+    const room = getRoomById(roomId);
+    if (!room) {
+      res.status(404).json({ error: 'not_found', message: 'Room not found' });
+      return;
+    }
+    if (!isRoomMember(roomId, req.user!.id)) {
+      res.status(403).json({ error: 'forbidden', message: 'Not a room member' });
+      return;
+    }
+    const messageIds = deleteRoomMessages(roomId, messageId, scope);
+    if (!messageIds) {
+      res.status(404).json({ error: 'not_found', message: 'Message not found' });
+      return;
+    }
+    hub.broadcastToRoomIncludingSender(
+      roomId,
+      makeEnvelope(
+        MessageTypes.MessageDeleted,
+        { roomId, messageIds },
+        { roomId, senderId: req.user!.id },
+      ),
+    );
+    res.json({ ok: true, roomId, messageIds, deleted: messageIds.length });
+  }
+
+  /** Delete this message and every earlier one. Later messages stay. */
+  api.delete(
+    '/rooms/:roomId/messages/:messageId/earlier',
+    requireUser,
+    (req: AuthedRequest, res) => {
+      removeDurableMessages(req, res, 'earlier');
+    },
+  );
+
+  /** Delete one durable message. */
+  api.delete('/rooms/:roomId/messages/:messageId', requireUser, (req: AuthedRequest, res) => {
+    removeDurableMessages(req, res, 'one');
   });
 
   api.post('/rooms/:roomId/messages', requireUser, (req: AuthedRequest, res) => {

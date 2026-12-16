@@ -16,7 +16,8 @@
         "status",
         "completed",
         "failed",
-        "custom"
+        "custom",
+        "wake"
       ]
     },
     "summary": { "type": "string" },
