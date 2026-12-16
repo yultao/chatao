@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react';
+import { Children, isValidElement, useMemo, type ReactNode } from 'react';
 import { Box } from '@mui/material';
 import ReactMarkdown, { type Options as MarkdownOptions } from 'react-markdown';
 import remarkBreaks from 'remark-breaks';
@@ -7,6 +7,7 @@ import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import type { Element, Root, Text } from 'hast';
 import { visit } from 'unist-util-visit';
 import type { MessageMention } from '@chatao/protocol';
+import { MermaidBlock } from './MermaidBlock';
 
 /** Private-use markers — survive Markdown parse as plain text. */
 const MENTION_START = '\uE000';
@@ -139,6 +140,27 @@ function classList(className: unknown): string[] {
   return [];
 }
 
+function nodeText(node: ReactNode): string {
+  if (node == null || typeof node === 'boolean') return '';
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(nodeText).join('');
+  if (isValidElement<{ children?: ReactNode }>(node)) return nodeText(node.props.children);
+  return '';
+}
+
+/** Source of a ```mermaid fence, or null when this pre is any other code block. */
+function mermaidFenceSource(children: ReactNode): string | null {
+  for (const part of Children.toArray(children)) {
+    if (!isValidElement<{ className?: unknown; children?: ReactNode }>(part)) continue;
+    const isMermaid = classList(part.props.className).some(
+      (name) => name.toLowerCase() === 'language-mermaid',
+    );
+    if (!isMermaid) continue;
+    return nodeText(part.props.children).replace(/\n$/, '');
+  }
+  return null;
+}
+
 function mentionChipSx(kind: string) {
   const isBot = kind === 'bot';
   return {
@@ -183,6 +205,11 @@ function markdownComponents(): NonNullable<MarkdownOptions['components']> {
         <table>{children}</table>
       </Box>
     ),
+    pre: ({ children }) => {
+      const source = mermaidFenceSource(children);
+      if (source != null) return <MermaidBlock source={source} />;
+      return <pre>{children}</pre>;
+    },
   };
 }
 
@@ -225,6 +252,22 @@ const markdownSx = {
     fontSize: '0.85rem',
     lineHeight: 1.45,
     '&:last-child': { mb: 0 },
+  },
+  '& .chatao-mermaid': {
+    mb: 1,
+    overflowX: 'auto',
+    maxWidth: '100%',
+    borderRadius: 1,
+    bgcolor: 'background.paper',
+    border: '1px solid',
+    borderColor: 'divider',
+    p: 1,
+    '&:last-child': { mb: 0 },
+    '& svg': {
+      display: 'block',
+      maxWidth: '100%',
+      height: 'auto',
+    },
   },
   '& code': {
     fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
@@ -288,6 +331,7 @@ type Props = {
 /**
  * Safe Markdown body for room messages. Preserves structured @mention chips
  * via range placeholders; plain multi-line text still wraps with soft breaks.
+ * ```mermaid fences render as diagrams; a bad diagram stays a code block.
  */
 export function MessageMarkdown({ text, mentions }: Props) {
   const mentionList = mentions ?? EMPTY_MENTIONS;
