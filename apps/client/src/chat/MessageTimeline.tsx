@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Alert,
   Avatar,
@@ -62,6 +62,72 @@ function formatTime(iso: string): string {
   } catch {
     return '';
   }
+}
+
+const actionIconStroke = {
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 1.75,
+  strokeLinecap: 'round' as const,
+  strokeLinejoin: 'round' as const,
+};
+
+function ActionGlyph({ children }: { children: ReactNode }) {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      focusable="false"
+      style={{ display: 'block' }}
+    >
+      {children}
+    </svg>
+  );
+}
+
+function CopyGlyph() {
+  return (
+    <ActionGlyph>
+      <rect x="9" y="9" width="11" height="11" rx="1.75" {...actionIconStroke} />
+      <path
+        d="M15 9V6.75A1.75 1.75 0 0 0 13.25 5H6.75A1.75 1.75 0 0 0 5 6.75v6.5A1.75 1.75 0 0 0 6.75 15H9"
+        {...actionIconStroke}
+      />
+    </ActionGlyph>
+  );
+}
+
+function CopiedGlyph() {
+  return (
+    <ActionGlyph>
+      <path d="M5 12.5 9.5 17 19 7.5" {...actionIconStroke} />
+    </ActionGlyph>
+  );
+}
+
+function DeleteGlyph() {
+  return (
+    <ActionGlyph>
+      <path d="M5 7.5h14" {...actionIconStroke} />
+      <path d="M9.5 7.5V5.8c0-.7.55-1.3 1.25-1.3h2.5c.7 0 1.25.6 1.25 1.3V7.5" {...actionIconStroke} />
+      <path d="M7.2 7.5 8.05 18.3a1.4 1.4 0 0 0 1.4 1.25h5.1a1.4 1.4 0 0 0 1.4-1.25L16.8 7.5" {...actionIconStroke} />
+      <path d="M10.4 11.2v5M13.6 11.2v5" {...actionIconStroke} />
+    </ActionGlyph>
+  );
+}
+
+/** This message and every earlier one: a short thread swept into a bin. */
+function DeleteEarlierGlyph() {
+  return (
+    <ActionGlyph>
+      <path d="M2.75 9h8M2.75 13h6.25M2.75 17h8" {...actionIconStroke} />
+      <path d="M14 7.25h7" {...actionIconStroke} />
+      <path d="M16.15 7.25V6.1c0-.45.35-.85.85-.85h1.9c.5 0 .85.4.85.85v1.15" {...actionIconStroke} />
+      <path d="M15.15 7.5 15.7 17.15a1.1 1.1 0 0 0 1.1 1h2.3a1.1 1.1 0 0 0 1.1-1l.55-9.65" {...actionIconStroke} />
+    </ActionGlyph>
+  );
 }
 
 export function MessageTimeline({
@@ -511,36 +577,45 @@ export function MessageTimeline({
                         })}
                       </Stack>
                     ) : null}
-                    <Stack direction="row" spacing={0.25} sx={{ mt: 0.25, flexWrap: 'wrap' }}>
-                      <Button
+                    <Stack direction="row" spacing={0.25} sx={{ mt: 0.25 }}>
+                      <IconButton
                         size="small"
+                        aria-label="Copy"
+                        title="Copy"
                         onClick={() => void copyMessage(m)}
-                        sx={{ minWidth: 0, px: 0.75, py: 0, fontSize: 12, color: 'text.secondary' }}
+                        sx={{
+                          p: 0.5,
+                          color: copiedId === m.id ? 'success.main' : 'text.secondary',
+                        }}
                       >
-                        {copiedId === m.id ? 'Copied' : 'Copy'}
-                      </Button>
-                      <Button
+                        {copiedId === m.id ? <CopiedGlyph /> : <CopyGlyph />}
+                      </IconButton>
+                      <IconButton
                         size="small"
                         color="error"
+                        aria-label="Delete"
+                        title="Delete"
                         onClick={() => {
                           setDeleteOneError(null);
                           setDeleteOne(m);
                         }}
-                        sx={{ minWidth: 0, px: 0.75, py: 0, fontSize: 12 }}
+                        sx={{ p: 0.5 }}
                       >
-                        Delete
-                      </Button>
-                      <Button
+                        <DeleteGlyph />
+                      </IconButton>
+                      <IconButton
                         size="small"
                         color="error"
+                        aria-label="Delete earlier"
+                        title="Delete earlier"
                         onClick={() => {
                           setDeleteEarlierError(null);
                           setDeleteEarlier(m);
                         }}
-                        sx={{ minWidth: 0, px: 0.75, py: 0, fontSize: 12 }}
+                        sx={{ p: 0.5 }}
                       >
-                        Delete earlier
-                      </Button>
+                        <DeleteEarlierGlyph />
+                      </IconButton>
                     </Stack>
                   </Box>
                 </Stack>
