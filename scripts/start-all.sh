@@ -87,6 +87,30 @@ export OPENAI_BASE_URL OPENAI_MODEL OPENAI_API_KEY
 [[ -n "$OPENAI_MOCK" ]] && export OPENAI_MOCK
 
 # —— Claude / Devs + Docs claude-code bots (edit these; exported to start_claude) ——
+# Before each Claude process, start_claude writes that bot's project MCP config
+# into its workdir (`$TAOBOT_HOME/taobot_<slug>/.mcp.json` plus
+# `.claude/settings.local.json` so those servers are approved) and the matching
+# skills at `$workdir/.claude/skills/<name>/SKILL.md`. Never `~/.claude` or
+# `~/skills`. Claude Code loads both for `claude -p` with cwd = that workdir.
+# Skills say how to use the tools. Duty stays on the server. No API keys.
+# No git MCP — the Claude Code shell already has git.
+#
+# Processes start-all launches today (seed is still Designer / Developer / Tester):
+#   designer → interface designer → npx @playwright/mcp@latest
+#                                   skill browser-testing
+#   developer → engineer          → npx @playwright/mcp@latest
+#                                   npx -y @upstash/context7-mcp
+#                                   skills browser-testing, current-library-docs
+#   tester    → quality engineer  → npx @playwright/mcp@latest --caps=devtools,testing
+#                                   skill browser-testing (also records video)
+#   reader, questioner            → no MCP servers, no skills
+# Not launched until the five-role roster lands (writer already knows them):
+#   product   → uvx mcp-server-fetch
+#               skill fetch-a-page
+#   architect → uvx mcp-server-fetch
+#               npx -y @upstash/context7-mcp
+#               skills fetch-a-page, current-library-docs
+#   interface / engineer / quality → same MCP and skills as designer / developer / tester
 # Single switch — set in .env or shell env. See taobots/claude-code-bot/README.md.
 #   ollama (default): bot sets ANTHROPIC_BASE_URL + AUTH_TOKEN=ollama + empty API_KEY and --model
 #                     so Claude Code skips /login (Devs + Docs bots share this)
@@ -102,6 +126,8 @@ CHATAO_WS_URL="${CHATAO_WS_URL:-ws://127.0.0.1:8787/ws}"
 BOOTSTRAP_ROOMS="${BOOTSTRAP_ROOMS:-all}"
 LOG_DIR="$TAOBOT_HOME/logs"
 PIDS=()
+# Filled by write_claude_mcp as each Claude bot's project config is written.
+MCP_NOTES=""
 
 # Seed rooms (rename in UI anytime)
 ROOM_ENGLISH=room_seed_english
@@ -442,12 +468,27 @@ start_openai() {
 # Same CHATAO_CLAUDE_* for Designer / Developer / Tester / Reader / Questioner (provider from block above).
 # Sandbox workdirs under $TAOBOT_HOME → default skip-permissions so non-interactive -p
 # does not hang on tool prompts (override with CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS=0).
+#
+# Write `.mcp.json` and `.claude/skills/<name>/SKILL.md` in the workdir before
+# the process starts. Role commands live in taobots/claude-code-bot/src/mcp-config.ts
+# (Designer/Developer/Tester map onto interface designer / engineer / quality engineer).
+write_claude_mcp() {
+  local bot_id="$1"
+  local workdir="$2"
+  local role="${bot_id#bot_seed_}"
+  local summary
+  summary="$(npx --no-install tsx "$ROOT/taobots/claude-code-bot/scripts/write-mcp-config.ts" "$role" "$workdir")"
+  log "MCP ${role} → ${summary}"
+  MCP_NOTES+="  ${role} → ${summary}"$'\n'
+}
+
 start_claude() {
   local bot_id="$1" token="$2" name="$3" room_id="$4"
   local slug workdir skip_perms
   slug="$(bot_log_slug "$bot_id")"
   workdir="$(bot_workdir "$bot_id")"
   mkdir -p "$workdir"
+  write_claude_mcp "$bot_id" "$workdir"
   skip_perms="${CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS:-1}"
   start_bg "$slug" \
     env -u CHATAO_BOT_ROLE -u CHATAO_BOT_DESCRIPTION -u CHATAO_BOT_CAPABILITIES -u CHATAO_BOT_AUTO_ACT \
@@ -629,7 +670,9 @@ if (( start_doc_analysis_bots )); then
 fi
 if (( start_dev_team_bots || start_doc_analysis_bots )); then
   claude_line="Claude:   provider=$CHATAO_CLAUDE_PROVIDER model=$CHATAO_CLAUDE_MODEL base=$CHATAO_CLAUDE_OLLAMA_BASE_URL mock=${CLAUDE_MOCK:-0}
-            workdirs $TAOBOT_HOME/taobot_{${claude_workdirs}}/ (CLI cwd only; unreachable Ollama → CLAUDE_MOCK=1)"
+            workdirs $TAOBOT_HOME/taobot_{${claude_workdirs}}/ (CLI cwd only; unreachable Ollama → CLAUDE_MOCK=1)
+MCP:      project .mcp.json and .claude/skills in each workdir (no git MCP, no API keys, not ~/.claude)
+${MCP_NOTES}            Product manager and Architect are not seeded, so start-all does not launch them."
 fi
 
 cat <<EOF
