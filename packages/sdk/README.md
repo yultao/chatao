@@ -53,4 +53,3 @@ await bot.waitUntilConnected();
 - SDK guide: [`docs/sdk.md`](../../docs/sdk.md)
 - Echo example: [`taobots/echo-bot`](../../taobots/echo-bot)
 - Cursor Agent example: [`taobots/cursor-agent-bot`](../../taobots/cursor-agent-bot)
-- Full-featured host (runtimes): [`apps/taobot`](../../apps/taobot)

@@ -66,4 +66,4 @@ export const SMART_MODE_HINT = 'Model mentions stand.';
 
 /** Manual mode is one flow, and that flow forces mention. */
 export const MANUAL_MODE_HINT =
-  'This flow forces mention. Its code rewrites mentions.';
+  'This flow forces mention. Its graph rewrites mentions.';

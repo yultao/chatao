@@ -90,7 +90,6 @@ export {
   parseAutoActMode,
   parseRoomAutoActPolicy,
   roomAutoActPolicyForFlow,
-  resolveBotAutoActFromEnv,
   resolveEffectiveAutoAct,
   isContinuationAddressed,
   mentionsSomeoneElse,

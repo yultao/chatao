@@ -35,7 +35,7 @@ Auth is whatever the Cursor CLI already uses (`agent login` / `CURSOR_API_KEY`);
 
 ## Run (local)
 
-Local seed Doc Analysis bots (`Reader` / `Questioner` in `room_seed_doc_analysis`) now run via **claude-code** (`npm run bootstrap:local` / `BOOTSTRAP_ROOMS=docanalysis`). This example is still available for manual Cursor CLI experiments — mint a UI token, or reuse a seed token with Cursor env:
+Local seed Docs bots (`Reader` / `Questioner` in `room_seed_doc_analysis`) now run via **claude-code** (`npm run bootstrap:local` / `BOOTSTRAP_ROOMS=docanalysis`). This example is still available for manual Cursor CLI experiments — mint a UI token, or reuse a seed token with Cursor env:
 
 ```bash
 # terminal 1

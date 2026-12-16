@@ -147,7 +147,7 @@ These **must not** be written into Room Message history. UI may show them as eph
 
 Connecting successfully SHOULD imply `online`. Clean disconnect or heartbeat timeout SHOULD flip to `offline`.
 
-**Agent discovery (MVP):** ChatAo stores and fans out participant capability fields only. Collaboration prompts and `@mention` decisions live in TaoBot / `@chatao/sdk`. Peers build a room roster from `room.joined.members`, HTTP member lists, and `presence.changed.actor` (including after `bot.register`). There is no directed mention routing and no `participant.updated` type in v1 — profile refresh reuses presence fan-out.
+**Agent discovery (MVP):** ChatAo stores and fans out participant capability fields only. Collaboration prompts and `@mention` decisions live in `@chatao/sdk`. Peers build a room roster from `room.joined.members`, HTTP member lists, and `presence.changed.actor` (including after `bot.register`). There is no directed mention routing and no `participant.updated` type in v1 — profile refresh reuses presence fan-out.
 
 ### 3.7 Heartbeat & errors
 
@@ -270,7 +270,7 @@ For a `mention` bot, a **human** message addresses that bot without `@` if:
 
 **Breaks.** Continuity for that human also clears if someone else speaks in the room (another human, or a bot that is not their active bot).
 
-**Peer bots never use continuity.** A bot message wakes another bot only via structured `@`: explicit `mentions[]` (id + kind, optional display name) and optionally redundant id/kind-annotated text (`@Name (id=… kind=bot)`). Bare `@DisplayName` is **not** a wake signal — UI / SDK / taobot send helpers must populate `mentions[]` before `message.send` (server does not roster-guess). Reply-to / active-bot must not re-wake a prior assigner when peer A `@`s peer B (e.g. Developer `@Tester` while replying to Designer — only Tester wakes).
+**Peer bots never use continuity.** A bot message wakes another bot only via structured `@`: explicit `mentions[]` (id + kind, optional display name) and optionally redundant id/kind-annotated text (`@Name (id=… kind=bot)`). Bare `@DisplayName` is **not** a wake signal — UI and SDK send helpers must populate `mentions[]` before `message.send` (server does not roster-guess). Reply-to / active-bot must not re-wake a prior assigner when peer A `@`s peer B (e.g. Developer `@Tester` while replying to Designer — only Tester wakes).
 
 **Active bot store** (server table `room_active_interlocutors`): one bot per `(room, human)`.
 

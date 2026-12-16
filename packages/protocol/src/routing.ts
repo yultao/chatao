@@ -19,8 +19,9 @@ import { ProtocolLimits } from './envelope.js';
  * else, plus a peer `@`. A human @ of one bot wakes only the mentioned
  * bots; unmentioned always bots stand down. It does not wake a peer on
  * plain text. Who a reply `@`-mentions is not decided here. The
- * room only stores a flow id. That flow's own code may replace mentions
- * before the message is stored. Duty text does not name that next hop.
+ * room only stores a flow id. Smart mode (no flow) is mentions or bots.
+ * Manual mode is that flow's graph, which may replace mentions before the
+ * message is stored. Duty text does not name that next hop.
  *
  * Hard rules (always applied here, not in duty text):
  * 1. Continuity is human↔bot only. A bot message never continues a thread.
@@ -30,7 +31,7 @@ import { ProtocolLimits } from './envelope.js';
  *
  * One reply per inbound message is enforced when the bot sends, not here.
  *
- * Examples / SDK / taobot MUST call only `shouldAutoAct(...)` with these inputs.
+ * Examples and the SDK MUST call only `shouldAutoAct(...)` with these inputs.
  */
 
 /** Bot-level preference (`ActorRef.autoAct` / `CHATAO_BOT_AUTO_ACT`). */
@@ -260,16 +261,6 @@ export function parseAutoActMode(raw: string | undefined | null): AutoActMode {
   // Retired silent-listener mode and retired bot-level `decide`.
   if (v === 'never' || v === 'off' || v === 'none' || v === 'decide') return 'mention';
   return 'mention';
-}
-
-/**
- * Resolve bot auto-act from env: `CHATAO_BOT_AUTO_ACT` only.
- * Defaults to `mention` when unset. Callers typically pass `process.env`.
- */
-export function resolveBotAutoActFromEnv(
-  env: Record<string, string | undefined> = {},
-): AutoActMode {
-  return parseAutoActMode(env.CHATAO_BOT_AUTO_ACT);
 }
 
 /**

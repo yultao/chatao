@@ -6,10 +6,9 @@ COPY package.json package-lock.json ./
 COPY packages/protocol/package.json packages/protocol/
 COPY apps/server/package.json apps/server/
 # Workspace install needs the workspace package dirs present.
-RUN mkdir -p packages/sdk apps/client apps/taobot taobots/echo-bot taobots/openai-stream-bot taobots/cursor-agent-bot taobots/claude-code-bot \
+RUN mkdir -p packages/sdk apps/client taobots/echo-bot taobots/openai-stream-bot taobots/cursor-agent-bot taobots/claude-code-bot \
   && printf '{"name":"@chatao/sdk","private":true,"version":"0.0.0"}' > packages/sdk/package.json \
   && printf '{"name":"@chatao/client","private":true,"version":"0.0.0"}' > apps/client/package.json \
-  && printf '{"name":"@chatao/taobot","private":true,"version":"0.0.0"}' > apps/taobot/package.json \
   && printf '{"name":"@chatao/echo-bot-example","private":true,"version":"0.0.0"}' > taobots/echo-bot/package.json \
   && printf '{"name":"@chatao/openai-stream-bot-example","private":true,"version":"0.0.0"}' > taobots/openai-stream-bot/package.json \
   && printf '{"name":"@chatao/cursor-agent-bot-example","private":true,"version":"0.0.0"}' > taobots/cursor-agent-bot/package.json \

@@ -58,14 +58,14 @@ export const SEED_PUBLIC_ROOMS = {
     visibility: 'public' as const,
     autoActPolicy: 'decide' as const,
   },
-  /** Design → implement → test. Room `mention` forces mention-only. Duty chooses @ targets. */
+  /** Design → implement → test. Room `mention` forces mention-only. */
   devTeam: {
     id: 'room_seed_dev_team',
     name: 'Devs',
     visibility: 'public' as const,
     autoActPolicy: 'mention' as const,
   },
-  /** Read → question. Room `mention` forces mention-only. Duty chooses @ targets. */
+  /** Read → question. Room `mention` forces mention-only. */
   docAnalysis: {
     id: 'room_seed_doc_analysis',
     name: 'Docs',
@@ -142,9 +142,6 @@ export const SEED_CHECK_FLOW = {
   name: 'Check',
   graph: CHECK_FLOW_GRAPH,
 } as const;
-
-/** @deprecated Prefer `SEED_PUBLIC_ROOMS.english` — kept for call-site compatibility. */
-export const SEED_PUBLIC_ROOM = SEED_PUBLIC_ROOMS.english;
 
 export type SeedRoomKey = keyof typeof SEED_PUBLIC_ROOMS;
 

@@ -6,7 +6,6 @@ Build a bot against a running Chatao **Server** using Protocol v1 only. You do *
 | --- | --- | --- |
 | Contract | `@chatao/protocol` | Envelopes, types, `shouldAutoAct`, limits |
 | Helpers | `@chatao/sdk` | WS client, ACK wait, HTTP token/session helpers |
-| Reference host | `apps/taobot` | Full Echo / Relay / runtime adapters |
 | Minimal example | `taobots/echo-bot` | SDK-only Echo |
 | Stream example | `taobots/openai-stream-bot` | OpenAI Completions `stream: true` → event deltas + `message.send` |
 | Cursor example | `taobots/cursor-agent-bot` | Cursor CLI (`agent`) → stream events + `message.send` + `BotSession.runtimeSessionId` |
@@ -66,7 +65,7 @@ Receiving `message.new` ≠ acting. Use `shouldAutoAct({ botId, sender, mentions
 
 ## 4b. Agent discovery & collaboration prompts
 
-ChatAo stores/broadcasts participant capability fields only. Collaboration strategy lives in the SDK / TaoBot:
+ChatAo stores/broadcasts participant capability fields only. Collaboration strategy lives in the SDK:
 
 - `bot.register` sends name, optional avatar, and optional runtime (implementation / model / provider / safe params — no secrets or local paths). Role, duty, capabilities, and reply policy are server columns. After connect, `getDuty()` is the standing prompt and `getAutoAct()` is the reply policy. `CHATAO_BOT_ROLE` / `CHATAO_BOT_DESCRIPTION` / `CHATAO_BOT_CAPABILITIES` / `CHATAO_BOT_AUTO_ACT` do not write the row.
 - Peers see role and capabilities on `room.joined.members`, HTTP member lists, and `presence.changed.actor` (profile refresh reuses presence fan-out). Roster prompts omit other bots' duty. Client bot detail shows the profile and lets the owner edit it. Runtime stays read-only.
@@ -74,7 +73,7 @@ ChatAo stores/broadcasts participant capability fields only. Collaboration strat
 - AI bots: `buildRoomCollaborationPrompt(roomId)` (or `formatRoomRosterForPrompt` + `DEFAULT_COLLABORATION_INSTRUCTION`) injects the roster and the collaboration protocol: do not @ a peer unless the duty explicitly calls for a handoff (a room flow may route the reply), and when it does, the peer `@` must use the structured roster token `@Name (id=… kind=bot)`; bare `@Name` is not valid peer addressing. Do not put a room's next hop in that instruction. The room only stores a flow id; the flow's graph rewrites mentions on the server.
 - Transcript context: `getRoomHistory(roomId)` returns cached recent messages (oldest to newest); `buildRoomTranscriptPrompt(roomId, { latestMessageId, excludeLatest: true })` formats them for a prompt with sender labels and the round rule — messages after the bot's own last message are the current round, earlier ones are context only. The duty says what the bot does; the transcript supplies the inputs. Present the waking message separately as the latest message so it is not duplicated. The openai-stream example includes the transcript on every turn; the claude-code / cursor-agent examples seed it only into a fresh resumed session.
 
-TaoBot: `CHATAO_BOT_ROLE` selects the local handler (`echo|relay|agentao|claude`) only. Discovery role is the server column.
+Discovery role is the server column.
 
 ## 5. Room permissions
 
@@ -104,7 +103,7 @@ CHATAO_ROOM_ID=room_seed_dev_team \
 CLAUDE_STREAM=1 npm start -w @chatao/claude-code-bot-example
 
 
-# Doc Analysis Claude Code bots (seeded tokens):
+# Docs Claude Code bots (seeded tokens):
 eval "$(npx tsx scripts/emit-doc-analysis-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_reader_do_not_use_in_prod \
 CHATAO_BOT_NAME="$READER_NAME" \
@@ -112,14 +111,7 @@ CHATAO_ROOM_ID=room_seed_doc_analysis \
 CLAUDE_STREAM=1 \
 npm start -w @chatao/claude-code-bot-example
 
-# Echo / Cursor taobots: mint a token in the UI (not seeded), then:
+# Echo / Cursor examples: mint a token in the UI (not seeded), then:
 CHATAO_BOT_TOKEN=chtb_… CHATAO_BOT_NAME=echo \
 CHATAO_ROOM_ID=room_seed_english npm start -w @chatao/echo-bot-example
-```
-
-Or use the in-repo host with a UI-minted token:
-
-```bash
-CHATAO_BOT_TOKEN=chtb_… \
-CHATAO_BOT_NAME=echo CHATAO_BOT_ROLE=echo npm run dev:taobot
 ```

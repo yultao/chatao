@@ -103,8 +103,9 @@ export interface RoomJoinedPayload {
   activeBot?: { id: string; displayName?: string };
   /**
    * Room reply override. Pass into `shouldAutoAct({ roomPolicy })`.
-   * `always` forces every bot to always reply. `mention` forces mention-only.
-   * `decide` does not override.
+   * Smart mode is `mention` (mentions) or `decide` (bots).
+   * `mention` forces mention-only. `decide` does not override.
+   * Manual mode is a graph and is mention only. There is no room-level `always`.
    */
   autoActPolicy?: RoomAutoActPolicy;
 }

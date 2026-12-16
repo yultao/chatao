@@ -6,7 +6,7 @@
  * 1. Explicit `mentions[]` on the wire (authoritative)
  * 2. Optional redundant LLM annotations in text: `@Developer (id=… kind=bot)`
  *
- * Bare `@DisplayName` is NOT a wake signal. Senders (UI Composer, SDK/taobot
+ * Bare `@DisplayName` is NOT a wake signal. Senders (UI Composer and SDK
  * send helpers) resolve bare names against the local roster into `mentions[]`
  * *before* `message.send` via `enrichMentionsForSend` / `parseRosterMentions`.
  */
