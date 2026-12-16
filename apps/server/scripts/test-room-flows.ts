@@ -101,11 +101,31 @@ assert.equal(checkFlow.created_by, SEED_USERS.admin.id);
 assert.deepEqual(checkFlow.graph, CHECK_FLOW_GRAPH);
 assert.equal(getBotById('bot_seed_worker')?.created_by, SEED_USERS.admin.id);
 assert.equal(getBotById('bot_seed_checker')?.created_by, SEED_USERS.admin.id);
+const agentaoRoom = getRoomById(SEED_PUBLIC_ROOMS.agentao.id);
+assert.ok(agentaoRoom);
+assert.equal(agentaoRoom.name, 'Agentao');
+assert.equal(agentaoRoom.flowId, null);
+assert.equal(agentaoRoom.autoActPolicy, 'mention');
+assert.equal(agentaoRoom.visibility, 'public');
+assert.equal(agentaoRoom.created_by, SEED_USERS.admin.id);
+const agentao = getBotById('bot_seed_agentao');
+assert.ok(agentao);
+assert.equal(agentao.name, 'Agentao');
+assert.equal(agentao.role, 'chat');
+assert.equal(agentao.description, 'A chat bot with no shell and no browser.');
+assert.equal(agentao.auto_act, 'mention');
+assert.deepEqual(JSON.parse(agentao.capabilities_json), ['chat']);
+assert.equal(agentao.created_by, SEED_USERS.admin.id);
+const agentaoMember = getDb()
+  .prepare(`SELECT 1 AS ok FROM room_members WHERE room_id = ? AND actor_id = ?`)
+  .get(SEED_PUBLIC_ROOMS.agentao.id, 'bot_seed_agentao') as { ok: number } | undefined;
+assert.equal(agentaoMember?.ok, 1);
 
 for (const room of [
   SEED_PUBLIC_ROOMS.english,
   SEED_PUBLIC_ROOMS.devTeam,
   SEED_PUBLIC_ROOMS.docAnalysis,
+  SEED_PUBLIC_ROOMS.agentao,
 ]) {
   const row = getRoomById(room.id);
   assert.ok(row, room.id);

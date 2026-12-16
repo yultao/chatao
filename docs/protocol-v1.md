@@ -10,7 +10,7 @@ Language-agnostic wire contract for the Multi-Agent Chatroom. Humans and bots sh
 
 ## 1. Goals
 
-- One contract that Echo, Claude-backed bots, Agentao, and future Java/Python bots can implement without sharing runtime code.
+- One contract that Claude-backed bots, Agentao, and future Java/Python bots can implement without sharing runtime code.
 - Clear separation of **Room Message history** (durable chat) vs **Runtime Event stream** (thinking / tools / status).
 - Structured **mentions** (IDs), not string-only `@name` parsing, for routing and auto-act.
 - Anti-noise defaults so bot↔bot collaboration stays bounded.
@@ -82,10 +82,10 @@ Human clients use a separate auth path (e.g. HTTP session / cookie then WS upgra
 
 ```json
 {
-  "name": "Echo",
+  "name": "Helper",
   "avatarUrl": "optional",
   "runtime": {
-    "implementation": "echo",
+    "implementation": "custom",
     "model": "optional",
     "provider": "optional",
     "params": { "mode": "live" }
@@ -116,9 +116,9 @@ Human clients use a separate auth path (e.g. HTTP session / cookie then WS upgra
 ```json
 {
   "roomId": "room_arch_review",
-  "text": "Hey @Echo, validate this envelope.",
+  "text": "Hey @Helper, take a look.",
   "mentions": [
-    { "id": "bot_echo", "kind": "bot", "displayName": "Echo" }
+    { "id": "bot_helper", "kind": "bot", "displayName": "Helper" }
   ],
   "replyToMessageId": "optional-parent-message-id",
   "clientMessageId": "optional-idempotency-key"
@@ -321,22 +321,22 @@ shouldAutoAct({
 Hard rules (always applied, not written into duty text): continuity is human↔bot only; a bot never wakes itself (own message, and a sender's `@` of itself is ignored); collaboration chain depth cap; one durable reply per bot per inbound message (claimed at send). Bot `always` does not treat a peer message without `@` as a continuation, and a non-bot message that @s someone else does not wake unmentioned always bots. A room `mention` override still allows human follow-ups without `@` until that human `@`-mentions someone else.
 
 ```
-Human sends message with mentions: [Claude]
+Human sends message with mentions: [one bot]
         │
         ▼
 Server persists RoomMessage → broadcasts message.new
         │
         ├─► Human UIs: render in chat history
-        ├─► Echo bot socket: receives message.new (aware) but does NOT auto-act
-        └─► Claude bot: receives message.new AND shouldAutoAct → starts task
+        ├─► Another bot socket: receives message.new (aware) but does NOT auto-act
+        └─► Mentioned bot: receives message.new AND shouldAutoAct → starts task
                 │
                 ├─► event.publish (thinking, tool_*)  → event stream only
-                └─► message.send (public reply, maybe @Echo)
+                └─► message.send (public reply, maybe @ the other bot)
                         │
-                        └─► Echo: mentioned → auto-acts (if anti-noise allows)
+                        └─► Other bot: mentioned → auto-acts (if anti-noise allows)
 ```
 
-Acceptance scene target: Room "Architecture Review" — Human @Claude → Claude @Echo → Echo validates Envelope → Claude continues. All public.
+Acceptance scene target: a human @-mentions one bot, that bot may @ another, and the mentioned bot auto-acts. All public.
 
 ### 7.4 Room flow
 
