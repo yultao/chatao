@@ -2,8 +2,6 @@
 
 Minimal third-party bot that speaks Protocol v1 through `@chatao/sdk` only — no server changes required.
 
-For the fuller host (runtimes, BotSession, Relay), see [`apps/taobot`](../../apps/taobot).
-
 ## Run (local)
 
 Echo is **not** in the minimal local seed. With `npm run dev:server` up, mint a bot in the UI (or `POST /api/bots`), invite it into a room, then:

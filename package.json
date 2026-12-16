@@ -9,12 +9,11 @@
     "taobots/*"
   ],
   "scripts": {
-    "build": "npm run build -w @chatao/protocol && npm run build -w @chatao/sdk && npm run build -w @chatao/server && npm run build -w @chatao/taobot && npm run build -w @chatao/client",
-    "typecheck": "npm run typecheck -w @chatao/protocol && npm run typecheck -w @chatao/sdk && npm run typecheck -w @chatao/server && npm run typecheck -w @chatao/taobot && npm run typecheck -w @chatao/client && npm run typecheck -w @chatao/echo-bot-example && npm run typecheck -w @chatao/openai-stream-bot-example && npm run typecheck -w @chatao/cursor-agent-bot-example && npm run typecheck -w @chatao/claude-code-bot-example",
+    "build": "npm run build -w @chatao/protocol && npm run build -w @chatao/sdk && npm run build -w @chatao/server && npm run build -w @chatao/client",
+    "typecheck": "npm run typecheck -w @chatao/protocol && npm run typecheck -w @chatao/sdk && npm run typecheck -w @chatao/server && npm run typecheck -w @chatao/client && npm run typecheck -w @chatao/echo-bot-example && npm run typecheck -w @chatao/openai-stream-bot-example && npm run typecheck -w @chatao/cursor-agent-bot-example && npm run typecheck -w @chatao/claude-code-bot-example",
     "bootstrap:local": "bash scripts/dev-up.sh",
     "dev:server": "npm run dev -w @chatao/server",
     "dev:client": "npm run dev -w @chatao/client",
-    "dev:taobot": "npm run dev -w @chatao/taobot",
     "dev:echo-bot": "npm run dev -w @chatao/echo-bot-example",
     "dev:openai-stream-bot": "npm run dev -w @chatao/openai-stream-bot-example",
     "dev:cursor-agent-bot": "npm run dev -w @chatao/cursor-agent-bot-example",
@@ -22,11 +21,6 @@
     "smoke": "npm run smoke -w @chatao/server",
     "smoke:phase6": "npm run smoke:phase6 -w @chatao/server",
     "smoke:rename-delete": "npm run smoke:rename-delete -w @chatao/server",
-    "smoke:echo": "npm run smoke -w @chatao/taobot",
-    "smoke:auto-join": "npm run smoke:auto-join -w @chatao/taobot",
-    "smoke:collab": "npm run smoke:collab -w @chatao/taobot",
-    "smoke:sessions": "npm run smoke:sessions -w @chatao/taobot",
-    "smoke:claude": "npm run smoke:claude -w @chatao/taobot",
     "smoke:openai-stream": "npm run smoke -w @chatao/openai-stream-bot-example",
     "smoke:cursor-agent": "npm run smoke -w @chatao/cursor-agent-bot-example",
     "smoke:claude-code": "npm run smoke -w @chatao/claude-code-bot-example"

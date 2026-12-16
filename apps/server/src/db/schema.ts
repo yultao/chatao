@@ -36,10 +36,10 @@ CREATE TABLE IF NOT EXISTS rooms (
   name TEXT NOT NULL,
   -- public: anyone may join; private: membership required (ACL stub for later).
   visibility TEXT NOT NULL DEFAULT 'public' CHECK (visibility IN ('public', 'private')),
-  -- Room reply override: mention | decide.
-  -- always forces every bot to always reply; mention forces mention-only;
-  -- decide does not override (each bot uses its own always|mention).
-  -- A non-null flow_id requires mention. No flow keeps all three.
+  -- Room reply override: mention | decide. There is no room-level always.
+  -- Smart mode (no flow) is mentions (mention) or bots (decide).
+  -- mention forces mention-only; decide leaves each bot's own always|mention.
+  -- Manual mode is a graph: a non-null flow_id requires mention.
   auto_act_policy TEXT NOT NULL DEFAULT 'decide',
   -- Assigned flow. NULL = no flow; model mentions stand.
   flow_id TEXT REFERENCES flows(id) ON DELETE SET NULL,
@@ -67,7 +67,7 @@ CREATE TABLE IF NOT EXISTS bots (
   role TEXT,
   description TEXT,
   capabilities_json TEXT NOT NULL DEFAULT '[]',
-  -- Bot auto-act preference: mention|always (announced on register / members)
+  -- Bot reply policy: mention|always. Stored on this row; register does not write it.
   auto_act TEXT NOT NULL DEFAULT 'mention',
   -- Safe runtime identity from bot.register (implementation/model/provider/params JSON)
   runtime_json TEXT,

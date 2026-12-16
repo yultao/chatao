@@ -633,17 +633,17 @@ export function BotPanel({
                   variant="outlined"
                   onClick={() =>
                     void copyText(
-                      `CHATAO_BOT_TOKEN='${revealedToken}' npm run dev:taobot`,
+                      `CHATAO_BOT_TOKEN='${revealedToken}' npm start -w @chatao/echo-bot-example`,
                     )
                   }
                 >
-                  Copy taobot env
+                  Copy bot env
                 </Button>
               ) : null}
             </Stack>
             {activeRoomId ? (
               <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>
-                Invite the bot into the room from Members, then run taobot with this token (room{' '}
+                Invite the bot into the room from Members, then start it with this token (room{' '}
                 <Box component="span" sx={{ fontFamily: 'ui-monospace, monospace' }}>
                   {activeRoomId}
                 </Box>{' '}
@@ -914,11 +914,8 @@ export function BotPanel({
                 </List>
 
                 <Alert severity="info" sx={{ bgcolor: 'rgba(15,118,110,0.06)' }}>
-                  Secrets are shown once. Invite the bot into a room from the Members pane, then run{' '}
-                  <Box component="span" sx={{ fontFamily: 'ui-monospace, monospace', color: ink.sidebar }}>
-                    npm run dev:taobot
-                  </Box>{' '}
-                  with <code>CHATAO_BOT_TOKEN</code> and <code>CHATAO_ROOM_ID</code>.
+                  Secrets are shown once. Invite the bot into a room from the Members pane, then start an SDK bot
+                  with <code>CHATAO_BOT_TOKEN</code>. <code>CHATAO_ROOM_ID</code> is optional.
                 </Alert>
               </Stack>
             )}

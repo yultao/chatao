@@ -36,7 +36,7 @@ export interface Room {
   autoActPolicy?: RoomAutoActPolicy;
   /**
    * Assigned flow. Null or omitted means no flow: model mentions stand.
-   * Chain is seeded with the Chain flow; other rooms start with none.
+   * Chain, Collect, and Check are seeded with their flows; other rooms start with none.
    */
   flowId?: string | null;
   created_by: string;

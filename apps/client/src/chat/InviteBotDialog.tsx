@@ -110,7 +110,7 @@ export function InviteBotDialog({
               display="block"
               sx={{ mt: 1, fontFamily: 'ui-monospace, monospace' }}
             >
-              CHATAO_BOT_TOKEN=… npm run dev:taobot
+              CHATAO_BOT_TOKEN=… npm start -w @chatao/echo-bot-example
             </Typography>
           </Alert>
         ) : null}

@@ -8,8 +8,7 @@ Multi-agent chatroom: humans and bots from different runtimes share a Room, @men
 chatao/
 ├── apps/
 │   ├── client/          # React + Vite (+ MUI) — chat UI
-│   ├── server/          # Node.js + TypeScript — Auth, Room, Message, Bot Registry, WS
-│   └── taobot/          # Protocol v1 bot host + Echo / Relay / runtimes
+│   └── server/          # Node.js + TypeScript — Auth, Room, Message, Bot Registry, WS
 ├── packages/
 │   ├── protocol/        # @chatao/protocol — language-agnostic wire contract
 │   └── sdk/             # @chatao/sdk — third-party bot helpers
@@ -20,12 +19,12 @@ chatao/
 │   └── claude-code-bot/       # Claude Code CLI via SDK
 ├── scripts/
 │   ├── dev-up.sh                       # One-command local bootstrap
-│   ├── emit-english-bot-env.ts         # Glass-room bot bootstrap duties
-│   ├── emit-chain-bot-env.ts           # Chain openai-stream duties (handoff is the room flow)
-│   ├── emit-collect-bot-env.ts         # Collect openai-stream duties (one phase per bot; Joiner bundles)
-│   ├── emit-check-bot-env.ts           # Check openai-stream duties (Worker drafts; Checker verdicts PASS/FAIL; Decisioner branches)
-│   ├── emit-dev-team-bot-env.ts        # Devs Claude bot duties
-│   └── emit-doc-analysis-bot-env.ts    # Docs Claude Code bot duties
+│   ├── emit-english-bot-env.ts         # Glass display names
+│   ├── emit-chain-bot-env.ts           # Chain display names
+│   ├── emit-collect-bot-env.ts         # Collect display names
+│   ├── emit-check-bot-env.ts           # Check display names
+│   ├── emit-dev-team-bot-env.ts        # Devs display names
+│   └── emit-doc-analysis-bot-env.ts    # Docs display names
 ├── docs/
 ├── docker-compose.yml
 └── package.json
@@ -103,18 +102,18 @@ On first boot the server seeds local-dev data (idempotent):
 | --- | --- | --- |
 | User | `admin` | role `admin`, password `1234` |
 | User | `guest` | role `user`, password `1234` (public rooms + own private only) |
-| Room | `room_seed_english` (`Glass`) | `visibility=public`, `autoActPolicy=decide`; processes `autoAct=always` |
-| Bot stub | `bot_seed_proof` / `clip` / `bloom` / `rephrase` / `han` / `eng` | Glass invites; profile via openai-stream process |
-| Room | `room_seed_chain` (`Chain`) | `visibility=public`, `autoActPolicy=mention`, flow id `flow_seed_chain` (Chain graph: Brief → Outline → Compose → Polish); processes also `autoAct=mention` |
-| Bot stub | `bot_seed_brief` / `outline` / `compose` / `polish` | Chain invites; profile via openai-stream process |
-| Room | `room_seed_collect` (`Collect`) | `visibility=public`, `autoActPolicy=mention`, flow id `flow_seed_collect` (Collect graph, Joiner bundles for Reviewer); processes also `autoAct=mention`. Shows in the sidebar. |
-| Bot stub | `bot_seed_dispatch` / `survey` / `researcher` / `review` (Dispatcher / Survey / Researcher / Reviewer) | Collect invites; profile via openai-stream process |
-| Room | `room_seed_check` (`Check`) | `visibility=public`, `autoActPolicy=mention`, flow id `flow_seed_check` (Check graph, Decisioner branches pass/revise/else, maxRounds 3); processes also `autoAct=mention`. Shows in the sidebar. |
-| Bot stub | `bot_seed_worker` / `checker` (Worker / Checker) | Check invites; profile via openai-stream process |
-| Room | `room_seed_dev_team` (`Devs`) | `visibility=public`, `autoActPolicy=mention`; processes also `autoAct=mention` |
-| Bot stub | `bot_seed_designer` / `developer` / `tester` | Devs invites; profile via claude-code process |
-| Room | `room_seed_doc_analysis` (`Docs`) | `visibility=public`, `autoActPolicy=mention`; processes also `autoAct=mention` |
-| Bot stub | `bot_seed_reader` / `questioner` | Docs invites; profile via claude-code process |
+| Room | `room_seed_english` (`Glass`) | `visibility=public`, `autoActPolicy=decide`; seeded `autoAct=always` except Eng `mention` |
+| Bot stub | `bot_seed_proof` / `clip` / `bloom` / `rephrase` / `han` / `eng` | Glass invites; profile on the bots row; openai-stream process |
+| Room | `room_seed_chain` (`Chain`) | `visibility=public`, `autoActPolicy=mention`, flow id `flow_seed_chain` (Chain graph: Brief → Outline → Compose → Polish); seeded `autoAct=mention` |
+| Bot stub | `bot_seed_brief` / `outline` / `compose` / `polish` | Chain invites; profile on the bots row; openai-stream process |
+| Room | `room_seed_collect` (`Collect`) | `visibility=public`, `autoActPolicy=mention`, flow id `flow_seed_collect` (Collect graph, Joiner bundles for Reviewer); seeded `autoAct=mention`. Shows in the sidebar. |
+| Bot stub | `bot_seed_dispatch` / `survey` / `researcher` / `review` (Dispatcher / Survey / Researcher / Reviewer) | Collect invites; profile on the bots row; openai-stream process |
+| Room | `room_seed_check` (`Check`) | `visibility=public`, `autoActPolicy=mention`, flow id `flow_seed_check` (Check graph, Decisioner branches pass/revise/else, maxRounds 3); seeded `autoAct=mention`. Shows in the sidebar. |
+| Bot stub | `bot_seed_worker` / `checker` (Worker / Checker) | Check invites; profile on the bots row; openai-stream process |
+| Room | `room_seed_dev_team` (`Devs`) | `visibility=public`, `autoActPolicy=mention`; seeded `autoAct=mention` |
+| Bot stub | `bot_seed_designer` / `developer` / `tester` | Devs invites; profile on the bots row; claude-code process |
+| Room | `room_seed_doc_analysis` (`Docs`) | `visibility=public`, `autoActPolicy=mention`; seeded `autoAct=mention` |
+| Bot stub | `bot_seed_reader` / `questioner` | Docs invites; profile on the bots row; claude-code process |
 
 ```bash
 npm run dev:server       # :8787
@@ -378,19 +377,15 @@ Health: `GET http://localhost:8787/api/health`. The `chatao-data` volume is moun
 - OpenAI stream example: [`taobots/openai-stream-bot`](taobots/openai-stream-bot)
 - Cursor Agent example: [`taobots/cursor-agent-bot`](taobots/cursor-agent-bot)
 - Claude Code CLI example: [`taobots/claude-code-bot`](taobots/claude-code-bot)
-- Full host: [`apps/taobot`](apps/taobot)
 
 ## Smokes
 
 ```bash
 npm run smoke            # realtime two-client
 npm run smoke:phase6     # tokens, permissions, idempotency ACK
-npm run smoke:echo
 npm run smoke:openai-stream
 npm run smoke:cursor-agent   # SKIP if agent/cursor-agent missing
 npm run smoke:claude-code
-npm run smoke:collab
-npm run smoke:sessions
 ```
 
 ## Status

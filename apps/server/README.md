@@ -1,6 +1,6 @@
 # @chatao/server
 
-Phase 1 Chatao server: Auth, Rooms, Messages, Bot registry, WebSocket realtime.
+Chatao server: Auth, Rooms, Messages, Bot registry, WebSocket realtime.
 
 ## Stack
 
@@ -23,66 +23,7 @@ npm run dev -w @chatao/server
 Server listens on `http://127.0.0.1:8787` (override with `PORT` / `HOST`; use `HOST=0.0.0.0` on Render).
 SQLite file defaults to `apps/server/data/chatao.sqlite` (`CHATAO_DB` to override).
 
-### Local-dev seed (default on)
-
-Unless `CHATAO_SEED=0`, boot ensures:
-
-| Kind | Id / name | Notes |
-| --- | --- | --- |
-| User | `admin` | role `admin`, password `1234` |
-| User | `guest` | role `user`, password `1234` |
-| Room | `room_seed_english` (`English`) | `visibility=public`, `autoActPolicy=always`; process `autoAct=always` |
-| Bot | `bot_seed_proof` / `clip` / `bloom` / `rephrase` / `han` / `eng` | English invites; role, duty, capabilities, and reply policy seeded on the bots row |
-| Room | `room_seed_hub` (`Hub`) | `visibility=public`, `autoActPolicy=mention`; process `autoAct=mention` |
-| Bot | `bot_seed_lead` / `hub_scout` / `crafter` / `critic` | Hub invites; role, duty, capabilities, and reply policy seeded on the bots row |
-| Room | `room_seed_chain` (`Chain`) | `visibility=public`, `autoActPolicy=mention`, flow id `flow_seed_chain` (Chain code rewrites Brief → Outline → Compose → Polish); process `autoAct=mention` |
-| Bot | `bot_seed_brief` / `outline` / `compose` / `polish` | Chain invites; role, duty, capabilities, and reply policy seeded on the bots row |
-| Room | `room_seed_collect` (`Collect`) | `visibility=public`, `autoActPolicy=mention`, flow id `flow_seed_collect` (`applyCollectFlow`); process `autoAct=mention` |
-| Bot | `bot_seed_dispatch` / `survey` / `review` | Collect invites; role, duty, capabilities, and reply policy seeded on the bots row |
-| Room | `room_seed_dev_team` (`Dev Team`) | `visibility=public`, `autoActPolicy=mention`; process `autoAct=mention` |
-| Bot | `bot_seed_designer` / `developer` / `tester` | Dev Team invites; role, duty, capabilities, and reply policy seeded on the bots row |
-| Room | `room_seed_doc_analysis` (`Docs`) | `visibility=public`, `autoActPolicy=mention`; process `autoAct=mention` |
-| Bot | `bot_seed_reader` / `questioner` | Docs invites; role, duty, capabilities, and reply policy seeded on the bots row |
-
-Deterministic bot tokens (local-only — **do not use in production**):
-
-```text
-chtb_local_dev_proof_do_not_use_in_prod
-chtb_local_dev_clip_do_not_use_in_prod
-chtb_local_dev_bloom_do_not_use_in_prod
-chtb_local_dev_rephrase_do_not_use_in_prod
-chtb_local_dev_han_do_not_use_in_prod
-chtb_local_dev_eng_do_not_use_in_prod
-chtb_local_dev_lead_do_not_use_in_prod
-chtb_local_dev_hub_scout_do_not_use_in_prod
-chtb_local_dev_crafter_do_not_use_in_prod
-chtb_local_dev_critic_do_not_use_in_prod
-chtb_local_dev_brief_do_not_use_in_prod
-chtb_local_dev_outline_do_not_use_in_prod
-chtb_local_dev_compose_do_not_use_in_prod
-chtb_local_dev_polish_do_not_use_in_prod
-chtb_local_dev_dispatch_do_not_use_in_prod
-chtb_local_dev_survey_do_not_use_in_prod
-chtb_local_dev_review_do_not_use_in_prod
-chtb_local_dev_designer_do_not_use_in_prod
-chtb_local_dev_developer_do_not_use_in_prod
-chtb_local_dev_tester_do_not_use_in_prod
-chtb_local_dev_reader_do_not_use_in_prod
-chtb_local_dev_questioner_do_not_use_in_prod
-```
-
-One-command local start: `npm run bootstrap:local` (see root README). Copy-paste bot commands set `CHATAO_BOT_NAME` / `ROLE` / `DESCRIPTION` / `CAPABILITIES` (+ optional `AUTO_ACT`) from `scripts/emit-english-bot-env.ts` / `scripts/emit-hub-bot-env.ts` / `scripts/emit-chain-bot-env.ts` / `scripts/emit-collect-bot-env.ts` / `scripts/emit-dev-team-bot-env.ts` / `scripts/emit-doc-analysis-bot-env.ts` — server seed does not define behavioral profile.
-
-**Reset after catalog changes:** wipe the SQLite file so old rooms/bots disappear:
-
-```bash
-rm -f apps/server/data/chatao.sqlite
-# or: CHATAO_DB=/tmp/chatao-fresh.sqlite npm run dev:server
-```
-
-Boot retires prior seed room/bot ids and leftover non-seed users (`RETIRED_LEGACY_USERNAMES`, currently `yultao`) plus their owned rooms/bots/memberships. Admin + guest + English / Hub / Chain / Collect / Dev Team / Docs rooms + twenty-two bot token stubs remain. Every seeded room, bot, and flow is owned by admin. A clean wipe is still the nuclear reset. Rooms have a `visibility` column (`public` | `private`); users see public + own private, admins see all.
-
-Production (Render): set `CHATAO_SEED=0`, `CHATAO_CORS_ORIGINS` to the Static Site origin, `COOKIE_SECURE=1`, and preferably `COOKIE_SAMESITE=none`. Clients should use Bearer `sessionToken` cross-origin. Deploy guide: [`docs/deploy-render.md`](../../docs/deploy-render.md).
+Production (Render): set `CHATAO_SEED=0`, `CHATAO_CORS_ORIGINS` to the Static Site origin, `COOKIE_SECURE=1`, and preferably `COOKIE_SAMESITE=none`. Clients should use Bearer `sessionToken` cross-origin. Deploy guide: [`docs/deploy-render.md`](../../docs/deploy-render.md). Local seed catalog: root README.
 
 ### Smoke test (two WS clients in one room)
 
