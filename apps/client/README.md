@@ -17,8 +17,6 @@ npm run dev:client          # terminal 2 — http://127.0.0.1:5173
 
 Vite proxies `/api` and `/ws` to the server (`CHATAO_SERVER_URL` overrides the default `http://127.0.0.1:8787`).
 
-Optional: start Echo in a third terminal after creating a bot token + room (see `taobots/echo-bot`).
-
 ## Auth
 
 Register / login against `/api/auth/*`. Session token is stored for Bearer + `?token=` WebSocket auth (cookie also set by the server). Bearer is the production/cross-origin path (Render Static Site → API).

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Local bootstrap: install, build, then start server + client +
-# Glass / Chain / Collect / Check openai-stream bots + Devs + Docs claude-code bots.
+# Glass / Chain / Collect / Check / Agentao openai-stream bots + Devs + Docs claude-code bots.
 # Duty, role, capabilities, and reply policy are seeded on the server.
 # Bot processes read duty after connect. They do not write those fields.
 # Ctrl-C stops the whole process group.
@@ -15,12 +15,14 @@
 #   CHATAO_URL    HTTP origin (default: http://127.0.0.1:8787)
 #   CHATAO_WS_URL WS origin  (default: ws://127.0.0.1:8787/ws)
 #   OPENAI_*      openai-stream (Glass/Chain/Collect/Check) — repo-root .env or shell env
-#   Room autoActPolicy is seeded (Glass decide; Chain/Collect/Check/Devs/Docs mention).
+#   AGENTAO_OPENAI_MODEL / AGENTAO_OPENAI_BASE_URL / AGENTAO_OPENAI_API_KEY
+#                 Agentao only. Not the shared OPENAI_* block.
+#   Room autoActPolicy is seeded (Glass decide; Chain/Collect/Check/Devs/Docs/Agentao mention).
 #   Bot reply policy is seeded (Glass always except Eng mention; every other bot mention).
 #   CHATAO_CLAUDE_PROVIDER / MODEL / OLLAMA_BASE_URL — Devs + Docs (default ollama; .env or shell env)
 #   CHATAO_ENV_FILE — env file to load (default: $ROOT/.env; see .env.example)
 #   CLAUDE_* / ANTHROPIC_* — inherited by claude-code bots when provider=anthropic
-#   BOOTSTRAP_ROOMS — all|english|devteam|docanalysis|chain|collect|check (default: all)
+#   BOOTSTRAP_ROOMS — all|english|devteam|docanalysis|chain|collect|check|agentao (default: all)
 #   SKIP_INSTALL=1  skip npm install
 #   SKIP_BUILD=1    skip npm run build
 #
@@ -29,6 +31,7 @@
 #   Chain → scripts/emit-chain-bot-env.ts → openai-stream
 #   Collect → scripts/emit-collect-bot-env.ts → openai-stream
 #   Check → scripts/emit-check-bot-env.ts → openai-stream
+#   Agentao → scripts/emit-agentao-bot-env.ts → openai-stream
 #   Devs → scripts/emit-dev-team-bot-env.ts → claude-code-bot
 #   Docs → scripts/emit-doc-analysis-bot-env.ts → claude-code-bot
 # Role, duty, capabilities, and reply policy are server seed
@@ -72,7 +75,7 @@ if [[ -f "$CHATAO_ENV_FILE" ]]; then
   printf '[bootstrap] loaded %s\n' "$CHATAO_ENV_FILE"
 fi
 
-# —— OpenAI / Glass openai-stream bots (exported to Glass bots) ——
+# —— OpenAI for Glass / Chain / Collect / Check. Agentao does not use this block. ——
 # Defaults target local Ollama. Per-machine overrides go in the repo-root .env
 # (gitignored; copy .env.example) — the only env file. No ~/Taobots/.env stacks.
 # Set OPENAI_MOCK=1 for an offline mock stream (no model call).
@@ -85,6 +88,14 @@ OPENAI_API_KEY="${OPENAI_API_KEY:-ollama}"
 OPENAI_MOCK="${OPENAI_MOCK:-}"
 export OPENAI_BASE_URL OPENAI_MODEL OPENAI_API_KEY
 [[ -n "$OPENAI_MOCK" ]] && export OPENAI_MOCK
+
+# —— Agentao openai-stream process. Its own endpoint. Do not read OPENAI_* above. ——
+# Set in repo-root .env or the shell. Passed only to the Agentao process as
+# OPENAI_MODEL, OPENAI_BASE_URL, and OPENAI_API_KEY.
+AGENTAO_OPENAI_BASE_URL="${AGENTAO_OPENAI_BASE_URL:-$DEFAULT_OLLAMA_BASE_URL}"
+AGENTAO_OPENAI_MODEL="${AGENTAO_OPENAI_MODEL:-qwen3}"
+AGENTAO_OPENAI_API_KEY="${AGENTAO_OPENAI_API_KEY:-ollama}"
+AGENTAO_OPENAI_MOCK="${AGENTAO_OPENAI_MOCK:-}"
 
 # —— Claude / Devs + Docs claude-code bots (edit these; exported to start_claude) ——
 # Before each Claude process, start_claude writes that bot's project MCP config
@@ -136,11 +147,12 @@ ROOM_DOC_ANALYSIS=room_seed_doc_analysis
 ROOM_CHAIN=room_seed_chain
 ROOM_COLLECT=room_seed_collect
 ROOM_CHECK=room_seed_check
+ROOM_AGENTAO=room_seed_agentao
 
 case "$BOOTSTRAP_ROOMS" in
-  all|english|devteam|docanalysis|chain|collect|check) ;;
+  all|english|devteam|docanalysis|chain|collect|check|agentao) ;;
   *)
-    printf '[bootstrap] invalid BOOTSTRAP_ROOMS=%s (use all|english|devteam|docanalysis|chain|collect|check)\n' "$BOOTSTRAP_ROOMS" >&2
+    printf '[bootstrap] invalid BOOTSTRAP_ROOMS=%s (use all|english|devteam|docanalysis|chain|collect|check|agentao)\n' "$BOOTSTRAP_ROOMS" >&2
     exit 1
     ;;
 esac
@@ -151,6 +163,7 @@ start_doc_analysis_bots=0
 start_chain_bots=0
 start_collect_bots=0
 start_check_bots=0
+start_agentao_bots=0
 case "$BOOTSTRAP_ROOMS" in
   all)
     start_english_bots=1
@@ -159,6 +172,7 @@ case "$BOOTSTRAP_ROOMS" in
     start_chain_bots=1
     start_collect_bots=1
     start_check_bots=1
+    start_agentao_bots=1
     ;;
   english)
     start_english_bots=1
@@ -177,6 +191,9 @@ case "$BOOTSTRAP_ROOMS" in
     ;;
   check)
     start_check_bots=1
+    ;;
+  agentao)
+    start_agentao_bots=1
     ;;
 esac
 
@@ -219,6 +236,12 @@ load_collect_bot_duties() {
   : "${DISPATCHER_NAME:?}" "${SURVEY_NAME:?}" "${RESEARCHER_NAME:?}" "${REVIEWER_NAME:?}"
 }
 
+load_agentao_bot_duties() {
+  # shellcheck disable=SC1090
+  eval "$(npx --no-install tsx "$ROOT/scripts/emit-agentao-bot-env.ts")"
+  : "${AGENTAO_NAME:?}"
+}
+
 log() { printf '[bootstrap] %s\n' "$*"; }
 
 # Health-check local Ollama when using the default base URL (or explicit :11434).
@@ -244,6 +267,28 @@ maybe_fallback_openai_mock() {
   export OPENAI_MOCK
   log "WARN: Ollama not reachable at $OPENAI_BASE_URL — falling back to OPENAI_MOCK=1"
   log "      Start Ollama (or set OPENAI_BASE_URL / OPENAI_API_KEY for real OpenAI) to use a live model."
+}
+
+# Agentao only. Never reads or writes the shared OPENAI_* block above.
+maybe_fallback_agentao_mock() {
+  if [[ -n "${AGENTAO_OPENAI_MOCK:-}" ]]; then
+    return 0
+  fi
+  case "$AGENTAO_OPENAI_BASE_URL" in
+    http://127.0.0.1:11434/*|http://localhost:11434/*|"$DEFAULT_OLLAMA_BASE_URL")
+      ;;
+    *)
+      return 0
+      ;;
+  esac
+  local health_url="${AGENTAO_OPENAI_BASE_URL%/v1}/api/tags"
+  if curl -fsS --connect-timeout 1 --max-time 2 "$health_url" >/dev/null 2>&1; then
+    log "Ollama reachable for Agentao at $AGENTAO_OPENAI_BASE_URL"
+    return 0
+  fi
+  AGENTAO_OPENAI_MOCK=1
+  log "WARN: Ollama not reachable at $AGENTAO_OPENAI_BASE_URL — Agentao falling back to OPENAI_MOCK=1"
+  log "      Set AGENTAO_OPENAI_BASE_URL / AGENTAO_OPENAI_API_KEY for Agentao's own endpoint."
 }
 
 # Same idea for Devs / Docs claude-code bots when provider=ollama.
@@ -346,6 +391,7 @@ assert_seed_rooms() {
   (( start_chain_bots )) && expected+=("$ROOM_CHAIN")
   (( start_collect_bots )) && expected+=("$ROOM_COLLECT")
   (( start_check_bots )) && expected+=("$ROOM_CHECK")
+  (( start_agentao_bots )) && expected+=("$ROOM_AGENTAO")
 
   if (( ${#expected[@]} == 0 )); then
     return 0
@@ -405,6 +451,10 @@ if (( start_check_bots )); then
   load_check_bot_duties
   log "Check bot config from scripts/emit-check-bot-env.ts (openai-stream)"
 fi
+if (( start_agentao_bots )); then
+  load_agentao_bot_duties
+  log "Agentao bot config from scripts/emit-agentao-bot-env.ts (openai-stream)"
+fi
 if (( start_dev_team_bots )); then
   load_dev_team_bot_duties
   log "Devs bot config from scripts/emit-dev-team-bot-env.ts (claude-code)"
@@ -425,6 +475,9 @@ mkdir -p "$LOG_DIR"
 if (( start_english_bots || start_chain_bots || start_collect_bots || start_check_bots )); then
   maybe_fallback_openai_mock
 fi
+if (( start_agentao_bots )); then
+  maybe_fallback_agentao_mock
+fi
 if (( start_dev_team_bots || start_doc_analysis_bots )); then
   maybe_fallback_claude_mock
 fi
@@ -432,6 +485,9 @@ fi
 log "logs → $LOG_DIR"
 if (( start_english_bots || start_chain_bots || start_collect_bots || start_check_bots )); then
   log "OpenAI → base=$OPENAI_BASE_URL model=$OPENAI_MODEL mock=${OPENAI_MOCK:-0}"
+fi
+if (( start_agentao_bots )); then
+  log "Agentao → base=$AGENTAO_OPENAI_BASE_URL model=$AGENTAO_OPENAI_MODEL mock=${AGENTAO_OPENAI_MOCK:-0}"
 fi
 if (( start_dev_team_bots || start_doc_analysis_bots )); then
   log "Claude → provider=$CHATAO_CLAUDE_PROVIDER model=$CHATAO_CLAUDE_MODEL base=$CHATAO_CLAUDE_OLLAMA_BASE_URL mock=${CLAUDE_MOCK:-0} skipPerms=${CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS:-1}"
@@ -461,6 +517,27 @@ start_openai() {
     OPENAI_MODEL="$OPENAI_MODEL" \
     OPENAI_API_KEY="$OPENAI_API_KEY" \
     ${OPENAI_MOCK:+OPENAI_MOCK="$OPENAI_MOCK"} \
+    npm --prefix "$ROOT" start -w @chatao/openai-stream-bot-example
+}
+
+# Agentao: same openai-stream package, its own OpenAI endpoint.
+# Unset the shared OPENAI_* block so this process does not inherit it.
+start_agentao() {
+  local bot_id="$1" token="$2" name="$3" room_id="$4"
+  local slug
+  slug="$(bot_log_slug "$bot_id")"
+  start_bg "$slug" \
+    env -u CHATAO_BOT_ROLE -u CHATAO_BOT_DESCRIPTION -u CHATAO_BOT_CAPABILITIES -u CHATAO_BOT_AUTO_ACT \
+    -u OPENAI_BASE_URL -u OPENAI_MODEL -u OPENAI_API_KEY -u OPENAI_MOCK \
+    CHATAO_BOT_TOKEN="$token" \
+    CHATAO_BOT_NAME="$name" \
+    CHATAO_ROOM_ID="$room_id" \
+    CHATAO_URL="$CHATAO_URL" \
+    CHATAO_WS_URL="$CHATAO_WS_URL" \
+    OPENAI_BASE_URL="$AGENTAO_OPENAI_BASE_URL" \
+    OPENAI_MODEL="$AGENTAO_OPENAI_MODEL" \
+    OPENAI_API_KEY="$AGENTAO_OPENAI_API_KEY" \
+    ${AGENTAO_OPENAI_MOCK:+OPENAI_MOCK="$AGENTAO_OPENAI_MOCK"} \
     npm --prefix "$ROOT" start -w @chatao/openai-stream-bot-example
 }
 
@@ -626,6 +703,13 @@ if (( start_check_bots )); then
     "$ROOM_CHECK"
 fi
 
+if (( start_agentao_bots )); then
+  start_agentao bot_seed_agentao \
+    chtb_local_dev_agentao_do_not_use_in_prod \
+    "$AGENTAO_NAME" \
+    "$ROOM_AGENTAO"
+fi
+
 ready_rooms=""
 ready_bots=""
 if (( start_english_bots )); then
@@ -644,6 +728,10 @@ if (( start_check_bots )); then
   ready_rooms+="Check ($ROOM_CHECK) — room mention, bots autoAct=mention"$'\n'"  "
   ready_bots+="Worker / Checker — openai-stream"$'\n'"  "
 fi
+if (( start_agentao_bots )); then
+  ready_rooms+="Agentao ($ROOM_AGENTAO) — room mention, bots autoAct=mention"$'\n'"  "
+  ready_bots+="Agentao — openai-stream"$'\n'"  "
+fi
 if (( start_dev_team_bots )); then
   ready_rooms+="Devs ($ROOM_DEV_TEAM) — room mention, bots autoAct=mention"$'\n'"  "
   ready_bots+="Designer / Developer / Tester — claude-code"$'\n'"  "
@@ -656,7 +744,14 @@ fi
 openai_line="OpenAI:   (not started — BOOTSTRAP_ROOMS=$BOOTSTRAP_ROOMS)"
 if (( start_english_bots || start_chain_bots || start_collect_bots || start_check_bots )); then
   openai_line="OpenAI:   ${OPENAI_BASE_URL} model ${OPENAI_MODEL} mock=${OPENAI_MOCK:-0}
-            (edit OPENAI_* at top of scripts/start-all.sh; unreachable local Ollama → OPENAI_MOCK=1)"
+            (Glass/Chain/Collect/Check only; unreachable local Ollama → OPENAI_MOCK=1)"
+fi
+
+agentao_line=""
+if (( start_agentao_bots )); then
+  agentao_line="Agentao:  ${AGENTAO_OPENAI_BASE_URL} model ${AGENTAO_OPENAI_MODEL} mock=${AGENTAO_OPENAI_MOCK:-0}
+            AGENTAO_OPENAI_MODEL / AGENTAO_OPENAI_BASE_URL / AGENTAO_OPENAI_API_KEY
+            (passed to that process as OPENAI_MODEL / OPENAI_BASE_URL / OPENAI_API_KEY)"
 fi
 
 claude_line=""
@@ -683,10 +778,11 @@ cat <<EOF
   Rooms:    ${ready_rooms}
   Bots:     ${ready_bots}role, duty, capabilities, and reply policy on the server
   Config:   CHATAO_BOT_NAME only (profile is the bots row)
-  Select:   BOOTSTRAP_ROOMS=all|english|chain|collect|check|devteam|docanalysis (current: $BOOTSTRAP_ROOMS)
+  Select:   BOOTSTRAP_ROOMS=all|english|chain|collect|check|agentao|devteam|docanalysis (current: $BOOTSTRAP_ROOMS)
   Logs:     $LOG_DIR/<taobot_<slug>|server|client>.log
   ${claude_line}
   $openai_line
+  $agentao_line
   Reset:    rm -f apps/server/data/chatao.sqlite   # then re-run bootstrap
 
 Ctrl-C stops server, client, and all bots.

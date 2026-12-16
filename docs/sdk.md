@@ -6,7 +6,6 @@ Build a bot against a running Chatao **Server** using Protocol v1 only. You do *
 | --- | --- | --- |
 | Contract | `@chatao/protocol` | Envelopes, types, `shouldAutoAct`, limits |
 | Helpers | `@chatao/sdk` | WS client, ACK wait, HTTP token/session helpers |
-| Minimal example | `taobots/echo-bot` | SDK-only Echo |
 | Stream example | `taobots/openai-stream-bot` | OpenAI Completions `stream: true` → event deltas + `message.send` |
 | Cursor example | `taobots/cursor-agent-bot` | Cursor CLI (`agent`) → stream events + `message.send` + `BotSession.runtimeSessionId` |
 | Claude Code example | `taobots/claude-code-bot` | Local `claude -p` CLI → BotSession resume + optional stream-json deltas |
@@ -18,7 +17,7 @@ As a logged-in human:
 ```http
 POST /api/bots
 Authorization: Bearer <sessionToken>
-{ "name": "Echo", "role": "echo", "description": "Repeats mentioned messages", "capabilities": ["echo"], "autoAct": "mention" }
+{ "name": "Helper", "role": "helper", "description": "Helps in the room", "capabilities": ["chat"], "autoAct": "mention" }
 ```
 
 Response includes `token` (`chtb_…`) **once** and `tokenMeta` (id, prefix, label).
@@ -84,7 +83,7 @@ Discovery role is the server column.
 
 ## 6. Run the example
 
-Local-dev seed (default on server boot) provisions `admin` (role admin) + `guest` (role user) + Glass (`autoActPolicy=decide`), Chain, Collect, Check, Devs, and Docs (`autoActPolicy=mention`) + twenty-one bots invited into those rooms. Password for both seed users is `1234`. Seed writes each bot's name, role, duty, capabilities, and reply policy (Glass bots `always`, Eng and every other seeded bot `mention`). The room override still wins. Processes register name and runtime only and read duty back from the server. Glass / Chain / Collect / Check bots run openai-stream; Devs and Docs bots run claude-code. **Seed tokens are local-only; never use them in production.** Wipe `apps/server/data/chatao.sqlite` after catalog changes.
+Local-dev seed (default on server boot) provisions `admin` (role admin) + `guest` (role user) + Glass (`autoActPolicy=decide`), Chain, Collect, Check, Devs, Docs, and Agentao (`autoActPolicy=mention`) + twenty-two bots invited into those rooms. Password for both seed users is `1234`. Seed writes each bot's name, role, duty, capabilities, and reply policy (Glass bots `always`, Eng and every other seeded bot `mention`). The room override still wins. Processes register name and runtime only and read duty back from the server. Glass / Chain / Collect / Check / Agentao bots run openai-stream; Devs and Docs bots run claude-code. Agentao's process gets `OPENAI_MODEL`, `OPENAI_BASE_URL`, and `OPENAI_API_KEY` from `AGENTAO_OPENAI_MODEL`, `AGENTAO_OPENAI_BASE_URL`, and `AGENTAO_OPENAI_API_KEY`, not from the shared `OPENAI_*` block. **Seed tokens are local-only; never use them in production.** Wipe `apps/server/data/chatao.sqlite` after catalog changes.
 
 ```bash
 npm run build -w @chatao/protocol -w @chatao/sdk
@@ -111,7 +110,16 @@ CHATAO_ROOM_ID=room_seed_doc_analysis \
 CLAUDE_STREAM=1 \
 npm start -w @chatao/claude-code-bot-example
 
-# Echo / Cursor examples: mint a token in the UI (not seeded), then:
-CHATAO_BOT_TOKEN=chtb_… CHATAO_BOT_NAME=echo \
-CHATAO_ROOM_ID=room_seed_english npm start -w @chatao/echo-bot-example
+# Agentao (seeded token; its own OpenAI endpoint):
+eval "$(npx tsx scripts/emit-agentao-bot-env.ts)"
+CHATAO_BOT_TOKEN=chtb_local_dev_agentao_do_not_use_in_prod \
+CHATAO_BOT_NAME="$AGENTAO_NAME" \
+CHATAO_ROOM_ID=room_seed_agentao \
+AGENTAO_OPENAI_BASE_URL=http://127.0.0.1:11434/v1 \
+AGENTAO_OPENAI_MODEL=qwen3 \
+AGENTAO_OPENAI_API_KEY=ollama \
+OPENAI_BASE_URL="$AGENTAO_OPENAI_BASE_URL" \
+OPENAI_MODEL="$AGENTAO_OPENAI_MODEL" \
+OPENAI_API_KEY="$AGENTAO_OPENAI_API_KEY" \
+npm start -w @chatao/openai-stream-bot-example
 ```

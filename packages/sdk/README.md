@@ -17,7 +17,7 @@ import { ChataoBot, shouldAutoAct } from '@chatao/sdk';
 const bot = new ChataoBot({
   wsUrl: 'ws://127.0.0.1:8787/ws',
   botToken: process.env.CHATAO_BOT_TOKEN!,
-  botName: 'Echo',
+  botName: 'Helper',
   // roomIds optional — durable invite memberships are auto-joined
   ...(process.env.CHATAO_ROOM_ID ? { roomIds: [process.env.CHATAO_ROOM_ID] } : {}),
 });
@@ -51,5 +51,5 @@ await bot.waitUntilConnected();
 
 - Protocol: [`docs/protocol-v1.md`](../../docs/protocol-v1.md)
 - SDK guide: [`docs/sdk.md`](../../docs/sdk.md)
-- Echo example: [`taobots/echo-bot`](../../taobots/echo-bot)
+- OpenAI stream example: [`taobots/openai-stream-bot`](../../taobots/openai-stream-bot)
 - Cursor Agent example: [`taobots/cursor-agent-bot`](../../taobots/cursor-agent-bot)

@@ -7,7 +7,7 @@ Two independent services from one repo (`github.com/yultao/chatao`, branch `main
 | **chatao-server** | Web Service (Node) | monorepo root → `apps/server` | HTTP API + WebSocket + SQLite |
 | **chatao-web** | Static Site | monorepo root → `apps/client` dist | React UI |
 
-Bots (`taobots/echo-bot` and the other `taobots/` examples) stay **local / third-party** — point them at the Render server URL (see [Echo-bot](#echo-bot-local)).
+Bots (`taobots/openai-stream-bot` and the other `taobots/` examples) stay **local / third-party** — point them at the Render server URL (see [Bots (local)](#bots-local)).
 
 Repo Blueprint: [`render.yaml`](../render.yaml). Use either **Blueprint** or **Dashboard** steps below.
 
@@ -145,9 +145,9 @@ Cross-origin layout: Static Site origin ≠ API origin.
 
 ---
 
-## Echo-bot (local)
+## Bots (local)
 
-Do **not** deploy echo-bot as a Render service for MVP. Run locally (or anywhere) against the hosted API:
+Do **not** deploy bot processes as Render services for MVP. Run them locally (or anywhere) against the hosted API. Glass, Chain, Collect, Check, and Agentao are processes of `taobots/openai-stream-bot`. Agentao does not use the shared `OPENAI_*` block: set `AGENTAO_OPENAI_MODEL`, `AGENTAO_OPENAI_BASE_URL`, and `AGENTAO_OPENAI_API_KEY`, and pass those three to that process as `OPENAI_MODEL`, `OPENAI_BASE_URL`, and `OPENAI_API_KEY`.
 
 ```bash
 export CHATAO_URL='https://chatao-server-xxxx.onrender.com'
@@ -155,7 +155,7 @@ export CHATAO_WS_URL='wss://chatao-server-xxxx.onrender.com/ws'
 export CHATAO_BOT_TOKEN='chtb_…'   # from UI → Bots (shown once)
 # CHATAO_ROOM_ID is optional — bot auto-joins durable invite memberships
 
-npm start -w @chatao/echo-bot-example
+npm start -w @chatao/openai-stream-bot-example
 ```
 
 Create the bot + invite it into the room from the deployed web UI first. On start the bot calls `GET /api/bots/me/rooms` and `room.join`s each membership (no `CHATAO_ROOM_ID` required). Cold starts: wait for the Free web service to wake before the bot connects.
@@ -167,4 +167,4 @@ Create the bot + invite it into the room from the deployed web UI first. On star
 1. `curl -sS https://<server>/api/health` → ok
 2. Open Static Site → register → create room → send a message (HTTP path)
 3. Confirm WS status goes open (realtime) after cold start
-4. Create bot + invite into room → run echo-bot with token only (`CHATAO_WS_URL`) → @mention Echo → stop → restart without `CHATAO_ROOM_ID` → @mention again
+4. Create bot + invite into room → run an openai-stream process with token only (`CHATAO_WS_URL`) → @mention it → stop → restart without `CHATAO_ROOM_ID` → @mention again

@@ -10,11 +10,10 @@
   ],
   "scripts": {
     "build": "npm run build -w @chatao/protocol && npm run build -w @chatao/sdk && npm run build -w @chatao/server && npm run build -w @chatao/client",
-    "typecheck": "npm run typecheck -w @chatao/protocol && npm run typecheck -w @chatao/sdk && npm run typecheck -w @chatao/server && npm run typecheck -w @chatao/client && npm run typecheck -w @chatao/echo-bot-example && npm run typecheck -w @chatao/openai-stream-bot-example && npm run typecheck -w @chatao/cursor-agent-bot-example && npm run typecheck -w @chatao/claude-code-bot-example",
+    "typecheck": "npm run typecheck -w @chatao/protocol && npm run typecheck -w @chatao/sdk && npm run typecheck -w @chatao/server && npm run typecheck -w @chatao/client && npm run typecheck -w @chatao/openai-stream-bot-example && npm run typecheck -w @chatao/cursor-agent-bot-example && npm run typecheck -w @chatao/claude-code-bot-example",
     "bootstrap:local": "bash scripts/start-all.sh",
     "dev:server": "npm run dev -w @chatao/server",
     "dev:client": "npm run dev -w @chatao/client",
-    "dev:echo-bot": "npm run dev -w @chatao/echo-bot-example",
     "dev:openai-stream-bot": "npm run dev -w @chatao/openai-stream-bot-example",
     "dev:cursor-agent-bot": "npm run dev -w @chatao/cursor-agent-bot-example",
     "dev:claude-code-bot": "npm run dev -w @chatao/claude-code-bot-example",
