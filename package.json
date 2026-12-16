@@ -25,7 +25,7 @@
     "smoke:claude-code": "npm run smoke -w @chatao/claude-code-bot-example"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "license": "UNLICENSED"
 }

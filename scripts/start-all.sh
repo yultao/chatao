@@ -1,9 +1,17 @@
 #!/usr/bin/env bash
-# Local bootstrap: install, build, then start server + client +
+# Local bootstrap: one command from a fresh clone.
+# Creates repo-root .env from .env.example when it is missing, npm install,
+# build, then starts server + client +
 # Glass / Chain / Collect / Check / Agentao openai-stream bots + Devs + Docs claude-code bots.
+# The server creates apps/server/data/chatao.sqlite and seeds it on boot.
 # Duty, role, capabilities, and reply policy are seeded on the server.
 # Bot processes read duty after connect. They do not write those fields.
 # Ctrl-C stops the whole process group.
+#
+# Already on the machine (not in the clone):
+#   Node.js 22+ — includes npm and npx; the server uses node:sqlite
+#   Claude Code CLI (`claude`) — live Devs + Docs; if it is missing those bots mock
+#   uv (`uvx`) — MCP servers that launch with uvx (fetch). Current Devs MCP uses npx.
 #
 # Usage (from repo root):
 #   npm run bootstrap:local
@@ -43,13 +51,50 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
+log() { printf '[bootstrap] %s\n' "$*"; }
+
+# Node.js 22+ is not in the clone. The server uses node:sqlite.
+# npx ships with that Node and runs the emit scripts plus Playwright / context7 MCP.
+require_node() {
+  if ! command -v node >/dev/null 2>&1; then
+    printf '[bootstrap] node is not on PATH. Install Node.js 22 or newer on this machine. It cannot be cloned with the repo (node:sqlite).\n' >&2
+    exit 1
+  fi
+  local major
+  major="$(node -p 'Number(process.versions.node.split(".")[0])')"
+  if (( major < 22 )); then
+    printf '[bootstrap] Node %s is too old. Install Node.js 22 or newer on this machine (node:sqlite). It cannot be cloned with the repo.\n' "$(node -v)" >&2
+    exit 1
+  fi
+  if ! command -v npx >/dev/null 2>&1; then
+    printf '[bootstrap] npx is not on PATH. It ships with Node.js and is required for workspace scripts and MCP. Reinstall Node.js 22 or newer.\n' >&2
+    exit 1
+  fi
+  if ! command -v curl >/dev/null 2>&1; then
+    printf '[bootstrap] curl is not on PATH. The server health check needs it.\n' >&2
+    exit 1
+  fi
+  log "node $(node -v); npx on PATH"
+}
+
+require_node
+
 # —— Per-machine env: repo-root .env (gitignored; see .env.example) ——
+# A fresh clone has no .env. Create it from the commented template so the
+# file is there; built-in defaults still apply until a block is uncommented.
 # Loaded once, before defaults. Variables already set in the shell environment
 # win over .env, so one-off overrides still work:
 #   OPENAI_MODEL=other bash scripts/start-all.sh
 # Plain KEY=VALUE lines only (optional `export`, optional quotes, # comments).
 # Values are never logged.
 CHATAO_ENV_FILE="${CHATAO_ENV_FILE:-$ROOT/.env}"
+if [[ ! -f "$CHATAO_ENV_FILE" && "$CHATAO_ENV_FILE" == "$ROOT/.env" && -f "$ROOT/.env.example" ]]; then
+  cp "$ROOT/.env.example" "$CHATAO_ENV_FILE"
+  log "created $CHATAO_ENV_FILE from .env.example"
+  log "template lines are comments, so built-in defaults apply. Uncomment one block for a home or company machine (the company block needs OPENAI_API_KEY)."
+elif [[ ! -f "$CHATAO_ENV_FILE" ]]; then
+  log "no env file at $CHATAO_ENV_FILE — using built-in defaults"
+fi
 if [[ -f "$CHATAO_ENV_FILE" ]]; then
   while IFS= read -r _env_line || [[ -n "$_env_line" ]]; do
     _env_line="${_env_line%$'\r'}"
@@ -77,7 +122,7 @@ fi
 
 # —— OpenAI for Glass / Chain / Collect / Check. Agentao does not use this block. ——
 # Defaults target local Ollama. Per-machine overrides go in the repo-root .env
-# (gitignored; copy .env.example) — the only env file. No ~/Taobots/.env stacks.
+# (gitignored; created from .env.example when missing) — the only env file. No ~/Taobots/.env stacks.
 # Set OPENAI_MOCK=1 for an offline mock stream (no model call).
 # If the default local Ollama endpoint is unreachable and OPENAI_MOCK is unset,
 # bootstrap falls back to OPENAI_MOCK=1 (does not override intentional remote OpenAI_*).
@@ -242,8 +287,6 @@ load_agentao_bot_duties() {
   : "${AGENTAO_NAME:?}"
 }
 
-log() { printf '[bootstrap] %s\n' "$*"; }
-
 # Health-check local Ollama when using the default base URL (or explicit :11434).
 # Unreachable → OPENAI_MOCK=1 so bots still demo. Never force mock for intentional
 # remote OpenAI / custom OPENAI_BASE_URL configs.
@@ -402,14 +445,21 @@ assert_seed_rooms() {
   fi
 
   for id in "${expected[@]}"; do
-    found="$(
-      python3 -c '
-import sqlite3, sys
-con = sqlite3.connect(sys.argv[1])
-row = con.execute("SELECT 1 FROM rooms WHERE id = ? LIMIT 1", (sys.argv[2],)).fetchone()
-print("1" if row else "")
-' "$db" "$id"
-    )"
+    if ! found="$(
+      SEED_DB="$db" SEED_ROOM="$id" NODE_NO_WARNINGS=1 node --input-type=module -e '
+        import { DatabaseSync } from "node:sqlite";
+        const db = new DatabaseSync(process.env.SEED_DB);
+        try {
+          const row = db.prepare("SELECT 1 AS ok FROM rooms WHERE id = ? LIMIT 1").get(process.env.SEED_ROOM);
+          process.stdout.write(row ? "1" : "");
+        } finally {
+          db.close();
+        }
+      '
+    )"; then
+      printf '[bootstrap] could not read seed DB %s with node:sqlite\n' "$db" >&2
+      exit 1
+    fi
     if [[ "$found" != "1" ]]; then
       missing+=("$id")
     fi
@@ -427,6 +477,31 @@ print("1" if row else "")
   fi
   log "seed rooms ok (${expected[*]})"
 }
+
+# claude and uv are not in the clone. Report them when this run starts Claude
+# bots. Do not try to install them. npx was already required with Node.
+note_external_tools() {
+  local claude_bin
+  if (( start_dev_team_bots || start_doc_analysis_bots )); then
+    claude_bin="${CLAUDE_BIN:-${CLAUDE_CODE_BIN:-claude}}"
+    if command -v "$claude_bin" >/dev/null 2>&1; then
+      log "claude CLI: $claude_bin"
+    elif [[ -n "${CLAUDE_MOCK:-}" ]]; then
+      log "claude CLI not required (CLAUDE_MOCK is set)"
+    else
+      log "WARN: $claude_bin is not on PATH. Devs and Docs will mock. Install the Claude Code CLI on this machine; it cannot be cloned."
+    fi
+  fi
+  if (( start_dev_team_bots )); then
+    if command -v uvx >/dev/null 2>&1 || command -v uv >/dev/null 2>&1; then
+      log "uv on PATH (uvx MCP)"
+    else
+      log "WARN: uv is not on PATH. uvx MCP (mcp-server-fetch) cannot start. Install uv on this machine; it cannot be cloned. Designer / Developer / Tester MCP uses npx."
+    fi
+  fi
+}
+
+note_external_tools
 
 if [[ "${SKIP_INSTALL:-0}" != "1" ]]; then
   log "npm install"
@@ -493,6 +568,9 @@ if (( start_dev_team_bots || start_doc_analysis_bots )); then
   log "Claude → provider=$CHATAO_CLAUDE_PROVIDER model=$CHATAO_CLAUDE_MODEL base=$CHATAO_CLAUDE_OLLAMA_BASE_URL mock=${CLAUDE_MOCK:-0} skipPerms=${CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS:-1}"
 fi
 log "BOOTSTRAP_ROOMS=$BOOTSTRAP_ROOMS"
+seed_db="${CHATAO_DB:-$ROOT/apps/server/data/chatao.sqlite}"
+mkdir -p "$(dirname "$seed_db")"
+log "sqlite seed runs on server boot → $seed_db (CHATAO_SEED=0 skips it)"
 
 start_bg server npm run dev:server
 wait_health
@@ -555,6 +633,14 @@ write_claude_mcp() {
   local role="${bot_id#bot_seed_}"
   local summary
   summary="$(npx --no-install tsx "$ROOT/taobots/claude-code-bot/scripts/write-mcp-config.ts" "$role" "$workdir")"
+  if [[ "$summary" == *uvx* ]] && ! command -v uvx >/dev/null 2>&1; then
+    printf '[bootstrap] %s MCP uses uvx, which is not on PATH. Install uv on this machine; it cannot be cloned.\n' "$role" >&2
+    exit 1
+  fi
+  if [[ "$summary" == *npx* ]] && ! command -v npx >/dev/null 2>&1; then
+    printf '[bootstrap] %s MCP uses npx, which is not on PATH. npx ships with Node.js 22 or newer.\n' "$role" >&2
+    exit 1
+  fi
   log "MCP ${role} → ${summary}"
   MCP_NOTES+="  ${role} → ${summary}"$'\n'
 }
@@ -780,6 +866,8 @@ cat <<EOF
   Config:   CHATAO_BOT_NAME only (profile is the bots row)
   Select:   BOOTSTRAP_ROOMS=all|english|chain|collect|check|agentao|devteam|docanalysis (current: $BOOTSTRAP_ROOMS)
   Logs:     $LOG_DIR/<taobot_<slug>|server|client>.log
+  Machine:  Node.js 22+ and npx (this run: $(node -v)). Claude CLI and uv are not in the clone.
+  Env:      $CHATAO_ENV_FILE
   ${claude_line}
   $openai_line
   $agentao_line
