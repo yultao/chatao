@@ -115,6 +115,8 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     return;
   }
 
+  bot.acknowledgeWake(message.roomId, message.id);
+
   const taskId = message.correlationId ?? message.id;
   const correlationId = taskId;
 

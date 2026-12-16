@@ -9,6 +9,7 @@ import type {
   EventNewPayload,
   EventPublishPayload,
   HeartbeatPayload,
+  MessageDeletedPayload,
   MessageNewPayload,
   MessageSendPayload,
   PresenceChangedPayload,
@@ -29,6 +30,10 @@ export type RoomLeaveMessage = Envelope<typeof MessageTypes.RoomLeave, RoomLeave
 export type RoomLeftMessage = Envelope<typeof MessageTypes.RoomLeft, RoomLeftPayload>;
 export type MessageSendMessage = Envelope<typeof MessageTypes.MessageSend, MessageSendPayload>;
 export type MessageNewMessage = Envelope<typeof MessageTypes.MessageNew, MessageNewPayload>;
+export type MessageDeletedMessage = Envelope<
+  typeof MessageTypes.MessageDeleted,
+  MessageDeletedPayload
+>;
 export type EventPublishMessage = Envelope<typeof MessageTypes.EventPublish, EventPublishPayload>;
 export type EventNewMessage = Envelope<typeof MessageTypes.EventNew, EventNewPayload>;
 export type PresenceUpdateMessage = Envelope<
@@ -53,6 +58,7 @@ export type ProtocolMessage =
   | RoomLeftMessage
   | MessageSendMessage
   | MessageNewMessage
+  | MessageDeletedMessage
   | EventPublishMessage
   | EventNewMessage
   | PresenceUpdateMessage

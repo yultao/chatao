@@ -7,7 +7,9 @@ import {
   dropInProgressEvents,
   dropInProgressStatus,
   inProgressCards,
+  isActiveKind,
   mergeLiveBotEvents,
+  wakeTargetMessageId,
   type BotRuntimeStatus,
 } from '../src/chat/botStatus.ts';
 
@@ -72,5 +74,14 @@ const status: Record<string, BotRuntimeStatus> = {
 const cleared = dropInProgressStatus(status, reader.id);
 assert.equal(cleared[reader.id], undefined);
 assert.equal(cleared[scribe.id]?.kind, 'thinking');
+
+const wake = ev(reader, 'wake', '2026-12-13T04:22:05.000Z', '');
+wake.data = { messageId: 'msg_1' };
+assert.equal(isActiveKind('wake'), false);
+assert.equal(wakeTargetMessageId(wake), 'msg_1');
+assert.equal(wakeTargetMessageId(streaming), null);
+const afterWake = mergeLiveBotEvents(live, wake);
+assert.equal(afterWake.length, live.length, 'wake ack does not replace the stream card');
+assert.equal(inProgressCards([wake]).length, 0);
 
 console.log('test-bot-status: ok');

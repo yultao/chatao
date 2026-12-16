@@ -1,5 +1,5 @@
 /**
- * Check display names for `scripts/dev-up.sh`.
+ * Check display names for `scripts/start-all.sh`.
  *
  * Role, duty, capabilities, and reply policy are seeded on the server
  * (`apps/server/src/seed/bot-profiles.ts`). This script does not export them.

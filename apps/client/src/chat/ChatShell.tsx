@@ -18,6 +18,7 @@ import {
   dropInProgressStatus,
   isActiveKind,
   mergeLiveBotEvents,
+  wakeTargetMessageId,
   type BotRuntimeStatus,
 } from './botStatus';
 
@@ -104,6 +105,8 @@ export function ChatShell() {
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
   const [members, setMembers] = useState<ActorRef[]>([]);
   const [messages, setMessages] = useState<RoomMessage[]>([]);
+  /** Live wake acks for the open room. Not history. */
+  const [wakeAcks, setWakeAcks] = useState<Record<string, ActorRef[]>>({});
   const [presence, setPresence] = useState<Record<string, PresenceStatus>>({});
   const [botStatus, setBotStatus] = useState<Record<string, BotRuntimeStatus>>({});
   const [liveEvents, setLiveEvents] = useState<EventNewPayload[]>([]);
@@ -206,6 +209,7 @@ export function ChatShell() {
     const cached = roomRuntimeRef.current.get(roomId);
 
     setMessages([]);
+    setWakeAcks({});
     setMembers([]);
     setPresence({});
     // Rehydrate in-flight thinking/status immediately so the teal row does not vanish.
@@ -300,7 +304,22 @@ export function ChatShell() {
           activeBotRef.current = next;
         }
       },
+      onMessageDeleted: (payload) => {
+        forgetMessages(payload.messageIds);
+      },
       onEventNew: (payload) => {
+        if (payload.kind === 'wake') {
+          const messageId = wakeTargetMessageId(payload);
+          if (messageId) {
+            setWakeAcks((prev) => {
+              const list = prev[messageId] ?? [];
+              if (list.some((actor) => actor.id === payload.actor.id)) return prev;
+              return { ...prev, [messageId]: [...list, payload.actor] };
+            });
+          }
+          setMembers((prev) => mergeMembers(prev, [payload.actor]));
+          return;
+        }
         setLiveEvents((prev) => mergeLiveBotEvents(prev, payload));
         setBotStatus((prev) => applyBotEvent(prev, payload));
         setMembers((prev) => mergeMembers(prev, [payload.actor]));
@@ -380,6 +399,41 @@ export function ChatShell() {
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update room');
+      throw err;
+    }
+  }
+
+  function forgetMessages(ids: string[]) {
+    if (!ids.length) return;
+    const drop = new Set(ids);
+    setMessages((prev) => {
+      const next = prev.filter((message) => !drop.has(message.id));
+      return next.length === prev.length ? prev : next;
+    });
+    setWakeAcks((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const id of ids) {
+        if (id in next) {
+          delete next[id];
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }
+
+  async function handleDeleteMessage(messageId: string, scope: 'one' | 'earlier') {
+    if (!activeRoomId) return;
+    try {
+      const result =
+        scope === 'one'
+          ? await api.deleteMessage(activeRoomId, messageId)
+          : await api.deleteMessageAndEarlier(activeRoomId, messageId);
+      forgetMessages(result.messageIds);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete message');
       throw err;
     }
   }
@@ -604,6 +658,8 @@ export function ChatShell() {
           activeBotName={activeBot?.displayName ?? null}
           messages={messages}
           liveEvents={liveEvents}
+          wakeAcks={wakeAcks}
+          onDeleteMessage={handleDeleteMessage}
           onOpenSettings={() => {
             setSettingsOpen(true);
             void refreshFlows().catch(() => undefined);

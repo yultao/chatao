@@ -489,6 +489,19 @@ export class ChataoBot {
     });
   }
 
+  /**
+   * Wake ack for a `message.new` this bot decided to act on.
+   * `event.new` kind `wake` with `data.messageId` and this bot as actor.
+   * Not a room message. Callers must not treat the fan-out as a new wake.
+   */
+  acknowledgeWake(roomId: string, messageId: string): void {
+    this.publishEvent({
+      roomId,
+      kind: 'wake',
+      data: { messageId },
+    });
+  }
+
   publishEvent(input: EventPublishPayload & { correlationId?: string }): void {
     if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
       throw new Error('Not connected');
@@ -690,7 +703,12 @@ export class ChataoBot {
         return;
       }
 
+      case MessageTypes.MessageDeleted:
+        // Removal notice. Not history, and not a reason to call shouldAutoAct.
+        return;
+
       case MessageTypes.EventNew:
+        // Includes wake acks. Not a room message: do not call shouldAutoAct or start a turn.
         return;
 
       case MessageTypes.RoomLeft: {

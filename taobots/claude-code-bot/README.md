@@ -24,7 +24,7 @@ Uses `@chatao/sdk` only — no server changes required.
 
 Install the [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) so `claude` is on `PATH` (or set `CLAUDE_BIN` / `CLAUDE_CODE_BIN`).
 
-**Provider** is a single env switch (`CHATAO_CLAUDE_PROVIDER`) — no `.env` / NOTES fallbacks. `scripts/dev-up.sh` defaults to **ollama** for Devs (Designer / Developer / Tester) and Docs (Reader / Questioner).
+**Provider** is a single env switch (`CHATAO_CLAUDE_PROVIDER`) — no `.env` / NOTES fallbacks. `scripts/start-all.sh` defaults to **ollama** for Devs (Designer / Developer / Tester) and Docs (Reader / Questioner).
 
 | Mode | How |
 | --- | --- |
@@ -42,7 +42,7 @@ Without the binary, the process still starts in **mock** mode (`CLAUDE_MOCK` imp
 | `CHATAO_ROOM_ID` | no | Optional; durable invite memberships are auto-joined |
 | `CHATAO_WS_URL` | no | Default `ws://127.0.0.1:8787/ws` |
 | `CHATAO_URL` | no | HTTP origin (derived from WS URL if unset) |
-| `CHATAO_CLAUDE_PROVIDER` | no | `ollama` \| `anthropic` — only switch for Claude backend (`dev-up.sh` defaults to `ollama`) |
+| `CHATAO_CLAUDE_PROVIDER` | no | `ollama` \| `anthropic` — only switch for Claude backend (`start-all.sh` defaults to `ollama`) |
 | `CHATAO_CLAUDE_MODEL` | no | Ollama only; default `qwen3` → `--model` |
 | `CHATAO_CLAUDE_OLLAMA_BASE_URL` | no | Ollama only; default `http://127.0.0.1:11434` → child `ANTHROPIC_BASE_URL` |
 | `CLAUDE_BIN` / `CLAUDE_CODE_BIN` | no | Default `claude` |
@@ -57,7 +57,7 @@ Without the binary, the process still starts in **mock** mode (`CLAUDE_MOCK` imp
 
 ## Run (local)
 
-Local bootstrap seeds **Designer / Developer / Tester** into `room_seed_dev_team` and **Reader / Questioner** into `room_seed_doc_analysis`, and starts them via `scripts/dev-up.sh`. Manual Devs run:
+Local bootstrap seeds **Designer / Developer / Tester** into `room_seed_dev_team` and **Reader / Questioner** into `room_seed_doc_analysis`, and starts them via `scripts/start-all.sh`. Manual Devs run:
 
 ```bash
 # terminal 1
@@ -127,7 +127,7 @@ ANTHROPIC_API_KEY="" \
 claude --model qwen3 -p "…" --output-format json
 ```
 
-`scripts/dev-up.sh` passes `CHATAO_CLAUDE_PROVIDER` / `CHATAO_CLAUDE_MODEL` through to Devs bots (default **`ollama`**). If that Ollama base is unreachable, bootstrap sets `CLAUDE_MOCK=1` (same idea as Glass `OPENAI_MOCK`). Per-bot sandbox workdirs default `CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS=1` so non-interactive turns do not hang on tool prompts.
+`scripts/start-all.sh` passes `CHATAO_CLAUDE_PROVIDER` / `CHATAO_CLAUDE_MODEL` through to Devs bots (default **`ollama`**). If that Ollama base is unreachable, bootstrap sets `CLAUDE_MOCK=1` (same idea as Glass `OPENAI_MOCK`). Per-bot sandbox workdirs default `CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS=1` so non-interactive turns do not hang on tool prompts.
 
 ## CLI shape
 

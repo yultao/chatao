@@ -61,6 +61,7 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
 
   const text = `Echo: ${message.text}`;
   try {
+    bot.acknowledgeWake(message.roomId, message.id);
     bot.publishEvent({
       roomId: message.roomId,
       kind: 'thinking',

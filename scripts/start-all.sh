@@ -8,7 +8,7 @@
 # Usage (from repo root):
 #   npm run bootstrap:local
 #   # or
-#   ./scripts/dev-up.sh
+#   ./scripts/start-all.sh
 #
 # Env overrides:
 #   TAOBOT_HOME   logs + Claude workdirs root (default: $HOME/Taobots)
@@ -43,7 +43,7 @@ cd "$ROOT"
 # —— Per-machine env: repo-root .env (gitignored; see .env.example) ——
 # Loaded once, before defaults. Variables already set in the shell environment
 # win over .env, so one-off overrides still work:
-#   OPENAI_MODEL=other bash scripts/dev-up.sh
+#   OPENAI_MODEL=other bash scripts/start-all.sh
 # Plain KEY=VALUE lines only (optional `export`, optional quotes, # comments).
 # Values are never logged.
 CHATAO_ENV_FILE="${CHATAO_ENV_FILE:-$ROOT/.env}"
@@ -615,7 +615,7 @@ fi
 openai_line="OpenAI:   (not started — BOOTSTRAP_ROOMS=$BOOTSTRAP_ROOMS)"
 if (( start_english_bots || start_chain_bots || start_collect_bots || start_check_bots )); then
   openai_line="OpenAI:   ${OPENAI_BASE_URL} model ${OPENAI_MODEL} mock=${OPENAI_MOCK:-0}
-            (edit OPENAI_* at top of scripts/dev-up.sh; unreachable local Ollama → OPENAI_MOCK=1)"
+            (edit OPENAI_* at top of scripts/start-all.sh; unreachable local Ollama → OPENAI_MOCK=1)"
 fi
 
 claude_line=""

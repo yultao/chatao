@@ -101,6 +101,7 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
   const correlationId = taskId;
 
   try {
+    bot.acknowledgeWake(message.roomId, message.id);
     bot.publishEvent({
       roomId: message.roomId,
       kind: 'thinking',

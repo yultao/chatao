@@ -243,6 +243,44 @@ export function listRoomMessages(
  * for the room so those pointers are not left dangling (no FK on that column).
  * No reactions/attachments tables exist today.
  */
+/**
+ * Delete one durable message, or that message and every earlier one in the room.
+ * Later messages stay. `message_mentions` and reply claims cascade.
+ * Does not touch `bot_sessions` (CLI `runtime_session_id` stays).
+ * Returns the deleted ids, or `undefined` when that id is not in the room.
+ */
+export function deleteRoomMessages(
+  roomId: string,
+  messageId: string,
+  scope: 'one' | 'earlier',
+): string[] | undefined {
+  const db = getDb();
+  const target = row<MessageRow>(
+    db.prepare(`SELECT * FROM messages WHERE id = ? AND room_id = ?`).get(messageId, roomId),
+  );
+  if (!target) return undefined;
+
+  const ids =
+    scope === 'one'
+      ? [target.id]
+      : rows<{ id: string }>(
+          db
+            .prepare(
+              `SELECT id FROM messages
+               WHERE room_id = ? AND (created_at < ? OR id = ?)
+               ORDER BY created_at ASC, id ASC`,
+            )
+            .all(roomId, target.created_at, target.id),
+        ).map((found) => found.id);
+
+  const placeholders = ids.map(() => '?').join(', ');
+  db.prepare(`DELETE FROM messages WHERE room_id = ? AND id IN (${placeholders})`).run(
+    roomId,
+    ...ids,
+  );
+  return ids;
+}
+
 export function clearRoomMessages(roomId: string): number {
   const db = getDb();
   const now = nowIso();

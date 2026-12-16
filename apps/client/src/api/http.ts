@@ -186,6 +186,28 @@ export const api = {
     });
   },
 
+  /** Delete one durable message. */
+  deleteMessage(
+    roomId: string,
+    messageId: string,
+  ): Promise<{ ok: boolean; roomId: string; messageIds: string[]; deleted: number }> {
+    return request(
+      `/api/rooms/${encodeURIComponent(roomId)}/messages/${encodeURIComponent(messageId)}`,
+      { method: 'DELETE' },
+    );
+  },
+
+  /** Delete one message and every earlier message in the room. Later messages stay. */
+  deleteMessageAndEarlier(
+    roomId: string,
+    messageId: string,
+  ): Promise<{ ok: boolean; roomId: string; messageIds: string[]; deleted: number }> {
+    return request(
+      `/api/rooms/${encodeURIComponent(roomId)}/messages/${encodeURIComponent(messageId)}/earlier`,
+      { method: 'DELETE' },
+    );
+  },
+
   sendMessage(
     roomId: string,
     input: {

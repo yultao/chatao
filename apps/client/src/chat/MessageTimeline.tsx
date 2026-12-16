@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Alert,
   Avatar,
@@ -15,7 +15,7 @@ import {
   Stack,
   Typography,
 } from '@mui/material';
-import type { EventNewPayload, RoomMessage } from '@chatao/protocol';
+import type { ActorRef, EventNewPayload, RoomMessage } from '@chatao/protocol';
 import { ink } from '../theme';
 import {
   inProgressCards,
@@ -26,6 +26,7 @@ import {
 } from './botStatus';
 import { CollaborationTimelineDialog } from './CollaborationTimelineDialog';
 import { MessageMarkdown } from './MessageMarkdown';
+import { shouldFollowTimeline, timelineDistanceFromBottom } from './timelineFollow';
 
 type Props = {
   roomName: string;
@@ -34,7 +35,11 @@ type Props = {
   activeBotName?: string | null;
   messages: RoomMessage[];
   liveEvents: EventNewPayload[];
+  /** Bots that decided to act on a message, keyed by message id. */
+  wakeAcks?: Record<string, ActorRef[]>;
   onOpenSettings?: () => void;
+  /** Delete one message, or that message and every earlier one. */
+  onDeleteMessage?: (messageId: string, scope: 'one' | 'earlier') => Promise<void>;
   /** Narrow layout only: opens the members drawer. */
   onOpenMembers?: () => void;
   /** Room creator/admin only: clear history. Menu item hidden when absent. */
@@ -65,16 +70,30 @@ export function MessageTimeline({
   activeBotName,
   messages,
   liveEvents,
+  wakeAcks,
   onOpenSettings,
+  onDeleteMessage,
   onOpenMembers,
   onClearHistory,
 }: Props) {
-  const bottomRef = useRef<HTMLDivElement | null>(null);
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const followStreamRef = useRef(true);
+  const adjustingScrollRef = useRef(false);
+  const pinnedScrollTopRef = useRef<number | null>(null);
   const [collabOpen, setCollabOpen] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearBusy, setClearBusy] = useState(false);
   const [clearError, setClearError] = useState<string | null>(null);
+  const [deleteOne, setDeleteOne] = useState<RoomMessage | null>(null);
+  const [deleteEarlier, setDeleteEarlier] = useState<RoomMessage | null>(null);
+  const [deleteOneBusy, setDeleteOneBusy] = useState(false);
+  const [deleteEarlierBusy, setDeleteEarlierBusy] = useState(false);
+  const [deleteOneError, setDeleteOneError] = useState<string | null>(null);
+  const [deleteEarlierError, setDeleteEarlierError] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copyError, setCopyError] = useState<string | null>(null);
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const menuOpen = Boolean(menuAnchor);
 
   function closeMenu() {
@@ -101,9 +120,75 @@ export function MessageTimeline({
     .map((e) => `${e.eventId}:${streamTextFromEvent(e)?.length ?? 0}:${e.summary ?? ''}`)
     .join('|');
 
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  function handleScrollerScroll() {
+    const el = scrollerRef.current;
+    if (!el || adjustingScrollRef.current) return;
+    if (
+      pinnedScrollTopRef.current !== null &&
+      Math.abs(el.scrollTop - pinnedScrollTopRef.current) <= 1
+    ) {
+      followStreamRef.current = true;
+      return;
+    }
+    followStreamRef.current = shouldFollowTimeline(timelineDistanceFromBottom(el));
+  }
+
+  useLayoutEffect(() => {
+    const el = scrollerRef.current;
+    if (!el || !followStreamRef.current) return;
+    adjustingScrollRef.current = true;
+    el.scrollTop = el.scrollHeight;
+    pinnedScrollTopRef.current = el.scrollTop;
+    adjustingScrollRef.current = false;
   }, [messages.length, liveStreamSig]);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimer.current) clearTimeout(copiedTimer.current);
+    };
+  }, []);
+
+  async function copyMessage(message: RoomMessage) {
+    try {
+      await navigator.clipboard.writeText(message.text);
+      setCopyError(null);
+      setCopiedId(message.id);
+      if (copiedTimer.current) clearTimeout(copiedTimer.current);
+      copiedTimer.current = setTimeout(() => {
+        setCopiedId((current) => (current === message.id ? null : current));
+      }, 1500);
+    } catch (err) {
+      setCopyError(err instanceof Error ? err.message : 'Could not copy');
+    }
+  }
+
+  async function confirmDeleteOne() {
+    if (!deleteOne || !onDeleteMessage) return;
+    setDeleteOneBusy(true);
+    setDeleteOneError(null);
+    try {
+      await onDeleteMessage(deleteOne.id, 'one');
+      setDeleteOne(null);
+    } catch (err) {
+      setDeleteOneError(err instanceof Error ? err.message : 'Failed to delete message');
+    } finally {
+      setDeleteOneBusy(false);
+    }
+  }
+
+  async function confirmDeleteEarlier() {
+    if (!deleteEarlier || !onDeleteMessage) return;
+    setDeleteEarlierBusy(true);
+    setDeleteEarlierError(null);
+    try {
+      await onDeleteMessage(deleteEarlier.id, 'earlier');
+      setDeleteEarlier(null);
+    } catch (err) {
+      setDeleteEarlierError(err instanceof Error ? err.message : 'Failed to delete messages');
+    } finally {
+      setDeleteEarlierBusy(false);
+    }
+  }
 
   const botLabel = activeBotName?.trim() ? activeBotName.trim() : null;
 
@@ -268,7 +353,75 @@ export function MessageTimeline({
         </DialogActions>
       </Dialog>
 
+      <Dialog
+        open={Boolean(deleteOne)}
+        onClose={deleteOneBusy ? undefined : () => setDeleteOne(null)}
+        maxWidth="xs"
+        fullWidth
+      >
+        <DialogTitle>Delete this message?</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2}>
+            <DialogContentText>
+              Delete this message in {roomName}? It is removed for everyone.
+            </DialogContentText>
+            {deleteOneError ? <Alert severity="error">{deleteOneError}</Alert> : null}
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={deleteOneBusy} onClick={() => setDeleteOne(null)}>
+            Cancel
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            disabled={deleteOneBusy}
+            onClick={() => void confirmDeleteOne()}
+          >
+            Delete
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(deleteEarlier)}
+        onClose={deleteEarlierBusy ? undefined : () => setDeleteEarlier(null)}
+        maxWidth="xs"
+        fullWidth
+      >
+        <DialogTitle>Delete this and earlier messages?</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2}>
+            <DialogContentText>
+              Delete this message and every earlier message in {roomName}? Later messages stay.
+            </DialogContentText>
+            {deleteEarlierError ? <Alert severity="error">{deleteEarlierError}</Alert> : null}
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={deleteEarlierBusy} onClick={() => setDeleteEarlier(null)}>
+            Cancel
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            disabled={deleteEarlierBusy}
+            onClick={() => void confirmDeleteEarlier()}
+          >
+            Delete earlier
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {copyError ? (
+        <Alert severity="warning" onClose={() => setCopyError(null)} sx={{ borderRadius: 0 }}>
+          {copyError}
+        </Alert>
+      ) : null}
+
       <Box
+        ref={scrollerRef}
+        onScroll={handleScrollerScroll}
         sx={{
           flex: 1,
           minHeight: 0,
@@ -329,6 +482,66 @@ export function MessageTimeline({
                       </Typography>
                     </Stack>
                     <MessageMarkdown text={m.text} mentions={m.mentions} />
+                    {(wakeAcks?.[m.id]?.length ?? 0) > 0 ? (
+                      <Stack
+                        direction="row"
+                        spacing={0.5}
+                        sx={{ mt: 0.75 }}
+                        aria-label="Bots that took this message"
+                      >
+                        {wakeAcks![m.id]!.map((actor) => {
+                          const label = actor.displayName ?? actor.id;
+                          return (
+                            <Avatar
+                              key={actor.id}
+                              src={actor.avatarUrl}
+                              title={label}
+                              alt={label}
+                              sx={{
+                                width: 18,
+                                height: 18,
+                                fontSize: 9,
+                                bgcolor: ink.botAmber,
+                                color: '#111',
+                              }}
+                            >
+                              {initials(label)}
+                            </Avatar>
+                          );
+                        })}
+                      </Stack>
+                    ) : null}
+                    <Stack direction="row" spacing={0.25} sx={{ mt: 0.25, flexWrap: 'wrap' }}>
+                      <Button
+                        size="small"
+                        onClick={() => void copyMessage(m)}
+                        sx={{ minWidth: 0, px: 0.75, py: 0, fontSize: 12, color: 'text.secondary' }}
+                      >
+                        {copiedId === m.id ? 'Copied' : 'Copy'}
+                      </Button>
+                      <Button
+                        size="small"
+                        color="error"
+                        onClick={() => {
+                          setDeleteOneError(null);
+                          setDeleteOne(m);
+                        }}
+                        sx={{ minWidth: 0, px: 0.75, py: 0, fontSize: 12 }}
+                      >
+                        Delete
+                      </Button>
+                      <Button
+                        size="small"
+                        color="error"
+                        onClick={() => {
+                          setDeleteEarlierError(null);
+                          setDeleteEarlier(m);
+                        }}
+                        sx={{ minWidth: 0, px: 0.75, py: 0, fontSize: 12 }}
+                      >
+                        Delete earlier
+                      </Button>
+                    </Stack>
                   </Box>
                 </Stack>
               );
@@ -439,7 +652,6 @@ export function MessageTimeline({
             })}
           </Stack>
         ) : null}
-        <div ref={bottomRef} />
       </Box>
     </Box>
   );
