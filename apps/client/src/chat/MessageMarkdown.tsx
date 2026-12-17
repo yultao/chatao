@@ -5,7 +5,8 @@ import remarkBreaks from 'remark-breaks';
 import remarkGfm from 'remark-gfm';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import type { Element, Root, Text } from 'hast';
-import { visit } from 'unist-util-visit';
+import type { Image, PhrasingContent, Root as MdastRoot } from 'mdast';
+import { SKIP, visit } from 'unist-util-visit';
 import type { MessageMention } from '@chatao/protocol';
 import { getStoredToken } from '../api/http';
 import { apiUrl } from '../config';
@@ -15,6 +16,8 @@ import {
   bareMessageImage,
   localImageRoute,
   preparedImageSrc,
+  splitMessageImages,
+  type TimelineImage,
 } from './messageImage';
 
 /** Private-use markers — survive Markdown parse as plain text. */
@@ -82,6 +85,78 @@ function rehypePrepareImages() {
       const next = preparedImageSrc(hastSrc(node.properties?.src));
       if (!next) return;
       node.properties = { ...node.properties, src: next };
+    });
+  };
+}
+
+function toMdImage(image: TimelineImage): Image {
+  return { type: 'image', url: image.src, alt: '' };
+}
+
+/** The fragment is one image token, optionally wrapped or surrounded by space. */
+function onlyImage(value: string): TimelineImage | null {
+  const parts = splitMessageImages(value.trim());
+  if (parts.length === 1 && parts[0]?.kind === 'image') return parts[0].image;
+  return null;
+}
+
+function phrasingText(node: PhrasingContent): string {
+  switch (node.type) {
+    case 'text':
+    case 'inlineCode':
+    case 'html':
+      return node.value;
+    case 'delete':
+    case 'emphasis':
+    case 'link':
+    case 'linkReference':
+    case 'strong':
+      return node.children.map(phrasingText).join('');
+    default:
+      return '';
+  }
+}
+
+/**
+ * Turn each image URL or local image path in prose into an image node.
+ * Fenced code is left alone. A backtick span counts only when it is the token.
+ * Runs before autolink so a picture URL does not become a plain link.
+ */
+function remarkInlineImages() {
+  return (tree: MdastRoot) => {
+    visit(tree, 'link', (node, index, parent) => {
+      if (!parent || index == null) return;
+      const image = onlyImage(node.url);
+      if (!image) return;
+      const children = parent.children as PhrasingContent[];
+      const picture = toMdImage(image);
+      if (phrasingText(node).trim() === node.url.trim()) {
+        children.splice(index, 1, picture);
+        return [SKIP, index + 1];
+      }
+      children.splice(index, 1, node, picture);
+      return [SKIP, index + 2];
+    });
+
+    visit(tree, 'inlineCode', (node, index, parent) => {
+      if (!parent || index == null) return;
+      const image = onlyImage(node.value);
+      if (!image) return;
+      const children = parent.children as PhrasingContent[];
+      children.splice(index, 1, toMdImage(image));
+      return [SKIP, index + 1];
+    });
+
+    visit(tree, 'text', (node, index, parent) => {
+      if (!parent || index == null) return;
+      const parts = splitMessageImages(node.value);
+      if (!parts.some((part) => part.kind === 'image')) return;
+      const nodes: PhrasingContent[] = parts.map((part) =>
+        part.kind === 'text' ? { type: 'text', value: part.value } : toMdImage(part.image),
+      );
+      const children = parent.children as PhrasingContent[];
+      children.splice(index, 1, ...nodes);
+      return index + nodes.length;
     });
   };
 }
@@ -470,9 +545,10 @@ type Props = {
  * Safe Markdown body for room messages. Preserves structured @mention chips
  * via range placeholders; plain multi-line text still wraps with soft breaks.
  * ```mermaid fences render as diagrams; a bad diagram stays a code block.
- * A message that is only a remote image URL or a local image path renders
- * as a picture, including a URL with a query string and a token wrapped in
- * quotes or backticks. The stored text is not changed here.
+ * Each remote image URL and each local image path renders as a picture,
+ * including when other words are in the same message. A query string still
+ * counts, and so does a token wrapped in quotes or backticks. Fenced code
+ * stays code. The stored text is not changed here.
  */
 export function MessageMarkdown({ text, mentions }: Props) {
   const mentionList = mentions ?? EMPTY_MENTIONS;
@@ -509,7 +585,7 @@ export function MessageMarkdown({ text, mentions }: Props) {
   return (
     <Box sx={markdownSx}>
       <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkBreaks]}
+        remarkPlugins={[remarkInlineImages, remarkGfm, remarkBreaks]}
         rehypePlugins={rehypePlugins}
         components={components}
       >

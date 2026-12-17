@@ -111,19 +111,147 @@ function unwrapImageToken(text: string): string {
   return value;
 }
 
-/**
- * A message whose text is one remote image URL or one local image path.
- * A query string does not block a remote image. The same token still counts
- * when quotes or backticks are the only thing around it. Any other text stays text.
- * Markdown image syntax is handled separately and is not rewritten here.
- * This does not change the stored message string.
- */
-export function bareMessageImage(text: string): TimelineImage | null {
-  const token = unwrapImageToken(text);
-  if (!token) return null;
+function timelineImage(token: string): TimelineImage | null {
   if (isRemoteImageUrl(token)) return { kind: 'remote', src: withLowerScheme(token) };
   if (isLocalImagePath(token)) return { kind: 'local', src: localImageRoute(token) };
   return null;
+}
+
+/** Quotes or backticks around one image token, or the token itself. */
+function imageToken(text: string): TimelineImage | null {
+  const token = unwrapImageToken(text);
+  if (!token) return null;
+  return timelineImage(token);
+}
+
+/**
+ * A message whose text is one remote image URL or one local image path.
+ * A query string does not block a remote image. The same token still counts
+ * when quotes or backticks are the only thing around it.
+ * A sentence is not a single token; `splitMessageImages` finds the picture
+ * inside it. Markdown image syntax is handled separately.
+ * This does not change the stored message string.
+ */
+export function bareMessageImage(text: string): TimelineImage | null {
+  return imageToken(text);
+}
+
+export type MessageImagePart =
+  | { kind: 'text'; value: string }
+  | { kind: 'image'; image: TimelineImage };
+
+const TRAILING_SENTENCE = /[.,;:!?]+$/;
+const TRAILING_ONE = /[.,;:!?)\]}>*_。，、；：！？）】》」』]/;
+
+function isTokenBoundary(text: string, index: number): boolean {
+  if (index <= 0) return true;
+  return !/[A-Za-z0-9%_/.:\\-]/.test(text[index - 1] ?? '');
+}
+
+function isTokenStop(char: string): boolean {
+  return /[\s<>"'`]/.test(char);
+}
+
+function acceptTrimmed(
+  text: string,
+  index: number,
+  end: number,
+  accept: (value: string) => TimelineImage | null,
+): { end: number; image: TimelineImage } | null {
+  let cursor = end;
+  while (cursor > index) {
+    const candidate = text.slice(index, cursor);
+    const image = accept(candidate);
+    if (image) {
+      const softened = candidate.replace(TRAILING_SENTENCE, '');
+      if (softened !== candidate) {
+        const softer = accept(softened);
+        if (softer) return { end: index + softened.length, image: softer };
+      }
+      return { end: cursor, image };
+    }
+    if (!TRAILING_ONE.test(text[cursor - 1] ?? '')) break;
+    cursor -= 1;
+  }
+  return null;
+}
+
+/** A quote or backtick span whose unwrapped text is one image token. */
+function matchWrapped(
+  text: string,
+  index: number,
+): { end: number; image: TimelineImage } | null {
+  const open = text[index];
+  if (!open || !IMAGE_TOKEN_WRAPPERS.has(open)) return null;
+  const close = text.indexOf(open, index + 1);
+  if (close <= index) return null;
+  const image = imageToken(text.slice(index, close + 1));
+  if (!image) return null;
+  return { end: close + 1, image };
+}
+
+function matchRemote(
+  text: string,
+  index: number,
+): { end: number; image: TimelineImage } | null {
+  if (!isTokenBoundary(text, index)) return null;
+  if (!/^https?:\/\//i.test(text.slice(index, index + 8))) return null;
+  let end = index;
+  while (end < text.length && !isTokenStop(text[end] ?? '')) end += 1;
+  return acceptTrimmed(text, index, end, timelineImage);
+}
+
+function matchLocal(
+  text: string,
+  index: number,
+): { end: number; image: TimelineImage } | null {
+  if (!isTokenBoundary(text, index)) return null;
+  const rest = text.slice(index, index + 3);
+  const starts =
+    rest.startsWith('~/') ||
+    rest.startsWith('~\\') ||
+    rest.startsWith('/') ||
+    rest.startsWith('\\') ||
+    /^[A-Za-z]:[\\/]/.test(rest);
+  if (!starts) return null;
+  let end = index + 1;
+  while (end < text.length && !isTokenStop(text[end] ?? '')) end += 1;
+  return acceptTrimmed(text, index, end, (value) =>
+    isLocalImagePath(value) ? { kind: 'local', src: localImageRoute(value) } : null,
+  );
+}
+
+function matchImageAt(
+  text: string,
+  index: number,
+): { end: number; image: TimelineImage } | null {
+  return matchWrapped(text, index) ?? matchRemote(text, index) ?? matchLocal(text, index);
+}
+
+/**
+ * Split a prose fragment into text and image tokens.
+ * Each remote image URL and each local image path is its own part, including
+ * one wrapped in quotes or backticks. Surrounding words stay text.
+ * This does not change the stored message string.
+ */
+export function splitMessageImages(text: string): MessageImagePart[] {
+  const parts: MessageImagePart[] = [];
+  let cursor = 0;
+  let index = 0;
+  while (index < text.length) {
+    const found = matchImageAt(text, index);
+    if (!found || found.end <= index) {
+      index += 1;
+      continue;
+    }
+    if (index > cursor) parts.push({ kind: 'text', value: text.slice(cursor, index) });
+    parts.push({ kind: 'image', image: found.image });
+    cursor = found.end;
+    index = found.end;
+  }
+  if (cursor < text.length) parts.push({ kind: 'text', value: text.slice(cursor) });
+  if (!parts.length) parts.push({ kind: 'text', value: text });
+  return parts;
 }
 
 /** Src to put on an `<img>` before sanitize. Null leaves the original for the sanitizer to drop. */
