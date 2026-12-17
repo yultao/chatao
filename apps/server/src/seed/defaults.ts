@@ -58,7 +58,7 @@ export const SEED_PUBLIC_ROOMS = {
     visibility: 'public' as const,
     autoActPolicy: 'decide' as const,
   },
-  /** Design → implement → test. Room `mention` forces mention-only. */
+  /** Five seats. Room `mention`, no flow. */
   devTeam: {
     id: 'room_seed_dev_team',
     name: 'Devs',
@@ -177,6 +177,9 @@ export const RETIRED_LEGACY_USERNAMES = ['yultao'] as const;
  * Note: `room_seed_glass` was an older room id; today's Glass room keeps
  * `room_seed_english`. `room_seed_hub` (Hub) was retired 2026-12-14 with its
  * four bots; boot deletes the room (and its messages) and the bot stubs.
+ * `bot_seed_designer`, `bot_seed_developer`, and `bot_seed_tester` were the
+ * Devs roster before the five seats. Boot deletes those stubs and their
+ * memberships. A saved duty on a bot id that is still seeded is not overwritten.
  */
 export const RETIRED_SEED_ROOM_IDS = [
   'room_seed_inbox',
@@ -222,6 +225,9 @@ export const RETIRED_SEED_BOT_IDS = [
   'bot_seed_hub_scout',
   'bot_seed_crafter',
   'bot_seed_critic',
+  'bot_seed_designer',
+  'bot_seed_developer',
+  'bot_seed_tester',
 ] as const;
 
 /**
@@ -272,26 +278,40 @@ export const SEED_BOTS = {
     token: 'chtb_local_dev_eng_do_not_use_in_prod',
     rooms: ['english'] as const,
   },
-  // —— Devs (`room_seed_dev_team`) — claude-code ——
-  designer: {
-    ...SEED_BOT_PROFILES.designer,
-    id: 'bot_seed_designer',
-    tokenId: 'tok_seed_designer',
-    token: 'chtb_local_dev_designer_do_not_use_in_prod',
+  // —— Devs (`room_seed_dev_team`) — claude-code, mention, no flow ——
+  product: {
+    ...SEED_BOT_PROFILES.product,
+    id: 'bot_seed_product',
+    tokenId: 'tok_seed_product',
+    token: 'chtb_local_dev_product_do_not_use_in_prod',
     rooms: ['devTeam'] as const,
   },
-  developer: {
-    ...SEED_BOT_PROFILES.developer,
-    id: 'bot_seed_developer',
-    tokenId: 'tok_seed_developer',
-    token: 'chtb_local_dev_developer_do_not_use_in_prod',
+  interface: {
+    ...SEED_BOT_PROFILES.interface,
+    id: 'bot_seed_interface',
+    tokenId: 'tok_seed_interface',
+    token: 'chtb_local_dev_interface_do_not_use_in_prod',
     rooms: ['devTeam'] as const,
   },
-  tester: {
-    ...SEED_BOT_PROFILES.tester,
-    id: 'bot_seed_tester',
-    tokenId: 'tok_seed_tester',
-    token: 'chtb_local_dev_tester_do_not_use_in_prod',
+  architect: {
+    ...SEED_BOT_PROFILES.architect,
+    id: 'bot_seed_architect',
+    tokenId: 'tok_seed_architect',
+    token: 'chtb_local_dev_architect_do_not_use_in_prod',
+    rooms: ['devTeam'] as const,
+  },
+  engineer: {
+    ...SEED_BOT_PROFILES.engineer,
+    id: 'bot_seed_engineer',
+    tokenId: 'tok_seed_engineer',
+    token: 'chtb_local_dev_engineer_do_not_use_in_prod',
+    rooms: ['devTeam'] as const,
+  },
+  quality: {
+    ...SEED_BOT_PROFILES.quality,
+    id: 'bot_seed_quality',
+    tokenId: 'tok_seed_quality',
+    token: 'chtb_local_dev_quality_do_not_use_in_prod',
     rooms: ['devTeam'] as const,
   },
   // —— Docs (`room_seed_doc_analysis`) — claude-code ——

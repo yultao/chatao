@@ -13,7 +13,7 @@ function bashSingleQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
-const keys = ['designer', 'developer', 'tester'] as const;
+const keys = ['product', 'interface', 'architect', 'engineer', 'quality'] as const;
 
 for (const key of keys) {
   const prefix = key.toUpperCase();

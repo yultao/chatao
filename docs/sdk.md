@@ -83,7 +83,7 @@ Discovery role is the server column.
 
 ## 6. Run the example
 
-Local-dev seed (default on server boot) provisions `admin` (role admin) + `guest` (role user) + Glass (`autoActPolicy=decide`), Chain, Collect, Check, Devs, Docs, and Agentao (`autoActPolicy=mention`) + twenty-two bots invited into those rooms. Password for both seed users is `1234`. Seed writes each bot's name, role, duty, capabilities, and reply policy (Glass bots `always`, Eng and every other seeded bot `mention`). The room override still wins. Processes register name and runtime only and read duty back from the server. Glass / Chain / Collect / Check / Agentao bots run openai-stream; Devs and Docs bots run claude-code. Agentao's process gets `OPENAI_MODEL`, `OPENAI_BASE_URL`, and `OPENAI_API_KEY` from `AGENTAO_OPENAI_MODEL`, `AGENTAO_OPENAI_BASE_URL`, and `AGENTAO_OPENAI_API_KEY`, not from the shared `OPENAI_*` block. **Seed tokens are local-only; never use them in production.** Wipe `apps/server/data/chatao.sqlite` after catalog changes.
+Local-dev seed (default on server boot) provisions `admin` (role admin) + `guest` (role user) + Glass (`autoActPolicy=decide`), Chain, Collect, Check, Devs, Docs, and Agentao (`autoActPolicy=mention`) + twenty-four bots invited into those rooms. Password for both seed users is `1234`. Seed writes each bot's name, role, duty, capabilities, and reply policy (Glass bots `always`, Eng and every other seeded bot `mention`). The room override still wins. Processes register name and runtime only and read duty back from the server. Glass / Chain / Collect / Check / Agentao bots run openai-stream; Devs and Docs bots run claude-code. Agentao's process gets `OPENAI_MODEL`, `OPENAI_BASE_URL`, and `OPENAI_API_KEY` from `AGENTAO_OPENAI_MODEL`, `AGENTAO_OPENAI_BASE_URL`, and `AGENTAO_OPENAI_API_KEY`, not from the shared `OPENAI_*` block. **Seed tokens are local-only; never use them in production.** Wipe `apps/server/data/chatao.sqlite` after catalog changes.
 
 ```bash
 npm run build -w @chatao/protocol -w @chatao/sdk
@@ -96,8 +96,8 @@ CHATAO_ROOM_ID=room_seed_english \
 npm start -w @chatao/openai-stream-bot-example
 
 eval "$(npx tsx scripts/emit-dev-team-bot-env.ts)"
-CHATAO_BOT_TOKEN=chtb_local_dev_designer_do_not_use_in_prod \
-CHATAO_BOT_NAME="$DESIGNER_NAME" \
+CHATAO_BOT_TOKEN=chtb_local_dev_product_do_not_use_in_prod \
+CHATAO_BOT_NAME="$PRODUCT_NAME" \
 CHATAO_ROOM_ID=room_seed_dev_team \
 CLAUDE_STREAM=1 npm start -w @chatao/claude-code-bot-example
 

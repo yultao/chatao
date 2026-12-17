@@ -24,7 +24,7 @@ Uses `@chatao/sdk` only — no server changes required.
 
 Install the [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) so `claude` is on `PATH` (or set `CLAUDE_BIN` / `CLAUDE_CODE_BIN`).
 
-**Provider** is a single env switch (`CHATAO_CLAUDE_PROVIDER`) — no `.env` / NOTES fallbacks. `scripts/start-all.sh` defaults to **ollama** for Devs (Designer / Developer / Tester) and Docs (Reader / Questioner).
+**Provider** is a single env switch (`CHATAO_CLAUDE_PROVIDER`) — no `.env` / NOTES fallbacks. `scripts/start-all.sh` defaults to **ollama** for Devs (Product manager / Interface designer / Architect / Engineer / Quality engineer) and Docs (Reader / Questioner).
 
 | Mode | How |
 | --- | --- |
@@ -37,7 +37,7 @@ Without the binary, the process still starts in **mock** mode (`CLAUDE_MOCK` imp
 
 | Variable | Required | Notes |
 | --- | --- | --- |
-| `CHATAO_BOT_TOKEN` | yes | Local seed: Designer/Developer/Tester/Reader/Questioner tokens, or mint via UI / `POST /api/bots` |
+| `CHATAO_BOT_TOKEN` | yes | Local seed: Product manager/Interface designer/Architect/Engineer/Quality engineer/Reader/Questioner tokens, or mint via UI / `POST /api/bots` |
 | `CHATAO_BOT_NAME` | no | Display name announced on `bot.register` |
 | `CHATAO_ROOM_ID` | no | Optional; durable invite memberships are auto-joined |
 | `CHATAO_WS_URL` | no | Default `ws://127.0.0.1:8787/ws` |
@@ -57,7 +57,7 @@ Without the binary, the process still starts in **mock** mode (`CLAUDE_MOCK` imp
 
 ## Run (local)
 
-Local bootstrap seeds **Designer / Developer / Tester** into `room_seed_dev_team` and **Reader / Questioner** into `room_seed_doc_analysis`, and starts them via `scripts/start-all.sh`. Manual Devs run:
+Local bootstrap seeds **Product manager / Interface designer / Architect / Engineer / Quality engineer** into `room_seed_dev_team` and **Reader / Questioner** into `room_seed_doc_analysis`, and starts them via `scripts/start-all.sh`. Before each Claude process, start-all writes that bot's `.mcp.json` and `.claude/skills/` inside its workdir (`$HOME/Taobots/taobot_<slug>/`), not in `~/.claude` or `~/skills`. Manual Devs run:
 
 ```bash
 # terminal 1
@@ -65,8 +65,8 @@ npm run dev:server
 
 # terminal 2
 eval "$(npx tsx scripts/emit-dev-team-bot-env.ts)"
-CHATAO_BOT_TOKEN=chtb_local_dev_designer_do_not_use_in_prod \
-CHATAO_BOT_NAME="$DESIGNER_NAME" \
+CHATAO_BOT_TOKEN=chtb_local_dev_product_do_not_use_in_prod \
+CHATAO_BOT_NAME="$PRODUCT_NAME" \
 CHATAO_ROOM_ID=room_seed_dev_team \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
@@ -90,10 +90,10 @@ npm start -w @chatao/claude-code-bot-example
 Streaming + resume workdir example:
 
 ```bash
-CHATAO_BOT_TOKEN=chtb_local_dev_developer_do_not_use_in_prod \
-CHATAO_BOT_NAME=Developer \
+CHATAO_BOT_TOKEN=chtb_local_dev_engineer_do_not_use_in_prod \
+CHATAO_BOT_NAME=Engineer \
 CLAUDE_STREAM=1 \
-CLAUDE_WORKDIR=$HOME/Taobots/taobot_developer \
+CLAUDE_WORKDIR=$HOME/Taobots/taobot_engineer \
 npm start -w @chatao/claude-code-bot-example
 ```
 

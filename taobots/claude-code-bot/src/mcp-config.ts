@@ -9,11 +9,11 @@
  * `~/.claude` or `~/skills`. There are no API keys and no git MCP — the
  * Claude Code shell already has git.
  *
- * Seed today is still Designer / Developer / Tester. Those slugs map onto
- * the new Devs roles. Product manager and Architect are in this table so a
- * later roster can call the same writer, but start-all does not launch them
- * until those bots exist. Reader and Questioner are Claude processes with
- * no Devs MCP assignment, so their project file has an empty server map.
+ * Devs slugs are product, interface, architect, engineer, and quality.
+ * start-all launches those five. Retired designer / developer / tester still
+ * resolve to interface / engineer / quality. Reader and Questioner are Claude
+ * processes with no Devs MCP assignment, so their project file has an empty
+ * server map. Skills are written in the bot workdir, never ~/.claude or ~/skills.
  */
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -206,7 +206,7 @@ export type ResolvedClaudeMcp = {
    * Devs tool list (Reader and Questioner).
    */
   role: ClaudeDevsMcpRole | null;
-  /** True when `slug` is a current seed name (designer, developer, tester). */
+  /** True when `slug` is a retired seed name (designer, developer, tester). */
   legacyAlias: boolean;
   config: ClaudeMcpConfig;
   approval: ClaudeMcpApproval;
