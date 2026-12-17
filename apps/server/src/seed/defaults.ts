@@ -201,12 +201,17 @@ export const RETIRED_LEGACY_USERNAMES = ['yultao'] as const;
  * (name, duty, capabilities, reply policy) on that id. Wipe
  * `apps/server/data/chatao.sqlite` to load the new seed text. The same
  * fill-if-blank rule applies to `bot_seed_eng` (display name English).
+ * `bot_seed_han` is also a Minutes member. His Glass duty, reply policy,
+ * and Glass membership stay. He is one process.
  * `bot_seed_reader` and `bot_seed_questioner` were the Docs roster. Boot
  * deletes those ids and their room memberships, including a membership
  * left behind after the bot row is already gone. Minutes keeps
  * `room_seed_doc_analysis` and renames the display to Minutes. The
  * Minutes and Review bot ids are new and stay distinct. A saved sqlite
- * profile on an id that is still seeded is not overwritten.
+ * profile on an id that is still seeded is not overwritten, except
+ * Minutes Reader (`bot_seed_meeting_reader`): a saved duty that does not
+ * mention `bot_seed_han` is replaced with the seeded duty. A duty that
+ * already mentions `bot_seed_han` stays, including a hand edit.
  */
 export const RETIRED_SEED_ROOM_IDS = [
   'room_seed_inbox',
@@ -296,12 +301,13 @@ export const SEED_BOTS = {
     rooms: ['english'] as const,
   },
   // Id stays bot_seed_han. Display name is Chinese. A saved sqlite profile is not overwritten.
+  // Same bot is a Minutes member. One Glass process; start-all does not start him again.
   han: {
     ...SEED_BOT_PROFILES.han,
     id: 'bot_seed_han',
     tokenId: 'tok_seed_han',
     token: 'chtb_local_dev_han_do_not_use_in_prod',
-    rooms: ['english'] as const,
+    rooms: ['english', 'meetings'] as const,
   },
   eng: {
     ...SEED_BOT_PROFILES.eng,
@@ -354,7 +360,10 @@ export const SEED_BOTS = {
     rooms: ['devTeam'] as const,
   },
   // —— Minutes (`room_seed_doc_analysis`) — claude-code, mention, no flow ——
-  // A saved sqlite profile on these ids is not overwritten (fill-if-blank).
+  // A saved sqlite profile on these ids is not overwritten (fill-if-blank),
+  // except Reader: a duty that does not mention bot_seed_han is replaced
+  // with this seeded duty. A duty that already mentions him stays.
+  // Chinese (`bot_seed_han`) is a member and keeps his Glass profile.
   meetingReader: {
     ...SEED_BOT_PROFILES.meetingReader,
     id: 'bot_seed_meeting_reader',

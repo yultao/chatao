@@ -172,6 +172,8 @@ BAOTAO_OPENAI_MOCK="${BAOTAO_OPENAI_MOCK:-}"
 #   interpreter, registrar, tracker, inquirer, gaps → skill read-text
 #   review_reader → skills read-text, split-long-text
 #   conflict → skills read-text, read-the-product
+# Chinese (bot_seed_han) is a Minutes member and the Glass openai-stream
+# process. He is started once, with Glass. No Minutes skills, no second process.
 # start-all launches only the live Devs, Minutes, and Review ids.
 # Any other slug gets an empty server map and no skills.
 # Single switch — set in .env or shell env. See taobots/claude-code-bot/README.md.
@@ -761,6 +763,8 @@ if (( start_dev_team_bots )); then
 fi
 
 if (( start_meetings_bots )); then
+  # Chinese (bot_seed_han) is a Minutes member and the Glass openai-stream
+  # process. start-all starts him once, with Glass. Do not start him again.
   start_claude bot_seed_meeting_reader \
     chtb_local_dev_meeting_reader_do_not_use_in_prod \
     "$MEETING_READER_NAME" \

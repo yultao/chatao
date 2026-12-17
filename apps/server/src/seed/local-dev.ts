@@ -94,6 +94,11 @@ function ensureUser(spec: {
  * Inserts the server-owned profile (name, role, duty, capabilities, reply
  * policy). On re-seed, refreshes the token and fills a blank profile, and
  * does not overwrite a duty someone already saved in the UI.
+ *
+ * Minutes Reader is the exception: a saved duty that does not mention
+ * `bot_seed_han` is replaced with the seeded duty. A duty that already
+ * mentions `bot_seed_han` stays, including a hand edit. Name, role,
+ * capabilities, and reply policy on that row stay either way.
  */
 function ensureBot(spec: {
   id: string;
@@ -134,6 +139,9 @@ function ensureBot(spec: {
     );
   } else {
     const blank = !existing.role?.trim() && !existing.description?.trim();
+    const readerNeedsChinese =
+      spec.id === SEED_BOTS.meetingReader.id &&
+      !existing.description?.includes(SEED_BOTS.han.id);
     if (blank) {
       db.prepare(
         `UPDATE bots
@@ -159,6 +167,17 @@ function ensureBot(spec: {
         now,
         spec.id,
       );
+    } else if (readerNeedsChinese) {
+      // Duty only. A hand-edited Reader duty that already names Chinese stays.
+      db.prepare(
+        `UPDATE bots
+         SET description = ?,
+             token_hash = ?,
+             token_prefix = ?,
+             created_by = ?,
+             updated_at = ?
+         WHERE id = ?`,
+      ).run(spec.description, tokenHash, tokenPrefix, spec.createdBy, now, spec.id);
     } else {
       // Keep a saved profile. Refresh connect credentials only.
       db.prepare(

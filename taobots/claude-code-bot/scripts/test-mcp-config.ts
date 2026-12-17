@@ -97,6 +97,8 @@ for (const slug of [
   'taobot_designer',
   'taobot_developer',
   'taobot_tester',
+  'bot_seed_han',
+  'han',
 ]) {
   const resolved = resolveClaudeMcp(slug);
   assert.equal(resolved.role, null, slug);
