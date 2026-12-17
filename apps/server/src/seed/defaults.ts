@@ -6,11 +6,11 @@
  * set `CHATAO_SEED=0` on hosted deployments and mint real tokens via the API/UI.
  *
  * Catalog: admin + guest + Glass + Devs + Docs + Chain + Collect + Check +
- * Agentao rooms + bots invited into those rooms. Role, duty (`description`),
+ * Botao rooms + bots invited into those rooms. Role, duty (`description`),
  * capabilities, and reply policy (`autoAct`) are seeded from `bot-profiles.ts`
  * (the text the emit scripts used to publish on `bot.register`). The bot
  * process does not write those fields. Glass / Chain / Collect / Check /
- * Agentao run openai-stream; Devs + Docs run claude-code. Model, timeout,
+ * Botao run openai-stream; Devs + Docs run claude-code. Model, timeout,
  * tools, workdir, API key, and CLI path stay on the process.
  *
  * Boot retires prior seed room/bot ids and leftover non-seed users (see
@@ -109,12 +109,12 @@ export const SEED_PUBLIC_ROOMS = {
     autoActPolicy: 'mention' as const,
     flowId: CHECK_FLOW_ID,
   },
-  /** Agentao only. No flow. Room `mention` forces mention-only. */
+  /** Botao only. No flow. Room `decide` leaves the bot's `mention`. */
   agentao: {
     id: 'room_seed_agentao',
-    name: 'Agentao',
+    name: 'Botao',
     visibility: 'public' as const,
-    autoActPolicy: 'mention' as const,
+    autoActPolicy: 'decide' as const,
   },
 } as const;
 
@@ -403,7 +403,7 @@ export const SEED_BOTS = {
     token: 'chtb_local_dev_checker_do_not_use_in_prod',
     rooms: ['check'] as const,
   },
-  // —— Agentao (`room_seed_agentao`) — openai-stream ——
+  // —— Botao (`room_seed_agentao`) — openai-stream ——
   agentao: {
     ...SEED_BOT_PROFILES.agentao,
     id: 'bot_seed_agentao',

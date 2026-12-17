@@ -166,6 +166,14 @@ function ensureBot(spec: {
          SET token_hash = ?, token_prefix = ?, created_by = ?, updated_at = ?
          WHERE id = ?`,
       ).run(tokenHash, tokenPrefix, spec.createdBy, now, spec.id);
+      // Catalog rename Agentao → Botao. A name the user already changed stays.
+      if (spec.id === 'bot_seed_agentao' && existing.name === 'Agentao') {
+        db.prepare(`UPDATE bots SET name = ?, updated_at = ? WHERE id = ?`).run(
+          spec.name,
+          now,
+          spec.id,
+        );
+      }
     }
   }
 

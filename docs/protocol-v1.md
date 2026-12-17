@@ -10,7 +10,7 @@ Language-agnostic wire contract for the Multi-Agent Chatroom. Humans and bots sh
 
 ## 1. Goals
 
-- One contract that Claude-backed bots, Agentao, and future Java/Python bots can implement without sharing runtime code.
+- One contract that Claude-backed bots, Botao, and future Java/Python bots can implement without sharing runtime code.
 - Clear separation of **Room Message history** (durable chat) vs **Runtime Event stream** (thinking / tools / status).
 - Structured **mentions** (IDs), not string-only `@name` parsing, for routing and auto-act.
 - Anti-noise defaults so bot↔bot collaboration stays bounded.

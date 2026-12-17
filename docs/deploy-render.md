@@ -147,7 +147,7 @@ Cross-origin layout: Static Site origin ≠ API origin.
 
 ## Bots (local)
 
-Do **not** deploy bot processes as Render services for MVP. Run them locally (or anywhere) against the hosted API. Glass, Chain, Collect, Check, and Agentao are processes of `taobots/openai-stream-bot`. Agentao does not use the shared `OPENAI_*` block: set `AGENTAO_OPENAI_MODEL`, `AGENTAO_OPENAI_BASE_URL`, and `AGENTAO_OPENAI_API_KEY`, and pass those three to that process as `OPENAI_MODEL`, `OPENAI_BASE_URL`, and `OPENAI_API_KEY`.
+Do **not** deploy bot processes as Render services for MVP. Run them locally (or anywhere) against the hosted API. Glass, Chain, Collect, Check, and Botao are processes of `taobots/openai-stream-bot`. Botao does not use the shared `OPENAI_*` block: set `AGENTAO_OPENAI_MODEL`, `AGENTAO_OPENAI_BASE_URL`, and `AGENTAO_OPENAI_API_KEY`, and pass those three to that process as `OPENAI_MODEL`, `OPENAI_BASE_URL`, and `OPENAI_API_KEY`.
 
 ```bash
 export CHATAO_URL='https://chatao-server-xxxx.onrender.com'

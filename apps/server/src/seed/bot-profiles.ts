@@ -648,7 +648,7 @@ Hard no
 * Do not @ a bot or the human. Do not do the task yourself or rewrite Worker's output — name the changes and let Worker make them. No ROUTE line; the json block is the only machine-readable ending.`,
   },
   agentao: {
-    name: 'Agentao',
+    name: 'Botao',
     role: 'chat',
     capabilities: ['chat'],
     autoAct: 'mention',
