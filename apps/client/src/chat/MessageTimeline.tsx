@@ -17,6 +17,8 @@ import {
 } from '@mui/material';
 import type { ActorRef, EventNewPayload, RoomMessage } from '@chatao/protocol';
 import { ink } from '../theme';
+import { botAvatarSx } from './sidebarIcons';
+import { timelineAfterCollapse } from './timelineCollapse';
 import {
   inProgressCards,
   isAssistantStreamEvent,
@@ -130,6 +132,33 @@ function DeleteEarlierGlyph() {
   );
 }
 
+/** Fold the earlier thread up. The bar is this message. */
+function CollapseEarlierGlyph() {
+  return (
+    <ActionGlyph>
+      <path d="M3 8h8M3 12h6.25" {...actionIconStroke} />
+      <path d="M15.25 15.25 18.25 12.25 21.25 15.25" {...actionIconStroke} />
+      <path d="M3 16.5h18" {...actionIconStroke} />
+    </ActionGlyph>
+  );
+}
+
+/** Bring the earlier thread back. */
+function ExpandEarlierGlyph() {
+  return (
+    <ActionGlyph>
+      <path d="M3 16h8M3 12h6.25" {...actionIconStroke} />
+      <path d="M15.25 8.75 18.25 11.75 21.25 8.75" {...actionIconStroke} />
+      <path d="M3 7.5h18" {...actionIconStroke} />
+    </ActionGlyph>
+  );
+}
+
+const messageActionSx = {
+  p: 0.5,
+  color: 'text.secondary',
+} as const;
+
 export function MessageTimeline({
   roomName,
   roomId,
@@ -159,8 +188,12 @@ export function MessageTimeline({
   const [deleteEarlierError, setDeleteEarlierError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [copyError, setCopyError] = useState<string | null>(null);
+  /** Timeline-only hide. Does not delete messages or change what bots receive. */
+  const [collapsedBeforeId, setCollapsedBeforeId] = useState<string | null>(null);
+  const collapseScrollRef = useRef<{ id: string; top: number } | null>(null);
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const menuOpen = Boolean(menuAnchor);
+  const visibleMessages = timelineAfterCollapse(messages, collapsedBeforeId);
 
   function closeMenu() {
     setMenuAnchor(null);
@@ -208,11 +241,47 @@ export function MessageTimeline({
     adjustingScrollRef.current = false;
   }, [messages.length, liveStreamSig]);
 
+  useLayoutEffect(() => {
+    const pending = collapseScrollRef.current;
+    const scroller = scrollerRef.current;
+    if (!pending || !scroller) return;
+    collapseScrollRef.current = null;
+    const button = scroller.querySelector<HTMLElement>(
+      `[data-collapse-for="${CSS.escape(pending.id)}"]`,
+    );
+    if (!button) return;
+    const delta = button.getBoundingClientRect().top - pending.top;
+    if (Math.abs(delta) < 1) return;
+    adjustingScrollRef.current = true;
+    scroller.scrollTop += delta;
+    pinnedScrollTopRef.current = scroller.scrollTop;
+    adjustingScrollRef.current = false;
+  }, [collapsedBeforeId]);
+
+  useEffect(() => {
+    setCollapsedBeforeId(null);
+  }, [roomId]);
+
+  useEffect(() => {
+    if (!collapsedBeforeId) return;
+    if (!messages.some((message) => message.id === collapsedBeforeId)) {
+      setCollapsedBeforeId(null);
+    }
+  }, [messages, collapsedBeforeId]);
+
   useEffect(() => {
     return () => {
       if (copiedTimer.current) clearTimeout(copiedTimer.current);
     };
   }, []);
+
+  function toggleCollapseEarlier(messageId: string, button: HTMLElement) {
+    collapseScrollRef.current = {
+      id: messageId,
+      top: button.getBoundingClientRect().top,
+    };
+    setCollapsedBeforeId((current) => (current === messageId ? null : messageId));
+  }
 
   async function copyMessage(message: RoomMessage) {
     try {
@@ -506,9 +575,10 @@ export function MessageTimeline({
           </Typography>
         ) : (
           <Stack spacing={2}>
-            {messages.map((m) => {
+            {visibleMessages.map((m) => {
               const name = m.sender.displayName ?? m.sender.id;
               const isBot = m.sender.kind === 'bot';
+              const collapsedHere = collapsedBeforeId === m.id;
               return (
                 <Stack key={m.id} direction="row" spacing={1.25} alignItems="flex-start">
                   <Avatar
@@ -517,9 +587,8 @@ export function MessageTimeline({
                       width: 36,
                       height: 36,
                       fontSize: 13,
-                      bgcolor: isBot ? ink.botAmber : ink.sidebar,
-                      color: isBot ? '#111' : '#fff',
                       mt: 0.25,
+                      ...(isBot ? botAvatarSx : { bgcolor: ink.sidebar, color: '#fff' }),
                     }}
                   >
                     {initials(name)}
@@ -567,8 +636,7 @@ export function MessageTimeline({
                                 width: 18,
                                 height: 18,
                                 fontSize: 9,
-                                bgcolor: ink.botAmber,
-                                color: '#111',
+                                ...botAvatarSx,
                               }}
                             >
                               {initials(label)}
@@ -584,7 +652,7 @@ export function MessageTimeline({
                         title="Copy"
                         onClick={() => void copyMessage(m)}
                         sx={{
-                          p: 0.5,
+                          ...messageActionSx,
                           color: copiedId === m.id ? 'success.main' : 'text.secondary',
                         }}
                       >
@@ -592,29 +660,38 @@ export function MessageTimeline({
                       </IconButton>
                       <IconButton
                         size="small"
-                        color="error"
                         aria-label="Delete"
                         title="Delete"
                         onClick={() => {
                           setDeleteOneError(null);
                           setDeleteOne(m);
                         }}
-                        sx={{ p: 0.5 }}
+                        sx={messageActionSx}
                       >
                         <DeleteGlyph />
                       </IconButton>
                       <IconButton
                         size="small"
-                        color="error"
                         aria-label="Delete earlier"
                         title="Delete earlier"
                         onClick={() => {
                           setDeleteEarlierError(null);
                           setDeleteEarlier(m);
                         }}
-                        sx={{ p: 0.5 }}
+                        sx={messageActionSx}
                       >
                         <DeleteEarlierGlyph />
+                      </IconButton>
+                      <IconButton
+                        size="small"
+                        data-collapse-for={m.id}
+                        aria-label={collapsedHere ? 'Expand earlier' : 'Collapse earlier'}
+                        aria-pressed={collapsedHere}
+                        title={collapsedHere ? 'Expand earlier' : 'Collapse earlier'}
+                        onClick={(event) => toggleCollapseEarlier(m.id, event.currentTarget)}
+                        sx={messageActionSx}
+                      >
+                        {collapsedHere ? <ExpandEarlierGlyph /> : <CollapseEarlierGlyph />}
                       </IconButton>
                     </Stack>
                   </Box>
