@@ -53,6 +53,47 @@ assert.equal(collectRoom.autoActPolicy, 'mention');
 assert.equal(collectRoom.visibility, 'public');
 assert.equal(collectRoom.created_by, SEED_USERS.admin.id);
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.english.id)?.name, 'Glass');
+const glassRoster = [
+  { id: 'bot_seed_proof', name: 'Grammar', autoAct: 'always' as const },
+  { id: 'bot_seed_clip', name: 'Concise', autoAct: 'always' as const },
+  { id: 'bot_seed_bloom', name: 'Enrich', autoAct: 'always' as const },
+  { id: 'bot_seed_rephrase', name: 'Rephrase', autoAct: 'always' as const },
+  { id: 'bot_seed_han', name: 'Chinese', autoAct: 'always' as const, duty: /given English, write the Chinese/ },
+  { id: 'bot_seed_eng', name: 'English', autoAct: 'mention' as const, duty: /given Chinese, write the English/ },
+  { id: 'bot_seed_teacher', name: 'Teacher', autoAct: 'mention' as const, duty: /English-speaking culture/ },
+] as const;
+for (const spec of glassRoster) {
+  const bot = getBotById(spec.id);
+  assert.ok(bot, spec.id);
+  assert.equal(bot.name, spec.name);
+  assert.equal(bot.auto_act, spec.autoAct);
+  if ('duty' in spec) assert.match(bot.description ?? '', spec.duty);
+}
+const englishBot = getBotById('bot_seed_eng');
+assert.ok(englishBot);
+assert.doesNotMatch(englishBot.description ?? '', /like a teacher|English-speaking culture/);
+const teacherBot = getBotById('bot_seed_teacher');
+assert.ok(teacherBot);
+assert.match(teacherBot.description ?? '', /do not translate/i);
+assert.match(teacherBot.description ?? '', /unless you are mentioned/);
+assert.deepEqual(
+  listRoomMembers(SEED_PUBLIC_ROOMS.english.id)
+    .filter((member) => member.actor_kind === 'bot')
+    .map((member) => member.actor_id)
+    .sort(),
+  glassRoster.map((spec) => spec.id).sort(),
+);
+// Fill-if-blank: a saved duty blocks the seed rename. The id stays.
+getDb()
+  .prepare(`UPDATE bots SET name = ?, description = ? WHERE id = ?`)
+  .run('Saved name', 'saved duty that must stay', 'bot_seed_han');
+seedLocalDev();
+assert.equal(getBotById('bot_seed_han')?.name, 'Saved name');
+assert.equal(getBotById('bot_seed_han')?.description, 'saved duty that must stay');
+getDb().prepare(`UPDATE bots SET role = '', description = '' WHERE id = ?`).run('bot_seed_han');
+seedLocalDev();
+assert.equal(getBotById('bot_seed_han')?.name, 'Chinese');
+assert.match(getBotById('bot_seed_han')?.description ?? '', /given English, write the Chinese/);
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.devTeam.id)?.name, 'Devs');
 assert.equal(getRoomById('room_seed_hub'), undefined);
 for (const hubBotId of ['bot_seed_lead', 'bot_seed_hub_scout', 'bot_seed_crafter', 'bot_seed_critic']) {

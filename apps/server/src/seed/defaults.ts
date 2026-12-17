@@ -51,7 +51,7 @@ export const SEED_USERS = {
 
 /** Stable public rooms — everyone can join; private rooms are typed for ACL. */
 export const SEED_PUBLIC_ROOMS = {
-  /** OpenAI language helpers. Room `decide`; each Glass bot process is `always`. */
+  /** OpenAI language helpers. Room `decide`; Glass bots `always` except English and Teacher (`mention`). */
   english: {
     id: 'room_seed_english',
     name: 'Glass',
@@ -183,7 +183,12 @@ export const RETIRED_LEGACY_USERNAMES = ['yultao'] as const;
  * was its bot before those ids moved to `room_seed_robotao` and
  * `bot_seed_baotao` (Baotao). Boot deletes the old room (messages included)
  * and the old bot so a database does not keep both ids. A saved duty on a
- * bot id that is still seeded is not overwritten.
+ * bot id that is still seeded is not overwritten. `bot_seed_han` keeps its
+ * id; the seed display name is Chinese and the seed duty is given English,
+ * write the Chinese. Re-seed does not overwrite a saved sqlite profile
+ * (name, duty, capabilities, reply policy) on that id. Wipe
+ * `apps/server/data/chatao.sqlite` to load the new seed text. The same
+ * fill-if-blank rule applies to `bot_seed_eng` (display name English).
  */
 export const RETIRED_SEED_ROOM_IDS = [
   'room_seed_inbox',
@@ -270,6 +275,7 @@ export const SEED_BOTS = {
     token: 'chtb_local_dev_rephrase_do_not_use_in_prod',
     rooms: ['english'] as const,
   },
+  // Id stays bot_seed_han. Display name is Chinese. A saved sqlite profile is not overwritten.
   han: {
     ...SEED_BOT_PROFILES.han,
     id: 'bot_seed_han',
@@ -282,6 +288,13 @@ export const SEED_BOTS = {
     id: 'bot_seed_eng',
     tokenId: 'tok_seed_eng',
     token: 'chtb_local_dev_eng_do_not_use_in_prod',
+    rooms: ['english'] as const,
+  },
+  teacher: {
+    ...SEED_BOT_PROFILES.teacher,
+    id: 'bot_seed_teacher',
+    tokenId: 'tok_seed_teacher',
+    token: 'chtb_local_dev_teacher_do_not_use_in_prod',
     rooms: ['english'] as const,
   },
   // —— Devs (`room_seed_dev_team`) — claude-code, mention, no flow ——

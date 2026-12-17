@@ -40,7 +40,7 @@ See [`docs/protocol-v1.md`](docs/protocol-v1.md) and [`packages/protocol`](packa
 
 The machine must already have **Node.js 22+** (this includes `npm` and `npx`), the **Claude Code CLI** (`claude`), and **uv** (`uvx`). Those are not in the clone. Node 22 is required because the server uses `node:sqlite`. Live Devs and Docs bots need `claude` (if it is missing they mock). MCP servers that launch with `uvx` need `uv`. Playwright and context7 MCP use `npx`.
 
-From a fresh clone, one command creates `.env` from `.env.example` when `.env` is missing, installs dependencies, builds, and starts **server + client + twenty-four bots** (Glass / Chain / Collect / Check / Robotao openai-stream; Devs + Docs claude-code). The server creates `apps/server/data/chatao.sqlite` and seeds it on boot.
+From a fresh clone, one command creates `.env` from `.env.example` when `.env` is missing, installs dependencies, builds, and starts **server + client + twenty-five bots** (Glass / Chain / Collect / Check / Robotao openai-stream; Devs + Docs claude-code). The server creates `apps/server/data/chatao.sqlite` and seeds it on boot.
 
 ```bash
 npm run bootstrap:local
@@ -59,7 +59,7 @@ npm run bootstrap:local
 - Glass / Chain / Collect / Check bots use `taobots/openai-stream-bot` (defaults: Ollama `http://127.0.0.1:11434/v1` + `qwen3`; `OPENAI_MOCK=1` offline)
 - Baotao is another process of that same package. Its endpoint is `BAOTAO_OPENAI_MODEL`, `BAOTAO_OPENAI_BASE_URL`, and `BAOTAO_OPENAI_API_KEY`, not the shared `OPENAI_*` block
 - Devs + Docs bots use `taobots/claude-code-bot` (`CHATAO_CLAUDE_PROVIDER` defaults to `ollama` in `start-all.sh`; mock when `claude` missing; workdirs under `~/Taobots/taobot_{product,interface,architect,engineer,quality,reader,questioner}/`)
-- Seeded reply policy lives on each bot row: Glass bots are `always` except Eng (`mention`); every other seeded bot is `mention`. Seeded Glass room policy is `decide` (its `always` bots all reply when nobody is @-mentioned; @ one bot and only it replies); Chain, Collect, Check, Devs, Docs, and Robotao rooms are `mention`. There is no room-level `always`.
+- Seeded reply policy lives on each bot row: Glass bots are `always` except English and Teacher (`mention`); every other seeded bot is `mention`. Seeded Glass room policy is `decide` (its `always` bots all reply when nobody is @-mentioned; @ one bot and only it replies); Chain, Collect, Check, Devs, Docs, and Robotao rooms are `mention`. There is no room-level `always`.
 - Ctrl-C stops everything
 
 Skip steps with `SKIP_INSTALL=1` / `SKIP_BUILD=1`. Override log home with `TAOBOT_HOME=…`. Select rooms with `BOOTSTRAP_ROOMS=all|english|chain|collect|check|baotao|devteam|docanalysis` (default `all`).
@@ -77,8 +77,8 @@ One env file only: repo-root `.env` (gitignored; `scripts/start-all.sh` creates 
 | Knob | Single place |
 | --- | --- |
 | Seeded bot role / duty / capabilities / reply policy | `apps/server/src/seed/bot-profiles.ts` → bots table on seed. Emit scripts print display names only. `bot.register` does not write these. |
-| Bot `autoAct` (`mention` \| `always`) | Bots row. Seed: Glass `always` except Eng `mention`; every other seeded bot `mention`. Owner UI can edit. No bot-level `decide`. |
-| Room `autoActPolicy` (`mention` \| `decide`) | Room row + settings UI. `mention` forces mention-only; `decide` leaves each bot's own setting (no room-level `always`; stored legacy `always` migrates to `decide`). Smart mode (no flow) uses those two; Manual mode requires a flow and is `mention` only. Choosing Smart mode clears the flow. Seed: Glass `decide` (no flow; bots `always`), Chain / Collect / Check / Devs / Docs / Robotao `mention` (Chain, Collect, and Check have their seeded flows). |
+| Bot `autoAct` (`mention` \| `always`) | Bots row. Seed: Glass `always` except English and Teacher `mention`; every other seeded bot `mention`. Owner UI can edit. No bot-level `decide`. |
+| Room `autoActPolicy` (`mention` \| `decide`) | Room row + settings UI. `mention` forces mention-only; `decide` leaves each bot's own setting (no room-level `always`; stored legacy `always` migrates to `decide`). Smart mode (no flow) uses those two; Manual mode requires a flow and is `mention` only. Choosing Smart mode clears the flow. Seed: Glass `decide` (no flow; bots `always` except English and Teacher `mention`), Chain / Collect / Check / Devs / Docs / Robotao `mention` (Chain, Collect, and Check have their seeded flows). |
 | Room flow | A room stores only a flow id, or none. Every flow is a graph of nodes and edges, edited on the Flows page; mentions become the sender's outgoing targets. A system Joiner node (`kind: 'system'`, `systemOp: 'join'`) is non-AI: it waits for every bot with an edge into it to reply, then the server posts one `[Joiner complete]` system message (sender display name `Joiner`) bundling the ask and replies and mentioning its single outgoing target, which may be a Decisioner (a legacy bot node marked `join: 'all'` still works as an aggregator). A system Decisioner node (`systemOp: 'decision'`) is also non-AI: one inbound edge, conditional outgoing edges with exactly one `else`, and `rules` matching the non-`else` labels; it evaluates the rules on the upstream output's last ```json block plus its text (field comparisons, `text contains/startsWith/endsWith`, `lines/words/length(text)`, `and`/`or`/parens — no eval) and posts one `[Decisioner] <label> — <reason>` system message packaging the upstream output and mentioning the branch target; no match (incl. missing/unparseable json) takes `else`. Chain is the seeded Brief → Outline → Compose → Polish graph; Polish is last and clears peer mentions (`flow_seed_chain`, assigned to Chain). Collect is the seeded one-phase graph human → Dispatcher → Survey / Researcher → Joiner(system) → Reviewer → human (`flow_seed_collect`, assigned to Collect). Check is the seeded quality-gate graph human → Worker → Checker → Decisioner (`sys_decision_check`, `maxRounds: 3`, rules `pass: verdict == "PASS"` / `revise: verdict == "FAIL"`) with conditional edges Decisioner --[pass]--> human, Decisioner --[revise]--> Worker, Decisioner --[else]--> human (`flow_seed_check`, assigned to Check): Checker ends its message with a ```json verdict block and does not present the final result, the Decisioner mentions only the selected branch, a missing/unparseable block takes `else`, and a fourth revise since the last human message takes `else` with a `(revise limit reached)` note. A bot's or Decisioner's outgoing edges are all conditional or all unconditional (legacy bot branches still select via a final `ROUTE: <label>` line), labels are unique with exactly one `else`, and conditions/rules/maxRounds are edited in the Flows page canvas inspector or table editor (Condition field per edge, rule label+expression rows and Max rounds per Decisioner/bot node); node `position` is canvas layout only and ignored by the executor. An unedited seeded Collect or Check flow still holding an older seeded graph (legacy Dispatch-joiner, Reviewer `join: 'all'`, or ROUTE-branching Checker) is migrated in place on startup; edited flows are left alone. Admin owns every seeded room, bot, and flow and can rename, edit, or delete them; the local-dev seed creates Chain, Collect, and Check only when missing, so edits survive restarts. Other rooms start with none. |
 | `OPENAI_BASE_URL` / `OPENAI_MODEL` / `OPENAI_API_KEY` / `OPENAI_MOCK` | Repo-root `.env` (see `.env.example`) or shell env; defaults in `scripts/start-all.sh` (Glass / Chain / Collect / Check openai-stream bots only) |
 | `BAOTAO_OPENAI_MODEL` / `BAOTAO_OPENAI_BASE_URL` / `BAOTAO_OPENAI_API_KEY` | Baotao only. `start-all.sh` passes them to that process as `OPENAI_MODEL`, `OPENAI_BASE_URL`, and `OPENAI_API_KEY`. Not the shared `OPENAI_*` block. |
@@ -103,8 +103,8 @@ On first boot the server seeds local-dev data (idempotent):
 | --- | --- | --- |
 | User | `admin` | role `admin`, password `1234` |
 | User | `guest` | role `user`, password `1234` (public rooms + own private only) |
-| Room | `room_seed_english` (`Glass`) | `visibility=public`, `autoActPolicy=decide`; seeded `autoAct=always` except Eng `mention` |
-| Bot stub | `bot_seed_proof` / `clip` / `bloom` / `rephrase` / `han` / `eng` | Glass invites; profile on the bots row; openai-stream process |
+| Room | `room_seed_english` (`Glass`) | `visibility=public`, `autoActPolicy=decide`; seeded `autoAct=always` except English and Teacher `mention` |
+| Bot stub | `bot_seed_proof` / `clip` / `bloom` / `rephrase` / `han` (Chinese) / `eng` (English) / `teacher` (Teacher) | Glass invites; profile on the bots row; openai-stream process |
 | Room | `room_seed_chain` (`Chain`) | `visibility=public`, `autoActPolicy=mention`, flow id `flow_seed_chain` (Chain graph: Brief → Outline → Compose → Polish); seeded `autoAct=mention` |
 | Bot stub | `bot_seed_brief` / `outline` / `compose` / `polish` | Chain invites; profile on the bots row; openai-stream process |
 | Room | `room_seed_collect` (`Collect`) | `visibility=public`, `autoActPolicy=mention`, flow id `flow_seed_collect` (Collect graph, Joiner bundles for Reviewer); seeded `autoAct=mention`. Shows in the sidebar. |
@@ -131,7 +131,7 @@ rm -f apps/server/data/chatao.sqlite
 # or: CHATAO_DB=/tmp/chatao-fresh.sqlite npm run dev:server
 ```
 
-Boot retires prior seed room/bot ids **and** leftover non-seed users listed in `RETIRED_LEGACY_USERNAMES` (currently `yultao`) plus rooms/bots they own — so re-bootstrap without a manual sqlite wipe still cleans those leftovers. Admin + guest + Glass / Chain / Collect / Check / Devs / Docs / Robotao rooms + twenty-four bot token stubs stay. Designer, Developer, and Tester are retired on boot, as are the previous Robotao room id `room_seed_agentao` and its bot `bot_seed_agentao` (Baotao is `bot_seed_baotao` in `room_seed_robotao`). On boot the seeded English/Dev Team rooms are renamed to Glass/Devs in place, and the retired Hub room and its four bots are deleted (Hub messages included), even with `CHATAO_SEED=0`. A clean wipe remains the nuclear reset path.
+Boot retires prior seed room/bot ids **and** leftover non-seed users listed in `RETIRED_LEGACY_USERNAMES` (currently `yultao`) plus rooms/bots they own — so re-bootstrap without a manual sqlite wipe still cleans those leftovers. Admin + guest + Glass / Chain / Collect / Check / Devs / Docs / Robotao rooms + twenty-five bot token stubs stay. `bot_seed_han` keeps its id; the seed display name is Chinese. Re-seed does not overwrite a saved sqlite profile on that id (fill-if-blank). Wipe the database to load the new name and duty. The same fill-if-blank rule applies to `bot_seed_eng` (seed display name English). Designer, Developer, and Tester are retired on boot, as are the previous Robotao room id `room_seed_agentao` and its bot `bot_seed_agentao` (Baotao is `bot_seed_baotao` in `room_seed_robotao`). On boot the seeded English/Dev Team rooms are renamed to Glass/Devs in place, and the retired Hub room and its four bots are deleted (Hub messages included), even with `CHATAO_SEED=0`. A clean wipe remains the nuclear reset path.
 
 #### Terminal 2 — client
 
@@ -147,7 +147,7 @@ Tokens are fixed for local clone→run (no UI bot create required). Seed writes 
 
 #### Glass (`room_seed_english`) — openai-stream
 
-Shared reply shape in each duty: modified/translated content, then one empty separator line, then a short reason. Duties must not ask the model to literally write “blank line”.
+Grammar, Concise, Enrich, Rephrase, Chinese, and English share a reply shape: modified or translated content, then one empty separator line, then a short reason. Duties must not ask the model to literally write “blank line”. Teacher does not use that shape: when mentioned, it corrects the English and explains the cultural meaning. It does not translate.
 
 **Grammar** (`bot_seed_proof`) — grammar polish, same language:
 
@@ -197,7 +197,7 @@ CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 npm start -w @chatao/openai-stream-bot-example
 ```
 
-**Han** (`bot_seed_han`) — translate to Chinese:
+**Chinese** (`bot_seed_han`) — given English, write the Chinese. Reply policy `always`. The id stays `bot_seed_han`. A saved sqlite profile on that id is not overwritten:
 
 ```bash
 eval "$(npx tsx scripts/emit-english-bot-env.ts)"
@@ -209,12 +209,24 @@ CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 npm start -w @chatao/openai-stream-bot-example
 ```
 
-**Eng** (`bot_seed_eng`) — translate to English:
+**English** (`bot_seed_eng`) — given Chinese, write the English. Reply policy `mention`:
 
 ```bash
 eval "$(npx tsx scripts/emit-english-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_eng_do_not_use_in_prod \
 CHATAO_BOT_NAME="$ENG_NAME" \
+CHATAO_ROOM_ID=room_seed_english \
+CHATAO_URL=http://127.0.0.1:8787 \
+CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
+npm start -w @chatao/openai-stream-bot-example
+```
+
+**Teacher** (`bot_seed_teacher`) — when mentioned, correct the English and explain what it means in English-speaking culture. Reply policy `mention`. Does not translate:
+
+```bash
+eval "$(npx tsx scripts/emit-english-bot-env.ts)"
+CHATAO_BOT_TOKEN=chtb_local_dev_teacher_do_not_use_in_prod \
+CHATAO_BOT_NAME="$TEACHER_NAME" \
 CHATAO_ROOM_ID=room_seed_english \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
