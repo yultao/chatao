@@ -24,7 +24,7 @@ Uses `@chatao/sdk` only — no server changes required.
 
 Install the [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) so `claude` is on `PATH` (or set `CLAUDE_BIN` / `CLAUDE_CODE_BIN`).
 
-**Provider** is a single env switch (`CHATAO_CLAUDE_PROVIDER`) — no `.env` / NOTES fallbacks. `scripts/start-all.sh` defaults to **ollama** for Devs (Product / Interface designer / Architect / Engineer / Tester) and Docs (Reader / Questioner).
+**Provider** is a single env switch (`CHATAO_CLAUDE_PROVIDER`) — no `.env` / NOTES fallbacks. `scripts/start-all.sh` defaults to **ollama** for Devs (Product / Interface designer / Architect / Engineer / Tester), Meetings (Reader / Interpreter / Registrar / Tracker / Inquirer), and Review (Reader / Gaps / Conflict).
 
 | Mode | How |
 | --- | --- |
@@ -37,7 +37,7 @@ Without the binary, the process still starts in **mock** mode (`CLAUDE_MOCK` imp
 
 | Variable | Required | Notes |
 | --- | --- | --- |
-| `CHATAO_BOT_TOKEN` | yes | Local seed: Product/Interface designer/Architect/Engineer/Tester/Reader/Questioner tokens, or mint via UI / `POST /api/bots` |
+| `CHATAO_BOT_TOKEN` | yes | Local seed: Devs, Meetings, and Review tokens, or mint via UI / `POST /api/bots` |
 | `CHATAO_BOT_NAME` | no | Display name announced on `bot.register` |
 | `CHATAO_ROOM_ID` | no | Optional; durable invite memberships are auto-joined |
 | `CHATAO_WS_URL` | no | Default `ws://127.0.0.1:8787/ws` |
@@ -57,7 +57,7 @@ Without the binary, the process still starts in **mock** mode (`CLAUDE_MOCK` imp
 
 ## Run (local)
 
-Local bootstrap seeds **Product / Interface designer / Architect / Engineer / Tester** into `room_seed_dev_team` and **Reader / Questioner** into `room_seed_doc_analysis`, and starts them via `scripts/start-all.sh`. Before each Claude process, start-all writes that bot's `.mcp.json` and `.claude/skills/` inside its workdir (`$HOME/Taobots/taobot_<slug>/`), not in `~/.claude` or `~/skills`. Manual Devs run:
+Local bootstrap seeds **Product / Interface designer / Architect / Engineer / Tester** into `room_seed_dev_team`, **Reader / Interpreter / Registrar / Tracker / Inquirer** into `room_seed_doc_analysis` (display name Meetings), and **Reader / Gaps / Conflict** into `room_seed_review`, and starts them via `scripts/start-all.sh`. Before each Claude process, start-all writes that bot's `.mcp.json` and `.claude/skills/` inside its workdir (`$HOME/Taobots/taobot_<slug>/`), not in `~/.claude` or `~/skills`. Meetings and Review use an empty server map; their skills use Claude Read and the shell. Manual Devs run:
 
 ```bash
 # terminal 1
@@ -74,12 +74,12 @@ CLAUDE_STREAM=1 \
 npm start -w @chatao/claude-code-bot-example
 ```
 
-Manual Docs (`Reader`):
+Manual Meetings (`Reader`):
 
 ```bash
-eval "$(npx tsx scripts/emit-doc-analysis-bot-env.ts)"
-CHATAO_BOT_TOKEN=chtb_local_dev_reader_do_not_use_in_prod \
-CHATAO_BOT_NAME="$READER_NAME" \
+eval "$(npx tsx scripts/emit-meetings-bot-env.ts)"
+CHATAO_BOT_TOKEN=chtb_local_dev_meeting_reader_do_not_use_in_prod \
+CHATAO_BOT_NAME="$MEETING_READER_NAME" \
 CHATAO_ROOM_ID=room_seed_doc_analysis \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \

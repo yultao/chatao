@@ -201,6 +201,209 @@ assert.equal(getRoomById(SEED_PUBLIC_ROOMS.devTeam.id)?.autoActPolicy, 'mention'
 assert.equal(getBotById('bot_seed_product')?.name, 'Product');
 assert.equal(getBotById('bot_seed_quality')?.name, 'Tester');
 assert.equal(getBotById('bot_seed_quality')?.role, 'quality');
+
+const meetingsRoom = getRoomById(SEED_PUBLIC_ROOMS.meetings.id);
+assert.ok(meetingsRoom);
+assert.equal(meetingsRoom.id, 'room_seed_doc_analysis');
+assert.equal(meetingsRoom.name, 'Meetings');
+assert.equal(meetingsRoom.autoActPolicy, 'mention');
+assert.equal(meetingsRoom.flowId, null);
+assert.equal(meetingsRoom.visibility, 'public');
+const reviewRoom = getRoomById(SEED_PUBLIC_ROOMS.review.id);
+assert.ok(reviewRoom);
+assert.equal(reviewRoom.id, 'room_seed_review');
+assert.equal(reviewRoom.name, 'Review');
+assert.equal(reviewRoom.autoActPolicy, 'mention');
+assert.equal(reviewRoom.flowId, null);
+assert.equal(reviewRoom.visibility, 'public');
+const meetingsRoster = [
+  {
+    id: 'bot_seed_meeting_reader',
+    name: 'Reader',
+    role: 'meeting-reader',
+    capabilities: ['meeting text', 'caption and transcript intake'],
+    asksHuman: true,
+    owns: /Own the meeting text/,
+  },
+  {
+    id: 'bot_seed_interpreter',
+    name: 'Interpreter',
+    role: 'interpreter',
+    capabilities: ['what the meeting means'],
+    asksHuman: false,
+    owns: /Own what the meeting means/,
+  },
+  {
+    id: 'bot_seed_registrar',
+    name: 'Registrar',
+    role: 'registrar',
+    capabilities: ['decisions from the meeting'],
+    asksHuman: false,
+    owns: /Own what was decided/,
+  },
+  {
+    id: 'bot_seed_tracker',
+    name: 'Tracker',
+    role: 'tracker',
+    capabilities: ['commitments and owners'],
+    asksHuman: false,
+    owns: /Own who committed to what/,
+  },
+  {
+    id: 'bot_seed_inquirer',
+    name: 'Inquirer',
+    role: 'inquirer',
+    capabilities: ['questions to ask now'],
+    asksHuman: false,
+    owns: /Own what to ask now/,
+  },
+] as const;
+const reviewRoster = [
+  {
+    id: 'bot_seed_review_reader',
+    name: 'Reader',
+    role: 'review-reader',
+    capabilities: ['writeup text'],
+    asksHuman: true,
+    owns: /Own the writeup text/,
+  },
+  {
+    id: 'bot_seed_gaps',
+    name: 'Gaps',
+    role: 'gaps',
+    capabilities: ['missing and unclear'],
+    asksHuman: false,
+    owns: /Own what is missing or unclear/,
+  },
+  {
+    id: 'bot_seed_conflict',
+    name: 'Conflict',
+    role: 'conflict',
+    capabilities: ['clash with the product being built'],
+    asksHuman: false,
+    owns: /product already being built/,
+  },
+] as const;
+assert.notEqual(meetingsRoster[0].id, reviewRoster[0].id);
+const toolish = /Playwright|\bMCP\b|\bshell\b|\bOCR\b|SKILL\.md|\.mcp\.json|\bgit\b|Read tool/i;
+for (const spec of meetingsRoster) {
+  const bot = getBotById(spec.id);
+  assert.ok(bot, spec.id);
+  assert.equal(bot.name, spec.name);
+  assert.equal(bot.role, spec.role);
+  assert.equal(bot.auto_act, 'mention');
+  assert.deepEqual(JSON.parse(bot.capabilities_json), [...spec.capabilities]);
+  const duty = bot.description ?? '';
+  assert.match(duty, spec.owns);
+  assert.match(duty, /When a role needs a judgment it does not own/);
+  assert.match(duty, /Only Reader asks the human/);
+  assert.match(duty, /No turn order/);
+  assert.match(duty, /No Archivist/);
+  assert.match(duty, /\[SILENT\]/);
+  assert.match(duty, /read the room text or the files/);
+  assert.doesNotMatch(duty, toolish);
+  assert.doesNotMatch(duty, /Questioner|@Archivist/);
+  if (spec.asksHuman) {
+    assert.match(duty, /You are the only one who asks the human a question/);
+    assert.match(duty, /caption screenshot/);
+    assert.match(duty, /transcript is already text/);
+    assert.match(duty, /never pasted into the room/);
+    assert.match(duty, /Interpreter, Registrar, Tracker, and Inquirer/);
+    assert.doesNotMatch(duty, /Never address the human/);
+  } else {
+    assert.match(duty, /Never address the human/);
+    assert.doesNotMatch(duty, /You are the only one who asks the human a question/);
+  }
+}
+for (const spec of reviewRoster) {
+  const bot = getBotById(spec.id);
+  assert.ok(bot, spec.id);
+  assert.equal(bot.name, spec.name);
+  assert.equal(bot.role, spec.role);
+  assert.equal(bot.auto_act, 'mention');
+  assert.deepEqual(JSON.parse(bot.capabilities_json), [...spec.capabilities]);
+  const duty = bot.description ?? '';
+  assert.match(duty, spec.owns);
+  assert.match(duty, /When a role needs a judgment it does not own/);
+  assert.match(duty, /Only Reader asks the human/);
+  assert.match(duty, /not the Devs brief and not a meeting/);
+  assert.match(duty, /No turn order/);
+  assert.match(duty, /read the room text or the files/);
+  assert.match(duty, /\[SILENT\]/);
+  assert.doesNotMatch(duty, /Archivist/);
+  assert.doesNotMatch(duty, toolish);
+  if (spec.asksHuman) {
+    assert.match(duty, /You are the only one who asks the human a question/);
+    assert.match(duty, /Gaps and Conflict/);
+    assert.match(duty, /never pasted into the room/);
+    assert.doesNotMatch(duty, /Never address the human/);
+  } else {
+    assert.match(duty, /Never address the human/);
+    assert.doesNotMatch(duty, /You are the only one who asks the human a question/);
+  }
+}
+assert.deepEqual(
+  listRoomMembers(SEED_PUBLIC_ROOMS.meetings.id)
+    .filter((member) => member.actor_kind === 'bot')
+    .map((member) => member.actor_id)
+    .sort(),
+  meetingsRoster.map((spec) => spec.id).sort(),
+);
+assert.deepEqual(
+  listRoomMembers(SEED_PUBLIC_ROOMS.review.id)
+    .filter((member) => member.actor_kind === 'bot')
+    .map((member) => member.actor_id)
+    .sort(),
+  reviewRoster.map((spec) => spec.id).sort(),
+);
+for (const retiredId of ['bot_seed_reader', 'bot_seed_questioner']) {
+  assert.equal(getBotById(retiredId), undefined, retiredId);
+}
+for (const retiredId of ['bot_seed_reader', 'bot_seed_questioner']) {
+  getDb()
+    .prepare(
+      `INSERT INTO bots (
+         id, name, token_hash, token_prefix, role, description, capabilities_json,
+         auto_act, created_by, created_at, updated_at
+       ) VALUES (?, ?, 'hash', 'chtb_local_', 'old', 'old duty', '[]', 'mention', ?, ?, ?)`,
+    )
+    .run(retiredId, retiredId, SEED_USERS.admin.id, retiredAt, retiredAt);
+  getDb()
+    .prepare(
+      `INSERT INTO room_members (room_id, actor_id, actor_kind, display_name, joined_at)
+       VALUES ('room_seed_doc_analysis', ?, 'bot', ?, ?)`,
+    )
+    .run(retiredId, retiredId, retiredAt);
+}
+seedLocalDev();
+for (const retiredId of ['bot_seed_reader', 'bot_seed_questioner']) {
+  assert.equal(getBotById(retiredId), undefined, retiredId);
+  assert.equal(
+    listRoomMembers(SEED_PUBLIC_ROOMS.meetings.id).some((member) => member.actor_id === retiredId),
+    false,
+    retiredId,
+  );
+}
+getDb()
+  .prepare(`UPDATE bots SET name = ?, description = ? WHERE id = ?`)
+  .run('Saved reader', 'saved meetings duty that must stay', 'bot_seed_meeting_reader');
+seedLocalDev();
+assert.equal(getBotById('bot_seed_meeting_reader')?.name, 'Saved reader');
+assert.equal(
+  getBotById('bot_seed_meeting_reader')?.description,
+  'saved meetings duty that must stay',
+);
+getDb()
+  .prepare(`UPDATE bots SET role = '', description = '' WHERE id = ?`)
+  .run('bot_seed_meeting_reader');
+seedLocalDev();
+assert.equal(getBotById('bot_seed_meeting_reader')?.name, 'Reader');
+assert.match(getBotById('bot_seed_meeting_reader')?.description ?? '', /Own the meeting text/);
+getDb().prepare(`UPDATE rooms SET name = 'Docs' WHERE id = ?`).run(SEED_PUBLIC_ROOMS.meetings.id);
+seedLocalDev();
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.meetings.id)?.name, 'Meetings');
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.meetings.id)?.flowId, null);
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.meetings.id)?.autoActPolicy, 'mention');
 getDb().prepare(`UPDATE rooms SET auto_act_policy = 'always' WHERE id = ?`).run(collectRoom.id);
 getDb()
   .prepare(`UPDATE rooms SET auto_act_policy = 'always' WHERE id = ?`)
@@ -317,7 +520,8 @@ assert.equal(getBotById('bot_seed_product')?.name, 'Product');
 for (const room of [
   SEED_PUBLIC_ROOMS.english,
   SEED_PUBLIC_ROOMS.devTeam,
-  SEED_PUBLIC_ROOMS.docAnalysis,
+  SEED_PUBLIC_ROOMS.meetings,
+  SEED_PUBLIC_ROOMS.review,
   SEED_PUBLIC_ROOMS.robotao,
 ]) {
   const row = getRoomById(room.id);

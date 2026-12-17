@@ -35,20 +35,20 @@ Auth is whatever the Cursor CLI already uses (`agent login` / `CURSOR_API_KEY`);
 
 ## Run (local)
 
-Local seed Docs bots (`Reader` / `Questioner` in `room_seed_doc_analysis`) now run via **claude-code** (`npm run bootstrap:local` / `BOOTSTRAP_ROOMS=docanalysis`). This example is still available for manual Cursor CLI experiments — mint a UI token, or reuse a seed token with Cursor env:
+Local seed Meetings and Review bots run via **claude-code** (`npm run bootstrap:local` / `BOOTSTRAP_ROOMS=meetings` or `review`). This example is still available for manual Cursor CLI experiments — mint a UI token, or reuse a seed token with Cursor env:
 
 ```bash
 # terminal 1
 npm run dev:server
 
 # terminal 2
-eval "$(npx tsx scripts/emit-doc-analysis-bot-env.ts)"
-CHATAO_BOT_TOKEN=chtb_local_dev_reader_do_not_use_in_prod \
-CHATAO_BOT_NAME="$READER_NAME" \
+eval "$(npx tsx scripts/emit-meetings-bot-env.ts)"
+CHATAO_BOT_TOKEN=chtb_local_dev_meeting_reader_do_not_use_in_prod \
+CHATAO_BOT_NAME="$MEETING_READER_NAME" \
 CHATAO_ROOM_ID=room_seed_doc_analysis \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
-CURSOR_WORKDIR="$HOME/Taobots/taobot_reader" \
+CURSOR_WORKDIR="$HOME/Taobots/taobot_meeting_reader" \
 CURSOR_FORCE=1 \
 npm start -w @chatao/cursor-agent-bot-example
 ```
