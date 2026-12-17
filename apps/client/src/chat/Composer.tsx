@@ -10,7 +10,12 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import type { ActorRef, MessageMention } from '@chatao/protocol';
+import {
+  parseAnnotatedMentions,
+  parseRosterMentions,
+  type ActorRef,
+  type MessageMention,
+} from '@chatao/protocol';
 
 type Props = {
   members: ActorRef[];
@@ -26,7 +31,7 @@ type MentionCandidate = ActorRef & { label: string };
  * Prefer ids captured from autocomplete selection (`selectedById`) so the
  * mention target matches the roster ActorRef.id (seed bot ids), not a fragile
  * name-only guess. Fall back to scanning `@displayName` against current members
- * for manually typed mentions.
+ * for manually typed mentions (case-insensitive, fullwidth ＠, CJK beside @).
  */
 export function buildMentions(
   text: string,
@@ -55,22 +60,7 @@ export function buildMentions(
 
   // 1) Id/kind-annotated @mentions from LLM/bot handoffs:
   //    `@Engineer (id=bot_seed_engineer kind=bot)`
-  {
-    const annotatedRe =
-      /@([^\s(@（]+)\s*[(（]\s*id=([^\s)）]+)\s+kind=(bot|user|room)\s*[)）]/gi;
-    let match: RegExpExecArray | null;
-    while ((match = annotatedRe.exec(text)) !== null) {
-      const displayName = match[1]!;
-      const id = match[2]!;
-      const kind = match[3]!.toLowerCase() as MessageMention['kind'];
-      pushMention({
-        id,
-        kind,
-        displayName,
-        range: { start: match.index, end: match.index + match[0].length },
-      });
-    }
-  }
+  for (const mention of parseAnnotatedMentions(text)) pushMention(mention);
 
   // 2) Autocomplete-selected ids: keep only if `@label` still appears in text.
   if (selectedById?.size) {
@@ -100,27 +90,7 @@ export function buildMentions(
   }
 
   // 3) Text scan against roster (manual @Name typing / any missed selection).
-  for (const m of sorted) {
-    const needle = `@${m.label}`;
-    let from = 0;
-    while (from < text.length) {
-      const idx = text.indexOf(needle, from);
-      if (idx === -1) break;
-      const after = idx + needle.length;
-      const beforeOk = idx === 0 || /\s|[([{"']/.test(text[idx - 1] ?? '');
-      const afterOk =
-        after >= text.length || /[\s,.!?;:)\]（(]/.test(text[after] ?? '');
-      if (beforeOk && afterOk) {
-        pushMention({
-          id: m.id,
-          kind: m.kind === 'bot' ? 'bot' : 'user',
-          displayName: m.label,
-          range: { start: idx, end: after },
-        });
-      }
-      from = idx + 1;
-    }
-  }
+  for (const mention of parseRosterMentions(text, sorted)) pushMention(mention);
 
   mentions.sort((a, b) => (a.range?.start ?? 0) - (b.range?.start ?? 0));
   return { text, mentions };
@@ -146,8 +116,11 @@ export function Composer({ members, disabled, onSend }: Props) {
   }, [members, mentionQuery]);
 
   function updateMentionState(value: string, caret: number) {
-    const before = value.slice(0, caret);
-    const match = before.match(/(^|[\s([{"'])@([^\s@]*)$/);
+    const raw = value.slice(0, caret);
+    const folded = raw.normalize('NFKC');
+    // Same length keeps the caret index valid for the original text.
+    const before = folded.length === raw.length ? folded : raw;
+    const match = before.match(/(?:^|[^A-Za-z0-9_@])@([^\s@]*)$/);
     if (!match) {
       setMentionQuery(null);
       setMentionStart(null);
@@ -156,7 +129,7 @@ export function Composer({ members, disabled, onSend }: Props) {
     }
     const atIndex = before.lastIndexOf('@');
     setMentionStart(atIndex);
-    setMentionQuery(match[2] ?? '');
+    setMentionQuery(match[1] ?? '');
     setHighlight(0);
   }
 
