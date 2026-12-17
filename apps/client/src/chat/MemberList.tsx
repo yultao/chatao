@@ -12,11 +12,12 @@ import {
   Menu,
   MenuItem,
   Stack,
+  Tooltip,
   Typography,
 } from '@mui/material';
 import type { ActorRef, PresenceStatus } from '@chatao/protocol';
 import { ink } from '../theme';
-import { botAvatarSx } from './sidebarIcons';
+import { botAvatarSx, InviteGlyph, SidebarChevron } from './sidebarIcons';
 import {
   isActiveKind,
   statusLabel,
@@ -37,6 +38,10 @@ type Props = {
   /** Owner or admin. The remove item stays hidden for the signed-in user. */
   canManage?: boolean;
   onRemoveMember?: (member: ActorRef) => void;
+  /** Icon rail: avatars only. Names stay on the expanded list. */
+  collapsed?: boolean;
+  /** Desktop control that expands or collapses this column. */
+  onToggleCollapsed?: () => void;
 };
 
 function initials(name: string): string {
@@ -62,23 +67,87 @@ export function MemberList({
   viewerId,
   canManage = false,
   onRemoveMember,
+  collapsed = false,
+  onToggleCollapsed,
 }: Props) {
   const humans = members.filter((m) => m.kind === 'user');
   const bots = members.filter((m) => m.kind === 'bot');
 
+  if (collapsed) {
+    return (
+      <Box data-sidebar="members" data-expanded="false" sx={memberColumnSx}>
+        <Stack alignItems="center" spacing={0.5} sx={{ pt: 1.5, pb: 0.5, flexShrink: 0 }}>
+          {onToggleCollapsed ? (
+            <Tooltip title="Expand members" placement="left">
+              <IconButton
+                size="small"
+                aria-label="Expand members"
+                aria-expanded={false}
+                onClick={onToggleCollapsed}
+                sx={{ color: 'primary.main' }}
+              >
+                <SidebarChevron direction="left" />
+              </IconButton>
+            </Tooltip>
+          ) : null}
+          {onInviteBot ? (
+            <Tooltip title="Invite" placement="left">
+              <Box component="span" sx={{ display: 'inline-flex' }}>
+                <IconButton
+                  size="small"
+                  aria-label="Invite"
+                  disabled={!roomReady}
+                  onClick={onInviteBot}
+                  sx={{ color: 'primary.main' }}
+                >
+                  <InviteGlyph />
+                </IconButton>
+              </Box>
+            </Tooltip>
+          ) : null}
+        </Stack>
+        <Box
+          sx={{
+            flex: 1,
+            minHeight: 0,
+            overflow: 'auto',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 0.75,
+            py: 1,
+          }}
+        >
+          {humans.map((m) => (
+            <MemberRailAvatar key={m.id} member={m} presence={presence[m.id]} />
+          ))}
+          {humans.length > 0 && bots.length > 0 ? (
+            <Box
+              aria-hidden
+              sx={{
+                width: 18,
+                borderTop: '1px solid',
+                borderColor: 'divider',
+                my: 0.25,
+                flexShrink: 0,
+              }}
+            />
+          ) : null}
+          {bots.map((m) => (
+            <MemberRailAvatar
+              key={m.id}
+              member={m}
+              presence={presence[m.id]}
+              onClick={onOpenBot ? () => onOpenBot(m) : undefined}
+            />
+          ))}
+        </Box>
+      </Box>
+    );
+  }
+
   return (
-    <Box
-      sx={{
-        height: '100%',
-        minHeight: 0,
-        display: 'flex',
-        flexDirection: 'column',
-        overflow: 'hidden',
-        borderLeft: '1px solid',
-        borderColor: 'divider',
-        bgcolor: 'rgba(247,250,252,0.85)',
-      }}
-    >
+    <Box data-sidebar="members" data-expanded="true" sx={memberColumnSx}>
       <Stack
         direction="row"
         alignItems="center"
@@ -91,11 +160,26 @@ export function MemberList({
         >
           Members
         </Typography>
-        {onInviteBot ? (
-          <Button size="small" disabled={!roomReady} onClick={onInviteBot} sx={{ minWidth: 0 }}>
-            Invite
-          </Button>
-        ) : null}
+        <Stack direction="row" alignItems="center" spacing={0.5}>
+          {onToggleCollapsed ? (
+            <Tooltip title="Collapse members">
+              <IconButton
+                size="small"
+                aria-label="Collapse members"
+                aria-expanded
+                onClick={onToggleCollapsed}
+                sx={{ color: 'text.secondary' }}
+              >
+                <SidebarChevron direction="right" />
+              </IconButton>
+            </Tooltip>
+          ) : null}
+          {onInviteBot ? (
+            <Button size="small" disabled={!roomReady} onClick={onInviteBot} sx={{ minWidth: 0 }}>
+              Invite
+            </Button>
+          ) : null}
+        </Stack>
       </Stack>
 
       <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto', px: 0.5 }}>
@@ -130,6 +214,94 @@ export function MemberList({
         ) : null}
       </Box>
     </Box>
+  );
+}
+
+const memberColumnSx = {
+  height: '100%',
+  minHeight: 0,
+  display: 'flex',
+  flexDirection: 'column',
+  overflow: 'hidden',
+  borderLeft: '1px solid',
+  borderColor: 'divider',
+  bgcolor: 'rgba(247,250,252,0.85)',
+} as const;
+
+function MemberAvatar({
+  member,
+  presence,
+  size = 36,
+}: {
+  member: ActorRef;
+  presence?: PresenceStatus;
+  size?: number;
+}) {
+  const name = member.displayName ?? member.id;
+  return (
+    <Box sx={{ position: 'relative', width: size, height: size, flexShrink: 0 }}>
+      <Avatar
+        src={member.avatarUrl}
+        alt=""
+        sx={{
+          width: size,
+          height: size,
+          fontSize: size < 32 ? 11 : 13,
+          ...(member.kind === 'bot' ? botAvatarSx : { bgcolor: ink.sidebar, color: '#fff' }),
+        }}
+      >
+        {initials(name)}
+      </Avatar>
+      <Box
+        sx={{
+          position: 'absolute',
+          right: -1,
+          bottom: -1,
+          width: 10,
+          height: 10,
+          borderRadius: '50%',
+          bgcolor: presenceDot(presence),
+          border: '2px solid #f7fafc',
+        }}
+      />
+    </Box>
+  );
+}
+
+function MemberRailAvatar({
+  member,
+  presence,
+  onClick,
+}: {
+  member: ActorRef;
+  presence?: PresenceStatus;
+  onClick?: () => void;
+}) {
+  const name = member.displayName ?? member.id;
+  const avatar = <MemberAvatar member={member} presence={presence} />;
+  if (!onClick) {
+    return (
+      <Tooltip title={name} placement="left">
+        <Box
+          role="img"
+          aria-label={name}
+          sx={{ width: 40, height: 40, display: 'grid', placeItems: 'center', flexShrink: 0 }}
+        >
+          {avatar}
+        </Box>
+      </Tooltip>
+    );
+  }
+  return (
+    <Tooltip title={name} placement="left">
+      <IconButton
+        aria-label={name}
+        onClick={onClick}
+        sx={{ width: 40, height: 40, p: 0, flexShrink: 0 }}
+      >
+        {avatar}
+      </IconButton>
+    </Tooltip>
   );
 }
 
@@ -228,31 +400,7 @@ function MemberRow({
   const body = (
     <>
       <ListItemAvatar sx={{ minWidth: 44 }}>
-        <Box sx={{ position: 'relative', width: 36 }}>
-          <Avatar
-            src={member.avatarUrl}
-            sx={{
-              width: 36,
-              height: 36,
-              fontSize: 13,
-              ...(member.kind === 'bot' ? botAvatarSx : { bgcolor: ink.sidebar, color: '#fff' }),
-            }}
-          >
-            {initials(name)}
-          </Avatar>
-          <Box
-            sx={{
-              position: 'absolute',
-              right: -1,
-              bottom: -1,
-              width: 10,
-              height: 10,
-              borderRadius: '50%',
-              bgcolor: presenceDot(presence),
-              border: '2px solid #f7fafc',
-            }}
-          />
-        </Box>
+        <MemberAvatar member={member} presence={presence} />
       </ListItemAvatar>
       <ListItemText
         primary={

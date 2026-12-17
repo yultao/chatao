@@ -191,19 +191,33 @@ function FlowKindGlyph({ kind }: { kind: FlowKind }) {
   }
 }
 
-function StrategySlot({ title, children }: { title: string; children: ReactNode }) {
+function StrategySlot({
+  title,
+  tooltip = true,
+  children,
+}: {
+  title: string;
+  /** Room rails name the button instead, so the glyph stays decorative. */
+  tooltip?: boolean;
+  children: ReactNode;
+}) {
+  const slot = (
+    <Box
+      component="span"
+      aria-label={tooltip ? title : undefined}
+      aria-hidden={tooltip ? undefined : true}
+      sx={{
+        ...slotSx,
+        color: iconTone.sidebar,
+      }}
+    >
+      {children}
+    </Box>
+  );
+  if (!tooltip) return slot;
   return (
     <Tooltip title={title} placement="right">
-      <Box
-        component="span"
-        aria-label={title}
-        sx={{
-          ...slotSx,
-          color: iconTone.sidebar,
-        }}
-      >
-        {children}
-      </Box>
+      {slot}
     </Tooltip>
   );
 }
@@ -261,43 +275,98 @@ export function RoomStrategyIcon({
   flowId,
   autoActPolicy,
   graph,
+  tooltip = true,
 }: {
   flowId?: string | null;
   autoActPolicy?: RoomAutoActPolicy;
   graph?: GraphLike | null;
+  /** False when a parent control already names the room. */
+  tooltip?: boolean;
 }) {
   const strategy = roomIconStrategy({ flowId, autoActPolicy });
   if (strategy.kind === 'flow') {
-    if (graph) return <FlowGraphIcon graph={graph} />;
+    if (graph) return <FlowGraphIcon graph={graph} tooltip={tooltip} />;
     return (
-      <StrategySlot title="Flow">
+      <StrategySlot title="Flow" tooltip={tooltip}>
         <FlowKindGlyph kind="graph" />
       </StrategySlot>
     );
   }
   return (
-    <StrategySlot title={SMART_STRATEGY_LABEL[strategy.choice]}>
+    <StrategySlot title={SMART_STRATEGY_LABEL[strategy.choice]} tooltip={tooltip}>
       <SmartStrategyGlyph choice={strategy.choice} />
     </StrategySlot>
   );
 }
 
+/** Flows / Bots switches on the collapsed room rail. */
+export function SidebarNavIcon({ kind }: { kind: 'flows' | 'bots' }) {
+  return (
+    <Box component="span" aria-hidden sx={{ ...slotSx, color: iconTone.sidebar }}>
+      {kind === 'flows' ? <FlowKindGlyph kind="graph" /> : <SmartStrategyGlyph choice="bots" />}
+    </Box>
+  );
+}
+
+/** Expand or collapse a sidebar rail. Points toward the motion. */
+export function SidebarChevron({ direction }: { direction: 'left' | 'right' }) {
+  const d = direction === 'left' ? 'M14.5 6.5 9 12l5.5 5.5' : 'M9.5 6.5 15 12l-5.5 5.5';
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <path
+        d={d}
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+/** Invite control on the collapsed member rail. */
+export function InviteGlyph() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <circle cx="9" cy="8" r="3" stroke="currentColor" strokeWidth="1.75" />
+      <path
+        d="M3.5 18.5c.6-2.6 2.8-4 5.5-4s4.9 1.4 5.5 4"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+      />
+      <path d="M18 8v6M15 11h6" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 /** Flow icon by type; tooltip carries type + size. */
-export function FlowGraphIcon({ graph }: { graph: GraphLike }) {
+export function FlowGraphIcon({
+  graph,
+  tooltip = true,
+}: {
+  graph: GraphLike;
+  tooltip?: boolean;
+}) {
   const kind = flowKind(graph);
   const title = `${FLOW_KIND_LABEL[kind]} · ${graph.nodes.length} nodes · ${graph.edges.length} edges`;
+  const mark = (
+    <Box
+      component="span"
+      aria-label={tooltip ? title : undefined}
+      aria-hidden={tooltip ? undefined : true}
+      sx={{
+        ...slotSx,
+        color: iconTone.sidebar,
+      }}
+    >
+      <FlowKindGlyph kind={kind} />
+    </Box>
+  );
+  if (!tooltip) return mark;
   return (
     <Tooltip title={title} placement="right">
-      <Box
-        component="span"
-        aria-label={title}
-        sx={{
-          ...slotSx,
-          color: iconTone.sidebar,
-        }}
-      >
-        <FlowKindGlyph kind={kind} />
-      </Box>
+      {mark}
     </Tooltip>
   );
 }
