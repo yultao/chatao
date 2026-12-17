@@ -69,7 +69,40 @@ assert.deepEqual(bareMessageImage(local), {
   kind: 'local',
   src: `/api/local-images?path=${encodeURIComponent(local)}`,
 });
+const queried = `${remote}?w=200&h=3`;
+assert.deepEqual(bareMessageImage(queried), { kind: 'remote', src: queried });
+assert.deepEqual(bareMessageImage(`  "${remote}"  `), { kind: 'remote', src: remote });
+assert.deepEqual(bareMessageImage(`'${queried}'`), { kind: 'remote', src: queried });
+assert.deepEqual(bareMessageImage(`\`${remote}\``), { kind: 'remote', src: remote });
+assert.deepEqual(bareMessageImage(`"\`${remote}\`"`), { kind: 'remote', src: remote });
+assert.deepEqual(bareMessageImage('```\n' + remote + '\n```'), { kind: 'remote', src: remote });
+assert.deepEqual(bareMessageImage(`"${local}"`), {
+  kind: 'local',
+  src: `/api/local-images?path=${encodeURIComponent(local)}`,
+});
+assert.deepEqual(bareMessageImage(`\`${local}\``), {
+  kind: 'local',
+  src: `/api/local-images?path=${encodeURIComponent(local)}`,
+});
+const spaced = '/tmp/My cat.JPEG';
+assert.deepEqual(bareMessageImage(`"${spaced}"`), {
+  kind: 'local',
+  src: `/api/local-images?path=${encodeURIComponent(spaced)}`,
+});
+
 assert.equal(bareMessageImage(`see ${remote}`), null);
+assert.equal(bareMessageImage(`saved ${local}`), null);
+assert.equal(bareMessageImage(`"${remote}" please`), null);
+assert.equal(bareMessageImage(`"look at ${remote}"`), null);
+assert.equal(bareMessageImage(`\`the file is ${local}\``), null);
+assert.equal(bareMessageImage(`"${remote}`), null);
+assert.equal(bareMessageImage(`'${remote}"`), null);
+assert.equal(bareMessageImage('"hello"'), null);
+assert.equal(bareMessageImage('`not a picture`'), null);
+assert.equal(bareMessageImage('"/tmp/a.svg"'), null);
+assert.equal(bareMessageImage('`javascript:alert(1)`'), null);
+assert.equal(bareMessageImage('"file:///tmp/cat.png"'), null);
+assert.equal(bareMessageImage('```text\n' + remote + '\n```'), null);
 assert.equal(bareMessageImage('https://cdn.example.com/page'), null);
 assert.equal(bareMessageImage('/tmp/a.svg'), null);
 assert.equal(bareMessageImage('javascript:alert(1)'), null);
@@ -102,6 +135,27 @@ assert.doesNotMatch(bareLocalHtml, /<a\b/);
 const proseHtml = htmlFor(`look at ${remote}`);
 assert.doesNotMatch(proseHtml, /<img\b/);
 assert.match(proseHtml, /<a\b/);
+
+const queryHtml = htmlFor(queried);
+assert.match(queryHtml, /<img\b/);
+assert.match(queryHtml, /w=200/);
+assert.match(queryHtml, /h=3/);
+assert.equal(visibleText(queryHtml), '');
+assert.doesNotMatch(queryHtml, /<a\b/);
+
+const quotedHtml = htmlFor(`"${remote}"`);
+assert.match(quotedHtml, /<img\b/);
+assert.match(quotedHtml, new RegExp(`src="${remote.replace(/[.]/g, '\\.')}"`));
+assert.equal(visibleText(quotedHtml), '');
+
+const tickedLocalHtml = htmlFor(`\`${local}\``);
+assert.match(tickedLocalHtml, /<img\b/);
+assert.match(tickedLocalHtml, /src="\/api\/local-images\?path=/);
+assert.equal(visibleText(tickedLocalHtml), '');
+
+const sentenceHtml = htmlFor(`the picture is at ${local} today`);
+assert.doesNotMatch(sentenceHtml, /<img\b/);
+assert.match(sentenceHtml, /\/home\/ada\/Pictures\/cat\.png/);
 
 const markdownRemote = htmlFor('![cat](https://cdn.example.com/not-an-image)');
 assert.match(markdownRemote, /<img\b/);

@@ -471,7 +471,8 @@ type Props = {
  * via range placeholders; plain multi-line text still wraps with soft breaks.
  * ```mermaid fences render as diagrams; a bad diagram stays a code block.
  * A message that is only a remote image URL or a local image path renders
- * as a picture. The stored text is not changed here.
+ * as a picture, including a URL with a query string and a token wrapped in
+ * quotes or backticks. The stored text is not changed here.
  */
 export function MessageMarkdown({ text, mentions }: Props) {
   const mentionList = mentions ?? EMPTY_MENTIONS;
