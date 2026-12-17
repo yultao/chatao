@@ -13,6 +13,7 @@ import {
   isRemoteImageUrl,
   isSafeHttpUrl,
   preparedImageSrc,
+  splitMessageImages,
 } from '../src/chat/messageImage.ts';
 
 function visibleText(html: string): string {
@@ -132,9 +133,38 @@ assert.match(bareLocalHtml, new RegExp(encodeURIComponent(local).replace(/[.*+?^
 assert.equal(visibleText(bareLocalHtml), '');
 assert.doesNotMatch(bareLocalHtml, /<a\b/);
 
-const proseHtml = htmlFor(`look at ${remote}`);
-assert.doesNotMatch(proseHtml, /<img\b/);
-assert.match(proseHtml, /<a\b/);
+assert.deepEqual(splitMessageImages(`look at ${remote} now`), [
+  { kind: 'text', value: 'look at ' },
+  { kind: 'image', image: { kind: 'remote', src: remote } },
+  { kind: 'text', value: ' now' },
+]);
+assert.deepEqual(splitMessageImages(`the picture is at ${local} today`), [
+  { kind: 'text', value: 'the picture is at ' },
+  {
+    kind: 'image',
+    image: { kind: 'local', src: `/api/local-images?path=${encodeURIComponent(local)}` },
+  },
+  { kind: 'text', value: ' today' },
+]);
+assert.deepEqual(splitMessageImages(`see "${remote}" please`), [
+  { kind: 'text', value: 'see ' },
+  { kind: 'image', image: { kind: 'remote', src: remote } },
+  { kind: 'text', value: ' please' },
+]);
+assert.deepEqual(splitMessageImages('just a sentence about cats'), [
+  { kind: 'text', value: 'just a sentence about cats' },
+]);
+assert.equal(
+  splitMessageImages('see https://cdn.example.com/page today').some((part) => part.kind === 'image'),
+  false,
+);
+
+const proseHtml = htmlFor(`look at ${remote} now`);
+assert.match(proseHtml, /<img\b/);
+assert.match(proseHtml, new RegExp(`src="${remote.replace(/[.]/g, '\\.')}"`));
+assert.match(visibleText(proseHtml), /look at/);
+assert.match(visibleText(proseHtml), /now/);
+assert.doesNotMatch(proseHtml, /<a\b/);
 
 const queryHtml = htmlFor(queried);
 assert.match(queryHtml, /<img\b/);
@@ -154,17 +184,86 @@ assert.match(tickedLocalHtml, /src="\/api\/local-images\?path=/);
 assert.equal(visibleText(tickedLocalHtml), '');
 
 const sentenceHtml = htmlFor(`the picture is at ${local} today`);
-assert.doesNotMatch(sentenceHtml, /<img\b/);
-assert.match(sentenceHtml, /\/home\/ada\/Pictures\/cat\.png/);
+assert.match(sentenceHtml, /<img\b/);
+assert.match(sentenceHtml, /src="\/api\/local-images\?path=/);
+assert.match(sentenceHtml, new RegExp(encodeURIComponent(local).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+assert.match(visibleText(sentenceHtml), /the picture is at/);
+assert.match(visibleText(sentenceHtml), /today/);
+assert.doesNotMatch(visibleText(sentenceHtml), /\/home\/ada\/Pictures\/cat\.png/);
+
+const plainHtml = htmlFor('just a sentence about cats');
+assert.doesNotMatch(plainHtml, /<img\b/);
+assert.match(visibleText(plainHtml), /just a sentence about cats/);
+
+const pageHtml = htmlFor('see https://cdn.example.com/page today');
+assert.doesNotMatch(pageHtml, /<img\b/);
+assert.match(pageHtml, /<a\b/);
+assert.match(visibleText(pageHtml), /see/);
+assert.match(visibleText(pageHtml), /today/);
+assert.match(visibleText(pageHtml), /https:\/\/cdn\.example\.com\/page/);
+
+const quotedSentence = htmlFor(`"${remote}" please`);
+assert.match(quotedSentence, /<img\b/);
+assert.match(quotedSentence, new RegExp(`src="${remote.replace(/[.]/g, '\\.')}"`));
+assert.match(visibleText(quotedSentence), /please/);
+assert.doesNotMatch(visibleText(quotedSentence), /cdn\.example\.com/);
+
+const tickedSentence = htmlFor(`saved \`${local}\` already`);
+assert.match(tickedSentence, /<img\b/);
+assert.match(tickedSentence, /src="\/api\/local-images\?path=/);
+assert.match(visibleText(tickedSentence), /saved/);
+assert.match(visibleText(tickedSentence), /already/);
+
+const querySentence = htmlFor(`width ${queried} here`);
+assert.match(querySentence, /<img\b/);
+assert.match(querySentence, /w=200/);
+assert.match(querySentence, /h=3/);
+assert.match(visibleText(querySentence), /width/);
+assert.match(visibleText(querySentence), /here/);
+assert.doesNotMatch(querySentence, /<a\b/);
+
+const spacedSentence = htmlFor('file is "/tmp/My cat.JPEG" today');
+assert.match(spacedSentence, /<img\b/);
+assert.match(spacedSentence, /My%20cat\.JPEG/);
+assert.match(visibleText(spacedSentence), /file is/);
+assert.match(visibleText(spacedSentence), /today/);
+
+const twoHtml = htmlFor(`one ${remote} and ${local} end`);
+assert.equal((twoHtml.match(/<img\b/g) ?? []).length, 2);
+assert.match(visibleText(twoHtml), /one/);
+assert.match(visibleText(twoHtml), /and/);
+assert.match(visibleText(twoHtml), /end/);
+
+const labeledHtml = htmlFor(`see [the shot](${remote}) here`);
+assert.match(labeledHtml, /<img\b/);
+assert.match(visibleText(labeledHtml), /see/);
+assert.match(visibleText(labeledHtml), /the shot/);
+assert.match(visibleText(labeledHtml), /here/);
+
+const pageLink = htmlFor('see [the page](https://cdn.example.com/page) here');
+assert.doesNotMatch(pageLink, /<img\b/);
+assert.match(pageLink, /<a\b/);
+assert.match(visibleText(pageLink), /the page/);
+
+const angledHtml = htmlFor(`see <${remote}> here`);
+assert.match(angledHtml, /<img\b/);
+assert.match(visibleText(angledHtml), /see/);
+assert.match(visibleText(angledHtml), /here/);
+assert.doesNotMatch(angledHtml, /<a\b/);
 
 const markdownRemote = htmlFor('![cat](https://cdn.example.com/not-an-image)');
-assert.match(markdownRemote, /<img\b/);
+assert.equal((markdownRemote.match(/<img\b/g) ?? []).length, 1);
 assert.match(markdownRemote, /src="https:\/\/cdn\.example\.com\/not-an-image"/);
 assert.match(markdownRemote, /alt="cat"/);
 
 const markdownLocal = htmlFor(`![shot](${local})`);
+assert.equal((markdownLocal.match(/<img\b/g) ?? []).length, 1);
 assert.match(markdownLocal, /src="\/api\/local-images\?path=/);
 assert.equal(visibleText(markdownLocal), '');
+
+const onlyFence = htmlFor('```\n' + remote + '\n```');
+assert.match(onlyFence, /<img\b/);
+assert.equal(visibleText(onlyFence), '');
 
 for (const blocked of [
   '![x](javascript:alert(1))',
@@ -187,5 +286,39 @@ assert.match(svgRemote, /src="https:\/\/cdn\.example\.com\/icon\.svg"/);
 const svgLocal = htmlFor('/tmp/icon.svg');
 assert.doesNotMatch(svgLocal, /<img\b/);
 assert.match(visibleText(svgLocal), /\/tmp\/icon\.svg/);
+
+const svgSentence = htmlFor('icon https://cdn.example.com/icon.svg here');
+assert.match(svgSentence, /<img\b/);
+assert.match(svgSentence, /src="https:\/\/cdn\.example\.com\/icon\.svg"/);
+assert.match(visibleText(svgSentence), /icon/);
+assert.match(visibleText(svgSentence), /here/);
+
+const svgLocalSentence = htmlFor('not a picture /tmp/icon.svg here');
+assert.doesNotMatch(svgLocalSentence, /<img\b/);
+assert.match(visibleText(svgLocalSentence), /\/tmp\/icon\.svg/);
+assert.match(visibleText(svgLocalSentence), /not a picture/);
+
+for (const blockedSentence of [
+  'see javascript:alert(1) now',
+  'see data:image/png;base64,aaaa now',
+  'see file:///tmp/cat.png now',
+  'see /tmp/../cat.png now',
+  'see https://cdn.example.com/a.png.txt now',
+]) {
+  const html = htmlFor(blockedSentence);
+  assert.doesNotMatch(html, /<img\b/, blockedSentence);
+  assert.match(visibleText(html), /see/, blockedSentence);
+  assert.match(visibleText(html), /now/, blockedSentence);
+}
+
+const fenced = htmlFor('before\n```\n' + remote + '\n```\nafter');
+assert.doesNotMatch(fenced, /<img\b/);
+assert.match(visibleText(fenced), /before/);
+assert.match(visibleText(fenced), /after/);
+assert.match(visibleText(fenced), new RegExp(remote.replace(/[.]/g, '\\.')));
+
+const stored = `look at ${remote} please`;
+htmlFor(stored);
+assert.equal(stored, `look at ${remote} please`);
 
 console.log('test-message-image: ok');
