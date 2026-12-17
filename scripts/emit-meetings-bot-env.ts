@@ -19,6 +19,7 @@ const keys = [
   ['REGISTRAR', 'registrar'],
   ['TRACKER', 'tracker'],
   ['INQUIRER', 'inquirer'],
+  ['MINUTES_TRANSLATOR', 'minutesTranslator'],
 ] as const;
 
 for (const [prefix, key] of keys) {

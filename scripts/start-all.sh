@@ -169,11 +169,14 @@ BAOTAO_OPENAI_MOCK="${BAOTAO_OPENAI_MOCK:-}"
 # Minutes and Review: no MCP servers. Screenshot and text files are Claude
 # Read. Splitting a long text is the shell. Skills land in that bot's workdir.
 #   meeting_reader → skills read-caption, split-long-text
+#   minutes-translator → skills read-text, split-long-text
 #   interpreter, registrar, tracker, inquirer, gaps → skill read-text
 #   review_reader → skills read-text, split-long-text
 #   conflict → skills read-text, read-the-product
-# Chinese (bot_seed_han) is a Minutes member and the Glass openai-stream
-# process. He is started once, with Glass. No Minutes skills, no second process.
+# Chinese (bot_seed_han) stays in Glass only. One openai-stream process,
+# started with Glass. He is not a Minutes member and is not started again.
+# Minutes Translator (bot_seed_minutes_translator, slug minutes-translator)
+# is a Claude bot started once with the other Minutes seats.
 # start-all launches only the live Devs, Minutes, and Review ids.
 # Any other slug gets an empty server map and no skills.
 # Single switch — set in .env or shell env. See taobots/claude-code-bot/README.md.
@@ -277,7 +280,7 @@ load_meetings_bot_duties() {
   # shellcheck disable=SC1090
   eval "$(npx --no-install tsx "$ROOT/scripts/emit-meetings-bot-env.ts")"
   : "${MEETING_READER_NAME:?}" "${INTERPRETER_NAME:?}" "${REGISTRAR_NAME:?}"
-  : "${TRACKER_NAME:?}" "${INQUIRER_NAME:?}"
+  : "${TRACKER_NAME:?}" "${INQUIRER_NAME:?}" "${MINUTES_TRANSLATOR_NAME:?}"
 }
 
 load_review_bot_duties() {
@@ -383,6 +386,10 @@ maybe_fallback_claude_mock() {
 bot_log_slug() {
   local bot_id="$1"
   local slug="${bot_id#bot_seed_}"
+  # Id is bot_seed_minutes_translator. Workdir slug is minutes-translator.
+  if [[ "$slug" == "minutes_translator" ]]; then
+    slug="minutes-translator"
+  fi
   if [[ "$slug" != taobot_* ]]; then
     slug="taobot_${slug}"
   fi
@@ -658,6 +665,9 @@ write_claude_mcp() {
   local bot_id="$1"
   local workdir="$2"
   local role="${bot_id#bot_seed_}"
+  if [[ "$role" == "minutes_translator" ]]; then
+    role="minutes-translator"
+  fi
   local summary
   summary="$(npx --no-install tsx "$ROOT/taobots/claude-code-bot/scripts/write-mcp-config.ts" "$role" "$workdir")"
   if [[ "$summary" == *uvx* ]] && ! command -v uvx >/dev/null 2>&1; then
@@ -763,8 +773,8 @@ if (( start_dev_team_bots )); then
 fi
 
 if (( start_meetings_bots )); then
-  # Chinese (bot_seed_han) is a Minutes member and the Glass openai-stream
-  # process. start-all starts him once, with Glass. Do not start him again.
+  # Chinese (bot_seed_han) stays the Glass openai-stream process.
+  # start-all starts him once, with Glass. Do not start him again.
   start_claude bot_seed_meeting_reader \
     chtb_local_dev_meeting_reader_do_not_use_in_prod \
     "$MEETING_READER_NAME" \
@@ -788,6 +798,11 @@ if (( start_meetings_bots )); then
   start_claude bot_seed_inquirer \
     chtb_local_dev_inquirer_do_not_use_in_prod \
     "$INQUIRER_NAME" \
+    "$ROOM_MEETINGS"
+
+  start_claude bot_seed_minutes_translator \
+    chtb_local_dev_minutes_translator_do_not_use_in_prod \
+    "$MINUTES_TRANSLATOR_NAME" \
     "$ROOM_MEETINGS"
 fi
 
@@ -900,7 +915,7 @@ if (( start_dev_team_bots )); then
 fi
 if (( start_meetings_bots )); then
   ready_rooms+="Minutes ($ROOM_MEETINGS) — room mention, no flow, bots autoAct=mention"$'\n'"  "
-  ready_bots+="Reader / Interpreter / Registrar / Tracker / Inquirer — claude-code"$'\n'"  "
+  ready_bots+="Reader / Interpreter / Registrar / Tracker / Inquirer / Translator — claude-code"$'\n'"  "
 fi
 if (( start_review_bots )); then
   ready_rooms+="Review ($ROOM_REVIEW) — room mention, no flow, bots autoAct=mention"$'\n'"  "
@@ -927,7 +942,7 @@ if (( start_dev_team_bots )); then
 fi
 if (( start_meetings_bots )); then
   [[ -n "$claude_workdirs" ]] && claude_workdirs+=","
-  claude_workdirs+="meeting_reader,interpreter,registrar,tracker,inquirer"
+  claude_workdirs+="meeting_reader,interpreter,registrar,tracker,inquirer,minutes-translator"
 fi
 if (( start_review_bots )); then
   [[ -n "$claude_workdirs" ]] && claude_workdirs+=","

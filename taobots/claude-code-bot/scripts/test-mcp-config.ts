@@ -130,6 +130,16 @@ assert.deepEqual(skillNames(interpreter), ['read-text']);
 assert.deepEqual(skillNames(resolveClaudeMcp('registrar')), ['read-text']);
 assert.deepEqual(skillNames(resolveClaudeMcp('tracker')), ['read-text']);
 assert.deepEqual(skillNames(resolveClaudeMcp('inquirer')), ['read-text']);
+const translator = resolveClaudeMcp('bot_seed_minutes_translator');
+const translatorSlug = resolveClaudeMcp('minutes-translator');
+assert.equal(translator.slug, 'minutes-translator');
+assert.equal(translatorSlug.slug, 'minutes-translator');
+assert.equal(translator.role, null);
+assert.deepEqual(translator.config.mcpServers, {});
+assert.deepEqual(skillNames(translator), ['read-text', 'split-long-text']);
+assert.deepEqual(skillNames(translatorSlug), ['read-text', 'split-long-text']);
+assert.equal(translator.skills[1]?.body, meetingReader.skills[1]?.body);
+assert.equal(translator.skills[0]?.body, resolveClaudeMcp('interpreter').skills[0]?.body);
 assert.deepEqual(skillNames(resolveClaudeMcp('gaps')), ['read-text']);
 assert.deepEqual(skillNames(conflict), ['read-text', 'read-the-product']);
 assert.equal(
@@ -153,7 +163,7 @@ assert.match(splitSkill.body, /24000/);
 assert.match(splitSkill.body, /12000/);
 assert.match(productSkill.body, /Read tool/);
 assert.match(productSkill.body, /shell/);
-for (const resolved of [meetingReader, reviewReader, interpreter, conflict]) {
+for (const resolved of [meetingReader, reviewReader, interpreter, conflict, translator]) {
   const blob = `${JSON.stringify(resolved.config)}\n${resolved.skills.map((item) => item.body).join('\n')}`.toLowerCase();
   assert.equal(blob.includes('playwright'), false, resolved.slug);
   assert.equal(blob.includes('a11y'), false, resolved.slug);
