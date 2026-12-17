@@ -205,7 +205,7 @@ assert.equal(getBotById('bot_seed_worker')?.created_by, SEED_USERS.admin.id);
 assert.equal(getBotById('bot_seed_checker')?.created_by, SEED_USERS.admin.id);
 const agentaoRoom = getRoomById(SEED_PUBLIC_ROOMS.agentao.id);
 assert.ok(agentaoRoom);
-assert.equal(agentaoRoom.name, 'Agentao');
+assert.equal(agentaoRoom.name, 'Robotao');
 assert.equal(agentaoRoom.flowId, null);
 assert.equal(agentaoRoom.autoActPolicy, 'mention');
 assert.equal(agentaoRoom.visibility, 'public');

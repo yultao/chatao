@@ -2,7 +2,7 @@
 # Local bootstrap: one command from a fresh clone.
 # Creates repo-root .env from .env.example when it is missing, npm install,
 # build, then starts server + client +
-# Glass / Chain / Collect / Check / Agentao openai-stream bots + Devs + Docs claude-code bots.
+# Glass / Chain / Collect / Check / Robotao openai-stream bots + Devs + Docs claude-code bots.
 # The server creates apps/server/data/chatao.sqlite and seeds it on boot.
 # Duty, role, capabilities, and reply policy are seeded on the server.
 # Bot processes read duty after connect. They do not write those fields.
@@ -25,7 +25,7 @@
 #   OPENAI_*      openai-stream (Glass/Chain/Collect/Check) — repo-root .env or shell env
 #   AGENTAO_OPENAI_MODEL / AGENTAO_OPENAI_BASE_URL / AGENTAO_OPENAI_API_KEY
 #                 Agentao only. Not the shared OPENAI_* block.
-#   Room autoActPolicy is seeded (Glass decide; Chain/Collect/Check/Devs/Docs/Agentao mention).
+#   Room autoActPolicy is seeded (Glass decide; Chain/Collect/Check/Devs/Docs/Robotao mention).
 #   Bot reply policy is seeded (Glass always except Eng mention; every other bot mention).
 #   CHATAO_CLAUDE_PROVIDER / MODEL / OLLAMA_BASE_URL — Devs + Docs (default ollama; .env or shell env)
 #   CHATAO_ENV_FILE — env file to load (default: $ROOT/.env; see .env.example)
@@ -824,7 +824,7 @@ if (( start_check_bots )); then
   ready_bots+="Worker / Checker — openai-stream"$'\n'"  "
 fi
 if (( start_agentao_bots )); then
-  ready_rooms+="Agentao ($ROOM_AGENTAO) — room mention, bots autoAct=mention"$'\n'"  "
+  ready_rooms+="Robotao ($ROOM_AGENTAO) — room mention, bots autoAct=mention"$'\n'"  "
   ready_bots+="Agentao — openai-stream"$'\n'"  "
 fi
 if (( start_dev_team_bots )); then
