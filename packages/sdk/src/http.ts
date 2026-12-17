@@ -168,8 +168,8 @@ export interface BotRoomMembership {
   id: string;
   name: string;
   joinedAt: string;
-  /** Room reply override (`mention` | `decide`). */
-  autoActPolicy?: 'mention' | 'decide';
+  /** Room reply override (`always` | `mention` | `decide`). */
+  autoActPolicy?: 'always' | 'mention' | 'decide';
 }
 
 /** List durable room memberships for the authenticated bot. */

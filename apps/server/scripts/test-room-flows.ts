@@ -209,8 +209,8 @@ getDb().prepare(`UPDATE rooms SET auto_act_policy = 'always' WHERE id = ?`).run(
 migrateSchema();
 assert.equal(getRoomById(chain.id)?.autoActPolicy, 'mention');
 assert.equal(getRoomById(collectRoom.id)?.autoActPolicy, 'mention');
-// Retired room-level always migrates to decide (bots keep their own setting).
-assert.equal(getRoomById(SEED_PUBLIC_ROOMS.english.id)?.autoActPolicy, 'decide');
+// A room with no flow keeps stored always. A flow room stays mention.
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.english.id)?.autoActPolicy, 'always');
 const chainPolicyRow = getDb()
   .prepare(`SELECT auto_act_policy FROM rooms WHERE id = ?`)
   .get(chain.id) as { auto_act_policy: string };
@@ -490,6 +490,7 @@ const cleared = updateRoom(english.id, { flowId: null, name: 'English' });
 assert.equal(cleared?.flowId, null);
 assert.equal(cleared?.autoActPolicy, 'mention');
 assert.equal(updateRoom(english.id, { autoActPolicy: 'decide' })?.autoActPolicy, 'decide');
+assert.equal(updateRoom(english.id, { autoActPolicy: 'always' })?.autoActPolicy, 'always');
 assert.equal(updateRoom(english.id, { autoActPolicy: 'mention' })?.autoActPolicy, 'mention');
 const afterClear = prepareDurableMessage({
   roomId: english.id,
@@ -778,13 +779,14 @@ try {
   const token = login.body.sessionToken;
   assert.equal(typeof token, 'string');
 
-  const rejectedAlways = await api('/api/rooms', {
+  const createdAlways = await api('/api/rooms', {
     method: 'POST',
     token: token as string,
-    body: { name: 'Retired policy', autoActPolicy: 'always' },
+    body: { name: 'Always policy', autoActPolicy: 'always' },
   });
-  assert.equal(rejectedAlways.status, 400);
-  assert.match(String(rejectedAlways.body.message), /mention or decide/);
+  assert.equal(createdAlways.status, 201);
+  assert.equal((createdAlways.body.room as { autoActPolicy: string; flowId: string | null }).autoActPolicy, 'always');
+  assert.equal((createdAlways.body.room as { flowId: string | null }).flowId ?? null, null);
 
   const created = await api('/api/rooms', {
     method: 'POST',
@@ -820,7 +822,7 @@ try {
     body: { autoActPolicy: 'always' },
   });
   assert.equal(rejected.status, 400);
-  assert.match(String(rejected.body.message), /mention or decide/);
+  assert.match(String(rejected.body.message), /mention/);
   assert.equal(getRoomById(roomId)?.autoActPolicy, 'mention');
   assert.equal(getRoomById(roomId)?.flowId, SEED_CHAIN_FLOW.id);
 
@@ -868,7 +870,7 @@ try {
   assert.equal(blankFlow.status, 400);
   assert.match(String(blankFlow.body.message), /flow id is required/i);
 
-  for (const policy of ['mention', 'decide'] as const) {
+  for (const policy of ['always', 'mention', 'decide'] as const) {
     const locked = await api(`/api/rooms/${roomId}`, {
       method: 'PATCH',
       token: token as string,
@@ -1019,8 +1021,8 @@ const migratedEnglishRaw = getDb()
 assert.equal(migratedEnglishRaw.auto_act_policy, 'mention');
 assert.equal(getFlowById(migratedEnglish.flowId)?.graph.edges.length, 1);
 assert.equal(getRoomById('room_seed_hub'), undefined);
-assert.equal(getRoomById('room_custom_always')?.autoActPolicy, 'decide');
-assert.equal(getRoomById('room_custom_open')?.autoActPolicy, 'decide');
+assert.equal(getRoomById('room_custom_always')?.autoActPolicy, 'always');
+assert.equal(getRoomById('room_custom_open')?.autoActPolicy, 'always');
 assert.equal(getRoomById('room_seed_english')?.name, 'Glass');
 assert.equal(getRoomById('room_seed_dev_team')?.name, 'Devs');
 const roomCols = getDb()

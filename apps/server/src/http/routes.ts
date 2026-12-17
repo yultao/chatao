@@ -68,7 +68,7 @@ import {
   type RoomVisibility,
 } from '../repos/rooms.js';
 
-const PUBLIC_ROOM_POLICIES = new Set<RoomAutoActPolicy>(['mention', 'decide']);
+const PUBLIC_ROOM_POLICIES = new Set<RoomAutoActPolicy>(['always', 'mention', 'decide']);
 
 /** Public room override names only. Leftover stored strings are not accepted here. */
 function parsePublicRoomPolicy(raw: unknown): RoomAutoActPolicy | undefined {
@@ -266,7 +266,7 @@ export function buildApiRouter(): Router {
     if (autoActPolicy !== undefined && !parsePublicRoomPolicy(autoActPolicy)) {
       res.status(400).json({
         error: 'invalid_payload',
-        message: 'autoActPolicy must be mention or decide',
+        message: 'autoActPolicy must be always, mention, or decide',
       });
       return;
     }
@@ -359,7 +359,7 @@ export function buildApiRouter(): Router {
     if (hasPolicy && !policy) {
       res.status(400).json({
         error: 'invalid_payload',
-        message: 'autoActPolicy must be mention or decide',
+        message: 'autoActPolicy must be always, mention, or decide',
       });
       return;
     }

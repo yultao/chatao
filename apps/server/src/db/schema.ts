@@ -36,9 +36,10 @@ CREATE TABLE IF NOT EXISTS rooms (
   name TEXT NOT NULL,
   -- public: anyone may join; private: membership required (ACL stub for later).
   visibility TEXT NOT NULL DEFAULT 'public' CHECK (visibility IN ('public', 'private')),
-  -- Room reply override: mention | decide. There is no room-level always.
-  -- Smart mode (no flow) is mentions (mention) or bots (decide).
-  -- mention forces mention-only; decide leaves each bot's own always|mention.
+  -- Room reply override: always | mention | decide.
+  -- Smart mode (no flow) is always, mentions (mention), or bots (decide).
+  -- always forces every bot to always; mention forces mention-only;
+  -- decide leaves each bot's own always|mention.
   -- Manual mode is a graph: a non-null flow_id requires mention.
   auto_act_policy TEXT NOT NULL DEFAULT 'decide',
   -- Assigned flow. NULL = no flow; model mentions stand.
