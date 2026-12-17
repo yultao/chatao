@@ -16,7 +16,7 @@ const MENTION_RE = /\uE000(\d+)\uE001/g;
 
 /**
  * Trailing id/kind annotations bots embed for routing, ASCII or fullwidth parens:
- * `@Developer (id=bot_seed_developer kind=bot)` / `@Developer（id=… kind=bot）`.
+ * `@Engineer (id=bot_seed_engineer kind=bot)` / `@Engineer（id=… kind=bot）`.
  * Strip for display only — structured `mentions[]` stays authoritative for wake.
  */
 const MENTION_ANNOTATION_RE =

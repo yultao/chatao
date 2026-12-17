@@ -35,7 +35,7 @@ Auth is whatever the Cursor CLI already uses (`agent login` / `CURSOR_API_KEY`);
 
 ## Run (local)
 
-Local seed Meetings and Review bots run via **claude-code** (`npm run bootstrap:local` / `BOOTSTRAP_ROOMS=meetings` or `review`). This example is still available for manual Cursor CLI experiments — mint a UI token, or reuse a seed token with Cursor env:
+Local seed Minutes and Review bots run via **claude-code** (`npm run bootstrap:local` / `BOOTSTRAP_ROOMS=meetings` or `review`). This example is still available for manual Cursor CLI experiments — mint a UI token, or reuse a seed token with Cursor env:
 
 ```bash
 # terminal 1

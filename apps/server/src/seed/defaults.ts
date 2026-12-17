@@ -5,12 +5,12 @@
  * env blocks work without UI provisioning. **Never use these in production** —
  * set `CHATAO_SEED=0` on hosted deployments and mint real tokens via the API/UI.
  *
- * Catalog: admin + guest + Glass + Devs + Meetings + Review + Chain +
+ * Catalog: admin + guest + Glass + Devs + Minutes + Review + Chain +
  * Collect + Check + Robotao rooms + bots invited into those rooms. Role,
  * duty (`description`), capabilities, and reply policy (`autoAct`) are
  * seeded from `bot-profiles.ts` (the text the emit scripts used to publish
  * on `bot.register`). The bot process does not write those fields. Glass /
- * Chain / Collect / Check / Robotao run openai-stream; Devs + Meetings +
+ * Chain / Collect / Check / Robotao run openai-stream; Devs + Minutes +
  * Review run claude-code. Model, timeout, tools, workdir, API key, and CLI
  * path stay on the process.
  *
@@ -67,12 +67,13 @@ export const SEED_PUBLIC_ROOMS = {
     autoActPolicy: 'mention' as const,
   },
   /**
-   * Meetings. Room id stays `room_seed_doc_analysis` so an existing Docs row
-   * is renamed in place. Room `mention`, no flow.
+   * Minutes. Room id stays `room_seed_doc_analysis` so an existing Docs or
+   * Meetings row is renamed in place. Sidebar shows the title-case name.
+   * Room `mention`, no flow.
    */
   meetings: {
     id: 'room_seed_doc_analysis',
-    name: 'Meetings',
+    name: 'Minutes',
     visibility: 'public' as const,
     autoActPolicy: 'mention' as const,
   },
@@ -201,9 +202,11 @@ export const RETIRED_LEGACY_USERNAMES = ['yultao'] as const;
  * `apps/server/data/chatao.sqlite` to load the new seed text. The same
  * fill-if-blank rule applies to `bot_seed_eng` (display name English).
  * `bot_seed_reader` and `bot_seed_questioner` were the Docs roster. Boot
- * deletes those ids. Meetings keeps `room_seed_doc_analysis` and renames
- * the display to Meetings. The Meetings and Review bot ids are new. A
- * saved sqlite profile on an id that is still seeded is not overwritten.
+ * deletes those ids and their room memberships, including a membership
+ * left behind after the bot row is already gone. Minutes keeps
+ * `room_seed_doc_analysis` and renames the display to Minutes. The
+ * Minutes and Review bot ids are new and stay distinct. A saved sqlite
+ * profile on an id that is still seeded is not overwritten.
  */
 export const RETIRED_SEED_ROOM_IDS = [
   'room_seed_inbox',
@@ -350,7 +353,7 @@ export const SEED_BOTS = {
     token: 'chtb_local_dev_quality_do_not_use_in_prod',
     rooms: ['devTeam'] as const,
   },
-  // —— Meetings (`room_seed_doc_analysis`) — claude-code, mention, no flow ——
+  // —— Minutes (`room_seed_doc_analysis`) — claude-code, mention, no flow ——
   // A saved sqlite profile on these ids is not overwritten (fill-if-blank).
   meetingReader: {
     ...SEED_BOT_PROFILES.meetingReader,
@@ -388,7 +391,7 @@ export const SEED_BOTS = {
     rooms: ['meetings'] as const,
   },
   // —— Review (`room_seed_review`) — claude-code, mention, no flow ——
-  // Distinct Reader id from Meetings. A saved sqlite profile is not overwritten.
+  // Distinct Reader id from Minutes. A saved sqlite profile is not overwritten.
   reviewReader: {
     ...SEED_BOT_PROFILES.reviewReader,
     id: 'bot_seed_review_reader',

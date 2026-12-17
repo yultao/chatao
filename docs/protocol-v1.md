@@ -254,7 +254,7 @@ Room `autoActPolicy` is an override, not a second copy of the bot setting. It is
 | `mention` | Force every bot in the room down to `mention` (formerly `mention_only`) |
 | `decide` | Do not override. Each bot uses its own `always` or `mention` (formerly room `default` / `bots_decide`; stored `open` also reads as `decide`) |
 
-New rooms default to `decide`. Seeded Glass is `decide` (its bots are `always`). Chain, Collect, Check, Devs, Meetings, Review, and Robotao are `mention`. Leftover stored names are rewritten on read and at startup (`open` → `decide`, `mention_only` → `mention`, `bots_decide` and old room `default` → `decide`). Stored `always` stays `always`. Those old strings are not public API names and are rejected by the API. A bot that is not a member is not woken.
+New rooms default to `decide`. Seeded Glass is `decide` (its bots are `always`). Chain, Collect, Check, Devs, Minutes, Review, and Robotao are `mention`. Leftover stored names are rewritten on read and at startup (`open` → `decide`, `mention_only` → `mention`, `bots_decide` and old room `default` → `decide`). Stored `always` stays `always`. Those old strings are not public API names and are rejected by the API. A bot that is not a member is not woken.
 
 Room collaboration is one mode at a time. Smart mode stores no flow (`flowId` null) and one of `always`, `mention`, or `decide` (settings labels always, mentions, bots). That selection with `flowId` null succeeds, and model mentions stand. Manual mode requires a flow id; a blank flow id is incomplete. Assigning a flow sets `autoActPolicy` to `mention`. `always` and `decide` are rejected while a flow id remains. Choosing Smart mode, including always, clears `flowId`. There is no separate clear-flow control. The sidebar room icon shows the smart choice, or the selected flow's icon.
 
@@ -365,7 +365,7 @@ The rewrite does not choose whether a bot replies. A room with a flow is `mentio
 
 Duty text describes what the step does. The global collaboration instruction does not name the next hop.
 
-Seed: Chain is assigned to the Chain room. Collect is assigned to the public Collect room (`room_seed_collect`) and Check to the public Check room (`room_seed_check`); both are mention-only and listed with the other public rooms. Glass, Devs, Meetings, Review, and Robotao start with no flow. Seeded rooms, bots, and flows are owned by admin; admin can rename, edit, and delete them, including Chain, Collect, and Check. The local-dev seed creates Chain, Collect, and Check only when missing, so edits survive restarts (the exceptions are the guarded legacy-Collect and legacy-Check graph migrations above).
+Seed: Chain is assigned to the Chain room. Collect is assigned to the public Collect room (`room_seed_collect`) and Check to the public Check room (`room_seed_check`); both are mention-only and listed with the other public rooms. Glass, Devs, Minutes, Review, and Robotao start with no flow. Seeded rooms, bots, and flows are owned by admin; admin can rename, edit, and delete them, including Chain, Collect, and Check. The local-dev seed creates Chain, Collect, and Check only when missing, so edits survive restarts (the exceptions are the guarded legacy-Collect and legacy-Check graph migrations above).
 
 ---
 

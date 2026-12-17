@@ -11,6 +11,11 @@ assert.equal(titleCaseRoomName('dev team'), 'Dev Team');
 assert.equal(titleCaseRoomName('DEV TEAM'), 'Dev Team');
 assert.equal(titleCaseRoomName('Dev Team'), 'Dev Team');
 assert.equal(titleCaseRoomName('  hub   room '), '  Hub   Room ');
+assert.equal(titleCaseRoomName('Minutes'), 'Minutes');
+assert.equal(titleCaseRoomName('minutes'), 'Minutes');
+assert.equal(titleCaseRoomName('MINUTES'), 'Minutes');
+assert.equal(titleCaseRoomName('Devs'), 'Devs');
+assert.equal(titleCaseRoomName('Review'), 'Review');
 
 assert.equal(showRemoveMemberAction(true, 'user_me', 'user_other'), true);
 assert.equal(showRemoveMemberAction(true, 'user_me', 'bot_reader'), true);

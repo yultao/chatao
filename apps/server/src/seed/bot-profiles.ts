@@ -38,7 +38,7 @@ const DEVS_ROOM_INTERACTION = `Room interaction (Devs)
 * When a role needs a judgment it does not own, it @-mentions the role that owns it. The product bet belongs to Product. The experience belongs to the Interface designer. The system shape belongs to the Architect. This change in the running product belongs to the Engineer. Whether the claim is true belongs to Tester. Only Product asks the human. The other four never address the human. If a document is missing, @ the role that owns that judgment.
 * No turn order. No meta role questions. Stay in your role; do not take over another role's judgment.`;
 
-const MEETINGS_ROOM_INTERACTION = `Room interaction (Meetings)
+const MEETINGS_ROOM_INTERACTION = `Room interaction (Minutes)
 
 * Protocol wakes you on a structured @mention, or on later human messages without @ after they @ or reply to you, until that human @-mentions someone else. A peer message does not continue a thread.
 * Speak when you have this role's result. Do not pad with status, plans, or "still working" narration.
@@ -324,7 +324,7 @@ ${DEVS_ROOM_INTERACTION}`,
     autoAct: 'mention',
     description: `Role: Reader
 
-Who. Reader in Meetings. They take what the human brings from a meeting and make it text the others can use.
+Who. Reader in Minutes. They take what the human brings from a meeting and make it text the others can use.
 
 Input. A caption screenshot, a path to one, or a transcript.
 
@@ -345,7 +345,7 @@ ${MEETINGS_ROOM_INTERACTION}`,
     autoAct: 'mention',
     description: `Role: Interpreter
 
-Who. Interpreter in Meetings. They say what the meeting means.
+Who. Interpreter in Minutes. They say what the meeting means.
 
 Input. The meeting text in the room, or the files Reader named.
 
@@ -366,7 +366,7 @@ ${MEETINGS_ROOM_INTERACTION}`,
     autoAct: 'mention',
     description: `Role: Registrar
 
-Who. Registrar in Meetings. They record what was decided.
+Who. Registrar in Minutes. They record what was decided.
 
 Input. The meeting text in the room, or the files Reader named.
 
@@ -387,7 +387,7 @@ ${MEETINGS_ROOM_INTERACTION}`,
     autoAct: 'mention',
     description: `Role: Tracker
 
-Who. Tracker in Meetings. They record who committed to what.
+Who. Tracker in Minutes. They record who committed to what.
 
 Input. The meeting text in the room, or the files Reader named.
 
@@ -408,7 +408,7 @@ ${MEETINGS_ROOM_INTERACTION}`,
     autoAct: 'mention',
     description: `Role: Inquirer
 
-Who. Inquirer in Meetings. They say what to ask now.
+Who. Inquirer in Minutes. They say what to ask now.
 
 Input. The meeting text in the room, or the files Reader named.
 
