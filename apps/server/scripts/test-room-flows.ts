@@ -65,7 +65,7 @@ assert.equal(devsRoom.flowId, null);
 const devRoster = [
   {
     id: 'bot_seed_product',
-    name: 'Product manager',
+    name: 'Product',
     role: 'product',
     capabilities: ['problem framing and scope', 'outcome and success', 'product implementation'],
     asksHuman: true,
@@ -93,7 +93,7 @@ const devRoster = [
   },
   {
     id: 'bot_seed_quality',
-    name: 'Quality engineer',
+    name: 'Tester',
     role: 'quality',
     capabilities: ['risk and checks', 'evidence and repro', 'acceptance verdict'],
     asksHuman: false,
@@ -108,7 +108,7 @@ for (const spec of devRoster) {
   assert.deepEqual(JSON.parse(bot.capabilities_json), [...spec.capabilities]);
   const duty = bot.description ?? '';
   assert.match(duty, /When a role needs a judgment it does not own/);
-  assert.match(duty, /Only the product manager asks the human/);
+  assert.match(duty, /Only Product asks the human/);
   assert.match(duty, /\[SILENT\]/);
   assert.match(duty, /No turn order/);
   assert.doesNotMatch(duty, /@Developer|@Tester|@Designer|@Engineer|@Architect|@Quality|@Interface|@Product/);
@@ -157,7 +157,9 @@ for (const retiredId of ['bot_seed_designer', 'bot_seed_developer', 'bot_seed_te
 }
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.devTeam.id)?.flowId, null);
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.devTeam.id)?.autoActPolicy, 'mention');
-assert.equal(getBotById('bot_seed_product')?.name, 'Product manager');
+assert.equal(getBotById('bot_seed_product')?.name, 'Product');
+assert.equal(getBotById('bot_seed_quality')?.name, 'Tester');
+assert.equal(getBotById('bot_seed_quality')?.role, 'quality');
 getDb().prepare(`UPDATE rooms SET auto_act_policy = 'always' WHERE id = ?`).run(collectRoom.id);
 getDb()
   .prepare(`UPDATE rooms SET auto_act_policy = 'always' WHERE id = ?`)
@@ -365,7 +367,7 @@ assert.equal(renamed?.flowId, savedFlow.id);
 
 const dispatched = prepareDurableMessage({
   roomId: english.id,
-  sender: { id: 'bot_seed_product', kind: 'bot', displayName: 'Product manager' },
+  sender: { id: 'bot_seed_product', kind: 'bot', displayName: 'Product' },
   text: 'Plan @Architect (id=bot_seed_architect kind=bot) only',
 });
 assert.deepEqual(mentionedBotIds(dispatched.mentions), [
