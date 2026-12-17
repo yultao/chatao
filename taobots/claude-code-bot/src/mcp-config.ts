@@ -205,7 +205,10 @@ const READ_THE_PRODUCT = skillFile(
 2. Read the files that show what the product already does.`,
 );
 
-/** Minutes and Review. Claude Read and the shell. No MCP servers. */
+/**
+ * Minutes and Review. Claude Read and the shell. No MCP servers.
+ * Chinese (`han`) is the Glass process, not a Minutes skill writer.
+ */
 const FILE_SHELL_SKILLS: Record<string, ClaudeSkillFile[]> = {
   meeting_reader: [READ_CAPTION, SPLIT_LONG_TEXT],
   interpreter: [READ_TEXT],

@@ -106,7 +106,7 @@ On first boot the server seeds local-dev data (idempotent):
 | User | `admin` | role `admin`, password `1234` |
 | User | `guest` | role `user`, password `1234` (public rooms + own private only) |
 | Room | `room_seed_english` (`Glass`) | `visibility=public`, `autoActPolicy=decide`; seeded `autoAct=always` except English and Teacher `mention` |
-| Bot stub | `bot_seed_proof` / `clip` / `bloom` / `rephrase` / `han` (Chinese) / `eng` (English) / `teacher` (Teacher) | Glass invites; profile on the bots row; openai-stream process |
+| Bot stub | `bot_seed_proof` / `clip` / `bloom` / `rephrase` / `han` (Chinese) / `eng` (English) / `teacher` (Teacher) | Glass invites; profile on the bots row; openai-stream process. Chinese is also a Minutes member. One process, started with Glass. |
 | Room | `room_seed_chain` (`Chain`) | `visibility=public`, `autoActPolicy=mention`, flow id `flow_seed_chain` (Chain graph: Brief → Outline → Compose → Polish); seeded `autoAct=mention` |
 | Bot stub | `bot_seed_brief` / `outline` / `compose` / `polish` | Chain invites; profile on the bots row; openai-stream process |
 | Room | `room_seed_collect` (`Collect`) | `visibility=public`, `autoActPolicy=mention`, flow id `flow_seed_collect` (Collect graph, Joiner bundles for Reviewer); seeded `autoAct=mention`. Shows in the sidebar. |
@@ -116,7 +116,7 @@ On first boot the server seeds local-dev data (idempotent):
 | Room | `room_seed_dev_team` (`Devs`) | `visibility=public`, `autoActPolicy=mention`, no flow; seeded `autoAct=mention` |
 | Bot stub | `bot_seed_product` / `interface` / `architect` / `engineer` / `quality` (Product / Interface designer / Architect / Engineer / Tester) | Devs invites; profile on the bots row; claude-code process |
 | Room | `room_seed_doc_analysis` (`Minutes`) | `visibility=public`, `autoActPolicy=mention`, no flow; seeded `autoAct=mention`. Display name was Docs; the room id stays. |
-| Bot stub | `bot_seed_meeting_reader` / `interpreter` / `registrar` / `tracker` / `inquirer` (Reader / Interpreter / Registrar / Tracker / Inquirer) | Minutes invites; profile on the bots row; claude-code process. `bot_seed_reader` and `bot_seed_questioner` are retired on boot. |
+| Bot stub | `bot_seed_meeting_reader` / `interpreter` / `registrar` / `tracker` / `inquirer` (Reader / Interpreter / Registrar / Tracker / Inquirer) plus `bot_seed_han` (Chinese) | Minutes invites the five claude-code seats. Chinese is the same Glass bot, not a second process. `bot_seed_reader` and `bot_seed_questioner` are retired on boot. |
 | Room | `room_seed_review` (`Review`) | `visibility=public`, `autoActPolicy=mention`, no flow; seeded `autoAct=mention` |
 | Bot stub | `bot_seed_review_reader` / `gaps` / `conflict` (Reader / Gaps / Conflict) | Review invites; profile on the bots row; claude-code process. Review's Reader id is not the Minutes Reader. |
 | Room | `room_seed_robotao` (`Robotao`) | `visibility=public`, `autoActPolicy=mention`; no flow; seeded `autoAct=mention` |
@@ -135,7 +135,7 @@ rm -f apps/server/data/chatao.sqlite
 # or: CHATAO_DB=/tmp/chatao-fresh.sqlite npm run dev:server
 ```
 
-Boot retires prior seed room/bot ids **and** leftover non-seed users listed in `RETIRED_LEGACY_USERNAMES` (currently `yultao`) plus rooms/bots they own — so re-bootstrap without a manual sqlite wipe still cleans those leftovers. Admin + guest + Glass / Chain / Collect / Check / Devs / Minutes / Review / Robotao rooms + thirty-one bot token stubs stay. `bot_seed_han` keeps its id; the seed display name is Chinese. Re-seed does not overwrite a saved sqlite profile on that id (fill-if-blank). Wipe the database to load the new name and duty. The same fill-if-blank rule applies to `bot_seed_eng` (seed display name English) and to every Minutes and Review bot id that is still seeded: a saved sqlite row is not overwritten. Designer, Developer, and Tester are retired on boot, as are Docs bots `bot_seed_reader` and `bot_seed_questioner`. Minutes keeps room id `room_seed_doc_analysis` and renames the display to Minutes. The previous Robotao room id `room_seed_agentao` and its bot `bot_seed_agentao` are retired (Baotao is `bot_seed_baotao` in `room_seed_robotao`). On boot the seeded English/Dev Team rooms are renamed to Glass/Devs in place, and the retired Hub room and its four bots are deleted (Hub messages included), even with `CHATAO_SEED=0`. A clean wipe remains the nuclear reset path.
+Boot retires prior seed room/bot ids **and** leftover non-seed users listed in `RETIRED_LEGACY_USERNAMES` (currently `yultao`) plus rooms/bots they own — so re-bootstrap without a manual sqlite wipe still cleans those leftovers. Admin + guest + Glass / Chain / Collect / Check / Devs / Minutes / Review / Robotao rooms + thirty-one bot token stubs stay. `bot_seed_han` keeps its id; the seed display name is Chinese. Re-seed does not overwrite a saved sqlite profile on that id (fill-if-blank). Wipe the database to load the new name and duty. The same bot is a Minutes member; Glass membership, duty, and reply policy stay. The same fill-if-blank rule applies to `bot_seed_eng` (seed display name English) and to every Minutes and Review bot id that is still seeded, except Minutes Reader (`bot_seed_meeting_reader`): a saved duty that does not mention `bot_seed_han` is replaced with the seeded duty, and a duty that already mentions `bot_seed_han` stays. Other saved rows are not overwritten. Designer, Developer, and Tester are retired on boot, as are Docs bots `bot_seed_reader` and `bot_seed_questioner`. Minutes keeps room id `room_seed_doc_analysis` and renames the display to Minutes. The previous Robotao room id `room_seed_agentao` and its bot `bot_seed_agentao` are retired (Baotao is `bot_seed_baotao` in `room_seed_robotao`). On boot the seeded English/Dev Team rooms are renamed to Glass/Devs in place, and the retired Hub room and its four bots are deleted (Hub messages included), even with `CHATAO_SEED=0`. A clean wipe remains the nuclear reset path.
 
 #### Terminal 2 — client
 
@@ -201,7 +201,7 @@ CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 npm start -w @chatao/openai-stream-bot-example
 ```
 
-**Chinese** (`bot_seed_han`) — given English, write the Chinese. Reply policy `always`. The id stays `bot_seed_han`. A saved sqlite profile on that id is not overwritten:
+**Chinese** (`bot_seed_han`) — given English, write the Chinese. Reply policy `always`. The id stays `bot_seed_han`. The same bot is a member of Minutes. `start-all` starts this process once, with Glass; it auto-joins Minutes and is not started again. A saved sqlite profile on that id is not overwritten:
 
 ```bash
 eval "$(npx tsx scripts/emit-english-bot-env.ts)"
@@ -313,7 +313,7 @@ npm start -w @chatao/claude-code-bot-example
 
 #### Minutes (`room_seed_doc_analysis`) — claude-code
 
-Public room, display name Minutes, `autoActPolicy=mention`, no flow. Five seats: Reader, Interpreter, Registrar, Tracker, Inquirer. The human addresses Reader. Only Reader asks the human. Reader names the other four. They read the room text or the files. No turn order. No Archivist. `scripts/start-all.sh` writes each bot's `.mcp.json` (empty server map) and skills into that bot's workdir. Screenshot and text files are Claude Read. Splitting a long transcript is the shell. A saved sqlite profile on these ids is not overwritten.
+Public room, display name Minutes, `autoActPolicy=mention`, no flow. Seats: Reader, Interpreter, Registrar, Tracker, Inquirer, and Chinese (`bot_seed_han`). Chinese already lives in Glass (reply policy `always`, English→Chinese). Minutes mention-only means he wakes here only when mentioned. `start-all` starts that openai-stream process once, with Glass, and does not start a second process or write Minutes skills for him. `BOOTSTRAP_ROOMS=meetings` alone does not start him. The human addresses Reader. Only Reader asks the human. Chinese translates the meeting text into Chinese and does not ask the human. After the text is ready (a caption converted, or a transcript that skipped conversion), Reader mentions Interpreter, Registrar, Tracker, Inquirer, and Chinese with `@Name (id=… kind=bot)`. They read the room text or the files. No turn order. No Archivist. `scripts/start-all.sh` writes each Claude bot's `.mcp.json` (empty server map) and skills into that bot's workdir. Screenshot and text files are Claude Read. Splitting a long transcript is the shell. A saved sqlite profile on the Claude seat ids is not overwritten, except Reader: a duty that does not mention `bot_seed_han` is replaced with the seeded duty. A duty that already mentions `bot_seed_han` stays. The other seats keep a saved duty until `apps/server/data/chatao.sqlite` is wiped or the bot is edited.
 
 **Reader** (`bot_seed_meeting_reader`):
 
