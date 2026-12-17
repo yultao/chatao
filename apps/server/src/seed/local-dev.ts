@@ -95,10 +95,10 @@ function ensureUser(spec: {
  * policy). On re-seed, refreshes the token and fills a blank profile, and
  * does not overwrite a duty someone already saved in the UI.
  *
- * Minutes Reader is the exception: a saved duty that does not mention
- * `bot_seed_han` is replaced with the seeded duty. A duty that already
- * mentions `bot_seed_han` stays, including a hand edit. Name, role,
- * capabilities, and reply policy on that row stay either way.
+ * Minutes Reader is the exception: a saved duty that does not mention a
+ * folder is replaced with the seeded duty. A duty that already mentions a
+ * folder stays, including a hand edit. Name, role, capabilities, and reply
+ * policy on that row stay either way. Other bots' saved duties stay.
  */
 function ensureBot(spec: {
   id: string;
@@ -139,9 +139,9 @@ function ensureBot(spec: {
     );
   } else {
     const blank = !existing.role?.trim() && !existing.description?.trim();
-    const readerNeedsChinese =
+    const readerDutyMissingFolder =
       spec.id === SEED_BOTS.meetingReader.id &&
-      !existing.description?.includes(SEED_BOTS.han.id);
+      !/folder/i.test(existing.description ?? '');
     if (blank) {
       db.prepare(
         `UPDATE bots
@@ -167,8 +167,8 @@ function ensureBot(spec: {
         now,
         spec.id,
       );
-    } else if (readerNeedsChinese) {
-      // Duty only. A hand-edited Reader duty that already names Chinese stays.
+    } else if (readerDutyMissingFolder) {
+      // Duty only. A hand-edited Reader duty that already mentions a folder stays.
       db.prepare(
         `UPDATE bots
          SET description = ?,

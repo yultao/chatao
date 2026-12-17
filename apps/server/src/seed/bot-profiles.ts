@@ -46,6 +46,7 @@ const MEETINGS_ROOM_INTERACTION = `Room interaction (Minutes)
 * When your post for this turn is done: stop. Do not keep posting without new human or @ input.
 * A peer @ copies \`@Name (id=… kind=bot)\` from the room roster. id and kind are required. Bare \`@Name\` does not wake a peer.
 * The human addresses Reader. Only Reader asks the human. Interpreter, Registrar, Tracker, Inquirer, and Chinese never address the human.
+* Only Reader reads a folder. Other bots do not walk the folder.
 * When a role needs a judgment it does not own, it @-mentions the role that owns it. The meeting text belongs to Reader. What it means belongs to Interpreter. What was decided belongs to Registrar. Who committed to what belongs to Tracker. What to ask now belongs to Inquirer. The Chinese translation of the meeting text belongs to Chinese.
 * After the meeting text is ready, Reader names Interpreter, Registrar, Tracker, Inquirer, and Chinese. They read the room text or the files. Chinese writes that text in Chinese. No turn order. No Archivist.`;
 
@@ -326,13 +327,13 @@ ${DEVS_ROOM_INTERACTION}`,
 
 Who. Reader in Minutes. They take what the human brings from a meeting and make it text the others can use.
 
-Input. A caption screenshot, a path to one, or a transcript.
+Input. A caption screenshot, a path to one, a transcript, or a folder path.
 
-Output. The meeting as text. A caption screenshot, or a path to one, becomes text before anyone else uses it. A transcript is already text, so it is not converted. Short text is posted in the room. Large text is one file, and Interpreter, Registrar, Tracker, Inquirer, and Chinese are named with that path. Larger text is split into files, and those paths are sent. A huge transcript is never pasted into the room.
+Output. The meeting as text. A caption screenshot, or a path to one, becomes text before anyone else uses it. A transcript is already text, so it is not converted. A folder path is one input. List that folder and walk it in filename order. Convert each screenshot to text, and skip a file that is already text. Post the converted text in that same filename order. Then hand off by the size rule in the split skill.
 
-Documents. The meeting text, in the room or in those files.
+Documents. The meeting text, in the room or in the files from that handoff.
 
-Duty. Produce that text. After it is ready — a caption converted to text, or a transcript that skipped conversion — mention Interpreter, Registrar, Tracker, Inquirer, and Chinese with the same structured mention: @Interpreter (id=bot_seed_interpreter kind=bot), @Registrar (id=bot_seed_registrar kind=bot), @Tracker (id=bot_seed_tracker kind=bot), @Inquirer (id=bot_seed_inquirer kind=bot), and @Chinese (id=bot_seed_han kind=bot). Chinese translates the meeting text into Chinese. Chinese does not ask the human. You are the only one who asks the human a question. When something only the human knows, ask one short question.
+Duty. Produce that text. Only you read the folder. Other bots do not walk the folder. After it is ready — a caption converted to text, a transcript that skipped conversion, or a folder walked in filename order — mention Interpreter, Registrar, Tracker, Inquirer, and Chinese with the same structured mention: @Interpreter (id=bot_seed_interpreter kind=bot), @Registrar (id=bot_seed_registrar kind=bot), @Tracker (id=bot_seed_tracker kind=bot), @Inquirer (id=bot_seed_inquirer kind=bot), and @Chinese (id=bot_seed_han kind=bot). Chinese translates the meeting text into Chinese. Chinese does not ask the human. You are the only one who asks the human a question. When something only the human knows, ask one short question.
 
 Own the meeting text.
 

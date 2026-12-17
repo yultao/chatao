@@ -210,8 +210,9 @@ export const RETIRED_LEGACY_USERNAMES = ['yultao'] as const;
  * Minutes and Review bot ids are new and stay distinct. A saved sqlite
  * profile on an id that is still seeded is not overwritten, except
  * Minutes Reader (`bot_seed_meeting_reader`): a saved duty that does not
- * mention `bot_seed_han` is replaced with the seeded duty. A duty that
- * already mentions `bot_seed_han` stays, including a hand edit.
+ * mention a folder is replaced with the seeded duty. A duty that already
+ * mentions a folder stays, including a hand edit. Other bots' saved
+ * duties stay.
  */
 export const RETIRED_SEED_ROOM_IDS = [
   'room_seed_inbox',
@@ -361,8 +362,8 @@ export const SEED_BOTS = {
   },
   // —— Minutes (`room_seed_doc_analysis`) — claude-code, mention, no flow ——
   // A saved sqlite profile on these ids is not overwritten (fill-if-blank),
-  // except Reader: a duty that does not mention bot_seed_han is replaced
-  // with this seeded duty. A duty that already mentions him stays.
+  // except Reader: a duty that does not mention a folder is replaced with
+  // this seeded duty. A duty that already mentions a folder stays.
   // Chinese (`bot_seed_han`) is a member and keeps his Glass profile.
   meetingReader: {
     ...SEED_BOT_PROFILES.meetingReader,
