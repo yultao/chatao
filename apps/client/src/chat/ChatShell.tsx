@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Box, Button, CircularProgress, Drawer, Typography, useMediaQuery, useTheme } from '@mui/material';
+import {
+  Alert,
+  Box,
+  Button,
+  CircularProgress,
+  Drawer,
+  IconButton,
+  Tooltip,
+  Typography,
+  useMediaQuery,
+  useTheme,
+} from '@mui/material';
 import type {
   ActorRef,
   EventNewPayload,
@@ -49,6 +60,16 @@ import { MessageTimeline } from './MessageTimeline';
 import { FlowList, FlowsPage } from './FlowsPage';
 import { RoomList } from './RoomList';
 import { RoomSettingsDialog } from './RoomSettingsDialog';
+import { SidebarRail } from './SidebarRail';
+import { SidebarChevron } from './sidebarIcons';
+import {
+  LEFT_SIDEBAR_EXPANDED_KEY,
+  RIGHT_SIDEBAR_EXPANDED_KEY,
+  browserStorage,
+  readSidebarExpanded,
+  sidebarColumnWidth,
+  writeSidebarExpanded,
+} from './sidebarRails';
 import { UserProfileDialog } from './UserProfileDialog';
 import { ink } from '../theme';
 
@@ -97,6 +118,21 @@ export function ChatShell() {
   const { user, logout, setUser } = useAuth();
   const theme = useTheme();
   const isNarrow = useMediaQuery(theme.breakpoints.down('md'));
+  const [leftExpanded, setLeftExpanded] = useState(() =>
+    readSidebarExpanded(browserStorage(), LEFT_SIDEBAR_EXPANDED_KEY),
+  );
+  const [rightExpanded, setRightExpanded] = useState(() =>
+    readSidebarExpanded(browserStorage(), RIGHT_SIDEBAR_EXPANDED_KEY),
+  );
+
+  const persistLeft = useCallback((expanded: boolean) => {
+    setLeftExpanded(expanded);
+    writeSidebarExpanded(browserStorage(), LEFT_SIDEBAR_EXPANDED_KEY, expanded);
+  }, []);
+  const persistRight = useCallback((expanded: boolean) => {
+    setRightExpanded(expanded);
+    writeSidebarExpanded(browserStorage(), RIGHT_SIDEBAR_EXPANDED_KEY, expanded);
+  }, []);
 
   const [rooms, setRooms] = useState<Room[]>([]);
   const [flows, setFlows] = useState<Flow[]>([]);
@@ -552,8 +588,10 @@ export function ChatShell() {
     );
   }
 
-  const renderSidebar = (singleSection?: Section) => (
+  const renderSidebar = (singleSection?: Section, onCollapse?: () => void) => (
     <Box
+      data-sidebar="rooms"
+      data-expanded="true"
       sx={{
         height: '100%',
         minHeight: 0,
@@ -564,13 +602,37 @@ export function ChatShell() {
         color: ink.sidebarText,
       }}
     >
-      <Box sx={{ px: 2, pt: 2.5, pb: 1.5, flexShrink: 0 }}>
+      <Box
+        sx={{
+          px: 2,
+          pt: 2,
+          pb: 1.5,
+          flexShrink: 0,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 1,
+        }}
+      >
         <Typography
           variant="h5"
           sx={{ color: ink.sidebarBright, letterSpacing: '-0.03em', fontSize: '1.35rem' }}
         >
           Chatao
         </Typography>
+        {onCollapse ? (
+          <Tooltip title="Collapse sidebar">
+            <IconButton
+              size="small"
+              aria-label="Collapse sidebar"
+              aria-expanded
+              onClick={onCollapse}
+              sx={{ color: ink.accent }}
+            >
+              <SidebarChevron direction="left" />
+            </IconButton>
+          </Tooltip>
+        ) : null}
       </Box>
       <Box sx={{ px: 2, pb: 2, flexShrink: 0 }}>
         <Button
@@ -634,7 +696,6 @@ export function ChatShell() {
       ) : null}
     </Box>
   );
-  const sidebar = renderSidebar();
 
   const chatPane = activeRoom ? (
     <Box
@@ -710,6 +771,8 @@ export function ChatShell() {
       onInviteBot={() => setInviteOpen(true)}
       onOpenBot={(bot) => setBotDetail(bot)}
       onRemoveMember={(member) => void handleRemoveMember(member)}
+      collapsed={!isNarrow && !rightExpanded}
+      onToggleCollapsed={isNarrow ? undefined : () => persistRight(!rightExpanded)}
     />
   );
 
@@ -859,15 +922,36 @@ export function ChatShell() {
           display: 'grid',
           gridTemplateColumns:
             section === 'rooms'
-              ? '260px minmax(0, 1fr) 260px'
-              : '260px minmax(0, 1fr)',
+              ? `${sidebarColumnWidth(leftExpanded)}px minmax(0, 1fr) ${sidebarColumnWidth(rightExpanded)}px`
+              : `${sidebarColumnWidth(leftExpanded)}px minmax(0, 1fr)`,
           gridTemplateRows: 'minmax(0, 1fr)',
           overflow: 'hidden',
           bgcolor: 'background.paper',
           '& > *': { minHeight: 0, minWidth: 0, overflow: 'hidden' },
         }}
       >
-        {sidebar}
+        {leftExpanded ? (
+          renderSidebar(undefined, () => persistLeft(false))
+        ) : (
+          <SidebarRail
+            rooms={rooms}
+            flows={flows}
+            activeRoomId={activeRoomId}
+            section={section}
+            viewerId={user?.id}
+            viewerRole={user?.role === 'admin' ? 'admin' : 'user'}
+            userLabel={user?.displayName ?? user?.username ?? ''}
+            userAvatarUrl={user?.avatarUrl}
+            onExpand={() => persistLeft(true)}
+            onSelectRoom={selectRoom}
+            onOpenFlows={() => {
+              setSection('flows');
+              void refreshFlows().catch(() => undefined);
+            }}
+            onOpenBots={() => setSection('bots')}
+            onOpenProfile={() => setProfileOpen(true)}
+          />
+        )}
         {section === 'flows' ? flowsPane : section === 'bots' ? botsPane : chatPane}
         {section === 'rooms' ? memberPane : null}
       </Box>
