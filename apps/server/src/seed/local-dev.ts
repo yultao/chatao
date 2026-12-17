@@ -95,10 +95,12 @@ function ensureUser(spec: {
  * policy). On re-seed, refreshes the token and fills a blank profile, and
  * does not overwrite a duty someone already saved in the UI.
  *
- * Minutes Reader is the exception: a saved duty that does not mention a
- * folder is replaced with the seeded duty. A duty that already mentions a
- * folder stays, including a hand edit. Name, role, capabilities, and reply
- * policy on that row stay either way. Other bots' saved duties stay.
+ * Minutes Reader is the exception. A saved duty is replaced when it does
+ * not mention a folder, or when it still mentions `bot_seed_han` and does
+ * not mention `bot_seed_minutes_translator`. A duty that already names
+ * `bot_seed_minutes_translator` stays, including a hand edit. Name, role,
+ * capabilities, and reply policy on that row stay either way. Other bots'
+ * saved duties stay. Chinese's Glass duty is not overwritten.
  */
 function ensureBot(spec: {
   id: string;
@@ -139,9 +141,12 @@ function ensureBot(spec: {
     );
   } else {
     const blank = !existing.role?.trim() && !existing.description?.trim();
-    const readerDutyMissingFolder =
+    const readerDuty = existing.description ?? '';
+    const readerNamesNewTranslator = readerDuty.includes('bot_seed_minutes_translator');
+    const replaceReaderDuty =
       spec.id === SEED_BOTS.meetingReader.id &&
-      !/folder/i.test(existing.description ?? '');
+      !readerNamesNewTranslator &&
+      (!/folder/i.test(readerDuty) || readerDuty.includes('bot_seed_han'));
     if (blank) {
       db.prepare(
         `UPDATE bots
@@ -167,8 +172,8 @@ function ensureBot(spec: {
         now,
         spec.id,
       );
-    } else if (readerDutyMissingFolder) {
-      // Duty only. A hand-edited Reader duty that already mentions a folder stays.
+    } else if (replaceReaderDuty) {
+      // Duty only. A hand-edited Reader duty that already names Translator stays.
       db.prepare(
         `UPDATE bots
          SET description = ?,
@@ -430,6 +435,14 @@ export function seedLocalDev(): void {
       ensureMember(room.id, bot.id, 'bot');
     }
   }
+
+  // Chinese stays in Glass. Drop a Minutes membership left from an older seed.
+  getDb()
+    .prepare(
+      `DELETE FROM room_members
+       WHERE room_id = ? AND actor_id = ? AND actor_kind = 'bot'`,
+    )
+    .run(SEED_PUBLIC_ROOMS.meetings.id, SEED_BOTS.han.id);
 
   console.log(
     `[chatao-server] local-dev seed ready: users admin+guest (pw ${SEED_USERS.admin.password}), ` +

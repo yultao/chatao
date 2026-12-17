@@ -24,7 +24,7 @@ Uses `@chatao/sdk` only — no server changes required.
 
 Install the [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) so `claude` is on `PATH` (or set `CLAUDE_BIN` / `CLAUDE_CODE_BIN`).
 
-**Provider** is a single env switch (`CHATAO_CLAUDE_PROVIDER`) — no `.env` / NOTES fallbacks. `scripts/start-all.sh` defaults to **ollama** for Devs (Product / Interface designer / Architect / Engineer / Tester), Minutes (Reader / Interpreter / Registrar / Tracker / Inquirer), and Review (Reader / Gaps / Conflict). Chinese (`bot_seed_han`) is a Minutes member and stays the Glass openai-stream process; start-all does not start him again and does not write Minutes skills for him.
+**Provider** is a single env switch (`CHATAO_CLAUDE_PROVIDER`) — no `.env` / NOTES fallbacks. `scripts/start-all.sh` defaults to **ollama** for Devs (Product / Interface designer / Architect / Engineer / Tester), Minutes (Reader / Interpreter / Registrar / Tracker / Inquirer / Translator), and Review (Reader / Gaps / Conflict). Chinese (`bot_seed_han`) stays in Glass as the openai-stream process; start-all does not start him again. Translator (`bot_seed_minutes_translator`, slug `minutes-translator`) is a Minutes Claude bot started once with the other Minutes seats.
 
 | Mode | How |
 | --- | --- |
@@ -57,7 +57,7 @@ Without the binary, the process still starts in **mock** mode (`CLAUDE_MOCK` imp
 
 ## Run (local)
 
-Local bootstrap seeds **Product / Interface designer / Architect / Engineer / Tester** into `room_seed_dev_team`, **Reader / Interpreter / Registrar / Tracker / Inquirer** into `room_seed_doc_analysis` (display name Minutes), and **Reader / Gaps / Conflict** into `room_seed_review`, and starts them via `scripts/start-all.sh`. Chinese (`bot_seed_han`) is also invited to Minutes and is started once, with Glass. Before each Claude process, start-all writes that bot's `.mcp.json` and `.claude/skills/` inside its workdir (`$HOME/Taobots/taobot_<slug>/`), not in `~/.claude` or `~/skills`. Minutes and Review use an empty server map; their skills use Claude Read and the shell. Chinese does not get a Minutes skill. Manual Devs run:
+Local bootstrap seeds **Product / Interface designer / Architect / Engineer / Tester** into `room_seed_dev_team`, **Reader / Interpreter / Registrar / Tracker / Inquirer / Translator** into `room_seed_doc_analysis` (display name Minutes), and **Reader / Gaps / Conflict** into `room_seed_review`, and starts them via `scripts/start-all.sh`. Chinese (`bot_seed_han`) stays in Glass and is started once, with Glass. Before each Claude process, start-all writes that bot's `.mcp.json` and `.claude/skills/` inside its workdir (`$HOME/Taobots/taobot_<slug>/`), not in `~/.claude` or `~/skills`. Minutes and Review use an empty server map; their skills use Claude Read and the shell. Translator's skills are Claude Read and the split skill. His workdir slug is `minutes-translator`. Chinese does not get a Minutes skill. Manual Devs run:
 
 ```bash
 # terminal 1

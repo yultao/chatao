@@ -231,6 +231,7 @@ const meetingsRoster = [
     role: 'meeting-reader',
     capabilities: ['meeting text', 'caption and transcript intake'],
     asksHuman: true,
+    sizeHandoff: false,
     owns: /Own the meeting text/,
   },
   {
@@ -239,6 +240,7 @@ const meetingsRoster = [
     role: 'interpreter',
     capabilities: ['what the meeting means'],
     asksHuman: false,
+    sizeHandoff: false,
     owns: /Own what the meeting means/,
   },
   {
@@ -247,6 +249,7 @@ const meetingsRoster = [
     role: 'registrar',
     capabilities: ['decisions from the meeting'],
     asksHuman: false,
+    sizeHandoff: false,
     owns: /Own what was decided/,
   },
   {
@@ -255,6 +258,7 @@ const meetingsRoster = [
     role: 'tracker',
     capabilities: ['commitments and owners'],
     asksHuman: false,
+    sizeHandoff: false,
     owns: /Own who committed to what/,
   },
   {
@@ -263,7 +267,17 @@ const meetingsRoster = [
     role: 'inquirer',
     capabilities: ['questions to ask now'],
     asksHuman: false,
+    sizeHandoff: false,
     owns: /Own what to ask now/,
+  },
+  {
+    id: 'bot_seed_minutes_translator',
+    name: 'Translator',
+    role: 'minutes-translator',
+    capabilities: ['Chinese wording of the meeting text'],
+    asksHuman: false,
+    sizeHandoff: true,
+    owns: /Own the Chinese wording/,
   },
 ] as const;
 const reviewRoster = [
@@ -324,16 +338,28 @@ for (const spec of meetingsRoster) {
     assert.match(duty, /Post the converted text in that same filename order/);
     assert.match(duty, /hand off by the size rule in the split skill/);
     assert.doesNotMatch(duty, /4000|24000|12000/);
-    assert.match(duty, /Interpreter, Registrar, Tracker, Inquirer, and Chinese/);
+    assert.match(duty, /Interpreter, Registrar, Tracker, Inquirer, and Translator/);
     assert.match(duty, /caption converted to text, a transcript that skipped conversion, or a folder walked in filename order/);
     assert.match(duty, /@Interpreter \(id=bot_seed_interpreter kind=bot\)/);
     assert.match(duty, /@Registrar \(id=bot_seed_registrar kind=bot\)/);
     assert.match(duty, /@Tracker \(id=bot_seed_tracker kind=bot\)/);
     assert.match(duty, /@Inquirer \(id=bot_seed_inquirer kind=bot\)/);
-    assert.match(duty, /@Chinese \(id=bot_seed_han kind=bot\)/);
-    assert.match(duty, /Chinese translates the meeting text into Chinese/);
-    assert.match(duty, /Chinese does not ask the human/);
+    assert.match(duty, /@Translator \(id=bot_seed_minutes_translator kind=bot\)/);
+    assert.doesNotMatch(duty, /bot_seed_han/);
+    assert.match(duty, /Translator translates the meeting text into Chinese/);
+    assert.match(duty, /Translator does not ask the human/);
     assert.doesNotMatch(duty, /Never address the human/);
+  } else if (spec.sizeHandoff) {
+    assert.match(duty, /Never address the human/);
+    assert.match(duty, /Hand off the Chinese text by the size rule in the split skill/);
+    assert.match(duty, /Do not paste a huge translation into the room/);
+    assert.doesNotMatch(duty, /4000|24000|12000/);
+    assert.match(duty, /Do not ask the human/);
+    assert.match(duty, /Do not walk the folder/);
+    assert.match(duty, /Do not decide what the meeting means/);
+    assert.doesNotMatch(duty, /You are the only one who asks the human a question/);
+    assert.doesNotMatch(duty, /filename order/);
+    assert.doesNotMatch(duty, /bot_seed_han/);
   } else {
     assert.match(duty, /Never address the human/);
     assert.doesNotMatch(duty, /You are the only one who asks the human a question/);
@@ -373,7 +399,7 @@ assert.deepEqual(
     .filter((member) => member.actor_kind === 'bot')
     .map((member) => member.actor_id)
     .sort(),
-  [...meetingsRoster.map((spec) => spec.id), 'bot_seed_han'].sort(),
+  meetingsRoster.map((spec) => spec.id).sort(),
 );
 assert.deepEqual(
   listRoomMembers(SEED_PUBLIC_ROOMS.review.id)
@@ -463,13 +489,14 @@ function assertGraphUsesLiveBots(
 
 assertSeededRoomsMatchLiveBots();
 assert.deepEqual(botMembers(SEED_PUBLIC_ROOMS.meetings.id), [
-  'bot_seed_han',
   'bot_seed_inquirer',
   'bot_seed_interpreter',
   'bot_seed_meeting_reader',
+  'bot_seed_minutes_translator',
   'bot_seed_registrar',
   'bot_seed_tracker',
 ]);
+assert.equal(botMembers(SEED_PUBLIC_ROOMS.meetings.id).includes('bot_seed_han'), false);
 assert.ok(botMembers(SEED_PUBLIC_ROOMS.english.id).includes('bot_seed_han'));
 assert.equal(getBotById('bot_seed_han')?.auto_act, 'always');
 assert.match(getBotById('bot_seed_han')?.description ?? '', /given English, write the Chinese/);
@@ -585,6 +612,8 @@ for (const file of scannedSources) {
 const startAll = readFileSync(path.join(repoRoot, 'scripts/start-all.sh'), 'utf8');
 assert.equal((startAll.match(/start_openai bot_seed_han\b/g) ?? []).length, 1);
 assert.equal(/start_claude bot_seed_han\b/.test(startAll), false);
+assert.equal((startAll.match(/start_claude bot_seed_minutes_translator\b/g) ?? []).length, 1);
+assert.match(startAll, /minutes-translator/);
 
 for (const room of Object.values(SEED_PUBLIC_ROOMS)) {
   for (const retiredId of retiredBotIds) {
@@ -731,12 +760,63 @@ assert.match(
 );
 assert.match(
   getBotById('bot_seed_meeting_reader')?.description ?? '',
-  /@Chinese \(id=bot_seed_han kind=bot\)/,
+  /@Translator \(id=bot_seed_minutes_translator kind=bot\)/,
 );
+assert.doesNotMatch(getBotById('bot_seed_meeting_reader')?.description ?? '', /bot_seed_han/);
 assert.equal(
   getBotById('bot_seed_interpreter')?.description,
   'saved interpreter duty that must stay',
 );
+getDb()
+  .prepare(`UPDATE bots SET name = ?, role = ?, description = ?, auto_act = ? WHERE id = ?`)
+  .run(
+    'Saved reader',
+    'custom-reader',
+    'folder walk still names @Chinese (id=bot_seed_han kind=bot)',
+    'mention',
+    'bot_seed_meeting_reader',
+  );
+seedLocalDev();
+assert.equal(
+  getBotById('bot_seed_meeting_reader')?.description,
+  SEED_BOTS.meetingReader.description,
+);
+assert.match(
+  getBotById('bot_seed_meeting_reader')?.description ?? '',
+  /@Translator \(id=bot_seed_minutes_translator kind=bot\)/,
+);
+assert.equal(getBotById('bot_seed_han')?.description, chineseBeforeReaderRewrite.description);
+getDb()
+  .prepare(`UPDATE bots SET name = ?, role = ?, description = ?, auto_act = ? WHERE id = ?`)
+  .run(
+    'Saved reader',
+    'custom-reader',
+    'hand edit already names @Translator (id=bot_seed_minutes_translator kind=bot)',
+    'mention',
+    'bot_seed_meeting_reader',
+  );
+seedLocalDev();
+assert.equal(getBotById('bot_seed_meeting_reader')?.name, 'Saved reader');
+assert.equal(getBotById('bot_seed_meeting_reader')?.role, 'custom-reader');
+assert.equal(getBotById('bot_seed_meeting_reader')?.auto_act, 'mention');
+assert.equal(
+  getBotById('bot_seed_meeting_reader')?.description,
+  'hand edit already names @Translator (id=bot_seed_minutes_translator kind=bot)',
+);
+assert.equal(getBotById('bot_seed_han')?.description, chineseBeforeReaderRewrite.description);
+assert.equal(getBotById('bot_seed_han')?.auto_act, 'always');
+getDb()
+  .prepare(
+    `INSERT INTO room_members (room_id, actor_id, actor_kind, display_name, joined_at)
+     VALUES (?, 'bot_seed_han', 'bot', 'Chinese', ?)
+     ON CONFLICT(room_id, actor_id) DO NOTHING`,
+  )
+  .run(SEED_PUBLIC_ROOMS.meetings.id, retiredAt);
+seedLocalDev();
+assert.equal(botMembers(SEED_PUBLIC_ROOMS.meetings.id).includes('bot_seed_han'), false);
+assert.ok(botMembers(SEED_PUBLIC_ROOMS.meetings.id).includes('bot_seed_minutes_translator'));
+assert.ok(botMembers(SEED_PUBLIC_ROOMS.english.id).includes('bot_seed_han'));
+assert.equal(getBotById('bot_seed_han')?.description, chineseBeforeReaderRewrite.description);
 getDb()
   .prepare(`UPDATE bots SET description = ? WHERE id = ?`)
   .run(interpreterBeforeReaderRewrite.description, 'bot_seed_interpreter');
@@ -744,7 +824,8 @@ assert.equal(getBotById('bot_seed_han')?.name, 'Chinese');
 assert.equal(getBotById('bot_seed_han')?.auto_act, 'always');
 assert.match(getBotById('bot_seed_han')?.description ?? '', /given English, write the Chinese/);
 assert.ok(botMembers(SEED_PUBLIC_ROOMS.english.id).includes('bot_seed_han'));
-assert.ok(botMembers(SEED_PUBLIC_ROOMS.meetings.id).includes('bot_seed_han'));
+assert.equal(botMembers(SEED_PUBLIC_ROOMS.meetings.id).includes('bot_seed_han'), false);
+assert.ok(botMembers(SEED_PUBLIC_ROOMS.meetings.id).includes('bot_seed_minutes_translator'));
 getDb()
   .prepare(`UPDATE bots SET role = '', description = '' WHERE id = ?`)
   .run('bot_seed_meeting_reader');
@@ -758,8 +839,10 @@ assert.match(
 );
 assert.match(
   getBotById('bot_seed_meeting_reader')?.description ?? '',
-  /@Chinese \(id=bot_seed_han kind=bot\)/,
+  /@Translator \(id=bot_seed_minutes_translator kind=bot\)/,
 );
+assert.equal(getBotById('bot_seed_han')?.description, chineseBeforeReaderRewrite.description);
+assert.equal(botMembers(SEED_PUBLIC_ROOMS.meetings.id).includes('bot_seed_han'), false);
 getDb().prepare(`UPDATE rooms SET name = 'Docs' WHERE id = ?`).run(SEED_PUBLIC_ROOMS.meetings.id);
 seedLocalDev();
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.meetings.id)?.name, 'Minutes');

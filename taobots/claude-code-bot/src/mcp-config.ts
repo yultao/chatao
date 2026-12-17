@@ -16,8 +16,9 @@
  * Minutes and Review slugs get skills and an empty server map. Screenshot
  * and text files are Claude's Read tool. Splitting a long text is the shell.
  * Those bots do not get Playwright, an accessibility server, or git MCP.
- * `meeting_reader` and `review_reader` stay distinct. Skills are written
- * in the bot workdir, never ~/.claude or ~/skills.
+ * `meeting_reader` and `review_reader` stay distinct. Translator
+ * (`minutes-translator`) gets Claude Read and the same split skill.
+ * Skills are written in the bot workdir, never ~/.claude or ~/skills.
  */
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -207,7 +208,8 @@ const READ_THE_PRODUCT = skillFile(
 
 /**
  * Minutes and Review. Claude Read and the shell. No MCP servers.
- * Chinese (`han`) is the Glass process, not a Minutes skill writer.
+ * Chinese (`han`) is the Glass openai-stream process and gets no skills.
+ * Translator reads meeting text and hands off Chinese by the split skill.
  */
 const FILE_SHELL_SKILLS: Record<string, ClaudeSkillFile[]> = {
   meeting_reader: [READ_CAPTION, SPLIT_LONG_TEXT],
@@ -215,6 +217,7 @@ const FILE_SHELL_SKILLS: Record<string, ClaudeSkillFile[]> = {
   registrar: [READ_TEXT],
   tracker: [READ_TEXT],
   inquirer: [READ_TEXT],
+  'minutes-translator': [READ_TEXT, SPLIT_LONG_TEXT],
   review_reader: [READ_TEXT, SPLIT_LONG_TEXT],
   gaps: [READ_TEXT],
   conflict: [READ_TEXT, READ_THE_PRODUCT],
@@ -281,11 +284,15 @@ function isCanonicalRole(slug: string): slug is ClaudeDevsMcpRole {
   return CANONICAL_ROLE_SET.has(slug);
 }
 
-/** `bot_seed_engineer` / `taobot_engineer` / `engineer` → `engineer`. */
+/**
+ * `bot_seed_engineer` / `taobot_engineer` / `engineer` → `engineer`.
+ * Minutes Translator's id uses an underscore; the workdir slug is hyphenated.
+ */
 export function normalizeClaudeMcpSlug(raw: string): string {
   let slug = raw.trim();
   if (slug.startsWith('bot_seed_')) slug = slug.slice('bot_seed_'.length);
   if (slug.startsWith('taobot_')) slug = slug.slice('taobot_'.length);
+  if (slug === 'minutes_translator') slug = 'minutes-translator';
   return slug;
 }
 
