@@ -30,7 +30,7 @@ const { SEED_CHAIN_FLOW, SEED_CHECK_FLOW, SEED_COLLECT_FLOW, SEED_PUBLIC_ROOMS, 
 const { seedLocalDev } = await import('../src/seed/local-dev.ts');
 const { getBotById } = await import('../src/repos/bots.ts');
 const { insertMessage, listRoomMessages } = await import('../src/repos/messages.ts');
-const { getRoomById, updateRoom } = await import('../src/repos/rooms.ts');
+const { getRoomById, listRoomMembers, updateRoom } = await import('../src/repos/rooms.ts');
 const { createFlow, deleteFlow, getFlowById, parseFlowGraphInput, updateFlow } = await import(
   '../src/repos/flows.ts'
 );
@@ -58,6 +58,106 @@ assert.equal(getRoomById('room_seed_hub'), undefined);
 for (const hubBotId of ['bot_seed_lead', 'bot_seed_hub_scout', 'bot_seed_crafter', 'bot_seed_critic']) {
   assert.equal(getBotById(hubBotId), undefined);
 }
+const devsRoom = getRoomById(SEED_PUBLIC_ROOMS.devTeam.id);
+assert.ok(devsRoom);
+assert.equal(devsRoom.autoActPolicy, 'mention');
+assert.equal(devsRoom.flowId, null);
+const devRoster = [
+  {
+    id: 'bot_seed_product',
+    name: 'Product manager',
+    role: 'product',
+    capabilities: ['problem framing and scope', 'outcome and success', 'product implementation'],
+    asksHuman: true,
+  },
+  {
+    id: 'bot_seed_interface',
+    name: 'Interface designer',
+    role: 'interface',
+    capabilities: ['interaction and screens', 'interface implementation', 'states and copy'],
+    asksHuman: false,
+  },
+  {
+    id: 'bot_seed_architect',
+    name: 'Architect',
+    role: 'architect',
+    capabilities: ['system boundaries', 'data and contracts', 'structural implementation'],
+    asksHuman: false,
+  },
+  {
+    id: 'bot_seed_engineer',
+    name: 'Engineer',
+    role: 'engineer',
+    capabilities: ['end-to-end implementation', 'running product', 'operational self-checks'],
+    asksHuman: false,
+  },
+  {
+    id: 'bot_seed_quality',
+    name: 'Quality engineer',
+    role: 'quality',
+    capabilities: ['risk and checks', 'evidence and repro', 'acceptance verdict'],
+    asksHuman: false,
+  },
+] as const;
+for (const spec of devRoster) {
+  const bot = getBotById(spec.id);
+  assert.ok(bot, spec.id);
+  assert.equal(bot.name, spec.name);
+  assert.equal(bot.role, spec.role);
+  assert.equal(bot.auto_act, 'mention');
+  assert.deepEqual(JSON.parse(bot.capabilities_json), [...spec.capabilities]);
+  const duty = bot.description ?? '';
+  assert.match(duty, /When a role needs a judgment it does not own/);
+  assert.match(duty, /Only the product manager asks the human/);
+  assert.match(duty, /\[SILENT\]/);
+  assert.match(duty, /No turn order/);
+  assert.doesNotMatch(duty, /@Developer|@Tester|@Designer|@Engineer|@Architect|@Quality|@Interface|@Product/);
+  assert.doesNotMatch(duty, /hand off|in parallel/i);
+  if (spec.asksHuman) {
+    assert.match(duty, /You are the only one who asks the human a question/);
+  } else {
+    assert.match(duty, /Never address the human/);
+  }
+}
+assert.deepEqual(
+  listRoomMembers(SEED_PUBLIC_ROOMS.devTeam.id)
+    .filter((member) => member.actor_kind === 'bot')
+    .map((member) => member.actor_id)
+    .sort(),
+  devRoster.map((spec) => spec.id).sort(),
+);
+for (const retiredId of ['bot_seed_designer', 'bot_seed_developer', 'bot_seed_tester']) {
+  assert.equal(getBotById(retiredId), undefined, retiredId);
+}
+const retiredAt = '2020-01-01T00:00:00.000Z';
+for (const retiredId of ['bot_seed_designer', 'bot_seed_developer', 'bot_seed_tester']) {
+  getDb()
+    .prepare(
+      `INSERT INTO bots (
+         id, name, token_hash, token_prefix, role, description, capabilities_json,
+         auto_act, created_by, created_at, updated_at
+       ) VALUES (?, ?, 'hash', 'chtb_local_', 'old', 'old duty', '[]', 'mention', ?, ?, ?)`,
+    )
+    .run(retiredId, retiredId, SEED_USERS.admin.id, retiredAt, retiredAt);
+  getDb()
+    .prepare(
+      `INSERT INTO room_members (room_id, actor_id, actor_kind, display_name, joined_at)
+       VALUES ('room_seed_dev_team', ?, 'bot', ?, ?)`,
+    )
+    .run(retiredId, retiredId, retiredAt);
+}
+seedLocalDev();
+for (const retiredId of ['bot_seed_designer', 'bot_seed_developer', 'bot_seed_tester']) {
+  assert.equal(getBotById(retiredId), undefined, retiredId);
+  assert.equal(
+    listRoomMembers(SEED_PUBLIC_ROOMS.devTeam.id).some((member) => member.actor_id === retiredId),
+    false,
+    retiredId,
+  );
+}
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.devTeam.id)?.flowId, null);
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.devTeam.id)?.autoActPolicy, 'mention');
+assert.equal(getBotById('bot_seed_product')?.name, 'Product manager');
 getDb().prepare(`UPDATE rooms SET auto_act_policy = 'always' WHERE id = ?`).run(collectRoom.id);
 getDb()
   .prepare(`UPDATE rooms SET auto_act_policy = 'always' WHERE id = ?`)
@@ -211,17 +311,17 @@ assert.equal(englishSend.text, 'Keep @Clip (id=bot_seed_clip kind=bot)');
 const fanout = parseFlowGraphInput({
   nodes: [
     { id: HUMAN_NODE_ID, kind: 'human' },
-    { id: 'bot_seed_designer', kind: 'bot' },
-    { id: 'bot_seed_developer', kind: 'bot' },
-    { id: 'bot_seed_tester', kind: 'bot' },
+    { id: 'bot_seed_product', kind: 'bot' },
+    { id: 'bot_seed_interface', kind: 'bot' },
+    { id: 'bot_seed_architect', kind: 'bot' },
   ],
   edges: [
-    { from: HUMAN_NODE_ID, to: 'bot_seed_designer' },
-    { from: 'bot_seed_designer', to: 'bot_seed_developer' },
-    { from: 'bot_seed_designer', to: 'bot_seed_tester' },
-    { from: 'bot_seed_developer', to: 'bot_seed_designer' },
-    { from: 'bot_seed_tester', to: 'bot_seed_designer' },
-    { from: 'bot_seed_designer', to: HUMAN_NODE_ID },
+    { from: HUMAN_NODE_ID, to: 'bot_seed_product' },
+    { from: 'bot_seed_product', to: 'bot_seed_interface' },
+    { from: 'bot_seed_product', to: 'bot_seed_architect' },
+    { from: 'bot_seed_interface', to: 'bot_seed_product' },
+    { from: 'bot_seed_architect', to: 'bot_seed_product' },
+    { from: 'bot_seed_product', to: HUMAN_NODE_ID },
   ],
 });
 assert.equal(fanout.ok, true);
@@ -265,33 +365,33 @@ assert.equal(renamed?.flowId, savedFlow.id);
 
 const dispatched = prepareDurableMessage({
   roomId: english.id,
-  sender: { id: 'bot_seed_designer', kind: 'bot', displayName: 'Designer' },
-  text: 'Plan @Tester (id=bot_seed_tester kind=bot) only',
+  sender: { id: 'bot_seed_product', kind: 'bot', displayName: 'Product manager' },
+  text: 'Plan @Architect (id=bot_seed_architect kind=bot) only',
 });
 assert.deepEqual(mentionedBotIds(dispatched.mentions), [
-  'bot_seed_developer',
-  'bot_seed_tester',
+  'bot_seed_interface',
+  'bot_seed_architect',
 ]);
 assert.equal(
   dispatched.mentions.some((mention) => mention.kind === 'user' && mention.id === 'user_seed_admin'),
   true,
 );
-assert.match(dispatched.text, /id=bot_seed_developer kind=bot/);
-assert.match(dispatched.text, /id=bot_seed_tester kind=bot/);
+assert.match(dispatched.text, /id=bot_seed_interface kind=bot/);
+assert.match(dispatched.text, /id=bot_seed_architect kind=bot/);
 
 const back = prepareDurableMessage({
   roomId: english.id,
-  sender: { id: 'bot_seed_developer', kind: 'bot', displayName: 'Developer' },
-  text: 'Done @Tester (id=bot_seed_tester kind=bot)',
+  sender: { id: 'bot_seed_interface', kind: 'bot', displayName: 'Interface designer' },
+  text: 'Done @Architect (id=bot_seed_architect kind=bot)',
 });
-assert.deepEqual(mentionedBotIds(back.mentions), ['bot_seed_designer']);
+assert.deepEqual(mentionedBotIds(back.mentions), ['bot_seed_product']);
 
 const fromHuman = prepareDurableMessage({
   roomId: english.id,
   sender: { id: 'user_seed_admin', kind: 'user', displayName: 'Admin' },
-  text: 'Please @Tester (id=bot_seed_tester kind=bot)',
+  text: 'Please @Architect (id=bot_seed_architect kind=bot)',
 });
-assert.deepEqual(mentionedBotIds(fromHuman.mentions), ['bot_seed_designer']);
+assert.deepEqual(mentionedBotIds(fromHuman.mentions), ['bot_seed_product']);
 
 const cleared = updateRoom(english.id, { flowId: null, name: 'English' });
 assert.equal(cleared?.flowId, null);
@@ -371,10 +471,9 @@ assert.deepEqual(mentionedBotIds(last.systemMessage.mentions), [reviewerId]);
 assert.match(last.systemMessage.text, /^\[Joiner complete\] Collected 2 replies\./);
 assert.equal(last.systemMessage.displayName, 'Joiner');
 assert.match(last.systemMessage.text, /Human ask:\nPopulation of Bellevue\?/);
-// Seed bots have not registered display names in this test, so the
-// bundle falls back to bot ids (live, bot.register sets the names).
-assert.match(last.systemMessage.text, /--- bot_seed_survey ---\nMore scope/);
-assert.match(last.systemMessage.text, /--- bot_seed_researcher ---\nAbout 140,000 in the city\./);
+// Seed writes the bot name, and the bundle uses that display name.
+assert.match(last.systemMessage.text, /--- Survey ---\nMore scope/);
+assert.match(last.systemMessage.text, /--- Researcher ---\nAbout 140,000 in the city\./);
 const storedJoin = listRoomMessages(collectRoom.id, 50).find(
   (message) => message.sender.kind === 'system',
 );

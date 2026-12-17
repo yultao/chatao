@@ -40,7 +40,7 @@ See [`docs/protocol-v1.md`](docs/protocol-v1.md) and [`packages/protocol`](packa
 
 The machine must already have **Node.js 22+** (this includes `npm` and `npx`), the **Claude Code CLI** (`claude`), and **uv** (`uvx`). Those are not in the clone. Node 22 is required because the server uses `node:sqlite`. Live Devs and Docs bots need `claude` (if it is missing they mock). MCP servers that launch with `uvx` need `uv`. Playwright and context7 MCP use `npx`.
 
-From a fresh clone, one command creates `.env` from `.env.example` when `.env` is missing, installs dependencies, builds, and starts **server + client + twenty-two bots** (Glass / Chain / Collect / Check / Agentao openai-stream; Devs + Docs claude-code). The server creates `apps/server/data/chatao.sqlite` and seeds it on boot.
+From a fresh clone, one command creates `.env` from `.env.example` when `.env` is missing, installs dependencies, builds, and starts **server + client + twenty-four bots** (Glass / Chain / Collect / Check / Agentao openai-stream; Devs + Docs claude-code). The server creates `apps/server/data/chatao.sqlite` and seeds it on boot.
 
 ```bash
 npm run bootstrap:local
@@ -58,7 +58,7 @@ npm run bootstrap:local
 - Logs: `~/Taobots/logs/`
 - Glass / Chain / Collect / Check bots use `taobots/openai-stream-bot` (defaults: Ollama `http://127.0.0.1:11434/v1` + `qwen3`; `OPENAI_MOCK=1` offline)
 - Agentao is another process of that same package. Its endpoint is `AGENTAO_OPENAI_MODEL`, `AGENTAO_OPENAI_BASE_URL`, and `AGENTAO_OPENAI_API_KEY`, not the shared `OPENAI_*` block
-- Devs + Docs bots use `taobots/claude-code-bot` (`CHATAO_CLAUDE_PROVIDER` defaults to `ollama` in `start-all.sh`; mock when `claude` missing; workdirs under `~/Taobots/taobot_{designer,developer,tester,reader,questioner}/`)
+- Devs + Docs bots use `taobots/claude-code-bot` (`CHATAO_CLAUDE_PROVIDER` defaults to `ollama` in `start-all.sh`; mock when `claude` missing; workdirs under `~/Taobots/taobot_{product,interface,architect,engineer,quality,reader,questioner}/`)
 - Seeded reply policy lives on each bot row: Glass bots are `always` except Eng (`mention`); every other seeded bot is `mention`. Seeded Glass room policy is `decide` (its `always` bots all reply when nobody is @-mentioned; @ one bot and only it replies); Chain, Collect, Check, Devs, Docs, and Agentao rooms are `mention`. There is no room-level `always`.
 - Ctrl-C stops everything
 
@@ -111,8 +111,8 @@ On first boot the server seeds local-dev data (idempotent):
 | Bot stub | `bot_seed_dispatch` / `survey` / `researcher` / `review` (Dispatcher / Survey / Researcher / Reviewer) | Collect invites; profile on the bots row; openai-stream process |
 | Room | `room_seed_check` (`Check`) | `visibility=public`, `autoActPolicy=mention`, flow id `flow_seed_check` (Check graph, Decisioner branches pass/revise/else, maxRounds 3); seeded `autoAct=mention`. Shows in the sidebar. |
 | Bot stub | `bot_seed_worker` / `checker` (Worker / Checker) | Check invites; profile on the bots row; openai-stream process |
-| Room | `room_seed_dev_team` (`Devs`) | `visibility=public`, `autoActPolicy=mention`; seeded `autoAct=mention` |
-| Bot stub | `bot_seed_designer` / `developer` / `tester` | Devs invites; profile on the bots row; claude-code process |
+| Room | `room_seed_dev_team` (`Devs`) | `visibility=public`, `autoActPolicy=mention`, no flow; seeded `autoAct=mention` |
+| Bot stub | `bot_seed_product` / `interface` / `architect` / `engineer` / `quality` (Product manager / Interface designer / Architect / Engineer / Quality engineer) | Devs invites; profile on the bots row; claude-code process |
 | Room | `room_seed_doc_analysis` (`Docs`) | `visibility=public`, `autoActPolicy=mention`; seeded `autoAct=mention` |
 | Bot stub | `bot_seed_reader` / `questioner` | Docs invites; profile on the bots row; claude-code process |
 | Room | `room_seed_agentao` (`Agentao`) | `visibility=public`, `autoActPolicy=mention`; no flow; seeded `autoAct=mention` |
@@ -131,7 +131,7 @@ rm -f apps/server/data/chatao.sqlite
 # or: CHATAO_DB=/tmp/chatao-fresh.sqlite npm run dev:server
 ```
 
-Boot retires prior seed room/bot ids **and** leftover non-seed users listed in `RETIRED_LEGACY_USERNAMES` (currently `yultao`) plus rooms/bots they own — so re-bootstrap without a manual sqlite wipe still cleans those leftovers. Admin + guest + Glass / Chain / Collect / Check / Devs / Docs / Agentao rooms + twenty-two bot token stubs stay. On boot the seeded English/Dev Team rooms are renamed to Glass/Devs in place, and the retired Hub room and its four bots are deleted (Hub messages included), even with `CHATAO_SEED=0`. A clean wipe remains the nuclear reset path.
+Boot retires prior seed room/bot ids **and** leftover non-seed users listed in `RETIRED_LEGACY_USERNAMES` (currently `yultao`) plus rooms/bots they own — so re-bootstrap without a manual sqlite wipe still cleans those leftovers. Admin + guest + Glass / Chain / Collect / Check / Devs / Docs / Agentao rooms + twenty-four bot token stubs stay. Designer, Developer, and Tester are retired on boot. On boot the seeded English/Dev Team rooms are renamed to Glass/Devs in place, and the retired Hub room and its four bots are deleted (Hub messages included), even with `CHATAO_SEED=0`. A clean wipe remains the nuclear reset path.
 
 #### Terminal 2 — client
 
@@ -277,12 +277,14 @@ npm start -w @chatao/openai-stream-bot-example
 
 #### Devs (`room_seed_dev_team`) — claude-code
 
-**Designer** (`bot_seed_designer`):
+Public room, `autoActPolicy=mention`, no flow. Five seats: Product manager, Interface designer, Architect, Engineer, Quality engineer. Reply policy is `mention`. Only the product manager asks the human. `scripts/start-all.sh` writes each bot's MCP config and skills into that bot's workdir.
+
+**Product manager** (`bot_seed_product`):
 
 ```bash
 eval "$(npx tsx scripts/emit-dev-team-bot-env.ts)"
-CHATAO_BOT_TOKEN=chtb_local_dev_designer_do_not_use_in_prod \
-CHATAO_BOT_NAME="$DESIGNER_NAME" \
+CHATAO_BOT_TOKEN=chtb_local_dev_product_do_not_use_in_prod \
+CHATAO_BOT_NAME="$PRODUCT_NAME" \
 CHATAO_ROOM_ID=room_seed_dev_team \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
@@ -290,31 +292,7 @@ CLAUDE_STREAM=1 \
 npm start -w @chatao/claude-code-bot-example
 ```
 
-**Developer** (`bot_seed_developer`):
-
-```bash
-eval "$(npx tsx scripts/emit-dev-team-bot-env.ts)"
-CHATAO_BOT_TOKEN=chtb_local_dev_developer_do_not_use_in_prod \
-CHATAO_BOT_NAME="$DEVELOPER_NAME" \
-CHATAO_ROOM_ID=room_seed_dev_team \
-CHATAO_URL=http://127.0.0.1:8787 \
-CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
-CLAUDE_STREAM=1 \
-npm start -w @chatao/claude-code-bot-example
-```
-
-**Tester** (`bot_seed_tester`):
-
-```bash
-eval "$(npx tsx scripts/emit-dev-team-bot-env.ts)"
-CHATAO_BOT_TOKEN=chtb_local_dev_tester_do_not_use_in_prod \
-CHATAO_BOT_NAME="$TESTER_NAME" \
-CHATAO_ROOM_ID=room_seed_dev_team \
-CHATAO_URL=http://127.0.0.1:8787 \
-CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
-CLAUDE_STREAM=1 \
-npm start -w @chatao/claude-code-bot-example
-```
+**Interface designer** / **Architect** / **Engineer** / **Quality engineer** — same pattern with `chtb_local_dev_{interface,architect,engineer,quality}_do_not_use_in_prod` and `$INTERFACE_NAME` / `$ARCHITECT_NAME` / `$ENGINEER_NAME` / `$QUALITY_NAME`.
 
 
 #### Docs (`room_seed_doc_analysis`) — claude-code
