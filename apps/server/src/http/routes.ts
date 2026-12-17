@@ -92,6 +92,7 @@ import { collaboration } from '../ws/collaboration.js';
 import { makeEnvelope } from '../ws/envelopes.js';
 import { detachActorFromRoom, joinConnectedActorToRoom } from '../ws/handler.js';
 import { hub } from '../ws/hub.js';
+import { localImageHandler } from './local-image.js';
 import {
   clearSessionCookie,
   readSessionToken,
@@ -107,6 +108,9 @@ export function buildApiRouter(): Router {
   api.get('/health', (_req, res) => {
     res.json({ ok: true, service: 'chatao-server', protocol: '1.0' });
   });
+
+  // Picture bytes for a local path already stored as message text. Auth required.
+  api.get('/local-images', requireUser, localImageHandler);
 
   // --- Auth ------------------------------------------------------------------
 
