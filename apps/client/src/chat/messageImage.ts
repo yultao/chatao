@@ -42,7 +42,10 @@ export function isSafeHttpUrl(value: string): boolean {
   }
 }
 
-/** Bare-message remote image: http(s) and a path that looks like an image. */
+/**
+ * Bare-message remote image: http(s) and a path that looks like an image.
+ * The extension comes from the URL path, so `?query` and `#hash` still match.
+ */
 export function isRemoteImageUrl(value: string): boolean {
   if (!isSafeHttpUrl(value)) return false;
   let url: URL;
@@ -88,15 +91,38 @@ function withLowerScheme(url: string): string {
   return url.trim().replace(/^https?:/i, (scheme) => scheme.toLowerCase());
 }
 
+/** One layer of quotes or backticks around a message that is otherwise one image token. */
+const IMAGE_TOKEN_WRAPPERS = new Set(['"', "'", '`']);
+
 /**
- * A message whose whole text is one remote image URL or one local image path.
+ * The message's only token, with matching quote or backtick layers removed.
+ * Whitespace around each layer is ignored. A sentence is left intact.
+ */
+function unwrapImageToken(text: string): string {
+  let value = text.trim();
+  while (value.length >= 2) {
+    const open = value[0];
+    const close = value[value.length - 1];
+    if (open !== close || !IMAGE_TOKEN_WRAPPERS.has(open)) break;
+    const inner = value.slice(1, -1).trim();
+    if (!inner) return '';
+    value = inner;
+  }
+  return value;
+}
+
+/**
+ * A message whose text is one remote image URL or one local image path.
+ * A query string does not block a remote image. The same token still counts
+ * when quotes or backticks are the only thing around it. Any other text stays text.
  * Markdown image syntax is handled separately and is not rewritten here.
+ * This does not change the stored message string.
  */
 export function bareMessageImage(text: string): TimelineImage | null {
-  const trimmed = text.trim();
-  if (!trimmed) return null;
-  if (isRemoteImageUrl(trimmed)) return { kind: 'remote', src: withLowerScheme(trimmed) };
-  if (isLocalImagePath(trimmed)) return { kind: 'local', src: localImageRoute(trimmed) };
+  const token = unwrapImageToken(text);
+  if (!token) return null;
+  if (isRemoteImageUrl(token)) return { kind: 'remote', src: withLowerScheme(token) };
+  if (isLocalImagePath(token)) return { kind: 'local', src: localImageRoute(token) };
   return null;
 }
 
