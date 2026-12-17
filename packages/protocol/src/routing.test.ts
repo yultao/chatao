@@ -578,7 +578,7 @@ describe('parseRoomAutoActPolicy', () => {
   });
 
   it('maps leftover stored names onto the three room values', () => {
-    assert.equal(parseRoomAutoActPolicy('open'), 'always');
+    assert.equal(parseRoomAutoActPolicy('open'), 'decide');
     assert.equal(parseRoomAutoActPolicy('mention_only'), 'mention');
     assert.equal(parseRoomAutoActPolicy('mention-only'), 'mention');
     assert.equal(parseRoomAutoActPolicy('bots_decide'), 'decide');

@@ -402,8 +402,9 @@ function migrateRoomVisibilityColumn(): void {
  * Room reply override (`always` | `mention` | `decide`).
  * Continuity is a hard rule, not a room column — drop that leftover.
  * Rewrite stored `open` / `mention_only` / `bots_decide` / `default` onto the
- * three public values. `always` stays `always`. Those old strings are not
- * accepted on the API.
+ * public values. `open` is `decide`. `always` stays `always` and is not
+ * rewritten to `decide` or from `open`. Those old strings are not accepted
+ * on the API.
  */
 function migrateRoomAutoActPolicy(): void {
   const cols = rows<{ name: string }>(getDb().prepare(`PRAGMA table_info(rooms)`).all());
@@ -420,7 +421,7 @@ function migrateRoomAutoActPolicy(): void {
     .prepare(
       `UPDATE rooms
        SET auto_act_policy = CASE lower(trim(auto_act_policy))
-         WHEN 'open' THEN 'always'
+         WHEN 'open' THEN 'decide'
          WHEN 'always' THEN 'always'
          WHEN 'mention' THEN 'mention'
          WHEN 'mention_only' THEN 'mention'

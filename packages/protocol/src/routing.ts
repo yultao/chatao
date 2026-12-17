@@ -39,9 +39,10 @@ export type AutoActMode = 'mention' | 'always';
 /**
  * Room-level override (`Room.autoActPolicy`). Not a bot mode.
  *
- * - `always` — force every bot to `always` (formerly `open`)
+ * - `always` — force every bot to `always`
  * - `mention` — force every bot down to mention-only (formerly `mention_only`)
- * - `decide` — do not override (formerly room `default` / `bots_decide`)
+ * - `decide` — do not override (formerly room `default` / `bots_decide`;
+ *   stored `open` also reads as `decide`)
  */
 export type RoomAutoActPolicy = 'always' | 'mention' | 'decide';
 
@@ -278,19 +279,20 @@ export function roomAutoActPolicyForFlow(
 /**
  * Read a stored room policy. Public values are `always` | `mention` | `decide`.
  * Leftover stored names are rewritten here and must not be sent as public names:
- * `open` → `always`, `mention_only` → `mention`,
- * `bots_decide` and old `default` → `decide`.
+ * `open` → `decide`, `mention_only` → `mention`,
+ * `bots_decide` and old `default` → `decide`. `always` stays `always`.
  */
 export function parseRoomAutoActPolicy(
   raw: string | undefined | null,
 ): RoomAutoActPolicy {
   const v = raw?.trim().toLowerCase();
-  if (v === 'always' || v === 'open') return 'always';
+  if (v === 'always') return 'always';
   if (v === 'mention' || v === 'mention_only' || v === 'mention-only' || v === 'strict') {
     return 'mention';
   }
   if (
     v === 'decide' ||
+    v === 'open' ||
     v === 'default' ||
     v === 'bots_decide' ||
     v === 'bots-decide' ||

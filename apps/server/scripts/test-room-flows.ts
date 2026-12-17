@@ -1022,7 +1022,15 @@ assert.equal(migratedEnglishRaw.auto_act_policy, 'mention');
 assert.equal(getFlowById(migratedEnglish.flowId)?.graph.edges.length, 1);
 assert.equal(getRoomById('room_seed_hub'), undefined);
 assert.equal(getRoomById('room_custom_always')?.autoActPolicy, 'always');
-assert.equal(getRoomById('room_custom_open')?.autoActPolicy, 'always');
+assert.equal(getRoomById('room_custom_open')?.autoActPolicy, 'decide');
+const customAlwaysRaw = getDb()
+  .prepare(`SELECT auto_act_policy FROM rooms WHERE id = ?`)
+  .get('room_custom_always') as { auto_act_policy: string };
+const customOpenRaw = getDb()
+  .prepare(`SELECT auto_act_policy FROM rooms WHERE id = ?`)
+  .get('room_custom_open') as { auto_act_policy: string };
+assert.equal(customAlwaysRaw.auto_act_policy, 'always');
+assert.equal(customOpenRaw.auto_act_policy, 'decide');
 assert.equal(getRoomById('room_seed_english')?.name, 'Glass');
 assert.equal(getRoomById('room_seed_dev_team')?.name, 'Devs');
 const roomCols = getDb()
