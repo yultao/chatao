@@ -1,4 +1,4 @@
-import { Children, isValidElement, useMemo, type ReactNode } from 'react';
+import { Children, isValidElement, useEffect, useRef, useState, useMemo, type ReactNode } from 'react';
 import { Box } from '@mui/material';
 import ReactMarkdown, { type Options as MarkdownOptions } from 'react-markdown';
 import remarkBreaks from 'remark-breaks';
@@ -7,7 +7,15 @@ import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import type { Element, Root, Text } from 'hast';
 import { visit } from 'unist-util-visit';
 import type { MessageMention } from '@chatao/protocol';
+import { getStoredToken } from '../api/http';
+import { apiUrl } from '../config';
 import { MermaidBlock } from './MermaidBlock';
+import {
+  allowedImageKind,
+  bareMessageImage,
+  localImageRoute,
+  preparedImageSrc,
+} from './messageImage';
 
 /** Private-use markers — survive Markdown parse as plain text. */
 const MENTION_START = '\uE000';
@@ -44,9 +52,10 @@ export function stripMentionAnnotations(text: string): string {
 
 const sanitizeSchema = {
   ...defaultSchema,
-  tagNames: (defaultSchema.tagNames ?? []).filter((tag) => tag !== 'img' && tag !== 'iframe'),
+  tagNames: (defaultSchema.tagNames ?? []).filter((tag) => tag !== 'iframe'),
   attributes: {
     ...defaultSchema.attributes,
+    img: ['src', 'alt', 'title'],
     span: [
       ...(defaultSchema.attributes?.span ?? []),
       'className',
@@ -55,7 +64,39 @@ const sanitizeSchema = {
     ],
     code: [...(defaultSchema.attributes?.code ?? []), 'className'],
   },
+  protocols: {
+    ...defaultSchema.protocols,
+    src: ['http', 'https'],
+  },
 };
+
+function hastSrc(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
+/** Point local markdown images at the file route before sanitize checks the src scheme. */
+function rehypePrepareImages() {
+  return (tree: Root) => {
+    visit(tree, 'element', (node: Element) => {
+      if (node.tagName !== 'img') return;
+      const next = preparedImageSrc(hastSrc(node.properties?.src));
+      if (!next) return;
+      node.properties = { ...node.properties, src: next };
+    });
+  };
+}
+
+/** Drop img nodes whose src is not http(s) or the local image route. */
+function rehypeDropDisallowedImages() {
+  return (tree: Root) => {
+    visit(tree, 'element', (node: Element, index, parent) => {
+      if (node.tagName !== 'img' || parent == null || index == null) return;
+      if (allowedImageKind(hastSrc(node.properties?.src))) return;
+      parent.children.splice(index, 1);
+      return index;
+    });
+  };
+}
 
 function encodeMentions(
   text: string,
@@ -172,8 +213,98 @@ function mentionChipSx(kind: string) {
   } as const;
 }
 
+const imageSx = {
+  display: 'block',
+  maxWidth: '100%',
+  height: 'auto',
+  borderRadius: 1,
+  my: 0.5,
+} as const;
+
+/**
+ * The src is the authenticated file route. If the browser does not send the
+ * session cookie (cross-site), load the same route with the bearer token.
+ */
+function LocalImage({ src, alt, title }: { src: string; alt: string; title?: string }) {
+  const [shown, setShown] = useState(src);
+  const blobUrl = useRef<string | null>(null);
+  const attempted = useRef(false);
+
+  useEffect(() => {
+    attempted.current = false;
+    setShown(src);
+  }, [src]);
+
+  useEffect(() => {
+    return () => {
+      if (blobUrl.current) {
+        URL.revokeObjectURL(blobUrl.current);
+        blobUrl.current = null;
+      }
+    };
+  }, []);
+
+  return (
+    <Box
+      component="img"
+      src={shown}
+      alt={alt}
+      title={title}
+      sx={imageSx}
+      onError={() => {
+        if (attempted.current) return;
+        attempted.current = true;
+        const token = getStoredToken();
+        void fetch(src, {
+          credentials: 'include',
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        })
+          .then(async (res) => {
+            if (!res.ok) return null;
+            const type = res.headers.get('content-type') ?? '';
+            if (!type.startsWith('image/')) return null;
+            return res.blob();
+          })
+          .then((blob) => {
+            if (!blob) return;
+            const url = URL.createObjectURL(blob);
+            if (blobUrl.current) URL.revokeObjectURL(blobUrl.current);
+            blobUrl.current = url;
+            setShown(url);
+          })
+          .catch(() => undefined);
+      }}
+    />
+  );
+}
+
+function remoteImage(src: string, alt: string, title?: string) {
+  return (
+    <Box
+      component="img"
+      src={src}
+      alt={alt}
+      title={title}
+      referrerPolicy="no-referrer"
+      sx={imageSx}
+    />
+  );
+}
+
 function markdownComponents(): NonNullable<MarkdownOptions['components']> {
   return {
+    img: ({ src, alt, title }) => {
+      const raw = typeof src === 'string' ? src : '';
+      const kind = allowedImageKind(raw);
+      if (!kind) return null;
+      const label = typeof alt === 'string' ? alt : '';
+      const tip = typeof title === 'string' ? title : undefined;
+      if (kind === 'local') {
+        const route = raw.trim().startsWith('/api/local-images?') ? raw.trim() : localImageRoute(raw);
+        return <LocalImage src={apiUrl(route)} alt={label} title={tip} />;
+      }
+      return remoteImage(raw.trim(), label, tip);
+    },
     span: ({ className, children, ...props }) => {
       const classes = classList(className);
       if (classes.includes('chatao-mention')) {
@@ -284,6 +415,13 @@ const markdownSx = {
     textDecoration: 'underline',
     textUnderlineOffset: 2,
   },
+  '& img': {
+    display: 'block',
+    maxWidth: '100%',
+    height: 'auto',
+    borderRadius: 1,
+    my: 0.5,
+  },
   '& hr': {
     my: 1.5,
     border: 0,
@@ -332,9 +470,12 @@ type Props = {
  * Safe Markdown body for room messages. Preserves structured @mention chips
  * via range placeholders; plain multi-line text still wraps with soft breaks.
  * ```mermaid fences render as diagrams; a bad diagram stays a code block.
+ * A message that is only a remote image URL or a local image path renders
+ * as a picture. The stored text is not changed here.
  */
 export function MessageMarkdown({ text, mentions }: Props) {
   const mentionList = mentions ?? EMPTY_MENTIONS;
+  const picture = mentionList.length === 0 ? bareMessageImage(text) : null;
   const { markdown, slots } = useMemo(
     () => encodeMentions(text, mentionList),
     [text, mentionList],
@@ -342,13 +483,27 @@ export function MessageMarkdown({ text, mentions }: Props) {
 
   const rehypePlugins = useMemo(
     (): NonNullable<MarkdownOptions['rehypePlugins']> => [
+      rehypePrepareImages,
       [rehypeSanitize, sanitizeSchema],
+      rehypeDropDisallowedImages,
       rehypeChataoMentions(slots),
     ],
     [slots],
   );
 
   const components = useMemo(() => markdownComponents(), []);
+
+  if (picture) {
+    return (
+      <Box sx={markdownSx}>
+        {picture.kind === 'local' ? (
+          <LocalImage src={apiUrl(picture.src)} alt="" />
+        ) : (
+          remoteImage(picture.src, '')
+        )}
+      </Box>
+    );
+  }
 
   return (
     <Box sx={markdownSx}>

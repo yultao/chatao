@@ -10,12 +10,16 @@ function trimTrailingSlash(url: string): string {
   return url.replace(/\/$/, '');
 }
 
+function readViteApiUrl(): string | undefined {
+  const meta = import.meta as ImportMeta & { env?: { VITE_CHATAO_API_URL?: unknown } };
+  const raw = meta.env?.VITE_CHATAO_API_URL;
+  return typeof raw === 'string' ? raw : undefined;
+}
+
 /** HTTP origin for API calls, or empty string for same-origin / Vite proxy. */
 export function apiBaseUrl(): string {
-  const raw = import.meta.env.VITE_CHATAO_API_URL;
-  if (typeof raw === 'string' && raw.trim()) {
-    return trimTrailingSlash(raw.trim());
-  }
+  const raw = readViteApiUrl();
+  if (raw?.trim()) return trimTrailingSlash(raw.trim());
   return '';
 }
 
