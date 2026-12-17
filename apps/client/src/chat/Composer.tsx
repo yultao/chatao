@@ -54,7 +54,7 @@ export function buildMentions(
   };
 
   // 1) Id/kind-annotated @mentions from LLM/bot handoffs:
-  //    `@Developer (id=bot_seed_developer kind=bot)`
+  //    `@Engineer (id=bot_seed_engineer kind=bot)`
   {
     const annotatedRe =
       /@([^\s(@（]+)\s*[(（]\s*id=([^\s)）]+)\s+kind=(bot|user|room)\s*[)）]/gi;

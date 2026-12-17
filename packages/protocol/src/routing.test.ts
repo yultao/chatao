@@ -21,17 +21,17 @@ import {
 import type { ActorRef } from './actors.js';
 
 const designer: ActorRef = {
-  id: 'bot_seed_designer',
+  id: 'bot_seed_architect',
   kind: 'bot',
-  displayName: 'Designer',
+  displayName: 'Architect',
 };
 const developer: ActorRef = {
-  id: 'bot_seed_developer',
+  id: 'bot_seed_engineer',
   kind: 'bot',
-  displayName: 'Developer',
+  displayName: 'Engineer',
 };
 const tester: ActorRef = {
-  id: 'bot_seed_tester',
+  id: 'bot_seed_quality',
   kind: 'bot',
   displayName: 'Tester',
 };
@@ -47,60 +47,60 @@ const devTeamRoster: ActorRef[] = [designer, developer, tester, human];
 describe('parseAnnotatedMentions', () => {
   it('resolves @Name (id=… kind=bot) to structured bot mention', () => {
     const text =
-      '@Developer (id=bot_seed_developer kind=bot) please implement the design';
+      '@Engineer (id=bot_seed_engineer kind=bot) please implement the design';
     const parsed = parseAnnotatedMentions(text);
     assert.equal(parsed.length, 1);
     assert.deepEqual(parsed[0], {
-      id: 'bot_seed_developer',
+      id: 'bot_seed_engineer',
       kind: 'bot',
-      displayName: 'Developer',
-      range: { start: 0, end: '@Developer (id=bot_seed_developer kind=bot)'.length },
+      displayName: 'Engineer',
+      range: { start: 0, end: '@Engineer (id=bot_seed_engineer kind=bot)'.length },
     });
-    assert.deepEqual(mentionedBotIds(parsed), ['bot_seed_developer']);
+    assert.deepEqual(mentionedBotIds(parsed), ['bot_seed_engineer']);
   });
 
   it('allows no space before parenthesis', () => {
     const parsed = parseAnnotatedMentions(
-      '@Developer(id=bot_seed_developer kind=bot) go',
+      '@Engineer(id=bot_seed_engineer kind=bot) go',
     );
-    assert.equal(parsed[0]?.id, 'bot_seed_developer');
+    assert.equal(parsed[0]?.id, 'bot_seed_engineer');
     assert.equal(parsed[0]?.kind, 'bot');
   });
 
   it('resolves fullwidth （id=… kind=bot） annotations', () => {
-    const text = '@Developer（id=bot_seed_developer kind=bot） please implement';
+    const text = '@Engineer（id=bot_seed_engineer kind=bot） please implement';
     const parsed = parseAnnotatedMentions(text);
     assert.equal(parsed.length, 1);
-    assert.equal(parsed[0]?.id, 'bot_seed_developer');
+    assert.equal(parsed[0]?.id, 'bot_seed_engineer');
     assert.equal(parsed[0]?.kind, 'bot');
-    assert.equal(parsed[0]?.displayName, 'Developer');
-    assert.equal(parsed[0]?.range?.end, '@Developer（id=bot_seed_developer kind=bot）'.length);
+    assert.equal(parsed[0]?.displayName, 'Engineer');
+    assert.equal(parsed[0]?.range?.end, '@Engineer（id=bot_seed_engineer kind=bot）'.length);
   });
 
   it('ignores bare @Name without id/kind annotation', () => {
-    assert.deepEqual(parseAnnotatedMentions('@Developer please implement'), []);
+    assert.deepEqual(parseAnnotatedMentions('@Engineer please implement'), []);
   });
 });
 
 describe('parseRosterMentions + enrichMentionsForSend (send-side only)', () => {
-  it('resolves bare @Developer against room roster', () => {
-    const text = '@Developer please implement the design';
+  it('resolves bare @Engineer against room roster', () => {
+    const text = '@Engineer please implement the design';
     const parsed = parseRosterMentions(text, devTeamRoster);
     assert.equal(parsed.length, 1);
-    assert.equal(parsed[0]?.id, 'bot_seed_developer');
+    assert.equal(parsed[0]?.id, 'bot_seed_engineer');
     assert.equal(parsed[0]?.kind, 'bot');
-    assert.deepEqual(mentionedBotIds(parsed), ['bot_seed_developer']);
+    assert.deepEqual(mentionedBotIds(parsed), ['bot_seed_engineer']);
   });
 
   it('enrichMentionsForSend merges bare @Name when members provided', () => {
-    const text = 'Design ready — @Developer implement this.';
+    const text = 'Design ready — @Engineer implement this.';
     const merged = enrichMentionsForSend({ text, members: devTeamRoster });
-    assert.deepEqual(mentionedBotIds(merged), ['bot_seed_developer']);
+    assert.deepEqual(mentionedBotIds(merged), ['bot_seed_engineer']);
   });
 
   it('mentionsFromMessage does not roster-guess bare @Name (wake path)', () => {
     assert.deepEqual(
-      mentionedBotIds(mentionsFromMessage({ text: '@Developer please implement' })),
+      mentionedBotIds(mentionsFromMessage({ text: '@Engineer please implement' })),
       [],
     );
   });
@@ -115,9 +115,9 @@ describe('parseRosterMentions + enrichMentionsForSend (send-side only)', () => {
     assert.deepEqual(mentionedBotIds(merged), ['bot_echobot']);
   });
 
-  it('does not match @Developer inside @Developers', () => {
+  it('does not match @Engineer inside @Engineers', () => {
     assert.deepEqual(
-      parseRosterMentions('@Developers please', [developer]),
+      parseRosterMentions('@Engineers please', [developer]),
       [],
     );
   });
@@ -136,7 +136,7 @@ describe('shouldAutoAct peer cascade + structured mentions', () => {
 
   it('annotated @mention from a peer wakes the target', () => {
     const text =
-      '@Developer (id=bot_seed_developer kind=bot) design is ready — please implement.';
+      '@Engineer (id=bot_seed_engineer kind=bot) design is ready — please implement.';
     const decision = shouldAutoAct({
       botId: developer.id,
       sender: designer,
@@ -148,7 +148,7 @@ describe('shouldAutoAct peer cascade + structured mentions', () => {
 
   it('always bot: peer @ wakes, peer text without @ does not', () => {
     const text =
-      '@Developer (id=bot_seed_developer kind=bot) xxxx';
+      '@Engineer (id=bot_seed_engineer kind=bot) xxxx';
     const mentioned = shouldAutoAct({
       botId: developer.id,
       sender: designer,
@@ -176,7 +176,7 @@ describe('shouldAutoAct peer cascade + structured mentions', () => {
   });
 
   it('human @ of one bot: unmentioned always bots stand down', () => {
-    const mentions = [{ id: designer.id, kind: 'bot' as const, displayName: 'Designer' }];
+    const mentions = [{ id: designer.id, kind: 'bot' as const, displayName: 'Architect' }];
     const mentioned = shouldAutoAct({
       botId: designer.id,
       sender: human,
@@ -224,8 +224,8 @@ describe('shouldAutoAct peer cascade + structured mentions', () => {
       botId: developer.id,
       sender: human,
       mentions: [
-        { id: designer.id, kind: 'bot', displayName: 'Designer' },
-        { id: developer.id, kind: 'bot', displayName: 'Developer' },
+        { id: designer.id, kind: 'bot', displayName: 'Architect' },
+        { id: developer.id, kind: 'bot', displayName: 'Engineer' },
       ],
       botAutoAct: 'always',
       roomPolicy: 'decide',
@@ -244,7 +244,7 @@ describe('shouldAutoAct peer cascade + structured mentions', () => {
     const peerAt = shouldAutoAct({
       botId: developer.id,
       sender: designer,
-      text: '@Developer (id=bot_seed_developer kind=bot) go',
+      text: '@Engineer (id=bot_seed_engineer kind=bot) go',
       botAutoAct: 'always',
       roomPolicy: 'mention',
     });
@@ -286,7 +286,7 @@ describe('shouldAutoAct peer cascade + structured mentions', () => {
     const addressed = shouldAutoAct({
       botId: developer.id,
       sender: human,
-      mentions: [{ id: designer.id, kind: 'bot', displayName: 'Designer' }],
+      mentions: [{ id: designer.id, kind: 'bot', displayName: 'Architect' }],
       botAutoAct: 'mention',
       roomPolicy: 'always',
     });
@@ -300,7 +300,7 @@ describe('shouldAutoAct peer cascade + structured mentions', () => {
     const peerAt = shouldAutoAct({
       botId: developer.id,
       sender: designer,
-      text: '@Developer (id=bot_seed_developer kind=bot) go',
+      text: '@Engineer (id=bot_seed_engineer kind=bot) go',
       botAutoAct: 'mention',
       roomPolicy: 'always',
     });
@@ -311,7 +311,7 @@ describe('shouldAutoAct peer cascade + structured mentions', () => {
   });
 
   it('a bot never wakes on its own message, including a self-@', () => {
-    const text = '@Designer (id=bot_seed_designer kind=bot) done';
+    const text = '@Architect (id=bot_seed_architect kind=bot) done';
     const self = shouldAutoAct({
       botId: designer.id,
       sender: designer,
@@ -323,8 +323,8 @@ describe('shouldAutoAct peer cascade + structured mentions', () => {
       sender: designer,
       text,
       mentions: [
-        { id: designer.id, kind: 'bot', displayName: 'Designer' },
-        { id: developer.id, kind: 'bot', displayName: 'Developer' },
+        { id: designer.id, kind: 'bot', displayName: 'Architect' },
+        { id: developer.id, kind: 'bot', displayName: 'Engineer' },
       ],
       botAutoAct: 'mention',
     });
@@ -344,22 +344,22 @@ describe('shouldAutoAct peer cascade + structured mentions', () => {
   });
 
   it('merges structured mentions with annotated text', () => {
-    const text = 'Also ping @Tester (id=bot_seed_tester kind=bot)';
+    const text = 'Also ping @Tester (id=bot_seed_quality kind=bot)';
     const merged = mentionsFromMessage({
       text,
-      mentions: [{ id: 'bot_seed_developer', kind: 'bot', displayName: 'Developer' }],
+      mentions: [{ id: 'bot_seed_engineer', kind: 'bot', displayName: 'Engineer' }],
     });
     assert.deepEqual(mentionedBotIds(merged).sort(), [
-      'bot_seed_developer',
-      'bot_seed_tester',
+      'bot_seed_engineer',
+      'bot_seed_quality',
     ]);
   });
 
   it('peer A @ B must not wake prior speaker C via reply-to continuity', () => {
-    // Devs handoff: Developer @Tester while replying to Designer's message.
-    // Designer must stay quiet — only Tester wakes.
+    // Devs handoff: Engineer @Tester while replying to Architect's message.
+    // Architect must stay quiet — only Tester wakes.
     const text =
-      '@Tester (id=bot_seed_tester kind=bot) implementation ready — please verify.';
+      '@Tester (id=bot_seed_quality kind=bot) implementation ready — please verify.';
     const designerDecision = shouldAutoAct({
       botId: designer.id,
       sender: developer,
@@ -379,7 +379,7 @@ describe('shouldAutoAct peer cascade + structured mentions', () => {
   });
 
   it('peer reply-to continuity alone does not wake prior assigner', () => {
-    // Even without an @ on the peer message, reply-to must not re-wake Designer.
+    // Even without an @ on the peer message, reply-to must not re-wake Architect.
     const decision = shouldAutoAct({
       botId: designer.id,
       sender: developer,
@@ -417,16 +417,16 @@ describe('shouldAutoAct peer cascade + structured mentions', () => {
     const previous = shouldAutoAct({
       botId: designer.id,
       sender: human,
-      text: '@Developer take this',
-      mentions: [{ id: developer.id, kind: 'bot', displayName: 'Developer' }],
+      text: '@Engineer take this',
+      mentions: [{ id: developer.id, kind: 'bot', displayName: 'Engineer' }],
       botAutoAct: 'mention',
       autoActContext: { activeBotId: designer.id, replyToBotId: designer.id },
     });
     const next = shouldAutoAct({
       botId: developer.id,
       sender: human,
-      text: '@Developer take this',
-      mentions: [{ id: developer.id, kind: 'bot', displayName: 'Developer' }],
+      text: '@Engineer take this',
+      mentions: [{ id: developer.id, kind: 'bot', displayName: 'Engineer' }],
       botAutoAct: 'mention',
       autoActContext: { activeBotId: designer.id },
     });
@@ -474,7 +474,7 @@ describe('shouldAutoAct peer cascade + structured mentions', () => {
       botId: designer.id,
       sender: designer,
       text: 'my own note',
-      mentions: [{ id: designer.id, kind: 'bot', displayName: 'Designer' }],
+      mentions: [{ id: designer.id, kind: 'bot', displayName: 'Architect' }],
       botAutoAct: 'always',
       autoActContext: { activeBotId: designer.id },
     });
@@ -492,10 +492,10 @@ describe('shouldAutoAct peer cascade + structured mentions', () => {
     assert.deepEqual(decision, { act: true, via: 'continuation' });
   });
 
-  it('bare peer @Developer without mentions[] does not wake', () => {
+  it('bare peer @Engineer without mentions[] does not wake', () => {
     // Standard path: bare text alone is not a wake signal. Senders must
     // enrichMentionsForSend → mentions[] before message.send.
-    const text = '@Developer design is ready — please implement.';
+    const text = '@Engineer design is ready — please implement.';
     const decision = shouldAutoAct({
       botId: developer.id,
       sender: designer,
@@ -506,9 +506,9 @@ describe('shouldAutoAct peer cascade + structured mentions', () => {
   });
 
   it('send-shaped: enrichMentionsForSend → shouldAutoAct via structured mentions[]', () => {
-    const text = '@Developer implement this design doc.';
+    const text = '@Engineer implement this design doc.';
     const mentions = enrichMentionsForSend({ text, members: devTeamRoster });
-    assert.deepEqual(mentionedBotIds(mentions), ['bot_seed_developer']);
+    assert.deepEqual(mentionedBotIds(mentions), ['bot_seed_engineer']);
     const decision = shouldAutoAct({
       botId: developer.id,
       sender: designer,

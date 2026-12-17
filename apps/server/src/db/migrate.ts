@@ -8,6 +8,7 @@ import {
 } from '@chatao/protocol';
 import { getDb } from './index.js';
 import { rows } from './sql.js';
+import { RETIRED_SEED_BOT_IDS } from '../seed/defaults.js';
 
 /**
  * Additive SQLite migrations for columns introduced after the initial schema.
@@ -477,13 +478,16 @@ CREATE INDEX IF NOT EXISTS idx_room_active_interlocutors_bot
 /**
  * Seeded-room catalog changes that must apply on every boot, including
  * hosted deploys with CHATAO_SEED=0 (seed itself is local-dev only):
- * - `room_seed_english` is renamed to Glass, `room_seed_dev_team` to Devs
- *   (ids unchanged, so history/memberships survive; forced for these seed
- *   ids per owner direction).
- * - Hub (`room_seed_hub`) and its four bots are retired: the room row is
- *   deleted (FK cascades members/messages/mentions/sessions — Hub history
- *   is destroyed) and the bot rows are deleted (cascades tokens/sessions;
- *   memberships dropped first). No flow graph references the Hub bots.
+ * - `room_seed_english` is renamed to Glass, `room_seed_dev_team` to Devs,
+ *   and `room_seed_doc_analysis` to Minutes (ids unchanged, so history
+ *   survives). Minutes stays mention-only. A flow the room already stores
+ *   is left in place.
+ * - Every id in `RETIRED_SEED_BOT_IDS` is removed from `room_members` even
+ *   when the bot row is already gone (`room_members.actor_id` does not
+ *   reference `bots`). The bot row is deleted when it is still there.
+ *   Flow graphs drop those bot nodes and the edges that touch them.
+ * - Hub (`room_seed_hub`) is deleted (FK cascades members/messages/mentions/
+ *   sessions — Hub history is destroyed).
  * Idempotent: after the first boot the rows are gone / names already match.
  */
 function migrateSeedRoomCatalog(): void {
@@ -491,6 +495,7 @@ function migrateSeedRoomCatalog(): void {
   const renames: Array<[string, string]> = [
     ['room_seed_english', 'Glass'],
     ['room_seed_dev_team', 'Devs'],
+    ['room_seed_doc_analysis', 'Minutes'],
   ];
   for (const [roomId, name] of renames) {
     const row = db.prepare(`SELECT name FROM rooms WHERE id = ?`).get(roomId) as
@@ -501,22 +506,90 @@ function migrateSeedRoomCatalog(): void {
       console.log(`[chatao-server] renamed seeded room ${roomId} '${row.name}' -> '${name}'`);
     }
   }
-  const hubBotIds = [
-    'bot_seed_lead',
-    'bot_seed_hub_scout',
-    'bot_seed_crafter',
-    'bot_seed_critic',
-  ];
+  const meetingsPolicy = db
+    .prepare(
+      `UPDATE rooms SET auto_act_policy = 'mention'
+       WHERE id = 'room_seed_doc_analysis' AND auto_act_policy != 'mention'`,
+    )
+    .run();
+  if (Number(meetingsPolicy.changes ?? 0) > 0) {
+    console.log('[chatao-server] Minutes room policy set to mention');
+  }
+  const retired = new Set<string>(RETIRED_SEED_BOT_IDS);
   let removedBots = 0;
-  for (const botId of hubBotIds) {
-    db.prepare(`DELETE FROM room_members WHERE actor_id = ? AND actor_kind = 'bot'`).run(botId);
+  let removedMembers = 0;
+  for (const botId of retired) {
+    const members = db
+      .prepare(`DELETE FROM room_members WHERE actor_id = ? AND actor_kind = 'bot'`)
+      .run(botId);
+    removedMembers += Number(members.changes ?? 0);
     const result = db.prepare(`DELETE FROM bots WHERE id = ?`).run(botId);
     removedBots += Number(result.changes ?? 0);
   }
+  const scrubbedFlows = scrubRetiredBotsFromFlows(retired);
   const roomResult = db.prepare(`DELETE FROM rooms WHERE id = 'room_seed_hub'`).run();
-  if (Number(roomResult.changes ?? 0) > 0 || removedBots > 0) {
+  if (Number(roomResult.changes ?? 0) > 0 || removedBots > 0 || removedMembers > 0) {
     console.log(
-      `[chatao-server] retired Hub room (room_seed_hub) and ${removedBots} Hub bot(s)`,
+      `[chatao-server] retired seed bots: ${removedBots} bot row(s), ${removedMembers} membership(s)` +
+        (Number(roomResult.changes ?? 0) > 0 ? '; removed Hub room room_seed_hub' : ''),
     );
   }
+  if (scrubbedFlows > 0) {
+    console.log(
+      `[chatao-server] removed retired bot ids from ${scrubbedFlows} flow graph(s)`,
+    );
+  }
+}
+
+/**
+ * A stored flow can still name a bot boot has deleted. Drop those bot
+ * nodes and any edge that touches them so the graph no longer cites a
+ * retired id. Human and system nodes stay.
+ */
+function scrubRetiredBotsFromFlows(retired: ReadonlySet<string>): number {
+  const db = getDb();
+  const table = db
+    .prepare(`SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = 'flows'`)
+    .get() as { ok: number } | undefined;
+  if (!table) return 0;
+  const flows = rows<{ id: string; graph_json: string }>(
+    db.prepare(`SELECT id, graph_json FROM flows`).all(),
+  );
+  let changed = 0;
+  for (const flow of flows) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(flow.graph_json) as unknown;
+    } catch {
+      continue;
+    }
+    if (!parsed || typeof parsed !== 'object') continue;
+    const graph = parsed as { nodes?: unknown; edges?: unknown };
+    if (!Array.isArray(graph.nodes) || !Array.isArray(graph.edges)) continue;
+    const removed = new Set<string>();
+    const nodes = graph.nodes.filter((node) => {
+      if (!node || typeof node !== 'object') return true;
+      const row = node as { id?: unknown; kind?: unknown };
+      if (row.kind === 'bot' && typeof row.id === 'string' && retired.has(row.id)) {
+        removed.add(row.id);
+        return false;
+      }
+      return true;
+    });
+    if (removed.size === 0) continue;
+    const edges = graph.edges.filter((edge) => {
+      if (!edge || typeof edge !== 'object') return true;
+      const row = edge as { from?: unknown; to?: unknown };
+      const fromRetired = typeof row.from === 'string' && removed.has(row.from);
+      const toRetired = typeof row.to === 'string' && removed.has(row.to);
+      return !fromRetired && !toRetired;
+    });
+    db.prepare(`UPDATE flows SET graph_json = ?, updated_at = ? WHERE id = ?`).run(
+      JSON.stringify({ ...graph, nodes, edges }),
+      new Date().toISOString(),
+      flow.id,
+    );
+    changed += 1;
+  }
+  return changed;
 }

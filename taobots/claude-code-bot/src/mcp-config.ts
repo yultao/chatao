@@ -10,14 +10,14 @@
  * Claude Code shell already has git.
  *
  * Devs slugs are product, interface, architect, engineer, and quality.
- * start-all launches those five. Retired designer / developer / tester still
- * resolve to interface / engineer / quality.
+ * start-all launches those five. Any other slug gets an empty server map
+ * and no skills, including retired names.
  *
- * Meetings and Review slugs get skills and an empty server map. Screenshot
+ * Minutes and Review slugs get skills and an empty server map. Screenshot
  * and text files are Claude's Read tool. Splitting a long text is the shell.
  * Those bots do not get Playwright, an accessibility server, or git MCP.
- * Retired reader / questioner stay empty. Skills are written in the bot
- * workdir, never ~/.claude or ~/skills.
+ * `meeting_reader` and `review_reader` stay distinct. Skills are written
+ * in the bot workdir, never ~/.claude or ~/skills.
  */
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -81,13 +81,6 @@ export const CLAUDE_DEVS_MCP_ROLES = [
 ] as const;
 
 export type ClaudeDevsMcpRole = (typeof CLAUDE_DEVS_MCP_ROLES)[number];
-
-/** Legacy seed slugs start-all launches today, mapped onto the new roles. */
-export const LEGACY_CLAUDE_MCP_SLUGS = {
-  designer: 'interface',
-  developer: 'engineer',
-  tester: 'quality',
-} as const satisfies Record<string, ClaudeDevsMcpRole>;
 
 const PLAYWRIGHT: ClaudeMcpServerSpec = {
   type: 'stdio',
@@ -212,7 +205,7 @@ const READ_THE_PRODUCT = skillFile(
 2. Read the files that show what the product already does.`,
 );
 
-/** Meetings and Review. Claude Read and the shell. No MCP servers. */
+/** Minutes and Review. Claude Read and the shell. No MCP servers. */
 const FILE_SHELL_SKILLS: Record<string, ClaudeSkillFile[]> = {
   meeting_reader: [READ_CAPTION, SPLIT_LONG_TEXT],
   interpreter: [READ_TEXT],
@@ -265,18 +258,16 @@ export type ResolvedClaudeMcp = {
   /** Slug after `bot_seed_` / `taobot_` prefixes are stripped. */
   slug: string;
   /**
-   * Canonical Devs role. Null when this process is not on the Devs tool
-   * list (Meetings, Review, and retired Reader / Questioner).
+   * Canonical Devs role. Null when this slug is not one of the five live
+   * Devs roles (Minutes, Review, and anything retired).
    */
   role: ClaudeDevsMcpRole | null;
-  /** True when `slug` is a retired seed name (designer, developer, tester). */
-  legacyAlias: boolean;
   config: ClaudeMcpConfig;
   approval: ClaudeMcpApproval;
   /**
-   * Devs skills follow the MCP servers. Meetings and Review skills describe
-   * Claude Read and the shell, with an empty server map. Retired Reader and
-   * Questioner stay empty.
+   * Devs skills follow the MCP servers. Minutes and Review skills describe
+   * Claude Read and the shell, with an empty server map. Any other slug
+   * stays empty.
    */
   skills: ClaudeSkillFile[];
 };
@@ -287,7 +278,7 @@ function isCanonicalRole(slug: string): slug is ClaudeDevsMcpRole {
   return CANONICAL_ROLE_SET.has(slug);
 }
 
-/** `bot_seed_designer` / `taobot_designer` / `designer` → `designer`. */
+/** `bot_seed_engineer` / `taobot_engineer` / `engineer` → `engineer`. */
 export function normalizeClaudeMcpSlug(raw: string): string {
   let slug = raw.trim();
   if (slug.startsWith('bot_seed_')) slug = slug.slice('bot_seed_'.length);
@@ -315,20 +306,16 @@ function skillsForSlug(slug: string, role: ClaudeDevsMcpRole | null): ClaudeSkil
 }
 
 /**
- * MCP config for one Claude bot slug. Meetings and Review get skills and an
- * empty server map. Unknown slugs, including retired reader and questioner,
- * get an empty server map so the workdir still has its own project file.
+ * MCP config for one Claude bot slug. Minutes and Review get skills and an
+ * empty server map. Any other slug gets an empty server map and no skills,
+ * so a retired id is not given a live role's tools. The workdir still gets
+ * its own project file.
  */
 export function resolveClaudeMcp(rawSlug: string): ResolvedClaudeMcp {
   const slug = normalizeClaudeMcpSlug(rawSlug);
   if (!slug) throw new Error('Claude MCP slug is empty');
 
-  const legacy = LEGACY_CLAUDE_MCP_SLUGS[slug as keyof typeof LEGACY_CLAUDE_MCP_SLUGS];
-  const role: ClaudeDevsMcpRole | null = legacy
-    ? legacy
-    : isCanonicalRole(slug)
-      ? slug
-      : null;
+  const role: ClaudeDevsMcpRole | null = isCanonicalRole(slug) ? slug : null;
   const mcpServers = role ? serversForRole(role) : {};
   const config: ClaudeMcpConfig = { mcpServers };
   assertNoGitMcp(config);
@@ -339,7 +326,6 @@ export function resolveClaudeMcp(rawSlug: string): ResolvedClaudeMcp {
   return {
     slug,
     role,
-    legacyAlias: legacy !== undefined,
     config,
     approval,
     skills: skillsForSlug(slug, role),

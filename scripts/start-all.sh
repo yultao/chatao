@@ -2,7 +2,7 @@
 # Local bootstrap: one command from a fresh clone.
 # Creates repo-root .env from .env.example when it is missing, npm install,
 # build, then starts server + client +
-# Glass / Chain / Collect / Check / Robotao openai-stream bots + Devs + Meetings + Review claude-code bots.
+# Glass / Chain / Collect / Check / Robotao openai-stream bots + Devs + Minutes + Review claude-code bots.
 # The server creates apps/server/data/chatao.sqlite and seeds it on boot.
 # Duty, role, capabilities, and reply policy are seeded on the server.
 # Bot processes read duty after connect. They do not write those fields.
@@ -10,7 +10,7 @@
 #
 # Already on the machine (not in the clone):
 #   Node.js 22+ — includes npm and npx; the server uses node:sqlite
-#   Claude Code CLI (`claude`) — live Devs + Meetings + Review; if it is missing those bots mock
+#   Claude Code CLI (`claude`) — live Devs + Minutes + Review; if it is missing those bots mock
 #   uv (`uvx`) — MCP servers that launch with uvx (fetch). Current Devs MCP uses npx.
 #
 # Usage (from repo root):
@@ -25,9 +25,9 @@
 #   OPENAI_*      openai-stream (Glass/Chain/Collect/Check) — repo-root .env or shell env
 #   BAOTAO_OPENAI_MODEL / BAOTAO_OPENAI_BASE_URL / BAOTAO_OPENAI_API_KEY
 #                 Baotao only. Not the shared OPENAI_* block.
-#   Room autoActPolicy is seeded (Glass decide; Chain/Collect/Check/Devs/Meetings/Review/Robotao mention).
+#   Room autoActPolicy is seeded (Glass decide; Chain/Collect/Check/Devs/Minutes/Review/Robotao mention).
 #   Bot reply policy is seeded (Glass always except English and Teacher mention; every other bot mention).
-#   CHATAO_CLAUDE_PROVIDER / MODEL / OLLAMA_BASE_URL — Devs + Meetings + Review (default ollama; .env or shell env)
+#   CHATAO_CLAUDE_PROVIDER / MODEL / OLLAMA_BASE_URL — Devs + Minutes + Review (default ollama; .env or shell env)
 #   CHATAO_ENV_FILE — env file to load (default: $ROOT/.env; see .env.example)
 #   CLAUDE_* / ANTHROPIC_* — inherited by claude-code bots when provider=anthropic
 #   BOOTSTRAP_ROOMS — all|english|devteam|meetings|review|chain|collect|check|baotao (default: all)
@@ -42,7 +42,7 @@
 #   Check → scripts/emit-check-bot-env.ts → openai-stream
 #   Baotao → scripts/emit-baotao-bot-env.ts → openai-stream
 #   Devs → scripts/emit-dev-team-bot-env.ts → claude-code-bot
-#   Meetings → scripts/emit-meetings-bot-env.ts → claude-code-bot
+#   Minutes → scripts/emit-meetings-bot-env.ts → claude-code-bot
 #   Review → scripts/emit-review-bot-env.ts → claude-code-bot
 # Role, duty, capabilities, and reply policy are server seed
 # (apps/server/src/seed/bot-profiles.ts), not process env.
@@ -144,7 +144,7 @@ BAOTAO_OPENAI_MODEL="${BAOTAO_OPENAI_MODEL:-qwen3}"
 BAOTAO_OPENAI_API_KEY="${BAOTAO_OPENAI_API_KEY:-ollama}"
 BAOTAO_OPENAI_MOCK="${BAOTAO_OPENAI_MOCK:-}"
 
-# —— Claude / Devs + Meetings + Review claude-code bots (edit these; exported to start_claude) ——
+# —— Claude / Devs + Minutes + Review claude-code bots (edit these; exported to start_claude) ——
 # Before each Claude process, start_claude writes that bot's project MCP config
 # into its workdir (`$TAOBOT_HOME/taobot_<slug>/.mcp.json` plus
 # `.claude/settings.local.json` so those servers are approved) and the matching
@@ -166,17 +166,17 @@ BAOTAO_OPENAI_MOCK="${BAOTAO_OPENAI_MOCK:-}"
 #               skills browser-testing, current-library-docs
 #   quality   → npx @playwright/mcp@latest --caps=devtools,testing
 #               skill browser-testing (also records video)
-# Meetings and Review: no MCP servers. Screenshot and text files are Claude
+# Minutes and Review: no MCP servers. Screenshot and text files are Claude
 # Read. Splitting a long text is the shell. Skills land in that bot's workdir.
 #   meeting_reader → skills read-caption, split-long-text
 #   interpreter, registrar, tracker, inquirer, gaps → skill read-text
 #   review_reader → skills read-text, split-long-text
 #   conflict → skills read-text, read-the-product
-# Retired slugs reader / questioner resolve to an empty server map and no skills.
-# Retired slugs designer / developer / tester still resolve (interface / engineer / quality).
+# start-all launches only the live Devs, Minutes, and Review ids.
+# Any other slug gets an empty server map and no skills.
 # Single switch — set in .env or shell env. See taobots/claude-code-bot/README.md.
 #   ollama (default): bot sets ANTHROPIC_BASE_URL + AUTH_TOKEN=ollama + empty API_KEY and --model
-#                     so Claude Code skips /login (Devs + Meetings + Review bots share this)
+#                     so Claude Code skips /login (Devs + Minutes + Review bots share this)
 #   anthropic: normal claude CLI; inherits ANTHROPIC_* / claude login
 CHATAO_CLAUDE_PROVIDER="${CHATAO_CLAUDE_PROVIDER:-ollama}"
 CHATAO_CLAUDE_MODEL="${CHATAO_CLAUDE_MODEL:-qwen3}"
@@ -355,7 +355,7 @@ maybe_fallback_baotao_mock() {
   log "      Set BAOTAO_OPENAI_BASE_URL / BAOTAO_OPENAI_API_KEY for Baotao's own endpoint."
 }
 
-# Same idea for Devs / Meetings / Review claude-code bots when provider=ollama.
+# Same idea for Devs / Minutes / Review claude-code bots when provider=ollama.
 # Without this, a present `claude` binary + dead Ollama → live spawn fails and
 # looked like silent bots (failed Runtime Event only). Never force mock when
 # provider=anthropic or CLAUDE_MOCK is already set.
@@ -511,7 +511,7 @@ note_external_tools() {
     elif [[ -n "${CLAUDE_MOCK:-}" ]]; then
       log "claude CLI not required (CLAUDE_MOCK is set)"
     else
-      log "WARN: $claude_bin is not on PATH. Devs, Meetings, and Review will mock. Install the Claude Code CLI on this machine; it cannot be cloned."
+      log "WARN: $claude_bin is not on PATH. Devs, Minutes, and Review will mock. Install the Claude Code CLI on this machine; it cannot be cloned."
     fi
   fi
   if (( start_dev_team_bots )); then
@@ -558,7 +558,7 @@ if (( start_dev_team_bots )); then
 fi
 if (( start_meetings_bots )); then
   load_meetings_bot_duties
-  log "Meetings bot config from scripts/emit-meetings-bot-env.ts (claude-code)"
+  log "Minutes bot config from scripts/emit-meetings-bot-env.ts (claude-code)"
 fi
 if (( start_review_bots )); then
   load_review_bot_duties
@@ -645,8 +645,8 @@ start_baotao() {
     npm --prefix "$ROOT" start -w @chatao/openai-stream-bot-example
 }
 
-# Devs + Meetings + Review: claude-code-bot. Duty is the server row; workdir is CLI cwd only.
-# Same CHATAO_CLAUDE_* for Devs, Meetings, and Review (provider from block above).
+# Devs + Minutes + Review: claude-code-bot. Duty is the server row; workdir is CLI cwd only.
+# Same CHATAO_CLAUDE_* for Devs, Minutes, and Review (provider from block above).
 # Sandbox workdirs under $TAOBOT_HOME → default skip-permissions so non-interactive -p
 # does not hang on tool prompts (override with CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS=0).
 #
@@ -895,7 +895,7 @@ if (( start_dev_team_bots )); then
   ready_bots+="Product / Interface designer / Architect / Engineer / Tester — claude-code"$'\n'"  "
 fi
 if (( start_meetings_bots )); then
-  ready_rooms+="Meetings ($ROOM_MEETINGS) — room mention, no flow, bots autoAct=mention"$'\n'"  "
+  ready_rooms+="Minutes ($ROOM_MEETINGS) — room mention, no flow, bots autoAct=mention"$'\n'"  "
   ready_bots+="Reader / Interpreter / Registrar / Tracker / Inquirer — claude-code"$'\n'"  "
 fi
 if (( start_review_bots )); then

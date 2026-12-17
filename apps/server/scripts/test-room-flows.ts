@@ -3,9 +3,10 @@
  * Run: npm run test:room-flows -w @chatao/server
  */
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import {
   mentionedBotIds,
@@ -24,9 +25,15 @@ process.env.CHATAO_SEED = '1';
 
 const { initDb, closeDb, getDb } = await import('../src/db/index.ts');
 const { migrateSchema } = await import('../src/db/migrate.ts');
-const { SEED_CHAIN_FLOW, SEED_CHECK_FLOW, SEED_COLLECT_FLOW, SEED_PUBLIC_ROOMS, SEED_USERS } = await import(
-  '../src/seed/defaults.ts'
-);
+const {
+  RETIRED_SEED_BOT_IDS,
+  SEED_BOTS,
+  SEED_CHAIN_FLOW,
+  SEED_CHECK_FLOW,
+  SEED_COLLECT_FLOW,
+  SEED_PUBLIC_ROOMS,
+  SEED_USERS,
+} = await import('../src/seed/defaults.ts');
 const { seedLocalDev } = await import('../src/seed/local-dev.ts');
 const { getBotById } = await import('../src/repos/bots.ts');
 const { insertMessage, listRoomMessages } = await import('../src/repos/messages.ts');
@@ -205,7 +212,7 @@ assert.equal(getBotById('bot_seed_quality')?.role, 'quality');
 const meetingsRoom = getRoomById(SEED_PUBLIC_ROOMS.meetings.id);
 assert.ok(meetingsRoom);
 assert.equal(meetingsRoom.id, 'room_seed_doc_analysis');
-assert.equal(meetingsRoom.name, 'Meetings');
+assert.equal(meetingsRoom.name, 'Minutes');
 assert.equal(meetingsRoom.autoActPolicy, 'mention');
 assert.equal(meetingsRoom.flowId, null);
 assert.equal(meetingsRoom.visibility, 'public');
@@ -384,6 +391,187 @@ for (const retiredId of ['bot_seed_reader', 'bot_seed_questioner']) {
     retiredId,
   );
 }
+
+const retiredBotIds = new Set<string>(RETIRED_SEED_BOT_IDS);
+const liveBotIds = new Set(Object.values(SEED_BOTS).map((bot) => bot.id));
+for (const id of liveBotIds) {
+  assert.equal(retiredBotIds.has(id), false, id);
+}
+assert.notEqual(SEED_BOTS.meetingReader.id, SEED_BOTS.reviewReader.id);
+
+function botMembers(roomId: string): string[] {
+  return listRoomMembers(roomId)
+    .filter((member) => member.actor_kind === 'bot')
+    .map((member) => member.actor_id)
+    .sort();
+}
+
+function assertSeededRoomsMatchLiveBots(): void {
+  for (const [roomKey, room] of Object.entries(SEED_PUBLIC_ROOMS)) {
+    const expected = Object.values(SEED_BOTS)
+      .filter((bot) => (bot.rooms as readonly string[]).includes(roomKey))
+      .map((bot) => bot.id)
+      .sort();
+    const actual = botMembers(room.id);
+    assert.deepEqual(actual, expected, room.id);
+    for (const id of actual) {
+      assert.equal(retiredBotIds.has(id), false, `${room.id} ${id}`);
+      assert.equal(liveBotIds.has(id), true, `${room.id} ${id}`);
+    }
+  }
+}
+
+function assertGraphUsesLiveBots(
+  graph: {
+    nodes: ReadonlyArray<{ id: string; kind: string }>;
+    edges: ReadonlyArray<{ from: string; to: string }>;
+  },
+  label: string,
+): void {
+  for (const node of graph.nodes) {
+    if (node.kind !== 'bot') continue;
+    assert.equal(retiredBotIds.has(node.id), false, `${label} ${node.id}`);
+    assert.equal(liveBotIds.has(node.id), true, `${label} ${node.id}`);
+  }
+  for (const edge of graph.edges) {
+    for (const id of [edge.from, edge.to]) {
+      if (!id.startsWith('bot_')) continue;
+      assert.equal(retiredBotIds.has(id), false, `${label} ${id}`);
+      assert.equal(liveBotIds.has(id), true, `${label} ${id}`);
+    }
+  }
+}
+
+assertSeededRoomsMatchLiveBots();
+assert.deepEqual(botMembers(SEED_PUBLIC_ROOMS.meetings.id), [
+  'bot_seed_inquirer',
+  'bot_seed_interpreter',
+  'bot_seed_meeting_reader',
+  'bot_seed_registrar',
+  'bot_seed_tracker',
+]);
+assert.deepEqual(botMembers(SEED_PUBLIC_ROOMS.review.id), [
+  'bot_seed_conflict',
+  'bot_seed_gaps',
+  'bot_seed_review_reader',
+]);
+for (const spec of [
+  { label: 'chain', graph: CHAIN_FLOW_GRAPH },
+  { label: 'collect', graph: COLLECT_FLOW_GRAPH },
+  { label: 'check', graph: CHECK_FLOW_GRAPH },
+]) {
+  assertGraphUsesLiveBots(spec.graph, spec.label);
+}
+for (const flowId of [SEED_CHAIN_FLOW.id, SEED_COLLECT_FLOW.id, SEED_CHECK_FLOW.id]) {
+  const flow = getFlowById(flowId);
+  assert.ok(flow, flowId);
+  assertGraphUsesLiveBots(flow.graph, flowId);
+}
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.meetings.id)?.flowId, null);
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.review.id)?.flowId, null);
+
+const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
+const scannedSources = [
+  path.join(repoRoot, 'scripts/start-all.sh'),
+  path.join(repoRoot, 'taobots/claude-code-bot/src/mcp-config.ts'),
+  path.join(repoRoot, 'taobots/claude-code-bot/scripts/write-mcp-config.ts'),
+];
+for (const name of readdirSync(path.join(repoRoot, 'scripts'))) {
+  if (name.startsWith('emit-') && name.endsWith('.ts')) {
+    scannedSources.push(path.join(repoRoot, 'scripts', name));
+  }
+}
+for (const file of scannedSources) {
+  const source = readFileSync(file, 'utf8');
+  for (const retiredId of retiredBotIds) {
+    assert.equal(source.includes(retiredId), false, `${file} names ${retiredId}`);
+  }
+}
+
+for (const room of Object.values(SEED_PUBLIC_ROOMS)) {
+  for (const retiredId of retiredBotIds) {
+    getDb()
+      .prepare(
+        `INSERT INTO room_members (room_id, actor_id, actor_kind, display_name, joined_at)
+         VALUES (?, ?, 'bot', ?, ?)
+         ON CONFLICT(room_id, actor_id) DO UPDATE SET display_name = excluded.display_name`,
+      )
+      .run(room.id, retiredId, retiredId, retiredAt);
+  }
+}
+getDb()
+  .prepare(`UPDATE rooms SET name = 'Meetings', auto_act_policy = 'always' WHERE id = ?`)
+  .run(SEED_PUBLIC_ROOMS.meetings.id);
+getDb()
+  .prepare(
+    `INSERT INTO flows (id, name, graph_json, created_by, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  )
+  .run(
+    'flow_test_retired_reader',
+    'Old docs',
+    JSON.stringify({
+      nodes: [
+        { id: 'bot_seed_reader', kind: 'bot' },
+        { id: 'bot_seed_questioner', kind: 'bot' },
+        { id: 'bot_seed_meeting_reader', kind: 'bot' },
+        { id: 'human', kind: 'human' },
+      ],
+      edges: [
+        { from: 'human', to: 'bot_seed_reader' },
+        { from: 'bot_seed_reader', to: 'bot_seed_questioner' },
+        { from: 'bot_seed_questioner', to: 'bot_seed_meeting_reader' },
+      ],
+    }),
+    SEED_USERS.admin.id,
+    retiredAt,
+    retiredAt,
+  );
+migrateSchema();
+for (const room of Object.values(SEED_PUBLIC_ROOMS)) {
+  for (const retiredId of retiredBotIds) {
+    assert.equal(
+      listRoomMembers(room.id).some((member) => member.actor_id === retiredId),
+      false,
+      `${room.id} ${retiredId}`,
+    );
+  }
+}
+assertSeededRoomsMatchLiveBots();
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.meetings.id)?.name, 'Minutes');
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.meetings.id)?.autoActPolicy, 'mention');
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.meetings.id)?.flowId, null);
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.devTeam.id)?.name, 'Devs');
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.review.id)?.name, 'Review');
+assert.equal(getBotById('bot_seed_meeting_reader')?.name, 'Reader');
+assert.equal(getBotById('bot_seed_review_reader')?.name, 'Reader');
+const scrubbedFlow = getFlowById('flow_test_retired_reader');
+assert.ok(scrubbedFlow);
+assert.deepEqual(
+  scrubbedFlow.graph.nodes.map((node) => node.id).sort(),
+  ['bot_seed_meeting_reader', 'human'],
+);
+assert.deepEqual(scrubbedFlow.graph.edges, []);
+getDb().prepare(`DELETE FROM flows WHERE id = ?`).run('flow_test_retired_reader');
+
+for (const room of Object.values(SEED_PUBLIC_ROOMS)) {
+  getDb()
+    .prepare(
+      `INSERT INTO room_members (room_id, actor_id, actor_kind, display_name, joined_at)
+       VALUES (?, 'bot_seed_reader', 'bot', 'bot_seed_reader', ?)
+       ON CONFLICT(room_id, actor_id) DO NOTHING`,
+    )
+    .run(room.id, retiredAt);
+}
+getDb()
+  .prepare(`UPDATE rooms SET name = 'Docs', auto_act_policy = 'always' WHERE id = ?`)
+  .run(SEED_PUBLIC_ROOMS.meetings.id);
+seedLocalDev();
+assert.equal(getBotById('bot_seed_reader'), undefined);
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.meetings.id)?.name, 'Minutes');
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.meetings.id)?.autoActPolicy, 'mention');
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.meetings.id)?.flowId, null);
+assertSeededRoomsMatchLiveBots();
 getDb()
   .prepare(`UPDATE bots SET name = ?, description = ? WHERE id = ?`)
   .run('Saved reader', 'saved meetings duty that must stay', 'bot_seed_meeting_reader');
@@ -401,7 +589,7 @@ assert.equal(getBotById('bot_seed_meeting_reader')?.name, 'Reader');
 assert.match(getBotById('bot_seed_meeting_reader')?.description ?? '', /Own the meeting text/);
 getDb().prepare(`UPDATE rooms SET name = 'Docs' WHERE id = ?`).run(SEED_PUBLIC_ROOMS.meetings.id);
 seedLocalDev();
-assert.equal(getRoomById(SEED_PUBLIC_ROOMS.meetings.id)?.name, 'Meetings');
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.meetings.id)?.name, 'Minutes');
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.meetings.id)?.flowId, null);
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.meetings.id)?.autoActPolicy, 'mention');
 getDb().prepare(`UPDATE rooms SET auto_act_policy = 'always' WHERE id = ?`).run(collectRoom.id);
@@ -580,7 +768,7 @@ assert.doesNotMatch(finished.text, /kind=bot/);
 
 const outsider = prepareDurableMessage({
   roomId: chain.id,
-  sender: { id: 'bot_seed_designer', kind: 'bot', displayName: 'Designer' },
+  sender: { id: 'bot_seed_product', kind: 'bot', displayName: 'Product' },
   text: `Ping @Compose (id=${composeId} kind=bot)`,
 });
 assert.equal(outsider.text.startsWith('Ping '), true);

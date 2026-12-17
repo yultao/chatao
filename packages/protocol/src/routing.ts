@@ -69,7 +69,7 @@ export interface ShouldAutoActInput {
   mentions?: readonly MessageMention[];
   /**
    * Durable message text. When present, id/kind-annotated @mentions like
-   * `@Developer (id=bot_seed_developer kind=bot)` are merged into `mentions`
+   * `@Engineer (id=bot_seed_engineer kind=bot)` are merged into `mentions`
    * as an optional redundant signal (senders should already populate
    * structured `mentions[]`). Bare `@DisplayName` is not a wake signal.
    */

@@ -258,9 +258,17 @@ function ensureMember(
   );
 }
 
-/** Drop prior seed rooms/bots when upgrading an existing local DB. */
+/**
+ * Drop prior seed rooms/bots when upgrading an existing local DB.
+ * Memberships go even when the bot row is already gone: `room_members`
+ * does not reference `bots`, so an earlier delete can leave the id on a room.
+ */
 function retireLegacySeedCatalog(): void {
+  const db = getDb();
   for (const botId of RETIRED_SEED_BOT_IDS) {
+    db.prepare(
+      `DELETE FROM room_members WHERE actor_id = ? AND actor_kind = 'bot'`,
+    ).run(botId);
     if (getBotById(botId)) {
       deleteBot(botId);
     }

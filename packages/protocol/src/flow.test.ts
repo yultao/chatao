@@ -443,7 +443,7 @@ describe('Chain graph', () => {
       { id: compose.id, kind: 'bot', displayName: 'Compose' },
     ];
     const result = applyGraphFlow({
-      sender: { id: 'bot_seed_designer', kind: 'bot' },
+      sender: { id: 'bot_seed_product', kind: 'bot' },
       graph,
       text,
       mentions,
