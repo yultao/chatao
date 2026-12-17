@@ -83,7 +83,7 @@ Discovery role is the server column.
 
 ## 6. Run the example
 
-Local-dev seed (default on server boot) provisions `admin` (role admin) + `guest` (role user) + Glass (`autoActPolicy=decide`), Chain, Collect, Check, Devs, Docs, and Robotao (`autoActPolicy=mention`) + twenty-five bots invited into those rooms. Password for both seed users is `1234`. Seed writes each bot's name, role, duty, capabilities, and reply policy (Glass bots `always` except English and Teacher, which are `mention`; every other seeded bot is `mention`). A saved sqlite profile is not overwritten on re-seed; `bot_seed_han` keeps its id with seed display name Chinese. The room override still wins. Processes register name and runtime only and read duty back from the server. Glass / Chain / Collect / Check / Robotao bots run openai-stream; Devs and Docs bots run claude-code. Baotao's process gets `OPENAI_MODEL`, `OPENAI_BASE_URL`, and `OPENAI_API_KEY` from `BAOTAO_OPENAI_MODEL`, `BAOTAO_OPENAI_BASE_URL`, and `BAOTAO_OPENAI_API_KEY`, not from the shared `OPENAI_*` block. **Seed tokens are local-only; never use them in production.** Wipe `apps/server/data/chatao.sqlite` after catalog changes.
+Local-dev seed (default on server boot) provisions `admin` (role admin) + `guest` (role user) + Glass (`autoActPolicy=decide`), Chain, Collect, Check, Devs, Meetings, Review, and Robotao (`autoActPolicy=mention`) + thirty-one bots invited into those rooms. Password for both seed users is `1234`. Seed writes each bot's name, role, duty, capabilities, and reply policy (Glass bots `always` except English and Teacher, which are `mention`; every other seeded bot is `mention`). A saved sqlite profile is not overwritten on re-seed; `bot_seed_han` keeps its id with seed display name Chinese. The same fill-if-blank rule applies to Meetings and Review bot ids that are still seeded. The room override still wins. Processes register name and runtime only and read duty back from the server. Glass / Chain / Collect / Check / Robotao bots run openai-stream; Devs, Meetings, and Review bots run claude-code. Baotao's process gets `OPENAI_MODEL`, `OPENAI_BASE_URL`, and `OPENAI_API_KEY` from `BAOTAO_OPENAI_MODEL`, `BAOTAO_OPENAI_BASE_URL`, and `BAOTAO_OPENAI_API_KEY`, not from the shared `OPENAI_*` block. **Seed tokens are local-only; never use them in production.** Wipe `apps/server/data/chatao.sqlite` after catalog changes.
 
 ```bash
 npm run build -w @chatao/protocol -w @chatao/sdk
@@ -102,10 +102,10 @@ CHATAO_ROOM_ID=room_seed_dev_team \
 CLAUDE_STREAM=1 npm start -w @chatao/claude-code-bot-example
 
 
-# Docs Claude Code bots (seeded tokens):
-eval "$(npx tsx scripts/emit-doc-analysis-bot-env.ts)"
-CHATAO_BOT_TOKEN=chtb_local_dev_reader_do_not_use_in_prod \
-CHATAO_BOT_NAME="$READER_NAME" \
+# Meetings Claude Code bots (seeded tokens; room id kept from Docs):
+eval "$(npx tsx scripts/emit-meetings-bot-env.ts)"
+CHATAO_BOT_TOKEN=chtb_local_dev_meeting_reader_do_not_use_in_prod \
+CHATAO_BOT_NAME="$MEETING_READER_NAME" \
 CHATAO_ROOM_ID=room_seed_doc_analysis \
 CLAUDE_STREAM=1 \
 npm start -w @chatao/claude-code-bot-example

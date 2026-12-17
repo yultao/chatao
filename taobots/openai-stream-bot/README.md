@@ -31,7 +31,7 @@ Local seed bots: `Grammar` / `Concise` / `Enrich` / `Rephrase` / `Chinese` / `En
 ## Run (local)
 
 ```bash
-# easiest: npm run bootstrap:local  (server + client + Glass + Chain + Collect + Check + Robotao + Devs + Docs)
+# easiest: npm run bootstrap:local  (server + client + Glass + Chain + Collect + Check + Robotao + Devs + Meetings + Review)
 # openai rooms only: BOOTSTRAP_ROOMS=english|chain|collect|check|baotao bash scripts/start-all.sh
 
 # or manual:

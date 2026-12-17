@@ -5,13 +5,14 @@
  * env blocks work without UI provisioning. **Never use these in production** —
  * set `CHATAO_SEED=0` on hosted deployments and mint real tokens via the API/UI.
  *
- * Catalog: admin + guest + Glass + Devs + Docs + Chain + Collect + Check +
- * Robotao rooms + bots invited into those rooms. Role, duty (`description`),
- * capabilities, and reply policy (`autoAct`) are seeded from `bot-profiles.ts`
- * (the text the emit scripts used to publish on `bot.register`). The bot
- * process does not write those fields. Glass / Chain / Collect / Check /
- * Robotao run openai-stream; Devs + Docs run claude-code. Model, timeout,
- * tools, workdir, API key, and CLI path stay on the process.
+ * Catalog: admin + guest + Glass + Devs + Meetings + Review + Chain +
+ * Collect + Check + Robotao rooms + bots invited into those rooms. Role,
+ * duty (`description`), capabilities, and reply policy (`autoAct`) are
+ * seeded from `bot-profiles.ts` (the text the emit scripts used to publish
+ * on `bot.register`). The bot process does not write those fields. Glass /
+ * Chain / Collect / Check / Robotao run openai-stream; Devs + Meetings +
+ * Review run claude-code. Model, timeout, tools, workdir, API key, and CLI
+ * path stay on the process.
  *
  * Boot retires prior seed room/bot ids and leftover non-seed users (see
  * `RETIRED_LEGACY_USERNAMES`). A full wipe of `apps/server/data/chatao.sqlite`
@@ -65,10 +66,20 @@ export const SEED_PUBLIC_ROOMS = {
     visibility: 'public' as const,
     autoActPolicy: 'mention' as const,
   },
-  /** Read → question. Room `mention` forces mention-only. */
-  docAnalysis: {
+  /**
+   * Meetings. Room id stays `room_seed_doc_analysis` so an existing Docs row
+   * is renamed in place. Room `mention`, no flow.
+   */
+  meetings: {
     id: 'room_seed_doc_analysis',
-    name: 'Docs',
+    name: 'Meetings',
+    visibility: 'public' as const,
+    autoActPolicy: 'mention' as const,
+  },
+  /** Product writeups from other humans. Room `mention`, no flow. */
+  review: {
+    id: 'room_seed_review',
+    name: 'Review',
     visibility: 'public' as const,
     autoActPolicy: 'mention' as const,
   },
@@ -189,6 +200,10 @@ export const RETIRED_LEGACY_USERNAMES = ['yultao'] as const;
  * (name, duty, capabilities, reply policy) on that id. Wipe
  * `apps/server/data/chatao.sqlite` to load the new seed text. The same
  * fill-if-blank rule applies to `bot_seed_eng` (display name English).
+ * `bot_seed_reader` and `bot_seed_questioner` were the Docs roster. Boot
+ * deletes those ids. Meetings keeps `room_seed_doc_analysis` and renames
+ * the display to Meetings. The Meetings and Review bot ids are new. A
+ * saved sqlite profile on an id that is still seeded is not overwritten.
  */
 export const RETIRED_SEED_ROOM_IDS = [
   'room_seed_inbox',
@@ -239,6 +254,8 @@ export const RETIRED_SEED_BOT_IDS = [
   'bot_seed_developer',
   'bot_seed_tester',
   'bot_seed_agentao',
+  'bot_seed_reader',
+  'bot_seed_questioner',
 ] as const;
 
 /**
@@ -333,20 +350,65 @@ export const SEED_BOTS = {
     token: 'chtb_local_dev_quality_do_not_use_in_prod',
     rooms: ['devTeam'] as const,
   },
-  // —— Docs (`room_seed_doc_analysis`) — claude-code ——
-  reader: {
-    ...SEED_BOT_PROFILES.reader,
-    id: 'bot_seed_reader',
-    tokenId: 'tok_seed_reader',
-    token: 'chtb_local_dev_reader_do_not_use_in_prod',
-    rooms: ['docAnalysis'] as const,
+  // —— Meetings (`room_seed_doc_analysis`) — claude-code, mention, no flow ——
+  // A saved sqlite profile on these ids is not overwritten (fill-if-blank).
+  meetingReader: {
+    ...SEED_BOT_PROFILES.meetingReader,
+    id: 'bot_seed_meeting_reader',
+    tokenId: 'tok_seed_meeting_reader',
+    token: 'chtb_local_dev_meeting_reader_do_not_use_in_prod',
+    rooms: ['meetings'] as const,
   },
-  questioner: {
-    ...SEED_BOT_PROFILES.questioner,
-    id: 'bot_seed_questioner',
-    tokenId: 'tok_seed_questioner',
-    token: 'chtb_local_dev_questioner_do_not_use_in_prod',
-    rooms: ['docAnalysis'] as const,
+  interpreter: {
+    ...SEED_BOT_PROFILES.interpreter,
+    id: 'bot_seed_interpreter',
+    tokenId: 'tok_seed_interpreter',
+    token: 'chtb_local_dev_interpreter_do_not_use_in_prod',
+    rooms: ['meetings'] as const,
+  },
+  registrar: {
+    ...SEED_BOT_PROFILES.registrar,
+    id: 'bot_seed_registrar',
+    tokenId: 'tok_seed_registrar',
+    token: 'chtb_local_dev_registrar_do_not_use_in_prod',
+    rooms: ['meetings'] as const,
+  },
+  tracker: {
+    ...SEED_BOT_PROFILES.tracker,
+    id: 'bot_seed_tracker',
+    tokenId: 'tok_seed_tracker',
+    token: 'chtb_local_dev_tracker_do_not_use_in_prod',
+    rooms: ['meetings'] as const,
+  },
+  inquirer: {
+    ...SEED_BOT_PROFILES.inquirer,
+    id: 'bot_seed_inquirer',
+    tokenId: 'tok_seed_inquirer',
+    token: 'chtb_local_dev_inquirer_do_not_use_in_prod',
+    rooms: ['meetings'] as const,
+  },
+  // —— Review (`room_seed_review`) — claude-code, mention, no flow ——
+  // Distinct Reader id from Meetings. A saved sqlite profile is not overwritten.
+  reviewReader: {
+    ...SEED_BOT_PROFILES.reviewReader,
+    id: 'bot_seed_review_reader',
+    tokenId: 'tok_seed_review_reader',
+    token: 'chtb_local_dev_review_reader_do_not_use_in_prod',
+    rooms: ['review'] as const,
+  },
+  gaps: {
+    ...SEED_BOT_PROFILES.gaps,
+    id: 'bot_seed_gaps',
+    tokenId: 'tok_seed_gaps',
+    token: 'chtb_local_dev_gaps_do_not_use_in_prod',
+    rooms: ['review'] as const,
+  },
+  conflict: {
+    ...SEED_BOT_PROFILES.conflict,
+    id: 'bot_seed_conflict',
+    tokenId: 'tok_seed_conflict',
+    token: 'chtb_local_dev_conflict_do_not_use_in_prod',
+    rooms: ['review'] as const,
   },
   // —— Chain (`room_seed_chain`) — openai-stream ——
   brief: {

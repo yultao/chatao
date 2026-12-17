@@ -9,6 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
+  MANAGED_CLAUDE_SKILL_NAMES,
   formatClaudeMcpSummary,
   resolveClaudeMcp,
   writeClaudeMcpConfig,
@@ -110,6 +111,55 @@ for (const slug of ['reader', 'questioner', 'bot_seed_reader']) {
   assert.equal(formatClaudeMcpSummary(resolved), '(none) | skills: (none)');
 }
 
+const meetingReader = resolveClaudeMcp('bot_seed_meeting_reader');
+const reviewReader = resolveClaudeMcp('review_reader');
+const interpreter = resolveClaudeMcp('interpreter');
+const conflict = resolveClaudeMcp('taobot_conflict');
+assert.equal(meetingReader.role, null);
+assert.equal(reviewReader.role, null);
+assert.deepEqual(meetingReader.config.mcpServers, {});
+assert.deepEqual(reviewReader.config.mcpServers, {});
+assert.deepEqual(interpreter.config.mcpServers, {});
+assert.deepEqual(conflict.config.mcpServers, {});
+assert.deepEqual(skillNames(meetingReader), ['read-caption', 'split-long-text']);
+assert.deepEqual(skillNames(reviewReader), ['read-text', 'split-long-text']);
+assert.deepEqual(skillNames(interpreter), ['read-text']);
+assert.deepEqual(skillNames(resolveClaudeMcp('registrar')), ['read-text']);
+assert.deepEqual(skillNames(resolveClaudeMcp('tracker')), ['read-text']);
+assert.deepEqual(skillNames(resolveClaudeMcp('inquirer')), ['read-text']);
+assert.deepEqual(skillNames(resolveClaudeMcp('gaps')), ['read-text']);
+assert.deepEqual(skillNames(conflict), ['read-text', 'read-the-product']);
+assert.equal(
+  formatClaudeMcpSummary(meetingReader),
+  '(none) | skills: read-caption, split-long-text',
+);
+assert.equal(interpreter.skills[0]?.body, reviewReader.skills[0]?.body);
+assert.equal(meetingReader.skills[1]?.body, reviewReader.skills[1]?.body);
+const captionSkill = meetingReader.skills[0];
+const splitSkill = meetingReader.skills[1];
+const productSkill = conflict.skills[1];
+assert.ok(captionSkill);
+assert.ok(splitSkill);
+assert.ok(productSkill);
+assert.match(captionSkill.body, /Read tool/);
+assert.match(captionSkill.body, /caption screenshot/);
+assert.match(captionSkill.body, /already text/);
+assert.match(splitSkill.body, /shell/);
+assert.match(splitSkill.body, /4000/);
+assert.match(splitSkill.body, /24000/);
+assert.match(splitSkill.body, /12000/);
+assert.match(productSkill.body, /Read tool/);
+assert.match(productSkill.body, /shell/);
+for (const resolved of [meetingReader, reviewReader, interpreter, conflict]) {
+  const blob = `${JSON.stringify(resolved.config)}\n${resolved.skills.map((item) => item.body).join('\n')}`.toLowerCase();
+  assert.equal(blob.includes('playwright'), false, resolved.slug);
+  assert.equal(blob.includes('a11y'), false, resolved.slug);
+  assert.equal(blob.includes('accessibility'), false, resolved.slug);
+  assert.equal(blob.includes('git-mcp'), false, resolved.slug);
+  assert.equal(blob.includes('git_mcp'), false, resolved.slug);
+  assertNoGit(resolved.config);
+}
+
 function skillNames(resolved: { skills: { name: string }[] }): string[] {
   return resolved.skills.map((item) => item.name);
 }
@@ -143,7 +193,20 @@ assert.match(developerDocs.body, /resolve-library-id/);
 assert.match(developerDocs.body, /query-docs/);
 assert.equal(architect.skills[1]?.body, developerDocs.body);
 
-for (const resolved of [designer, developer, tester, product, architect, engineer, quality, interfaceRole]) {
+for (const resolved of [
+  designer,
+  developer,
+  tester,
+  product,
+  architect,
+  engineer,
+  quality,
+  interfaceRole,
+  meetingReader,
+  reviewReader,
+  interpreter,
+  conflict,
+]) {
   for (const item of resolved.skills) {
     assert.equal(item.relativePath, path.join('.claude', 'skills', item.name, 'SKILL.md'));
     assert.ok(item.body.startsWith('---\n'));
@@ -234,7 +297,7 @@ assert.equal(
 
 const cleared = await writeClaudeMcpConfig(dir, 'reader');
 assert.deepEqual(cleared.skillPaths, []);
-for (const name of ['browser-testing', 'fetch-a-page', 'current-library-docs']) {
+for (const name of MANAGED_CLAUDE_SKILL_NAMES) {
   assert.equal(existsSync(path.join(dir, '.claude', 'skills', name, 'SKILL.md')), false, name);
 }
 
@@ -245,6 +308,30 @@ assert.deepEqual(
   { mcpServers: {} },
 );
 assert.deepEqual(writtenReader.skillPaths, []);
+
+const meetingsDir = mkdtempSync(path.join(tmpdir(), 'chatao-mcp-meetings-'));
+const writtenMeeting = await writeClaudeMcpConfig(meetingsDir, 'bot_seed_meeting_reader');
+assert.deepEqual(JSON.parse(readFileSync(writtenMeeting.mcpPath, 'utf8')), { mcpServers: {} });
+assert.deepEqual(
+  writtenMeeting.skillPaths.map((skillPath) => path.relative(writtenMeeting.workdir, skillPath)).sort(),
+  ['read-caption', 'split-long-text']
+    .map((name) => path.join('.claude', 'skills', name, 'SKILL.md'))
+    .sort(),
+);
+assert.equal(
+  readFileSync(path.join(meetingsDir, '.claude', 'skills', 'read-caption', 'SKILL.md'), 'utf8'),
+  captionSkill.body,
+);
+const replacedByQuality = await writeClaudeMcpConfig(meetingsDir, 'quality');
+assert.equal(
+  existsSync(path.join(meetingsDir, '.claude', 'skills', 'read-caption', 'SKILL.md')),
+  false,
+);
+assert.equal(
+  existsSync(path.join(meetingsDir, '.claude', 'skills', 'split-long-text', 'SKILL.md')),
+  false,
+);
+assert.equal(replacedByQuality.skillPaths.length, 1);
 
 assert.throws(() => resolveClaudeMcp('   '), /empty/);
 await assert.rejects(() => writeClaudeMcpConfig(homedir(), 'designer'), /user home/);

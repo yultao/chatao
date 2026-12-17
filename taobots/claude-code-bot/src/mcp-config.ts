@@ -11,9 +11,13 @@
  *
  * Devs slugs are product, interface, architect, engineer, and quality.
  * start-all launches those five. Retired designer / developer / tester still
- * resolve to interface / engineer / quality. Reader and Questioner are Claude
- * processes with no Devs MCP assignment, so their project file has an empty
- * server map. Skills are written in the bot workdir, never ~/.claude or ~/skills.
+ * resolve to interface / engineer / quality.
+ *
+ * Meetings and Review slugs get skills and an empty server map. Screenshot
+ * and text files are Claude's Read tool. Splitting a long text is the shell.
+ * Those bots do not get Playwright, an accessibility server, or git MCP.
+ * Retired reader / questioner stay empty. Skills are written in the bot
+ * workdir, never ~/.claude or ~/skills.
  */
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -38,6 +42,10 @@ export const MANAGED_CLAUDE_SKILL_NAMES = [
   'browser-testing',
   'fetch-a-page',
   'current-library-docs',
+  'read-caption',
+  'read-text',
+  'split-long-text',
+  'read-the-product',
 ] as const;
 
 export type ManagedClaudeSkillName = (typeof MANAGED_CLAUDE_SKILL_NAMES)[number];
@@ -161,6 +169,61 @@ const CURRENT_LIBRARY_DOCS = skillFile(
 3. Follow the fetched docs when they disagree with memory.`,
 );
 
+const READ_CAPTION = skillFile(
+  'read-caption',
+  'Turn a caption screenshot into text with Claude Read. A transcript file is already text.',
+  `Use Claude's Read tool. No extra server.
+
+1. An image, or a path to an image, is a caption screenshot. Read it and write down the words on the screen.
+2. A transcript, or a path to a text file, is already text. Read the file. Do not treat it as an image.
+3. Keep the words. Do not shorten them in this step.`,
+);
+
+const READ_TEXT = skillFile(
+  'read-text',
+  'Read a text file with Claude Read. Text already in the message needs no file.',
+  `Use Claude's Read tool. No extra server.
+
+1. If the message names a file path, Read that file.
+2. If the text is already in the message, use that text.
+3. Keep the words.`,
+);
+
+const SPLIT_LONG_TEXT = skillFile(
+  'split-long-text',
+  'Put long text into files with the shell, by size. Short text stays as text.',
+  `Use the shell. No extra server.
+
+Count the characters of the full text.
+
+- Under 4000 characters: the reply is the text. Write no file.
+- From 4000 through 24000 characters: write one UTF-8 file in the current directory. The reply is that file's absolute path.
+- Over 24000 characters: split on blank lines into parts of at most 12000 characters, in order. Write each part to its own file. The reply is those absolute paths, in order.
+
+Never put text of 4000 characters or more into the reply.`,
+);
+
+const READ_THE_PRODUCT = skillFile(
+  'read-the-product',
+  'See the product already being built, with Claude Read and the shell.',
+  `Use Claude's Read tool and the shell. No extra server.
+
+1. Use the shell to list the project files.
+2. Read the files that show what the product already does.`,
+);
+
+/** Meetings and Review. Claude Read and the shell. No MCP servers. */
+const FILE_SHELL_SKILLS: Record<string, ClaudeSkillFile[]> = {
+  meeting_reader: [READ_CAPTION, SPLIT_LONG_TEXT],
+  interpreter: [READ_TEXT],
+  registrar: [READ_TEXT],
+  tracker: [READ_TEXT],
+  inquirer: [READ_TEXT],
+  review_reader: [READ_TEXT, SPLIT_LONG_TEXT],
+  gaps: [READ_TEXT],
+  conflict: [READ_TEXT, READ_THE_PRODUCT],
+};
+
 function serversForRole(role: ClaudeDevsMcpRole): Record<string, ClaudeMcpServerSpec> {
   switch (role) {
     case 'interface':
@@ -202,15 +265,19 @@ export type ResolvedClaudeMcp = {
   /** Slug after `bot_seed_` / `taobot_` prefixes are stripped. */
   slug: string;
   /**
-   * Canonical Devs role. Null for Claude processes that are not on the
-   * Devs tool list (Reader and Questioner).
+   * Canonical Devs role. Null when this process is not on the Devs tool
+   * list (Meetings, Review, and retired Reader / Questioner).
    */
   role: ClaudeDevsMcpRole | null;
   /** True when `slug` is a retired seed name (designer, developer, tester). */
   legacyAlias: boolean;
   config: ClaudeMcpConfig;
   approval: ClaudeMcpApproval;
-  /** Empty when this process has no Devs MCP servers (Reader, Questioner). */
+  /**
+   * Devs skills follow the MCP servers. Meetings and Review skills describe
+   * Claude Read and the shell, with an empty server map. Retired Reader and
+   * Questioner stay empty.
+   */
   skills: ClaudeSkillFile[];
 };
 
@@ -242,8 +309,14 @@ function assertNoGitMcp(config: ClaudeMcpConfig): void {
   }
 }
 
+function skillsForSlug(slug: string, role: ClaudeDevsMcpRole | null): ClaudeSkillFile[] {
+  if (role) return skillsForRole(role);
+  return FILE_SHELL_SKILLS[slug] ?? [];
+}
+
 /**
- * MCP config for one Claude bot slug. Unknown slugs (reader, questioner)
+ * MCP config for one Claude bot slug. Meetings and Review get skills and an
+ * empty server map. Unknown slugs, including retired reader and questioner,
  * get an empty server map so the workdir still has its own project file.
  */
 export function resolveClaudeMcp(rawSlug: string): ResolvedClaudeMcp {
@@ -269,7 +342,7 @@ export function resolveClaudeMcp(rawSlug: string): ResolvedClaudeMcp {
     legacyAlias: legacy !== undefined,
     config,
     approval,
-    skills: role ? skillsForRole(role) : [],
+    skills: skillsForSlug(slug, role),
   };
 }
 

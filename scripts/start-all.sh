@@ -2,7 +2,7 @@
 # Local bootstrap: one command from a fresh clone.
 # Creates repo-root .env from .env.example when it is missing, npm install,
 # build, then starts server + client +
-# Glass / Chain / Collect / Check / Robotao openai-stream bots + Devs + Docs claude-code bots.
+# Glass / Chain / Collect / Check / Robotao openai-stream bots + Devs + Meetings + Review claude-code bots.
 # The server creates apps/server/data/chatao.sqlite and seeds it on boot.
 # Duty, role, capabilities, and reply policy are seeded on the server.
 # Bot processes read duty after connect. They do not write those fields.
@@ -10,7 +10,7 @@
 #
 # Already on the machine (not in the clone):
 #   Node.js 22+ — includes npm and npx; the server uses node:sqlite
-#   Claude Code CLI (`claude`) — live Devs + Docs; if it is missing those bots mock
+#   Claude Code CLI (`claude`) — live Devs + Meetings + Review; if it is missing those bots mock
 #   uv (`uvx`) — MCP servers that launch with uvx (fetch). Current Devs MCP uses npx.
 #
 # Usage (from repo root):
@@ -25,12 +25,13 @@
 #   OPENAI_*      openai-stream (Glass/Chain/Collect/Check) — repo-root .env or shell env
 #   BAOTAO_OPENAI_MODEL / BAOTAO_OPENAI_BASE_URL / BAOTAO_OPENAI_API_KEY
 #                 Baotao only. Not the shared OPENAI_* block.
-#   Room autoActPolicy is seeded (Glass decide; Chain/Collect/Check/Devs/Docs/Robotao mention).
+#   Room autoActPolicy is seeded (Glass decide; Chain/Collect/Check/Devs/Meetings/Review/Robotao mention).
 #   Bot reply policy is seeded (Glass always except English and Teacher mention; every other bot mention).
-#   CHATAO_CLAUDE_PROVIDER / MODEL / OLLAMA_BASE_URL — Devs + Docs (default ollama; .env or shell env)
+#   CHATAO_CLAUDE_PROVIDER / MODEL / OLLAMA_BASE_URL — Devs + Meetings + Review (default ollama; .env or shell env)
 #   CHATAO_ENV_FILE — env file to load (default: $ROOT/.env; see .env.example)
 #   CLAUDE_* / ANTHROPIC_* — inherited by claude-code bots when provider=anthropic
-#   BOOTSTRAP_ROOMS — all|english|devteam|docanalysis|chain|collect|check|baotao (default: all)
+#   BOOTSTRAP_ROOMS — all|english|devteam|meetings|review|chain|collect|check|baotao (default: all)
+#                     docanalysis is accepted as an alias for meetings
 #   SKIP_INSTALL=1  skip npm install
 #   SKIP_BUILD=1    skip npm run build
 #
@@ -41,7 +42,8 @@
 #   Check → scripts/emit-check-bot-env.ts → openai-stream
 #   Baotao → scripts/emit-baotao-bot-env.ts → openai-stream
 #   Devs → scripts/emit-dev-team-bot-env.ts → claude-code-bot
-#   Docs → scripts/emit-doc-analysis-bot-env.ts → claude-code-bot
+#   Meetings → scripts/emit-meetings-bot-env.ts → claude-code-bot
+#   Review → scripts/emit-review-bot-env.ts → claude-code-bot
 # Role, duty, capabilities, and reply policy are server seed
 # (apps/server/src/seed/bot-profiles.ts), not process env.
 # Reset seed DB (required after catalog changes / to drop guest + old rooms):
@@ -142,7 +144,7 @@ BAOTAO_OPENAI_MODEL="${BAOTAO_OPENAI_MODEL:-qwen3}"
 BAOTAO_OPENAI_API_KEY="${BAOTAO_OPENAI_API_KEY:-ollama}"
 BAOTAO_OPENAI_MOCK="${BAOTAO_OPENAI_MOCK:-}"
 
-# —— Claude / Devs + Docs claude-code bots (edit these; exported to start_claude) ——
+# —— Claude / Devs + Meetings + Review claude-code bots (edit these; exported to start_claude) ——
 # Before each Claude process, start_claude writes that bot's project MCP config
 # into its workdir (`$TAOBOT_HOME/taobot_<slug>/.mcp.json` plus
 # `.claude/settings.local.json` so those servers are approved) and the matching
@@ -164,11 +166,17 @@ BAOTAO_OPENAI_MOCK="${BAOTAO_OPENAI_MOCK:-}"
 #               skills browser-testing, current-library-docs
 #   quality   → npx @playwright/mcp@latest --caps=devtools,testing
 #               skill browser-testing (also records video)
-#   reader, questioner → no MCP servers, no skills
+# Meetings and Review: no MCP servers. Screenshot and text files are Claude
+# Read. Splitting a long text is the shell. Skills land in that bot's workdir.
+#   meeting_reader → skills read-caption, split-long-text
+#   interpreter, registrar, tracker, inquirer, gaps → skill read-text
+#   review_reader → skills read-text, split-long-text
+#   conflict → skills read-text, read-the-product
+# Retired slugs reader / questioner resolve to an empty server map and no skills.
 # Retired slugs designer / developer / tester still resolve (interface / engineer / quality).
 # Single switch — set in .env or shell env. See taobots/claude-code-bot/README.md.
 #   ollama (default): bot sets ANTHROPIC_BASE_URL + AUTH_TOKEN=ollama + empty API_KEY and --model
-#                     so Claude Code skips /login (Devs + Docs bots share this)
+#                     so Claude Code skips /login (Devs + Meetings + Review bots share this)
 #   anthropic: normal claude CLI; inherits ANTHROPIC_* / claude login
 CHATAO_CLAUDE_PROVIDER="${CHATAO_CLAUDE_PROVIDER:-ollama}"
 CHATAO_CLAUDE_MODEL="${CHATAO_CLAUDE_MODEL:-qwen3}"
@@ -187,23 +195,25 @@ MCP_NOTES=""
 # Seed rooms (rename in UI anytime)
 ROOM_ENGLISH=room_seed_english
 ROOM_DEV_TEAM=room_seed_dev_team
-ROOM_DOC_ANALYSIS=room_seed_doc_analysis
+ROOM_MEETINGS=room_seed_doc_analysis
+ROOM_REVIEW=room_seed_review
 ROOM_CHAIN=room_seed_chain
 ROOM_COLLECT=room_seed_collect
 ROOM_CHECK=room_seed_check
 ROOM_ROBOTAO=room_seed_robotao
 
 case "$BOOTSTRAP_ROOMS" in
-  all|english|devteam|docanalysis|chain|collect|check|baotao) ;;
+  all|english|devteam|meetings|review|docanalysis|chain|collect|check|baotao) ;;
   *)
-    printf '[bootstrap] invalid BOOTSTRAP_ROOMS=%s (use all|english|devteam|docanalysis|chain|collect|check|baotao)\n' "$BOOTSTRAP_ROOMS" >&2
+    printf '[bootstrap] invalid BOOTSTRAP_ROOMS=%s (use all|english|devteam|meetings|review|chain|collect|check|baotao)\n' "$BOOTSTRAP_ROOMS" >&2
     exit 1
     ;;
 esac
 
 start_english_bots=0
 start_dev_team_bots=0
-start_doc_analysis_bots=0
+start_meetings_bots=0
+start_review_bots=0
 start_chain_bots=0
 start_collect_bots=0
 start_check_bots=0
@@ -212,7 +222,8 @@ case "$BOOTSTRAP_ROOMS" in
   all)
     start_english_bots=1
     start_dev_team_bots=1
-    start_doc_analysis_bots=1
+    start_meetings_bots=1
+    start_review_bots=1
     start_chain_bots=1
     start_collect_bots=1
     start_check_bots=1
@@ -224,8 +235,11 @@ case "$BOOTSTRAP_ROOMS" in
   devteam)
     start_dev_team_bots=1
     ;;
-  docanalysis)
-    start_doc_analysis_bots=1
+  meetings|docanalysis)
+    start_meetings_bots=1
+    ;;
+  review)
+    start_review_bots=1
     ;;
   chain)
     start_chain_bots=1
@@ -257,10 +271,17 @@ load_dev_team_bot_duties() {
   : "${ENGINEER_NAME:?}" "${QUALITY_NAME:?}"
 }
 
-load_doc_analysis_bot_duties() {
+load_meetings_bot_duties() {
   # shellcheck disable=SC1090
-  eval "$(npx --no-install tsx "$ROOT/scripts/emit-doc-analysis-bot-env.ts")"
-  : "${READER_NAME:?}" "${QUESTIONER_NAME:?}"
+  eval "$(npx --no-install tsx "$ROOT/scripts/emit-meetings-bot-env.ts")"
+  : "${MEETING_READER_NAME:?}" "${INTERPRETER_NAME:?}" "${REGISTRAR_NAME:?}"
+  : "${TRACKER_NAME:?}" "${INQUIRER_NAME:?}"
+}
+
+load_review_bot_duties() {
+  # shellcheck disable=SC1090
+  eval "$(npx --no-install tsx "$ROOT/scripts/emit-review-bot-env.ts")"
+  : "${REVIEW_READER_NAME:?}" "${GAPS_NAME:?}" "${CONFLICT_NAME:?}"
 }
 
 load_chain_bot_duties() {
@@ -334,7 +355,7 @@ maybe_fallback_baotao_mock() {
   log "      Set BAOTAO_OPENAI_BASE_URL / BAOTAO_OPENAI_API_KEY for Baotao's own endpoint."
 }
 
-# Same idea for Devs / Docs claude-code bots when provider=ollama.
+# Same idea for Devs / Meetings / Review claude-code bots when provider=ollama.
 # Without this, a present `claude` binary + dead Ollama → live spawn fails and
 # looked like silent bots (failed Runtime Event only). Never force mock when
 # provider=anthropic or CLAUDE_MOCK is already set.
@@ -430,7 +451,8 @@ assert_seed_rooms() {
 
   (( start_english_bots )) && expected+=("$ROOM_ENGLISH")
   (( start_dev_team_bots )) && expected+=("$ROOM_DEV_TEAM")
-  (( start_doc_analysis_bots )) && expected+=("$ROOM_DOC_ANALYSIS")
+  (( start_meetings_bots )) && expected+=("$ROOM_MEETINGS")
+  (( start_review_bots )) && expected+=("$ROOM_REVIEW")
   (( start_chain_bots )) && expected+=("$ROOM_CHAIN")
   (( start_collect_bots )) && expected+=("$ROOM_COLLECT")
   (( start_check_bots )) && expected+=("$ROOM_CHECK")
@@ -482,14 +504,14 @@ assert_seed_rooms() {
 # bots. Do not try to install them. npx was already required with Node.
 note_external_tools() {
   local claude_bin
-  if (( start_dev_team_bots || start_doc_analysis_bots )); then
+  if (( start_dev_team_bots || start_meetings_bots || start_review_bots )); then
     claude_bin="${CLAUDE_BIN:-${CLAUDE_CODE_BIN:-claude}}"
     if command -v "$claude_bin" >/dev/null 2>&1; then
       log "claude CLI: $claude_bin"
     elif [[ -n "${CLAUDE_MOCK:-}" ]]; then
       log "claude CLI not required (CLAUDE_MOCK is set)"
     else
-      log "WARN: $claude_bin is not on PATH. Devs and Docs will mock. Install the Claude Code CLI on this machine; it cannot be cloned."
+      log "WARN: $claude_bin is not on PATH. Devs, Meetings, and Review will mock. Install the Claude Code CLI on this machine; it cannot be cloned."
     fi
   fi
   if (( start_dev_team_bots )); then
@@ -534,9 +556,13 @@ if (( start_dev_team_bots )); then
   load_dev_team_bot_duties
   log "Devs bot config from scripts/emit-dev-team-bot-env.ts (claude-code)"
 fi
-if (( start_doc_analysis_bots )); then
-  load_doc_analysis_bot_duties
-  log "Docs bot config from scripts/emit-doc-analysis-bot-env.ts (claude-code)"
+if (( start_meetings_bots )); then
+  load_meetings_bot_duties
+  log "Meetings bot config from scripts/emit-meetings-bot-env.ts (claude-code)"
+fi
+if (( start_review_bots )); then
+  load_review_bot_duties
+  log "Review bot config from scripts/emit-review-bot-env.ts (claude-code)"
 fi
 if [[ "${SKIP_BUILD:-0}" != "1" ]]; then
   log "npm run build"
@@ -553,7 +579,7 @@ fi
 if (( start_baotao_bots )); then
   maybe_fallback_baotao_mock
 fi
-if (( start_dev_team_bots || start_doc_analysis_bots )); then
+if (( start_dev_team_bots || start_meetings_bots || start_review_bots )); then
   maybe_fallback_claude_mock
 fi
 
@@ -564,7 +590,7 @@ fi
 if (( start_baotao_bots )); then
   log "Baotao → base=$BAOTAO_OPENAI_BASE_URL model=$BAOTAO_OPENAI_MODEL mock=${BAOTAO_OPENAI_MOCK:-0}"
 fi
-if (( start_dev_team_bots || start_doc_analysis_bots )); then
+if (( start_dev_team_bots || start_meetings_bots || start_review_bots )); then
   log "Claude → provider=$CHATAO_CLAUDE_PROVIDER model=$CHATAO_CLAUDE_MODEL base=$CHATAO_CLAUDE_OLLAMA_BASE_URL mock=${CLAUDE_MOCK:-0} skipPerms=${CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS:-1}"
 fi
 log "BOOTSTRAP_ROOMS=$BOOTSTRAP_ROOMS"
@@ -619,8 +645,8 @@ start_baotao() {
     npm --prefix "$ROOT" start -w @chatao/openai-stream-bot-example
 }
 
-# Devs + Docs: claude-code-bot. Duty is the server row; workdir is CLI cwd only.
-# Same CHATAO_CLAUDE_* for the five Devs roles and Reader / Questioner (provider from block above).
+# Devs + Meetings + Review: claude-code-bot. Duty is the server row; workdir is CLI cwd only.
+# Same CHATAO_CLAUDE_* for Devs, Meetings, and Review (provider from block above).
 # Sandbox workdirs under $TAOBOT_HOME → default skip-permissions so non-interactive -p
 # does not hang on tool prompts (override with CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS=0).
 #
@@ -734,16 +760,48 @@ if (( start_dev_team_bots )); then
     "$ROOM_DEV_TEAM"
 fi
 
-if (( start_doc_analysis_bots )); then
-  start_claude bot_seed_reader \
-    chtb_local_dev_reader_do_not_use_in_prod \
-    "$READER_NAME" \
-    "$ROOM_DOC_ANALYSIS"
+if (( start_meetings_bots )); then
+  start_claude bot_seed_meeting_reader \
+    chtb_local_dev_meeting_reader_do_not_use_in_prod \
+    "$MEETING_READER_NAME" \
+    "$ROOM_MEETINGS"
 
-  start_claude bot_seed_questioner \
-    chtb_local_dev_questioner_do_not_use_in_prod \
-    "$QUESTIONER_NAME" \
-    "$ROOM_DOC_ANALYSIS"
+  start_claude bot_seed_interpreter \
+    chtb_local_dev_interpreter_do_not_use_in_prod \
+    "$INTERPRETER_NAME" \
+    "$ROOM_MEETINGS"
+
+  start_claude bot_seed_registrar \
+    chtb_local_dev_registrar_do_not_use_in_prod \
+    "$REGISTRAR_NAME" \
+    "$ROOM_MEETINGS"
+
+  start_claude bot_seed_tracker \
+    chtb_local_dev_tracker_do_not_use_in_prod \
+    "$TRACKER_NAME" \
+    "$ROOM_MEETINGS"
+
+  start_claude bot_seed_inquirer \
+    chtb_local_dev_inquirer_do_not_use_in_prod \
+    "$INQUIRER_NAME" \
+    "$ROOM_MEETINGS"
+fi
+
+if (( start_review_bots )); then
+  start_claude bot_seed_review_reader \
+    chtb_local_dev_review_reader_do_not_use_in_prod \
+    "$REVIEW_READER_NAME" \
+    "$ROOM_REVIEW"
+
+  start_claude bot_seed_gaps \
+    chtb_local_dev_gaps_do_not_use_in_prod \
+    "$GAPS_NAME" \
+    "$ROOM_REVIEW"
+
+  start_claude bot_seed_conflict \
+    chtb_local_dev_conflict_do_not_use_in_prod \
+    "$CONFLICT_NAME" \
+    "$ROOM_REVIEW"
 fi
 
 
@@ -836,9 +894,13 @@ if (( start_dev_team_bots )); then
   ready_rooms+="Devs ($ROOM_DEV_TEAM) — room mention, bots autoAct=mention"$'\n'"  "
   ready_bots+="Product / Interface designer / Architect / Engineer / Tester — claude-code"$'\n'"  "
 fi
-if (( start_doc_analysis_bots )); then
-  ready_rooms+="Docs ($ROOM_DOC_ANALYSIS) — room mention, bots autoAct=mention"$'\n'"  "
-  ready_bots+="Reader / Questioner — claude-code"$'\n'"  "
+if (( start_meetings_bots )); then
+  ready_rooms+="Meetings ($ROOM_MEETINGS) — room mention, no flow, bots autoAct=mention"$'\n'"  "
+  ready_bots+="Reader / Interpreter / Registrar / Tracker / Inquirer — claude-code"$'\n'"  "
+fi
+if (( start_review_bots )); then
+  ready_rooms+="Review ($ROOM_REVIEW) — room mention, no flow, bots autoAct=mention"$'\n'"  "
+  ready_bots+="Reader / Gaps / Conflict — claude-code"$'\n'"  "
 fi
 
 openai_line="OpenAI:   (not started — BOOTSTRAP_ROOMS=$BOOTSTRAP_ROOMS)"
@@ -859,11 +921,15 @@ claude_workdirs=""
 if (( start_dev_team_bots )); then
   claude_workdirs+="product,interface,architect,engineer,quality"
 fi
-if (( start_doc_analysis_bots )); then
+if (( start_meetings_bots )); then
   [[ -n "$claude_workdirs" ]] && claude_workdirs+=","
-  claude_workdirs+="reader,questioner"
+  claude_workdirs+="meeting_reader,interpreter,registrar,tracker,inquirer"
 fi
-if (( start_dev_team_bots || start_doc_analysis_bots )); then
+if (( start_review_bots )); then
+  [[ -n "$claude_workdirs" ]] && claude_workdirs+=","
+  claude_workdirs+="review_reader,gaps,conflict"
+fi
+if (( start_dev_team_bots || start_meetings_bots || start_review_bots )); then
   claude_line="Claude:   provider=$CHATAO_CLAUDE_PROVIDER model=$CHATAO_CLAUDE_MODEL base=$CHATAO_CLAUDE_OLLAMA_BASE_URL mock=${CLAUDE_MOCK:-0}
             workdirs $TAOBOT_HOME/taobot_{${claude_workdirs}}/ (CLI cwd only; unreachable Ollama → CLAUDE_MOCK=1)
 MCP:      project .mcp.json and .claude/skills in each workdir (no git MCP, no API keys, not ~/.claude)
@@ -878,7 +944,7 @@ cat <<EOF
   Rooms:    ${ready_rooms}
   Bots:     ${ready_bots}role, duty, capabilities, and reply policy on the server
   Config:   CHATAO_BOT_NAME only (profile is the bots row)
-  Select:   BOOTSTRAP_ROOMS=all|english|chain|collect|check|baotao|devteam|docanalysis (current: $BOOTSTRAP_ROOMS)
+  Select:   BOOTSTRAP_ROOMS=all|english|chain|collect|check|baotao|devteam|meetings|review (current: $BOOTSTRAP_ROOMS)
   Logs:     $LOG_DIR/<taobot_<slug>|server|client>.log
   Machine:  Node.js 22+ and npx (this run: $(node -v)). Claude CLI and uv are not in the clone.
   Env:      $CHATAO_ENV_FILE

@@ -24,7 +24,8 @@ chatao/
 │   ├── emit-check-bot-env.ts           # Check display names
 │   ├── emit-baotao-bot-env.ts          # Baotao display name
 │   ├── emit-dev-team-bot-env.ts        # Devs display names
-│   └── emit-doc-analysis-bot-env.ts    # Docs display names
+│   ├── emit-meetings-bot-env.ts        # Meetings display names
+│   └── emit-review-bot-env.ts          # Review display names
 ├── docs/
 ├── docker-compose.yml
 └── package.json
@@ -38,9 +39,9 @@ See [`docs/protocol-v1.md`](docs/protocol-v1.md) and [`packages/protocol`](packa
 
 ## Quick start (one command)
 
-The machine must already have **Node.js 22+** (this includes `npm` and `npx`), the **Claude Code CLI** (`claude`), and **uv** (`uvx`). Those are not in the clone. Node 22 is required because the server uses `node:sqlite`. Live Devs and Docs bots need `claude` (if it is missing they mock). MCP servers that launch with `uvx` need `uv`. Playwright and context7 MCP use `npx`.
+The machine must already have **Node.js 22+** (this includes `npm` and `npx`), the **Claude Code CLI** (`claude`), and **uv** (`uvx`). Those are not in the clone. Node 22 is required because the server uses `node:sqlite`. Live Devs, Meetings, and Review bots need `claude` (if it is missing they mock). MCP servers that launch with `uvx` need `uv`. Playwright and context7 MCP use `npx`. Meetings and Review do not add MCP servers; their skills use Claude Read and the shell.
 
-From a fresh clone, one command creates `.env` from `.env.example` when `.env` is missing, installs dependencies, builds, and starts **server + client + twenty-five bots** (Glass / Chain / Collect / Check / Robotao openai-stream; Devs + Docs claude-code). The server creates `apps/server/data/chatao.sqlite` and seeds it on boot.
+From a fresh clone, one command creates `.env` from `.env.example` when `.env` is missing, installs dependencies, builds, and starts **server + client + thirty-one bots** (Glass / Chain / Collect / Check / Robotao openai-stream; Devs + Meetings + Review claude-code). The server creates `apps/server/data/chatao.sqlite` and seeds it on boot.
 
 ```bash
 npm run bootstrap:local
@@ -51,18 +52,19 @@ npm run bootstrap:local
 # Check only: BOOTSTRAP_ROOMS=check bash scripts/start-all.sh
 # Robotao only: BOOTSTRAP_ROOMS=baotao bash scripts/start-all.sh
 # Devs only: BOOTSTRAP_ROOMS=devteam bash scripts/start-all.sh
-# Docs only: BOOTSTRAP_ROOMS=docanalysis bash scripts/start-all.sh
+# Meetings only: BOOTSTRAP_ROOMS=meetings bash scripts/start-all.sh
+# Review only: BOOTSTRAP_ROOMS=review bash scripts/start-all.sh
 ```
 
 - UI: http://127.0.0.1:5173 — login `admin` / `1234` (or `guest` / `1234`)
 - Logs: `~/Taobots/logs/`
 - Glass / Chain / Collect / Check bots use `taobots/openai-stream-bot` (defaults: Ollama `http://127.0.0.1:11434/v1` + `qwen3`; `OPENAI_MOCK=1` offline)
 - Baotao is another process of that same package. Its endpoint is `BAOTAO_OPENAI_MODEL`, `BAOTAO_OPENAI_BASE_URL`, and `BAOTAO_OPENAI_API_KEY`, not the shared `OPENAI_*` block
-- Devs + Docs bots use `taobots/claude-code-bot` (`CHATAO_CLAUDE_PROVIDER` defaults to `ollama` in `start-all.sh`; mock when `claude` missing; workdirs under `~/Taobots/taobot_{product,interface,architect,engineer,quality,reader,questioner}/`)
-- Seeded reply policy lives on each bot row: Glass bots are `always` except English and Teacher (`mention`); every other seeded bot is `mention`. Seeded Glass room policy is `decide` (its `always` bots all reply when nobody is @-mentioned; @ one bot and only it replies); Chain, Collect, Check, Devs, Docs, and Robotao rooms are `mention`. A room set to `always` wakes every member bot on a human message, including a bot whose own policy is `mention`.
+- Devs + Meetings + Review bots use `taobots/claude-code-bot` (`CHATAO_CLAUDE_PROVIDER` defaults to `ollama` in `start-all.sh`; mock when `claude` missing; workdirs under `~/Taobots/taobot_{product,interface,architect,engineer,quality,meeting_reader,interpreter,registrar,tracker,inquirer,review_reader,gaps,conflict}/`)
+- Seeded reply policy lives on each bot row: Glass bots are `always` except English and Teacher (`mention`); every other seeded bot is `mention`. Seeded Glass room policy is `decide` (its `always` bots all reply when nobody is @-mentioned; @ one bot and only it replies); Chain, Collect, Check, Devs, Meetings, Review, and Robotao rooms are `mention`. A room set to `always` wakes every member bot on a human message, including a bot whose own policy is `mention`.
 - Ctrl-C stops everything
 
-Skip steps with `SKIP_INSTALL=1` / `SKIP_BUILD=1`. Override log home with `TAOBOT_HOME=…`. Select rooms with `BOOTSTRAP_ROOMS=all|english|chain|collect|check|baotao|devteam|docanalysis` (default `all`).
+Skip steps with `SKIP_INSTALL=1` / `SKIP_BUILD=1`. Override log home with `TAOBOT_HOME=…`. Select rooms with `BOOTSTRAP_ROOMS=all|english|chain|collect|check|baotao|devteam|meetings|review` (default `all`). `docanalysis` still starts Meetings.
 
 ### Per-machine config (`.env`)
 
@@ -78,12 +80,12 @@ One env file only: repo-root `.env` (gitignored; `scripts/start-all.sh` creates 
 | --- | --- |
 | Seeded bot role / duty / capabilities / reply policy | `apps/server/src/seed/bot-profiles.ts` → bots table on seed. Emit scripts print display names only. `bot.register` does not write these. |
 | Bot `autoAct` (`mention` \| `always`) | Bots row. Seed: Glass `always` except English and Teacher `mention`; every other seeded bot `mention`. Owner UI can edit. No bot-level `decide`. |
-| Room `autoActPolicy` (`always` \| `mention` \| `decide`) | Room row + settings UI. `always` forces every member bot to always reply; `mention` forces mention-only; `decide` leaves each bot's own setting. Stored `open` reads as `decide`. Stored `always` stays `always`. Smart mode (no flow) is always, mentions, or bots, and that choice clears the flow. The sidebar room icon is that smart mark, or the one selected flow's icon. Manual mode requires a flow and is `mention` only. Seed: Glass `decide` (no flow; bots `always` except English and Teacher `mention`), Chain / Collect / Check / Devs / Docs / Robotao `mention` (Chain, Collect, and Check have their seeded flows). |
+| Room `autoActPolicy` (`always` \| `mention` \| `decide`) | Room row + settings UI. `always` forces every member bot to always reply; `mention` forces mention-only; `decide` leaves each bot's own setting. Stored `open` reads as `decide`. Stored `always` stays `always`. Smart mode (no flow) is always, mentions, or bots, and that choice clears the flow. The sidebar room icon is that smart mark, or the one selected flow's icon. Manual mode requires a flow and is `mention` only. Seed: Glass `decide` (no flow; bots `always` except English and Teacher `mention`), Chain / Collect / Check / Devs / Meetings / Review / Robotao `mention` (Chain, Collect, and Check have their seeded flows). |
 | Room flow | A room stores only a flow id, or none. Every flow is a graph of nodes and edges, edited on the Flows page; mentions become the sender's outgoing targets. A system Joiner node (`kind: 'system'`, `systemOp: 'join'`) is non-AI: it waits for every bot with an edge into it to reply, then the server posts one `[Joiner complete]` system message (sender display name `Joiner`) bundling the ask and replies and mentioning its single outgoing target, which may be a Decisioner (a legacy bot node marked `join: 'all'` still works as an aggregator). A system Decisioner node (`systemOp: 'decision'`) is also non-AI: one inbound edge, conditional outgoing edges with exactly one `else`, and `rules` matching the non-`else` labels; it evaluates the rules on the upstream output's last ```json block plus its text (field comparisons, `text contains/startsWith/endsWith`, `lines/words/length(text)`, `and`/`or`/parens — no eval) and posts one `[Decisioner] <label> — <reason>` system message packaging the upstream output and mentioning the branch target; no match (incl. missing/unparseable json) takes `else`. Chain is the seeded Brief → Outline → Compose → Polish graph; Polish is last and clears peer mentions (`flow_seed_chain`, assigned to Chain). Collect is the seeded one-phase graph human → Dispatcher → Survey / Researcher → Joiner(system) → Reviewer → human (`flow_seed_collect`, assigned to Collect). Check is the seeded quality-gate graph human → Worker → Checker → Decisioner (`sys_decision_check`, `maxRounds: 3`, rules `pass: verdict == "PASS"` / `revise: verdict == "FAIL"`) with conditional edges Decisioner --[pass]--> human, Decisioner --[revise]--> Worker, Decisioner --[else]--> human (`flow_seed_check`, assigned to Check): Checker ends its message with a ```json verdict block and does not present the final result, the Decisioner mentions only the selected branch, a missing/unparseable block takes `else`, and a fourth revise since the last human message takes `else` with a `(revise limit reached)` note. A bot's or Decisioner's outgoing edges are all conditional or all unconditional (legacy bot branches still select via a final `ROUTE: <label>` line), labels are unique with exactly one `else`, and conditions/rules/maxRounds are edited in the Flows page canvas inspector or table editor (Condition field per edge, rule label+expression rows and Max rounds per Decisioner/bot node); node `position` is canvas layout only and ignored by the executor. An unedited seeded Collect or Check flow still holding an older seeded graph (legacy Dispatch-joiner, Reviewer `join: 'all'`, or ROUTE-branching Checker) is migrated in place on startup; edited flows are left alone. Admin owns every seeded room, bot, and flow and can rename, edit, or delete them; the local-dev seed creates Chain, Collect, and Check only when missing, so edits survive restarts. Other rooms start with none. |
 | `OPENAI_BASE_URL` / `OPENAI_MODEL` / `OPENAI_API_KEY` / `OPENAI_MOCK` | Repo-root `.env` (see `.env.example`) or shell env; defaults in `scripts/start-all.sh` (Glass / Chain / Collect / Check openai-stream bots only) |
 | `BAOTAO_OPENAI_MODEL` / `BAOTAO_OPENAI_BASE_URL` / `BAOTAO_OPENAI_API_KEY` | Baotao only. `start-all.sh` passes them to that process as `OPENAI_MODEL`, `OPENAI_BASE_URL`, and `OPENAI_API_KEY`. Not the shared `OPENAI_*` block. |
 | Claude CLI workdir / stream | `CLAUDE_WORKDIR` / `CHATAO_WORKDIR` + `CLAUDE_STREAM=1` from `start-all.sh` (cwd only — not duty text) |
-| Claude backend (`ollama` default \| `anthropic`) | `CHATAO_CLAUDE_PROVIDER` (+ `CHATAO_CLAUDE_MODEL` / `CHATAO_CLAUDE_OLLAMA_BASE_URL`) — repo-root `.env` or shell env, defaults in `start-all.sh`; applied by claude-code-bot for Devs + Docs bots (`CHATAO_CLAUDE_MODEL` is ollama-only; anthropic forces no model) |
+| Claude backend (`ollama` default \| `anthropic`) | `CHATAO_CLAUDE_PROVIDER` (+ `CHATAO_CLAUDE_MODEL` / `CHATAO_CLAUDE_OLLAMA_BASE_URL`) — repo-root `.env` or shell env, defaults in `start-all.sh`; applied by claude-code-bot for Devs + Meetings + Review bots (`CHATAO_CLAUDE_MODEL` is ollama-only; anthropic forces no model) |
 | Bot room pin | Env `CHATAO_ROOM_ID` only |
 
 Whether a bot replies is its own `autoAct` after the room override (`shouldAutoAct`). Room `always` promotes every member bot; room `mention` demotes every bot. A room with a flow is mention only. Continuity is human↔bot: after a human @s or replies to a bot, that bot keeps following the human’s messages without @ until the human @-mentions someone else. A bot message does not continue a thread. Rooms without a flow keep the model's mentions. Every flow is a graph: mentions become that sender's outgoing targets, a Joiner bundles every inbound bot's reply into one `[Joiner complete]` system message (Chain is a linear graph ending at Polish; Collect's Joiner feeds Reviewer), a Decisioner branches on rules over the upstream output (Check: pass/revise/else on Checker's PASS/FAIL verdict, capped by `maxRounds`), and a legacy bot with conditional outgoing edges mentions only the branch its final `ROUTE: <label>` line selects. Duty text describes the step, not the next hop. See `docs/protocol-v1.md` §7. Server seed sets room `autoActPolicy`, the Chain, Collect, and Check flows, invites, and each bot's name, role, duty, capabilities, and reply policy. After connect the process reads its duty from that row. Admin owns every seeded room, bot, and flow.
@@ -113,8 +115,10 @@ On first boot the server seeds local-dev data (idempotent):
 | Bot stub | `bot_seed_worker` / `checker` (Worker / Checker) | Check invites; profile on the bots row; openai-stream process |
 | Room | `room_seed_dev_team` (`Devs`) | `visibility=public`, `autoActPolicy=mention`, no flow; seeded `autoAct=mention` |
 | Bot stub | `bot_seed_product` / `interface` / `architect` / `engineer` / `quality` (Product / Interface designer / Architect / Engineer / Tester) | Devs invites; profile on the bots row; claude-code process |
-| Room | `room_seed_doc_analysis` (`Docs`) | `visibility=public`, `autoActPolicy=mention`; seeded `autoAct=mention` |
-| Bot stub | `bot_seed_reader` / `questioner` | Docs invites; profile on the bots row; claude-code process |
+| Room | `room_seed_doc_analysis` (`Meetings`) | `visibility=public`, `autoActPolicy=mention`, no flow; seeded `autoAct=mention`. Display name was Docs; the room id stays. |
+| Bot stub | `bot_seed_meeting_reader` / `interpreter` / `registrar` / `tracker` / `inquirer` (Reader / Interpreter / Registrar / Tracker / Inquirer) | Meetings invites; profile on the bots row; claude-code process. `bot_seed_reader` and `bot_seed_questioner` are retired on boot. |
+| Room | `room_seed_review` (`Review`) | `visibility=public`, `autoActPolicy=mention`, no flow; seeded `autoAct=mention` |
+| Bot stub | `bot_seed_review_reader` / `gaps` / `conflict` (Reader / Gaps / Conflict) | Review invites; profile on the bots row; claude-code process. Review's Reader id is not the Meetings Reader. |
 | Room | `room_seed_robotao` (`Robotao`) | `visibility=public`, `autoActPolicy=mention`; no flow; seeded `autoAct=mention` |
 | Bot stub | `bot_seed_baotao` (Baotao) | Robotao invite; profile on the bots row; openai-stream process. Endpoint is `BAOTAO_OPENAI_MODEL` / `BAOTAO_OPENAI_BASE_URL` / `BAOTAO_OPENAI_API_KEY` |
 
@@ -131,7 +135,7 @@ rm -f apps/server/data/chatao.sqlite
 # or: CHATAO_DB=/tmp/chatao-fresh.sqlite npm run dev:server
 ```
 
-Boot retires prior seed room/bot ids **and** leftover non-seed users listed in `RETIRED_LEGACY_USERNAMES` (currently `yultao`) plus rooms/bots they own — so re-bootstrap without a manual sqlite wipe still cleans those leftovers. Admin + guest + Glass / Chain / Collect / Check / Devs / Docs / Robotao rooms + twenty-five bot token stubs stay. `bot_seed_han` keeps its id; the seed display name is Chinese. Re-seed does not overwrite a saved sqlite profile on that id (fill-if-blank). Wipe the database to load the new name and duty. The same fill-if-blank rule applies to `bot_seed_eng` (seed display name English). Designer, Developer, and Tester are retired on boot, as are the previous Robotao room id `room_seed_agentao` and its bot `bot_seed_agentao` (Baotao is `bot_seed_baotao` in `room_seed_robotao`). On boot the seeded English/Dev Team rooms are renamed to Glass/Devs in place, and the retired Hub room and its four bots are deleted (Hub messages included), even with `CHATAO_SEED=0`. A clean wipe remains the nuclear reset path.
+Boot retires prior seed room/bot ids **and** leftover non-seed users listed in `RETIRED_LEGACY_USERNAMES` (currently `yultao`) plus rooms/bots they own — so re-bootstrap without a manual sqlite wipe still cleans those leftovers. Admin + guest + Glass / Chain / Collect / Check / Devs / Meetings / Review / Robotao rooms + thirty-one bot token stubs stay. `bot_seed_han` keeps its id; the seed display name is Chinese. Re-seed does not overwrite a saved sqlite profile on that id (fill-if-blank). Wipe the database to load the new name and duty. The same fill-if-blank rule applies to `bot_seed_eng` (seed display name English) and to every Meetings and Review bot id that is still seeded: a saved sqlite row is not overwritten. Designer, Developer, and Tester are retired on boot, as are Docs bots `bot_seed_reader` and `bot_seed_questioner`. Meetings keeps room id `room_seed_doc_analysis` and renames the display to Meetings. The previous Robotao room id `room_seed_agentao` and its bot `bot_seed_agentao` are retired (Baotao is `bot_seed_baotao` in `room_seed_robotao`). On boot the seeded English/Dev Team rooms are renamed to Glass/Devs in place, and the retired Hub room and its four bots are deleted (Hub messages included), even with `CHATAO_SEED=0`. A clean wipe remains the nuclear reset path.
 
 #### Terminal 2 — client
 
@@ -139,7 +143,7 @@ Boot retires prior seed room/bot ids **and** leftover non-seed users listed in `
 npm run dev:client       # :5173 (proxies /api + /ws)
 ```
 
-Log in as `admin` / `1234` (or `guest` / `1234`), open **Glass**, **Chain**, **Collect**, **Check**, **Devs**, **Docs**, or **Robotao** (or rename in Settings).
+Log in as `admin` / `1234` (or `guest` / `1234`), open **Glass**, **Chain**, **Collect**, **Check**, **Devs**, **Meetings**, **Review**, or **Robotao** (or rename in Settings).
 
 ### Bot terminals (copy-paste)
 
@@ -307,14 +311,16 @@ npm start -w @chatao/claude-code-bot-example
 **Interface designer** / **Architect** / **Engineer** / **Tester** — same pattern with `chtb_local_dev_{interface,architect,engineer,quality}_do_not_use_in_prod` and `$INTERFACE_NAME` / `$ARCHITECT_NAME` / `$ENGINEER_NAME` / `$QUALITY_NAME`.
 
 
-#### Docs (`room_seed_doc_analysis`) — claude-code
+#### Meetings (`room_seed_doc_analysis`) — claude-code
 
-**Reader** (`bot_seed_reader`):
+Public room, display name Meetings, `autoActPolicy=mention`, no flow. Five seats: Reader, Interpreter, Registrar, Tracker, Inquirer. The human addresses Reader. Only Reader asks the human. Reader names the other four. They read the room text or the files. No turn order. No Archivist. `scripts/start-all.sh` writes each bot's `.mcp.json` (empty server map) and skills into that bot's workdir. Screenshot and text files are Claude Read. Splitting a long transcript is the shell. A saved sqlite profile on these ids is not overwritten.
+
+**Reader** (`bot_seed_meeting_reader`):
 
 ```bash
-eval "$(npx tsx scripts/emit-doc-analysis-bot-env.ts)"
-CHATAO_BOT_TOKEN=chtb_local_dev_reader_do_not_use_in_prod \
-CHATAO_BOT_NAME="$READER_NAME" \
+eval "$(npx tsx scripts/emit-meetings-bot-env.ts)"
+CHATAO_BOT_TOKEN=chtb_local_dev_meeting_reader_do_not_use_in_prod \
+CHATAO_BOT_NAME="$MEETING_READER_NAME" \
 CHATAO_ROOM_ID=room_seed_doc_analysis \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
@@ -322,18 +328,26 @@ CLAUDE_STREAM=1 \
 npm start -w @chatao/claude-code-bot-example
 ```
 
-**Questioner** (`bot_seed_questioner`):
+**Interpreter** / **Registrar** / **Tracker** / **Inquirer** — same pattern with `chtb_local_dev_{interpreter,registrar,tracker,inquirer}_do_not_use_in_prod` and `$INTERPRETER_NAME` / `$REGISTRAR_NAME` / `$TRACKER_NAME` / `$INQUIRER_NAME`.
+
+#### Review (`room_seed_review`) — claude-code
+
+Public room, display name Review, `autoActPolicy=mention`, no flow. Incoming product writeups from other humans, not the Devs brief and not a meeting. Three seats: Reader, Gaps, Conflict. Review's Reader (`bot_seed_review_reader`) is a different bot from Meetings' Reader. The human addresses this Reader. Only this Reader asks the human. Reader names Gaps and Conflict. Same size handoff, same empty MCP map, skills in the workdir. A saved sqlite profile on these ids is not overwritten.
+
+**Reader** (`bot_seed_review_reader`):
 
 ```bash
-eval "$(npx tsx scripts/emit-doc-analysis-bot-env.ts)"
-CHATAO_BOT_TOKEN=chtb_local_dev_questioner_do_not_use_in_prod \
-CHATAO_BOT_NAME="$QUESTIONER_NAME" \
-CHATAO_ROOM_ID=room_seed_doc_analysis \
+eval "$(npx tsx scripts/emit-review-bot-env.ts)"
+CHATAO_BOT_TOKEN=chtb_local_dev_review_reader_do_not_use_in_prod \
+CHATAO_BOT_NAME="$REVIEW_READER_NAME" \
+CHATAO_ROOM_ID=room_seed_review \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 CLAUDE_STREAM=1 \
 npm start -w @chatao/claude-code-bot-example
 ```
+
+**Gaps** / **Conflict** — same pattern with `chtb_local_dev_{gaps,conflict}_do_not_use_in_prod` and `$GAPS_NAME` / `$CONFLICT_NAME`.
 
 #### Robotao (`room_seed_robotao`) — openai-stream
 
