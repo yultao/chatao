@@ -26,7 +26,7 @@
 #   BAOTAO_OPENAI_MODEL / BAOTAO_OPENAI_BASE_URL / BAOTAO_OPENAI_API_KEY
 #                 Baotao only. Not the shared OPENAI_* block.
 #   Room autoActPolicy is seeded (Glass decide; Chain/Collect/Check/Devs/Docs/Robotao mention).
-#   Bot reply policy is seeded (Glass always except Eng mention; every other bot mention).
+#   Bot reply policy is seeded (Glass always except English and Teacher mention; every other bot mention).
 #   CHATAO_CLAUDE_PROVIDER / MODEL / OLLAMA_BASE_URL — Devs + Docs (default ollama; .env or shell env)
 #   CHATAO_ENV_FILE — env file to load (default: $ROOT/.env; see .env.example)
 #   CLAUDE_* / ANTHROPIC_* — inherited by claude-code bots when provider=anthropic
@@ -247,7 +247,7 @@ load_english_bot_duties() {
   # shellcheck disable=SC1090
   eval "$(npx --no-install tsx "$ROOT/scripts/emit-english-bot-env.ts")"
   : "${PROOF_NAME:?}" "${CLIP_NAME:?}" "${BLOOM_NAME:?}"
-  : "${REPHRASE_NAME:?}" "${HAN_NAME:?}" "${ENG_NAME:?}"
+  : "${REPHRASE_NAME:?}" "${HAN_NAME:?}" "${ENG_NAME:?}" "${TEACHER_NAME:?}"
 }
 
 load_dev_team_bot_duties() {
@@ -700,6 +700,11 @@ if (( start_english_bots )); then
     chtb_local_dev_eng_do_not_use_in_prod \
     "$ENG_NAME" \
     "$ROOM_ENGLISH"
+
+  start_openai bot_seed_teacher \
+    chtb_local_dev_teacher_do_not_use_in_prod \
+    "$TEACHER_NAME" \
+    "$ROOM_ENGLISH"
 fi
 
 if (( start_dev_team_bots )); then
@@ -808,8 +813,8 @@ fi
 ready_rooms=""
 ready_bots=""
 if (( start_english_bots )); then
-  ready_rooms+="Glass ($ROOM_ENGLISH) — room decide, bots autoAct=always except Eng mention"$'\n'"  "
-  ready_bots+="Grammar / Concise / Enrich / Rephrase / Han / Eng — openai-stream"$'\n'"  "
+  ready_rooms+="Glass ($ROOM_ENGLISH) — room decide, bots autoAct=always except English and Teacher mention"$'\n'"  "
+  ready_bots+="Grammar / Concise / Enrich / Rephrase / Chinese / English / Teacher — openai-stream"$'\n'"  "
 fi
 if (( start_chain_bots )); then
   ready_rooms+="Chain ($ROOM_CHAIN) — room mention, bots autoAct=mention"$'\n'"  "

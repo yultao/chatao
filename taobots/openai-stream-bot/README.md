@@ -12,7 +12,7 @@ Uses `@chatao/sdk` only — no server changes required.
 
 Defaults target **local Ollama** (`http://127.0.0.1:11434/v1`, model `qwen3`). Set `OPENAI_MOCK=1` for an offline mock stream.
 
-Local seed bots: `Grammar` / `Concise` / `Enrich` / `Rephrase` / `Han` / `Eng` in `room_seed_english` (Glass); `Brief` / `Outline` / `Compose` / `Polish` in `room_seed_chain` (Chain); `Dispatcher` / `Survey` / `Researcher` / `Reviewer` in `room_seed_collect` (Collect); `Worker` / `Checker` in `room_seed_check` (Check); `Baotao` in `room_seed_robotao` (Robotao) — see root README + `scripts/start-all.sh`. Glass, Chain, Collect, and Check share one `OPENAI_*` block. Baotao does not: `start-all.sh` sets that process's `OPENAI_MODEL`, `OPENAI_BASE_URL`, and `OPENAI_API_KEY` from `BAOTAO_OPENAI_MODEL`, `BAOTAO_OPENAI_BASE_URL`, and `BAOTAO_OPENAI_API_KEY`.
+Local seed bots: `Grammar` / `Concise` / `Enrich` / `Rephrase` / `Chinese` / `English` / `Teacher` in `room_seed_english` (Glass); `Brief` / `Outline` / `Compose` / `Polish` in `room_seed_chain` (Chain); `Dispatcher` / `Survey` / `Researcher` / `Reviewer` in `room_seed_collect` (Collect); `Worker` / `Checker` in `room_seed_check` (Check); `Baotao` in `room_seed_robotao` (Robotao) — see root README + `scripts/start-all.sh`. Glass, Chain, Collect, and Check share one `OPENAI_*` block. Baotao does not: `start-all.sh` sets that process's `OPENAI_MODEL`, `OPENAI_BASE_URL`, and `OPENAI_API_KEY` from `BAOTAO_OPENAI_MODEL`, `BAOTAO_OPENAI_BASE_URL`, and `BAOTAO_OPENAI_API_KEY`.
 
 ## Env
 
