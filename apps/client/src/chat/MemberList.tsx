@@ -148,11 +148,26 @@ export function MemberList({
 
   return (
     <Box data-sidebar="members" data-expanded="true" sx={memberColumnSx}>
+      {onToggleCollapsed ? (
+        <Box sx={{ display: 'flex', justifyContent: 'flex-start', pl: 0.25, pt: 0.75, flexShrink: 0 }}>
+          <Tooltip title="Collapse members" placement="left">
+            <IconButton
+              size="small"
+              aria-label="Collapse members"
+              aria-expanded
+              onClick={onToggleCollapsed}
+              sx={{ color: 'primary.main' }}
+            >
+              <SidebarChevron direction="right" />
+            </IconButton>
+          </Tooltip>
+        </Box>
+      ) : null}
       <Stack
         direction="row"
         alignItems="center"
         justifyContent="space-between"
-        sx={{ px: 2, pt: 2.5, pb: 1 }}
+        sx={{ px: 2, pt: onToggleCollapsed ? 0.5 : 2.5, pb: 1, flexShrink: 0 }}
       >
         <Typography
           variant="overline"
@@ -160,26 +175,11 @@ export function MemberList({
         >
           Members
         </Typography>
-        <Stack direction="row" alignItems="center" spacing={0.5}>
-          {onToggleCollapsed ? (
-            <Tooltip title="Collapse members">
-              <IconButton
-                size="small"
-                aria-label="Collapse members"
-                aria-expanded
-                onClick={onToggleCollapsed}
-                sx={{ color: 'text.secondary' }}
-              >
-                <SidebarChevron direction="right" />
-              </IconButton>
-            </Tooltip>
-          ) : null}
-          {onInviteBot ? (
-            <Button size="small" disabled={!roomReady} onClick={onInviteBot} sx={{ minWidth: 0 }}>
-              Invite
-            </Button>
-          ) : null}
-        </Stack>
+        {onInviteBot ? (
+          <Button size="small" disabled={!roomReady} onClick={onInviteBot} sx={{ minWidth: 0 }}>
+            Invite
+          </Button>
+        ) : null}
       </Stack>
 
       <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto', px: 0.5 }}>
