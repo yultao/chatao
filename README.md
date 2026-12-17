@@ -112,7 +112,7 @@ On first boot the server seeds local-dev data (idempotent):
 | Room | `room_seed_check` (`Check`) | `visibility=public`, `autoActPolicy=mention`, flow id `flow_seed_check` (Check graph, Decisioner branches pass/revise/else, maxRounds 3); seeded `autoAct=mention`. Shows in the sidebar. |
 | Bot stub | `bot_seed_worker` / `checker` (Worker / Checker) | Check invites; profile on the bots row; openai-stream process |
 | Room | `room_seed_dev_team` (`Devs`) | `visibility=public`, `autoActPolicy=mention`, no flow; seeded `autoAct=mention` |
-| Bot stub | `bot_seed_product` / `interface` / `architect` / `engineer` / `quality` (Product manager / Interface designer / Architect / Engineer / Quality engineer) | Devs invites; profile on the bots row; claude-code process |
+| Bot stub | `bot_seed_product` / `interface` / `architect` / `engineer` / `quality` (Product / Interface designer / Architect / Engineer / Tester) | Devs invites; profile on the bots row; claude-code process |
 | Room | `room_seed_doc_analysis` (`Docs`) | `visibility=public`, `autoActPolicy=mention`; seeded `autoAct=mention` |
 | Bot stub | `bot_seed_reader` / `questioner` | Docs invites; profile on the bots row; claude-code process |
 | Room | `room_seed_agentao` (`Agentao`) | `visibility=public`, `autoActPolicy=mention`; no flow; seeded `autoAct=mention` |
@@ -277,9 +277,9 @@ npm start -w @chatao/openai-stream-bot-example
 
 #### Devs (`room_seed_dev_team`) — claude-code
 
-Public room, `autoActPolicy=mention`, no flow. Five seats: Product manager, Interface designer, Architect, Engineer, Quality engineer. Reply policy is `mention`. Only the product manager asks the human. `scripts/start-all.sh` writes each bot's MCP config and skills into that bot's workdir.
+Public room, `autoActPolicy=mention`, no flow. Five seats: Product, Interface designer, Architect, Engineer, Tester. Reply policy is `mention`. Only Product asks the human. `scripts/start-all.sh` writes each bot's MCP config and skills into that bot's workdir.
 
-**Product manager** (`bot_seed_product`):
+**Product** (`bot_seed_product`):
 
 ```bash
 eval "$(npx tsx scripts/emit-dev-team-bot-env.ts)"
@@ -292,7 +292,7 @@ CLAUDE_STREAM=1 \
 npm start -w @chatao/claude-code-bot-example
 ```
 
-**Interface designer** / **Architect** / **Engineer** / **Quality engineer** — same pattern with `chtb_local_dev_{interface,architect,engineer,quality}_do_not_use_in_prod` and `$INTERFACE_NAME` / `$ARCHITECT_NAME` / `$ENGINEER_NAME` / `$QUALITY_NAME`.
+**Interface designer** / **Architect** / **Engineer** / **Tester** — same pattern with `chtb_local_dev_{interface,architect,engineer,quality}_do_not_use_in_prod` and `$INTERFACE_NAME` / `$ARCHITECT_NAME` / `$ENGINEER_NAME` / `$QUALITY_NAME`.
 
 
 #### Docs (`room_seed_doc_analysis`) — claude-code

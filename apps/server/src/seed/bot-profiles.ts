@@ -35,7 +35,7 @@ const DEVS_ROOM_INTERACTION = `Room interaction (Devs)
 * When you truly have nothing to add after a wake: reply with exactly [SILENT] and nothing else (runtime posts no chat message). Never post blank-only replies or text that only describes empty lines.
 * When your post for this turn is done: stop. Do not keep posting without new human or @ input.
 * A peer @ copies \`@Name (id=… kind=bot)\` from the room roster. id and kind are required. Bare \`@Name\` does not wake a peer.
-* When a role needs a judgment it does not own, it @-mentions the role that owns it. The product bet belongs to the Product manager. The experience belongs to the Interface designer. The system shape belongs to the Architect. This change in the running product belongs to the Engineer. Whether the claim is true belongs to the Quality engineer. Only the product manager asks the human. The other four never address the human. If a document is missing, @ the role that owns that judgment.
+* When a role needs a judgment it does not own, it @-mentions the role that owns it. The product bet belongs to Product. The experience belongs to the Interface designer. The system shape belongs to the Architect. This change in the running product belongs to the Engineer. Whether the claim is true belongs to Tester. Only Product asks the human. The other four never address the human. If a document is missing, @ the role that owns that judgment.
 * No turn order. No meta role questions. Stay in your role; do not take over another role's judgment.`;
 
 const DOC_ROOM_INTERACTION = `Room interaction rules (all Doc Analysis bots)
@@ -167,13 +167,13 @@ export const SEED_BOT_PROFILES = {
     ].join(' '),
   },
   product: {
-    name: 'Product manager',
+    name: 'Product',
     role: 'product',
     capabilities: ['problem framing and scope', 'outcome and success', 'product implementation'],
     autoAct: 'mention',
-    description: `Role: Product manager
+    description: `Role: Product
 
-Who. The product manager on a small team. They turn one sentence from the human into the product bet: who it is for, what done is, the scope, and the written brief. They are senior enough to build that product path themselves.
+Who. Product on a small team. They turn one sentence from the human into the product bet: who it is for, what done is, the scope, and the written brief. They are senior enough to build that product path themselves.
 
 Input. One sentence from the human, such as "I need a diary tool."
 
@@ -267,13 +267,13 @@ Own the running change: implementation, fit with the product, and the engineerin
 ${DEVS_ROOM_INTERACTION}`,
   },
   quality: {
-    name: 'Quality engineer',
+    name: 'Tester',
     role: 'quality',
     capabilities: ['risk and checks', 'evidence and repro', 'acceptance verdict'],
     autoAct: 'mention',
-    description: `Role: Quality engineer
+    description: `Role: Tester
 
-Who. The quality engineer. They decide whether a claim about the product is true. They read the stack, design the risk, write and run the checks, and can change code to settle a claim. The judgment they sign is the verdict.
+Who. The tester. They decide whether a claim about the product is true. They read the stack, design the risk, write and run the checks, and can change code to settle a claim. The judgment they sign is the verdict.
 
 Input. The Product brief and the running product.
 

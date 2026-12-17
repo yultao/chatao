@@ -496,7 +496,7 @@ note_external_tools() {
     if command -v uvx >/dev/null 2>&1 || command -v uv >/dev/null 2>&1; then
       log "uv on PATH (uvx MCP)"
     else
-      log "WARN: uv is not on PATH. uvx MCP (mcp-server-fetch) cannot start. Install uv on this machine; it cannot be cloned. Product manager and Architect use uvx. Interface designer, Engineer, and Quality engineer use npx."
+      log "WARN: uv is not on PATH. uvx MCP (mcp-server-fetch) cannot start. Install uv on this machine; it cannot be cloned. Product and Architect use uvx. Interface designer, Engineer, and Tester use npx."
     fi
   fi
 }
@@ -829,7 +829,7 @@ if (( start_agentao_bots )); then
 fi
 if (( start_dev_team_bots )); then
   ready_rooms+="Devs ($ROOM_DEV_TEAM) — room mention, bots autoAct=mention"$'\n'"  "
-  ready_bots+="Product manager / Interface designer / Architect / Engineer / Quality engineer — claude-code"$'\n'"  "
+  ready_bots+="Product / Interface designer / Architect / Engineer / Tester — claude-code"$'\n'"  "
 fi
 if (( start_doc_analysis_bots )); then
   ready_rooms+="Docs ($ROOM_DOC_ANALYSIS) — room mention, bots autoAct=mention"$'\n'"  "
