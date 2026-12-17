@@ -12,7 +12,7 @@ Uses `@chatao/sdk` only — no server changes required.
 
 Defaults target **local Ollama** (`http://127.0.0.1:11434/v1`, model `qwen3`). Set `OPENAI_MOCK=1` for an offline mock stream.
 
-Local seed bots: `Grammar` / `Concise` / `Enrich` / `Rephrase` / `Han` / `Eng` in `room_seed_english` (Glass); `Brief` / `Outline` / `Compose` / `Polish` in `room_seed_chain` (Chain); `Dispatcher` / `Survey` / `Researcher` / `Reviewer` in `room_seed_collect` (Collect); `Worker` / `Checker` in `room_seed_check` (Check); `Agentao` in `room_seed_agentao` (Robotao) — see root README + `scripts/start-all.sh`. Glass, Chain, Collect, and Check share one `OPENAI_*` block. Agentao does not: `start-all.sh` sets that process's `OPENAI_MODEL`, `OPENAI_BASE_URL`, and `OPENAI_API_KEY` from `AGENTAO_OPENAI_MODEL`, `AGENTAO_OPENAI_BASE_URL`, and `AGENTAO_OPENAI_API_KEY`.
+Local seed bots: `Grammar` / `Concise` / `Enrich` / `Rephrase` / `Han` / `Eng` in `room_seed_english` (Glass); `Brief` / `Outline` / `Compose` / `Polish` in `room_seed_chain` (Chain); `Dispatcher` / `Survey` / `Researcher` / `Reviewer` in `room_seed_collect` (Collect); `Worker` / `Checker` in `room_seed_check` (Check); `Baotao` in `room_seed_robotao` (Robotao) — see root README + `scripts/start-all.sh`. Glass, Chain, Collect, and Check share one `OPENAI_*` block. Baotao does not: `start-all.sh` sets that process's `OPENAI_MODEL`, `OPENAI_BASE_URL`, and `OPENAI_API_KEY` from `BAOTAO_OPENAI_MODEL`, `BAOTAO_OPENAI_BASE_URL`, and `BAOTAO_OPENAI_API_KEY`.
 
 ## Env
 
@@ -32,7 +32,7 @@ Local seed bots: `Grammar` / `Concise` / `Enrich` / `Rephrase` / `Han` / `Eng` i
 
 ```bash
 # easiest: npm run bootstrap:local  (server + client + Glass + Chain + Collect + Check + Robotao + Devs + Docs)
-# openai rooms only: BOOTSTRAP_ROOMS=english|chain|collect|check|agentao bash scripts/start-all.sh
+# openai rooms only: BOOTSTRAP_ROOMS=english|chain|collect|check|baotao bash scripts/start-all.sh
 
 # or manual:
 npm run dev:server   # terminal 1 — wipe apps/server/data/chatao.sqlite first after seed changes

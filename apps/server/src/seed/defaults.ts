@@ -110,8 +110,8 @@ export const SEED_PUBLIC_ROOMS = {
     flowId: CHECK_FLOW_ID,
   },
   /** Robotao only. No flow. Room `mention` forces mention-only. */
-  agentao: {
-    id: 'room_seed_agentao',
+  robotao: {
+    id: 'room_seed_robotao',
     name: 'Robotao',
     visibility: 'public' as const,
     autoActPolicy: 'mention' as const,
@@ -179,7 +179,11 @@ export const RETIRED_LEGACY_USERNAMES = ['yultao'] as const;
  * four bots; boot deletes the room (and its messages) and the bot stubs.
  * `bot_seed_designer`, `bot_seed_developer`, and `bot_seed_tester` were the
  * Devs roster before the five seats. Boot deletes those stubs and their
- * memberships. A saved duty on a bot id that is still seeded is not overwritten.
+ * memberships. `room_seed_agentao` was the Robotao room and `bot_seed_agentao`
+ * was its bot before those ids moved to `room_seed_robotao` and
+ * `bot_seed_baotao` (Baotao). Boot deletes the old room (messages included)
+ * and the old bot so a database does not keep both ids. A saved duty on a
+ * bot id that is still seeded is not overwritten.
  */
 export const RETIRED_SEED_ROOM_IDS = [
   'room_seed_inbox',
@@ -190,6 +194,7 @@ export const RETIRED_SEED_ROOM_IDS = [
   'room_seed_redink',
   'room_seed_glass',
   'room_seed_hub',
+  'room_seed_agentao',
 ] as const;
 
 export const RETIRED_SEED_BOT_IDS = [
@@ -228,6 +233,7 @@ export const RETIRED_SEED_BOT_IDS = [
   'bot_seed_designer',
   'bot_seed_developer',
   'bot_seed_tester',
+  'bot_seed_agentao',
 ] as const;
 
 /**
@@ -403,12 +409,12 @@ export const SEED_BOTS = {
     token: 'chtb_local_dev_checker_do_not_use_in_prod',
     rooms: ['check'] as const,
   },
-  // —— Robotao (`room_seed_agentao`) — openai-stream ——
-  agentao: {
-    ...SEED_BOT_PROFILES.agentao,
-    id: 'bot_seed_agentao',
-    tokenId: 'tok_seed_agentao',
-    token: 'chtb_local_dev_agentao_do_not_use_in_prod',
-    rooms: ['agentao'] as const,
+  // —— Robotao (`room_seed_robotao`) — openai-stream ——
+  baotao: {
+    ...SEED_BOT_PROFILES.baotao,
+    id: 'bot_seed_baotao',
+    tokenId: 'tok_seed_baotao',
+    token: 'chtb_local_dev_baotao_do_not_use_in_prod',
+    rooms: ['robotao'] as const,
   },
 } as const satisfies Record<string, SeedBotStub>;
