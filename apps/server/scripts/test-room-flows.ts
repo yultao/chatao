@@ -237,19 +237,19 @@ getDb()
     `INSERT INTO bots (
        id, name, token_hash, token_prefix, role, description, capabilities_json,
        auto_act, created_by, created_at, updated_at
-     ) VALUES ('bot_seed_agentao', 'Agentao', 'hash-agentao', 'chtb_local_', 'chat', 'old duty', '["chat"]', 'mention', ?, ?, ?)`,
+     ) VALUES ('bot_seed_agentao', 'bot_seed_agentao', 'hash', 'chtb_local_', 'chat', 'old duty', '["chat"]', 'mention', ?, ?, ?)`,
   )
   .run(SEED_USERS.admin.id, retiredAt, retiredAt);
 getDb()
   .prepare(
     `INSERT INTO room_members (room_id, actor_id, actor_kind, display_name, joined_at)
-     VALUES ('room_seed_agentao', 'bot_seed_agentao', 'bot', 'Agentao', ?)`,
+     VALUES ('room_seed_agentao', 'bot_seed_agentao', 'bot', 'bot_seed_agentao', ?)`,
   )
   .run(retiredAt);
 getDb()
   .prepare(
     `INSERT INTO room_members (room_id, actor_id, actor_kind, display_name, joined_at)
-     VALUES ('room_seed_robotao', 'bot_seed_agentao', 'bot', 'Agentao', ?)`,
+     VALUES ('room_seed_robotao', 'bot_seed_agentao', 'bot', 'bot_seed_agentao', ?)`,
   )
   .run(retiredAt);
 seedLocalDev();

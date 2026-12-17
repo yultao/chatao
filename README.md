@@ -49,7 +49,7 @@ npm run bootstrap:local
 # Chain only: BOOTSTRAP_ROOMS=chain bash scripts/start-all.sh
 # Collect only: BOOTSTRAP_ROOMS=collect bash scripts/start-all.sh
 # Check only: BOOTSTRAP_ROOMS=check bash scripts/start-all.sh
-# Robotao only: BOOTSTRAP_ROOMS=agentao bash scripts/start-all.sh
+# Robotao only: BOOTSTRAP_ROOMS=baotao bash scripts/start-all.sh
 # Devs only: BOOTSTRAP_ROOMS=devteam bash scripts/start-all.sh
 # Docs only: BOOTSTRAP_ROOMS=docanalysis bash scripts/start-all.sh
 ```
@@ -57,12 +57,12 @@ npm run bootstrap:local
 - UI: http://127.0.0.1:5173 — login `admin` / `1234` (or `guest` / `1234`)
 - Logs: `~/Taobots/logs/`
 - Glass / Chain / Collect / Check bots use `taobots/openai-stream-bot` (defaults: Ollama `http://127.0.0.1:11434/v1` + `qwen3`; `OPENAI_MOCK=1` offline)
-- Baotao is another process of that same package. Its endpoint is `AGENTAO_OPENAI_MODEL`, `AGENTAO_OPENAI_BASE_URL`, and `AGENTAO_OPENAI_API_KEY`, not the shared `OPENAI_*` block
+- Baotao is another process of that same package. Its endpoint is `BAOTAO_OPENAI_MODEL`, `BAOTAO_OPENAI_BASE_URL`, and `BAOTAO_OPENAI_API_KEY`, not the shared `OPENAI_*` block
 - Devs + Docs bots use `taobots/claude-code-bot` (`CHATAO_CLAUDE_PROVIDER` defaults to `ollama` in `start-all.sh`; mock when `claude` missing; workdirs under `~/Taobots/taobot_{product,interface,architect,engineer,quality,reader,questioner}/`)
 - Seeded reply policy lives on each bot row: Glass bots are `always` except Eng (`mention`); every other seeded bot is `mention`. Seeded Glass room policy is `decide` (its `always` bots all reply when nobody is @-mentioned; @ one bot and only it replies); Chain, Collect, Check, Devs, Docs, and Robotao rooms are `mention`. There is no room-level `always`.
 - Ctrl-C stops everything
 
-Skip steps with `SKIP_INSTALL=1` / `SKIP_BUILD=1`. Override log home with `TAOBOT_HOME=…`. Select rooms with `BOOTSTRAP_ROOMS=all|english|chain|collect|check|agentao|devteam|docanalysis` (default `all`).
+Skip steps with `SKIP_INSTALL=1` / `SKIP_BUILD=1`. Override log home with `TAOBOT_HOME=…`. Select rooms with `BOOTSTRAP_ROOMS=all|english|chain|collect|check|baotao|devteam|docanalysis` (default `all`).
 
 ### Per-machine config (`.env`)
 
@@ -81,7 +81,7 @@ One env file only: repo-root `.env` (gitignored; `scripts/start-all.sh` creates 
 | Room `autoActPolicy` (`mention` \| `decide`) | Room row + settings UI. `mention` forces mention-only; `decide` leaves each bot's own setting (no room-level `always`; stored legacy `always` migrates to `decide`). Smart mode (no flow) uses those two; Manual mode requires a flow and is `mention` only. Choosing Smart mode clears the flow. Seed: Glass `decide` (no flow; bots `always`), Chain / Collect / Check / Devs / Docs / Robotao `mention` (Chain, Collect, and Check have their seeded flows). |
 | Room flow | A room stores only a flow id, or none. Every flow is a graph of nodes and edges, edited on the Flows page; mentions become the sender's outgoing targets. A system Joiner node (`kind: 'system'`, `systemOp: 'join'`) is non-AI: it waits for every bot with an edge into it to reply, then the server posts one `[Joiner complete]` system message (sender display name `Joiner`) bundling the ask and replies and mentioning its single outgoing target, which may be a Decisioner (a legacy bot node marked `join: 'all'` still works as an aggregator). A system Decisioner node (`systemOp: 'decision'`) is also non-AI: one inbound edge, conditional outgoing edges with exactly one `else`, and `rules` matching the non-`else` labels; it evaluates the rules on the upstream output's last ```json block plus its text (field comparisons, `text contains/startsWith/endsWith`, `lines/words/length(text)`, `and`/`or`/parens — no eval) and posts one `[Decisioner] <label> — <reason>` system message packaging the upstream output and mentioning the branch target; no match (incl. missing/unparseable json) takes `else`. Chain is the seeded Brief → Outline → Compose → Polish graph; Polish is last and clears peer mentions (`flow_seed_chain`, assigned to Chain). Collect is the seeded one-phase graph human → Dispatcher → Survey / Researcher → Joiner(system) → Reviewer → human (`flow_seed_collect`, assigned to Collect). Check is the seeded quality-gate graph human → Worker → Checker → Decisioner (`sys_decision_check`, `maxRounds: 3`, rules `pass: verdict == "PASS"` / `revise: verdict == "FAIL"`) with conditional edges Decisioner --[pass]--> human, Decisioner --[revise]--> Worker, Decisioner --[else]--> human (`flow_seed_check`, assigned to Check): Checker ends its message with a ```json verdict block and does not present the final result, the Decisioner mentions only the selected branch, a missing/unparseable block takes `else`, and a fourth revise since the last human message takes `else` with a `(revise limit reached)` note. A bot's or Decisioner's outgoing edges are all conditional or all unconditional (legacy bot branches still select via a final `ROUTE: <label>` line), labels are unique with exactly one `else`, and conditions/rules/maxRounds are edited in the Flows page canvas inspector or table editor (Condition field per edge, rule label+expression rows and Max rounds per Decisioner/bot node); node `position` is canvas layout only and ignored by the executor. An unedited seeded Collect or Check flow still holding an older seeded graph (legacy Dispatch-joiner, Reviewer `join: 'all'`, or ROUTE-branching Checker) is migrated in place on startup; edited flows are left alone. Admin owns every seeded room, bot, and flow and can rename, edit, or delete them; the local-dev seed creates Chain, Collect, and Check only when missing, so edits survive restarts. Other rooms start with none. |
 | `OPENAI_BASE_URL` / `OPENAI_MODEL` / `OPENAI_API_KEY` / `OPENAI_MOCK` | Repo-root `.env` (see `.env.example`) or shell env; defaults in `scripts/start-all.sh` (Glass / Chain / Collect / Check openai-stream bots only) |
-| `AGENTAO_OPENAI_MODEL` / `AGENTAO_OPENAI_BASE_URL` / `AGENTAO_OPENAI_API_KEY` | Baotao only. `start-all.sh` passes them to that process as `OPENAI_MODEL`, `OPENAI_BASE_URL`, and `OPENAI_API_KEY`. Not the shared `OPENAI_*` block. |
+| `BAOTAO_OPENAI_MODEL` / `BAOTAO_OPENAI_BASE_URL` / `BAOTAO_OPENAI_API_KEY` | Baotao only. `start-all.sh` passes them to that process as `OPENAI_MODEL`, `OPENAI_BASE_URL`, and `OPENAI_API_KEY`. Not the shared `OPENAI_*` block. |
 | Claude CLI workdir / stream | `CLAUDE_WORKDIR` / `CHATAO_WORKDIR` + `CLAUDE_STREAM=1` from `start-all.sh` (cwd only — not duty text) |
 | Claude backend (`ollama` default \| `anthropic`) | `CHATAO_CLAUDE_PROVIDER` (+ `CHATAO_CLAUDE_MODEL` / `CHATAO_CLAUDE_OLLAMA_BASE_URL`) — repo-root `.env` or shell env, defaults in `start-all.sh`; applied by claude-code-bot for Devs + Docs bots (`CHATAO_CLAUDE_MODEL` is ollama-only; anthropic forces no model) |
 | Bot room pin | Env `CHATAO_ROOM_ID` only |
@@ -116,7 +116,7 @@ On first boot the server seeds local-dev data (idempotent):
 | Room | `room_seed_doc_analysis` (`Docs`) | `visibility=public`, `autoActPolicy=mention`; seeded `autoAct=mention` |
 | Bot stub | `bot_seed_reader` / `questioner` | Docs invites; profile on the bots row; claude-code process |
 | Room | `room_seed_robotao` (`Robotao`) | `visibility=public`, `autoActPolicy=mention`; no flow; seeded `autoAct=mention` |
-| Bot stub | `bot_seed_baotao` (Baotao) | Robotao invite; profile on the bots row; openai-stream process. Endpoint is `AGENTAO_OPENAI_MODEL` / `AGENTAO_OPENAI_BASE_URL` / `AGENTAO_OPENAI_API_KEY` |
+| Bot stub | `bot_seed_baotao` (Baotao) | Robotao invite; profile on the bots row; openai-stream process. Endpoint is `BAOTAO_OPENAI_MODEL` / `BAOTAO_OPENAI_BASE_URL` / `BAOTAO_OPENAI_API_KEY` |
 
 ```bash
 npm run dev:server       # :8787
@@ -325,7 +325,7 @@ npm start -w @chatao/claude-code-bot-example
 
 #### Robotao (`room_seed_robotao`) — openai-stream
 
-Same package as Glass / Chain / Collect / Check. Its endpoint is separate: `AGENTAO_OPENAI_MODEL`, `AGENTAO_OPENAI_BASE_URL`, and `AGENTAO_OPENAI_API_KEY` are passed to this process as `OPENAI_MODEL`, `OPENAI_BASE_URL`, and `OPENAI_API_KEY`.
+Same package as Glass / Chain / Collect / Check. Its endpoint is separate: `BAOTAO_OPENAI_MODEL`, `BAOTAO_OPENAI_BASE_URL`, and `BAOTAO_OPENAI_API_KEY` are passed to this process as `OPENAI_MODEL`, `OPENAI_BASE_URL`, and `OPENAI_API_KEY`.
 
 **Baotao** (`bot_seed_baotao`):
 
@@ -336,12 +336,12 @@ CHATAO_BOT_NAME="$BAOTAO_NAME" \
 CHATAO_ROOM_ID=room_seed_robotao \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
-AGENTAO_OPENAI_BASE_URL=http://127.0.0.1:11434/v1 \
-AGENTAO_OPENAI_MODEL=qwen3 \
-AGENTAO_OPENAI_API_KEY=ollama \
-OPENAI_BASE_URL="$AGENTAO_OPENAI_BASE_URL" \
-OPENAI_MODEL="$AGENTAO_OPENAI_MODEL" \
-OPENAI_API_KEY="$AGENTAO_OPENAI_API_KEY" \
+BAOTAO_OPENAI_BASE_URL=http://127.0.0.1:11434/v1 \
+BAOTAO_OPENAI_MODEL=qwen3 \
+BAOTAO_OPENAI_API_KEY=ollama \
+OPENAI_BASE_URL="$BAOTAO_OPENAI_BASE_URL" \
+OPENAI_MODEL="$BAOTAO_OPENAI_MODEL" \
+OPENAI_API_KEY="$BAOTAO_OPENAI_API_KEY" \
 npm start -w @chatao/openai-stream-bot-example
 ```
 
