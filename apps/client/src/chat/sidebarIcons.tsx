@@ -1,5 +1,8 @@
+import type { ReactNode } from 'react';
 import { Box, Tooltip } from '@mui/material';
+import type { RoomAutoActPolicy } from '@chatao/protocol';
 import { ink } from '../theme';
+import { roomIconStrategy, type SmartChoice } from './roomCollaboration';
 
 const slotSx = {
   width: 16,
@@ -173,6 +176,105 @@ function FlowKindGlyph({ kind }: { kind: FlowKind }) {
         </svg>
       );
   }
+}
+
+function StrategySlot({
+  title,
+  accent = false,
+  children,
+}: {
+  title: string;
+  accent?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip title={title} placement="right">
+      <Box
+        component="span"
+        aria-label={title}
+        sx={{
+          ...slotSx,
+          color: accent ? ink.accent : 'rgba(197,208,219,0.75)',
+        }}
+      >
+        {children}
+      </Box>
+    </Tooltip>
+  );
+}
+
+const SMART_STRATEGY_LABEL: Record<SmartChoice, string> = {
+  always: 'Always',
+  mentions: 'Mentions',
+  bots: 'Bots',
+};
+
+/** Smart-mode mark. Same stroke weight as the flow glyphs, and not a graph. */
+function SmartStrategyGlyph({ choice }: { choice: SmartChoice }) {
+  const common = {
+    width: 14,
+    height: 14,
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    'aria-hidden': true,
+  } as const;
+  if (choice === 'always') {
+    return (
+      <svg {...common}>
+        <circle cx="12" cy="12" r="8.5" stroke="currentColor" strokeWidth="1.75" />
+        <circle cx="12" cy="12" r="3.5" fill="currentColor" />
+      </svg>
+    );
+  }
+  if (choice === 'mentions') {
+    return (
+      <svg {...common}>
+        <circle cx="12" cy="12" r="4" stroke="currentColor" strokeWidth="1.75" />
+        <path
+          d="M16 12v1.5a2.5 2.5 0 0 0 5 0V12a9 9 0 1 0-3.6 7.2"
+          stroke="currentColor"
+          strokeWidth="1.75"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
+  return (
+    <svg {...common}>
+      <circle cx="7" cy="8" r="2.25" stroke="currentColor" strokeWidth="1.75" />
+      <circle cx="17" cy="8" r="2.25" stroke="currentColor" strokeWidth="1.75" />
+      <circle cx="12" cy="16.5" r="2.25" stroke="currentColor" strokeWidth="1.75" />
+    </svg>
+  );
+}
+
+/**
+ * Sidebar room icon: the selected flow's glyph, or a smart-mode mark
+ * (always, mentions, bots) when the room has no flow.
+ */
+export function RoomStrategyIcon({
+  flowId,
+  autoActPolicy,
+  graph,
+}: {
+  flowId?: string | null;
+  autoActPolicy?: RoomAutoActPolicy;
+  graph?: GraphLike | null;
+}) {
+  const strategy = roomIconStrategy({ flowId, autoActPolicy });
+  if (strategy.kind === 'flow') {
+    if (graph) return <FlowGraphIcon graph={graph} />;
+    return (
+      <StrategySlot title="Flow">
+        <FlowKindGlyph kind="graph" />
+      </StrategySlot>
+    );
+  }
+  return (
+    <StrategySlot title={SMART_STRATEGY_LABEL[strategy.choice]} accent={strategy.choice === 'always'}>
+      <SmartStrategyGlyph choice={strategy.choice} />
+    </StrategySlot>
+  );
 }
 
 /** Flow icon by type; tooltip carries type + size. */

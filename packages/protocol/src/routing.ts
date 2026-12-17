@@ -9,17 +9,16 @@ import { ProtocolLimits } from './envelope.js';
  * Two layers, resolved only here:
  * - **Bot** `autoAct`: `mention` | `always` (there is no bot-level `decide`)
  * - **Room** `autoActPolicy`: an override, not a second copy of the bot setting
+ *   - `always` — force every bot in the room to `always` (outranks the bot)
  *   - `mention` — force every bot in the room down to `mention`
  *   - `decide` — do not override; each bot uses its own setting
- *   - a room with a flow id is `mention` only; no flow keeps either
- *   - there is no room-level `always`: a panel of always bots is `decide`
- *     plus each bot's own `always` (stored legacy `always`/`open` → `decide`)
+ *   - a room with a flow id is `mention` only; no flow keeps all three
  *
  * `always` means every non-bot message that does not explicitly @ someone
  * else, plus a peer `@`. A human @ of one bot wakes only the mentioned
  * bots; unmentioned always bots stand down. It does not wake a peer on
  * plain text. Who a reply `@`-mentions is not decided here. The
- * room only stores a flow id. Smart mode (no flow) is mentions or bots.
+ * room only stores a flow id. Smart mode (no flow) is always, mentions, or bots.
  * Manual mode is that flow's graph, which may replace mentions before the
  * message is stored. Duty text does not name that next hop.
  *
@@ -40,11 +39,12 @@ export type AutoActMode = 'mention' | 'always';
 /**
  * Room-level override (`Room.autoActPolicy`). Not a bot mode.
  *
+ * - `always` — force every bot to `always`
  * - `mention` — force every bot down to mention-only (formerly `mention_only`)
  * - `decide` — do not override (formerly room `default` / `bots_decide`;
- *   retired room `always` / `open` also read as `decide`)
+ *   stored `open` also reads as `decide`)
  */
-export type RoomAutoActPolicy = 'mention' | 'decide';
+export type RoomAutoActPolicy = 'always' | 'mention' | 'decide';
 
 /**
  * Continuity hints from the server (`message.new.autoActContext`).
@@ -117,13 +117,14 @@ export type AutoActDecision =
     };
 
 /**
- * Apply the room override. `mention` demotes every bot. `decide` leaves
- * the bot's own `always` or `mention` in place.
+ * Apply the room override. `always` promotes every bot. `mention` demotes
+ * every bot. `decide` leaves the bot's own `always` or `mention` in place.
  */
 export function resolveEffectiveAutoAct(
   botAutoAct: AutoActMode,
   roomPolicy: RoomAutoActPolicy,
 ): AutoActMode {
+  if (roomPolicy === 'always') return 'always';
   if (roomPolicy === 'mention') return 'mention';
   return botAutoAct;
 }
@@ -276,21 +277,22 @@ export function roomAutoActPolicyForFlow(
 }
 
 /**
- * Read a stored room policy. Public values are `mention` | `decide`.
+ * Read a stored room policy. Public values are `always` | `mention` | `decide`.
  * Leftover stored names are rewritten here and must not be sent as public names:
- * retired room `always` / `open` → `decide`, `mention_only` → `mention`,
- * `bots_decide` and old `default` → `decide`.
+ * `open` → `decide`, `mention_only` → `mention`,
+ * `bots_decide` and old `default` → `decide`. `always` stays `always`.
  */
 export function parseRoomAutoActPolicy(
   raw: string | undefined | null,
 ): RoomAutoActPolicy {
   const v = raw?.trim().toLowerCase();
-  if (v === 'always' || v === 'open') return 'decide';
+  if (v === 'always') return 'always';
   if (v === 'mention' || v === 'mention_only' || v === 'mention-only' || v === 'strict') {
     return 'mention';
   }
   if (
     v === 'decide' ||
+    v === 'open' ||
     v === 'default' ||
     v === 'bots_decide' ||
     v === 'bots-decide' ||

@@ -9,7 +9,7 @@ import type { RoomAutoActPolicy } from '@chatao/protocol';
 export type CollaborationMode = 'smart' | 'manual';
 
 /** Smart sub-options. Labels are the choice ids. */
-export type SmartChoice = 'mentions' | 'bots';
+export type SmartChoice = 'always' | 'mentions' | 'bots';
 
 export const SMART_MODE_LABEL = 'Smart mode';
 export const MANUAL_MODE_LABEL = 'Manual mode';
@@ -19,6 +19,7 @@ export const SMART_CHOICE_OPTIONS: readonly {
   label: SmartChoice;
   policy: RoomAutoActPolicy;
 }[] = [
+  { choice: 'always', label: 'always', policy: 'always' },
   { choice: 'mentions', label: 'mentions', policy: 'mention' },
   { choice: 'bots', label: 'bots', policy: 'decide' },
 ];
@@ -48,8 +49,23 @@ export function smartChoicePolicy(choice: SmartChoice): RoomAutoActPolicy {
 }
 
 export function policyToSmartChoice(policy: RoomAutoActPolicy | undefined): SmartChoice {
+  if (policy === 'always') return 'always';
   if (policy === 'mention') return 'mentions';
   return 'bots';
+}
+
+/**
+ * One strategy per room. A flow is manual mode and wins over the stored
+ * policy. No flow is the smart choice: always, mentions, or bots.
+ */
+export type RoomIconStrategy =
+  | { kind: 'flow'; flowId: string }
+  | { kind: 'smart'; choice: SmartChoice };
+
+export function roomIconStrategy(room: CollaborationRoom): RoomIconStrategy {
+  const flowId = storedFlowId(room.flowId);
+  if (flowId) return { kind: 'flow', flowId };
+  return { kind: 'smart', choice: policyToSmartChoice(room.autoActPolicy) };
 }
 
 function storedFlowId(flowId: string | null | undefined): string {

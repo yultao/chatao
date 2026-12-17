@@ -29,8 +29,8 @@ export interface Room {
   /** Present on server rows; defaults to public when omitted. */
   visibility?: RoomVisibility;
   /**
-   * Room reply override. `mention` forces mention-only.
-   * `decide` leaves each bot's own setting (no room-level `always`).
+   * Room reply override. `always` forces every bot to always reply.
+   * `mention` forces mention-only. `decide` leaves each bot's own setting.
    * A room with `flowId` set is mention only.
    */
   autoActPolicy?: RoomAutoActPolicy;

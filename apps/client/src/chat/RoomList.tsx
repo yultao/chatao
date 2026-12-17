@@ -11,11 +11,11 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import type { Room, RoomVisibility, UserRole } from '../api/types';
+import type { Flow, Room, RoomVisibility, UserRole } from '../api/types';
 import { ink } from '../theme';
+import { RoomStrategyIcon } from './sidebarIcons';
 import {
   OthersPrivateLabel,
-  RoomVisibilityIcon,
   privateRoomKind,
   roomVisibility,
 } from './roomVisibility';
@@ -29,6 +29,7 @@ import {
 
 type Props = {
   rooms: Room[];
+  flows: Flow[];
   activeRoomId: string | null;
   onSelect: (roomId: string) => void;
   onCreate: (name: string, visibility: RoomVisibility) => Promise<void>;
@@ -41,6 +42,7 @@ type Props = {
 
 export function RoomList({
   rooms,
+  flows,
   activeRoomId,
   onSelect,
   onCreate,
@@ -106,19 +108,11 @@ export function RoomList({
         onClick={() => onSelect(room.id)}
         sx={{ ...sidebarItemSx, gap: 1 }}
       >
-        <Box
-          component="span"
-          sx={{
-            width: 16,
-            minWidth: 16,
-            flexShrink: 0,
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <RoomVisibilityIcon room={room} viewerId={viewerId} viewerRole={viewerRole} />
-        </Box>
+        <RoomStrategyIcon
+          flowId={room.flowId}
+          autoActPolicy={room.autoActPolicy}
+          graph={flows.find((flow) => flow.id === room.flowId)?.graph}
+        />
         <ListItemText
           primary={titleCaseRoomName(room.name)}
           secondary={

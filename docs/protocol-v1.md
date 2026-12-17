@@ -250,12 +250,13 @@ Room `autoActPolicy` is an override, not a second copy of the bot setting. It is
 
 | Room `autoActPolicy` | Effect |
 | --- | --- |
+| `always` | Force every bot in the room to `always`. This outranks a bot set to `mention` |
 | `mention` | Force every bot in the room down to `mention` (formerly `mention_only`) |
-| `decide` | Do not override. Each bot uses its own `always` or `mention` (formerly room `default` / `bots_decide`) |
+| `decide` | Do not override. Each bot uses its own `always` or `mention` (formerly room `default` / `bots_decide`; stored `open` also reads as `decide`) |
 
-New rooms default to `decide`. Seeded Glass is `decide` (its bots are `always`). Chain, Collect, Check, Devs, and Docs are `mention`. There is no room-level `always`. Leftover stored names are rewritten on read and at startup (retired room `always` / `open` → `decide`, `mention_only` → `mention`, `bots_decide` and old room `default` → `decide`). Those old strings are not public API names and are rejected by the API.
+New rooms default to `decide`. Seeded Glass is `decide` (its bots are `always`). Chain, Collect, Check, Devs, and Docs are `mention`. Leftover stored names are rewritten on read and at startup (`open` → `decide`, `mention_only` → `mention`, `bots_decide` and old room `default` → `decide`). Stored `always` stays `always`. Those old strings are not public API names and are rejected by the API. A bot that is not a member is not woken.
 
-Room collaboration is one mode at a time. Smart mode stores no flow (`flowId` null) and one of `mention` or `decide` (settings labels mentions, bots). That selection with `flowId` null succeeds, and model mentions stand. Manual mode requires a flow id; a blank flow id is incomplete. Assigning a flow sets `autoActPolicy` to `mention`. `decide` is rejected while a flow id remains. Choosing Smart mode clears `flowId`. There is no separate clear-flow control.
+Room collaboration is one mode at a time. Smart mode stores no flow (`flowId` null) and one of `always`, `mention`, or `decide` (settings labels always, mentions, bots). That selection with `flowId` null succeeds, and model mentions stand. Manual mode requires a flow id; a blank flow id is incomplete. Assigning a flow sets `autoActPolicy` to `mention`. `always` and `decide` are rejected while a flow id remains. Choosing Smart mode, including always, clears `flowId`. There is no separate clear-flow control. The sidebar room icon shows the smart choice, or the selected flow's icon.
 
 ### 7.2 Continuity (human-only, until the human @s someone else)
 
@@ -304,7 +305,7 @@ shouldAutoAct({
   sender,
   mentions,
   botAutoAct,           // mention | always
-  roomPolicy,           // mention | decide  (from message.new.roomAutoActPolicy)
+  roomPolicy,           // always | mention | decide  (from message.new.roomAutoActPolicy)
   autoActContext,       // { replyToBotId?, activeBotId? }
   // or flat: replyToBotId, activeInterlocutorBotId
   collaborationDepth,
@@ -318,7 +319,7 @@ shouldAutoAct({
 { "roomAutoActPolicy": "mention" }
 ```
 
-Hard rules (always applied, not written into duty text): continuity is human↔bot only; a bot never wakes itself (own message, and a sender's `@` of itself is ignored); collaboration chain depth cap; one durable reply per bot per inbound message (claimed at send). Bot `always` does not treat a peer message without `@` as a continuation, and a non-bot message that @s someone else does not wake unmentioned always bots. A room `mention` override still allows human follow-ups without `@` until that human `@`-mentions someone else.
+Hard rules (always applied, not written into duty text): continuity is human↔bot only; a bot never wakes itself (own message, and a sender's `@` of itself is ignored); collaboration chain depth cap; one durable reply per bot per inbound message (claimed at send). Effective `always` (bot or room) does not treat a peer message without `@` as a continuation, and a non-bot message that @s someone else does not wake unmentioned always bots. A room `mention` override still allows human follow-ups without `@` until that human `@`-mentions someone else. A room `always` override wakes every member bot, including one set to `mention`.
 
 ```
 Human sends message with mentions: [one bot]

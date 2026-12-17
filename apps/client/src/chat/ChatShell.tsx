@@ -592,6 +592,7 @@ export function ChatShell() {
       {!singleSection || singleSection === 'rooms' ? (
       <RoomList
         rooms={rooms}
+        flows={flows}
         activeRoomId={activeRoomId}
         onSelect={selectRoom}
         onCreate={handleCreateRoom}

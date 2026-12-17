@@ -10,6 +10,7 @@ import {
   SMART_MODE_LABEL,
   collaborationFromRoom,
   collaborationPatch,
+  roomIconStrategy,
   selectManualFlow,
   selectManualMode,
   selectSmartChoice,
@@ -22,11 +23,11 @@ assert.equal(SMART_MODE_LABEL, 'Smart mode');
 assert.equal(MANUAL_MODE_LABEL, 'Manual mode');
 assert.deepEqual(
   SMART_CHOICE_OPTIONS.map((opt) => opt.label),
-  ['mentions', 'bots'],
+  ['always', 'mentions', 'bots'],
 );
 assert.deepEqual(
   SMART_CHOICE_OPTIONS.map((opt) => opt.policy),
-  ['mention', 'decide'],
+  ['always', 'mention', 'decide'],
 );
 assert.equal(SMART_MODE_HINT, 'Model mentions stand.');
 assert.doesNotMatch(SMART_MODE_HINT, /clear/i);
@@ -63,10 +64,33 @@ assert.equal(showManualFlows(english.mode), false);
 
 const mentions = collaborationFromRoom({ autoActPolicy: 'mention' });
 assert.equal(mentions.smartChoice, 'mentions');
+const always = collaborationFromRoom({ autoActPolicy: 'always' });
+assert.equal(always.smartChoice, 'always');
 const bots = collaborationFromRoom({ autoActPolicy: 'decide' });
 assert.equal(bots.smartChoice, 'bots');
 const missing = collaborationFromRoom({});
 assert.equal(missing.smartChoice, 'bots');
+assert.deepEqual(roomIconStrategy({ flowId: 'flow_seed_chain', autoActPolicy: 'mention' }), {
+  kind: 'flow',
+  flowId: 'flow_seed_chain',
+});
+assert.deepEqual(roomIconStrategy({ flowId: 'flow_seed_chain', autoActPolicy: 'always' }), {
+  kind: 'flow',
+  flowId: 'flow_seed_chain',
+});
+assert.deepEqual(roomIconStrategy({ flowId: null, autoActPolicy: 'always' }), {
+  kind: 'smart',
+  choice: 'always',
+});
+assert.deepEqual(roomIconStrategy({ autoActPolicy: 'mention' }), {
+  kind: 'smart',
+  choice: 'mentions',
+});
+assert.deepEqual(roomIconStrategy({ autoActPolicy: 'decide' }), {
+  kind: 'smart',
+  choice: 'bots',
+});
+assert.deepEqual(roomIconStrategy({}), { kind: 'smart', choice: 'bots' });
 
 let remembered = selectManualMode(english);
 assert.equal(remembered.mode, 'manual');
@@ -97,10 +121,18 @@ assert.deepEqual(
   collaborationPatch({ flowId: 'flow_seed_chain', autoActPolicy: 'mention' }, fromFlow),
   { ok: true, patch: { flowId: null, autoActPolicy: 'decide' } },
 );
+fromFlow = selectSmartChoice(fromFlow, 'always');
+assert.equal(fromFlow.mode, 'smart');
+assert.equal(fromFlow.flowId, '');
+assert.deepEqual(
+  collaborationPatch({ flowId: 'flow_seed_chain', autoActPolicy: 'mention' }, fromFlow),
+  { ok: true, patch: { flowId: null, autoActPolicy: 'always' } },
+);
 fromFlow = selectManualMode(fromFlow);
-assert.equal(fromFlow.smartChoice, 'bots');
+assert.equal(fromFlow.smartChoice, 'always');
 fromFlow = selectSmartMode(fromFlow);
-assert.equal(fromFlow.smartChoice, 'bots');
+assert.equal(fromFlow.smartChoice, 'always');
+assert.equal(fromFlow.flowId, '');
 
 const picked = selectManualFlow(selectManualMode(english), 'flow_seed_chain');
 assert.equal(picked.mode, 'manual');
