@@ -38,7 +38,7 @@ See [`docs/protocol-v1.md`](docs/protocol-v1.md) and [`packages/protocol`](packa
 
 ## Quick start (one command)
 
-The machine must already have **Node.js 22+** (this includes `npm` and `npx`), the **Claude Code CLI** (`claude`), and **uv** (`uvx`). Those are not in the clone. Node 22 is required because the server uses `node:sqlite`. Live Devs and Docs bots need `claude` (if it is missing they mock). MCP servers that launch with `uvx` need `uv`. Playwright and context7 MCP use `npx`.
+The machine must already have **Node.js 22+** (this includes `npm` and `npx`) and the **Claude Code CLI** (`claude`). Those are not in the clone. Node 22 is required because the server uses `node:sqlite`. Live Devs and Docs bots need `claude` (if it is missing they mock). Playwright, context7, and fetch MCP use `npx`.
 
 From a fresh clone, one command creates `.env` from `.env.example` when `.env` is missing, installs dependencies, builds, and starts **server + client + twenty-four bots** (Glass / Chain / Collect / Check / Agentao openai-stream; Devs + Docs claude-code). The server creates `apps/server/data/chatao.sqlite` and seeds it on boot.
 

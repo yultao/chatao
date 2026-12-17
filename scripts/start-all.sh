@@ -11,7 +11,6 @@
 # Already on the machine (not in the clone):
 #   Node.js 22+ — includes npm and npx; the server uses node:sqlite
 #   Claude Code CLI (`claude`) — live Devs + Docs; if it is missing those bots mock
-#   uv (`uvx`) — MCP servers that launch with uvx (fetch). Current Devs MCP uses npx.
 #
 # Usage (from repo root):
 #   npm run bootstrap:local
@@ -54,7 +53,7 @@ cd "$ROOT"
 log() { printf '[bootstrap] %s\n' "$*"; }
 
 # Node.js 22+ is not in the clone. The server uses node:sqlite.
-# npx ships with that Node and runs the emit scripts plus Playwright / context7 MCP.
+# npx ships with that Node and runs the emit scripts plus Playwright, context7, and fetch MCP.
 require_node() {
   if ! command -v node >/dev/null 2>&1; then
     printf '[bootstrap] node is not on PATH. Install Node.js 22 or newer on this machine. It cannot be cloned with the repo (node:sqlite).\n' >&2
@@ -152,11 +151,11 @@ AGENTAO_OPENAI_MOCK="${AGENTAO_OPENAI_MOCK:-}"
 # No git MCP — the Claude Code shell already has git.
 #
 # Devs slugs (skills land in that bot's workdir, never ~/.claude or ~/skills):
-#   product   → uvx mcp-server-fetch
+#   product   → npx -y mcp-fetch-server
 #               skill fetch-a-page
 #   interface → npx @playwright/mcp@latest
 #               skill browser-testing
-#   architect → uvx mcp-server-fetch
+#   architect → npx -y mcp-fetch-server
 #               npx -y @upstash/context7-mcp
 #               skills fetch-a-page, current-library-docs
 #   engineer  → npx @playwright/mcp@latest
@@ -478,8 +477,8 @@ assert_seed_rooms() {
   log "seed rooms ok (${expected[*]})"
 }
 
-# claude and uv are not in the clone. Report them when this run starts Claude
-# bots. Do not try to install them. npx was already required with Node.
+# claude is not in the clone. Report it when this run starts Claude bots.
+# Do not try to install it. npx was already required with Node.
 note_external_tools() {
   local claude_bin
   if (( start_dev_team_bots || start_doc_analysis_bots )); then
@@ -490,13 +489,6 @@ note_external_tools() {
       log "claude CLI not required (CLAUDE_MOCK is set)"
     else
       log "WARN: $claude_bin is not on PATH. Devs and Docs will mock. Install the Claude Code CLI on this machine; it cannot be cloned."
-    fi
-  fi
-  if (( start_dev_team_bots )); then
-    if command -v uvx >/dev/null 2>&1 || command -v uv >/dev/null 2>&1; then
-      log "uv on PATH (uvx MCP)"
-    else
-      log "WARN: uv is not on PATH. uvx MCP (mcp-server-fetch) cannot start. Install uv on this machine; it cannot be cloned. Product manager and Architect use uvx. Interface designer, Engineer, and Quality engineer use npx."
     fi
   fi
 }
@@ -632,10 +624,6 @@ write_claude_mcp() {
   local role="${bot_id#bot_seed_}"
   local summary
   summary="$(npx --no-install tsx "$ROOT/taobots/claude-code-bot/scripts/write-mcp-config.ts" "$role" "$workdir")"
-  if [[ "$summary" == *uvx* ]] && ! command -v uvx >/dev/null 2>&1; then
-    printf '[bootstrap] %s MCP uses uvx, which is not on PATH. Install uv on this machine; it cannot be cloned.\n' "$role" >&2
-    exit 1
-  fi
   if [[ "$summary" == *npx* ]] && ! command -v npx >/dev/null 2>&1; then
     printf '[bootstrap] %s MCP uses npx, which is not on PATH. npx ships with Node.js 22 or newer.\n' "$role" >&2
     exit 1
@@ -875,7 +863,7 @@ cat <<EOF
   Config:   CHATAO_BOT_NAME only (profile is the bots row)
   Select:   BOOTSTRAP_ROOMS=all|english|chain|collect|check|agentao|devteam|docanalysis (current: $BOOTSTRAP_ROOMS)
   Logs:     $LOG_DIR/<taobot_<slug>|server|client>.log
-  Machine:  Node.js 22+ and npx (this run: $(node -v)). Claude CLI and uv are not in the clone.
+  Machine:  Node.js 22+ and npx (this run: $(node -v)). Claude CLI is not in the clone.
   Env:      $CHATAO_ENV_FILE
   ${claude_line}
   $openai_line
