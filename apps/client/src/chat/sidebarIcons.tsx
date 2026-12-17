@@ -1,8 +1,22 @@
 import type { ReactNode } from 'react';
 import { Box, Tooltip } from '@mui/material';
 import type { RoomAutoActPolicy } from '@chatao/protocol';
-import { ink } from '../theme';
 import { roomIconStrategy, type SmartChoice } from './roomCollaboration';
+
+/**
+ * One gray for room strategy glyphs, bot marks, and flow glyphs.
+ * Strokes use currentColor. Sidebar is the dark rail; paper is the light pane.
+ */
+export const iconTone = {
+  sidebar: 'rgba(197,208,219,0.75)',
+  paper: 'text.secondary',
+} as const;
+
+/** Bot avatar fill on a light surface. Same gray as the paper icon tone. */
+export const botAvatarSx = {
+  bgcolor: iconTone.paper,
+  color: '#fff',
+} as const;
 
 const slotSx = {
   width: 16,
@@ -28,11 +42,10 @@ export function BotPolicyIcon({
       <Box
         component="span"
         aria-label={always ? 'Always replies' : 'Mention only'}
-        sx={{ ...slotSx, color: always
-            ? ink.accent
-            : tone === 'paper'
-              ? 'text.secondary'
-              : 'rgba(197,208,219,0.75)' }}
+        sx={{
+          ...slotSx,
+          color: tone === 'paper' ? iconTone.paper : iconTone.sidebar,
+        }}
       >
         {always ? (
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
@@ -178,15 +191,7 @@ function FlowKindGlyph({ kind }: { kind: FlowKind }) {
   }
 }
 
-function StrategySlot({
-  title,
-  accent = false,
-  children,
-}: {
-  title: string;
-  accent?: boolean;
-  children: ReactNode;
-}) {
+function StrategySlot({ title, children }: { title: string; children: ReactNode }) {
   return (
     <Tooltip title={title} placement="right">
       <Box
@@ -194,7 +199,7 @@ function StrategySlot({
         aria-label={title}
         sx={{
           ...slotSx,
-          color: accent ? ink.accent : 'rgba(197,208,219,0.75)',
+          color: iconTone.sidebar,
         }}
       >
         {children}
@@ -271,7 +276,7 @@ export function RoomStrategyIcon({
     );
   }
   return (
-    <StrategySlot title={SMART_STRATEGY_LABEL[strategy.choice]} accent={strategy.choice === 'always'}>
+    <StrategySlot title={SMART_STRATEGY_LABEL[strategy.choice]}>
       <SmartStrategyGlyph choice={strategy.choice} />
     </StrategySlot>
   );
@@ -288,7 +293,7 @@ export function FlowGraphIcon({ graph }: { graph: GraphLike }) {
         aria-label={title}
         sx={{
           ...slotSx,
-          color: kind === 'decision' ? ink.accent : 'rgba(197,208,219,0.75)',
+          color: iconTone.sidebar,
         }}
       >
         <FlowKindGlyph kind={kind} />

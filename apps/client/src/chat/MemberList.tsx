@@ -16,6 +16,7 @@ import {
 } from '@mui/material';
 import type { ActorRef, PresenceStatus } from '@chatao/protocol';
 import { ink } from '../theme';
+import { botAvatarSx } from './sidebarIcons';
 import {
   isActiveKind,
   statusLabel,
@@ -234,8 +235,7 @@ function MemberRow({
               width: 36,
               height: 36,
               fontSize: 13,
-              bgcolor: member.kind === 'bot' ? ink.botAmber : ink.sidebar,
-              color: member.kind === 'bot' ? '#111' : '#fff',
+              ...(member.kind === 'bot' ? botAvatarSx : { bgcolor: ink.sidebar, color: '#fff' }),
             }}
           >
             {initials(name)}
