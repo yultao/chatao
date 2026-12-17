@@ -500,7 +500,8 @@ function handleMessageSend(state: ConnectionState, envelope: ProtocolMessage): v
   const correlationId = envelope.correlationId ?? envelope.id;
 
   // Model mentions stand unless this room's flow replaces them.
-  // Bare @Name is not a wake signal — senders populate mentions[] before send.
+  // A bot's bare @Name is not a wake. A human's bare @Name is resolved
+  // against this room's roster in prepareDurableMessage.
   const prepared = prepareDurableMessage({
     roomId,
     sender: state.actor,

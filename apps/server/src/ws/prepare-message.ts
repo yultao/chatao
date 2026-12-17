@@ -1,5 +1,7 @@
 import {
   mentionsFromMessage,
+  mergeMentions,
+  parseRosterMentions,
   type ActorRef,
   type FlowSystemMessage,
   type MessageMention,
@@ -26,11 +28,19 @@ export function prepareDurableMessage(opts: {
   /** Joiner/Decisioner system message to persist + broadcast after this message, if any. */
   systemMessage?: FlowSystemMessage;
 } {
-  const resolved = mentionsFromMessage({
+  const explicit = mentionsFromMessage({
     text: opts.text,
     ...(opts.mentions ? { mentions: opts.mentions } : {}),
   });
   const flowId = getRoomById(opts.roomId)?.flowId;
+  // Bare @Name is not a peer wake. A human @ still names a member of this
+  // room, so resolve it here before the flow (if any) rewrites mentions.
+  const members =
+    opts.sender.kind === 'user' || flowId ? membersToActors(opts.roomId) : undefined;
+  const resolved =
+    opts.sender.kind === 'user'
+      ? mergeMentions(explicit, parseRosterMentions(opts.text, members))
+      : explicit;
   if (!flowId) return { text: opts.text, mentions: resolved };
   const priorMessages = listRoomMessages(opts.roomId, 200).map((message) => ({
     sender: { id: message.sender.id, kind: message.sender.kind },
@@ -41,7 +51,7 @@ export function prepareDurableMessage(opts: {
     sender: opts.sender,
     text: opts.text,
     mentions: resolved,
-    members: membersToActors(opts.roomId),
+    ...(members ? { members } : {}),
     priorMessages,
   });
   return {

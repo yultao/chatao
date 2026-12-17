@@ -11,6 +11,7 @@ import { DatabaseSync } from 'node:sqlite';
 import {
   mentionedBotIds,
   mentionsFromMessage,
+  shouldAutoAct,
   CHAIN_FLOW_GRAPH,
   CHECK_FLOW_GRAPH,
   COLLECT_FLOW_GRAPH,
@@ -469,6 +470,78 @@ for (const flowId of [SEED_CHAIN_FLOW.id, SEED_COLLECT_FLOW.id, SEED_CHECK_FLOW.
 }
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.meetings.id)?.flowId, null);
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.review.id)?.flowId, null);
+
+// A human @ of a live seeded bot wakes that bot. The client may send only
+// the text. Peer bare @Name still does not.
+{
+  const devs = getRoomById(SEED_PUBLIC_ROOMS.devTeam.id)!;
+  const humanSender = {
+    id: SEED_USERS.admin.id,
+    kind: 'user' as const,
+    displayName: 'Admin',
+  };
+  const engineerId = SEED_BOTS.engineer.id;
+  assert.equal(retiredBotIds.has(engineerId), false);
+  for (const text of ['@Engineer please look', '@engineer please look', '请@Engineer看一下']) {
+    const prepared = prepareDurableMessage({
+      roomId: devs.id,
+      sender: humanSender,
+      text,
+    });
+    const saved = insertMessage({
+      roomId: devs.id,
+      sender: humanSender,
+      text: prepared.text,
+      ...(prepared.mentions.length ? { mentions: prepared.mentions } : {}),
+    });
+    assert.deepEqual(mentionedBotIds(saved.mentions), [engineerId], text);
+    assert.deepEqual(
+      shouldAutoAct({
+        botId: engineerId,
+        sender: saved.sender,
+        text: saved.text,
+        ...(saved.mentions ? { mentions: saved.mentions } : {}),
+        botAutoAct: 'mention',
+        roomPolicy: devs.autoActPolicy,
+      }),
+      { act: true, via: 'mention' },
+      text,
+    );
+  }
+  const peer = prepareDurableMessage({
+    roomId: devs.id,
+    sender: { id: SEED_BOTS.product.id, kind: 'bot', displayName: 'Product' },
+    text: '@Engineer please look',
+  });
+  assert.deepEqual(mentionedBotIds(peer.mentions), []);
+  assert.deepEqual(
+    shouldAutoAct({
+      botId: engineerId,
+      sender: { id: SEED_BOTS.product.id, kind: 'bot', displayName: 'Product' },
+      text: peer.text,
+      mentions: peer.mentions,
+      botAutoAct: 'mention',
+      roomPolicy: devs.autoActPolicy,
+    }),
+    { act: false, reason: 'not_mentioned' },
+  );
+
+  const minutes = getRoomById(SEED_PUBLIC_ROOMS.meetings.id)!;
+  const reader = prepareDurableMessage({
+    roomId: minutes.id,
+    sender: humanSender,
+    text: '@Reader the transcript',
+  });
+  assert.deepEqual(mentionedBotIds(reader.mentions), [SEED_BOTS.meetingReader.id]);
+  assert.equal(mentionedBotIds(reader.mentions).includes('bot_seed_reader'), false);
+  const tester = prepareDurableMessage({
+    roomId: devs.id,
+    sender: humanSender,
+    text: '@Tester check this',
+  });
+  assert.deepEqual(mentionedBotIds(tester.mentions), [SEED_BOTS.quality.id]);
+  assert.equal(mentionedBotIds(tester.mentions).includes('bot_seed_tester'), false);
+}
 
 const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
 const scannedSources = [

@@ -4,11 +4,13 @@
  *
  * Wake / persist recover only:
  * 1. Explicit `mentions[]` on the wire (authoritative)
- * 2. Optional redundant LLM annotations in text: `@Developer (id=… kind=bot)`
+ * 2. Optional redundant LLM annotations in text: `@Engineer (id=… kind=bot)`
  *
- * Bare `@DisplayName` is NOT a wake signal. Senders (UI Composer and SDK
- * send helpers) resolve bare names against the local roster into `mentions[]`
- * *before* `message.send` via `enrichMentionsForSend` / `parseRosterMentions`.
+ * Bare `@DisplayName` is NOT a peer-wake signal. A bot sender must already
+ * have put the target in `mentions[]` (`enrichMentionsForSend` /
+ * `parseRosterMentions` on the way out). A human sender is different:
+ * durable send resolves that human's bare `@Name` against the room roster
+ * so the mentioned bot wakes.
  */
 export type MentionKind = 'bot' | 'user' | 'room';
 
@@ -85,23 +87,45 @@ function asMentionKind(kind: string): MentionKind | undefined {
   return undefined;
 }
 
-/** True when `@Name` ends at a boundary (space, punct, or annotation paren). */
-function mentionBoundaryAfter(text: string, after: number): boolean {
-  if (after >= text.length) return true;
-  // Include ASCII + fullwidth open-paren so annotated `@Name（id=…）` still
-  // matches the bare-name span (mergeMentions dedupes with annotated parse).
-  return /[\s,.!?;:)\]（(]/.test(text[after] ?? '');
+/**
+ * Scan text for roster matching. NFKC folds fullwidth `＠` and letters onto
+ * ASCII, then case-fold. If folding would change the length, keep the
+ * original so ranges still point at the stored text.
+ */
+function mentionScanText(text: string): { scan: string; folded: boolean } {
+  const folded = text.normalize('NFKC').toLowerCase();
+  const sameLength = folded.length === text.length;
+  return { scan: sameLength ? folded : text, folded: sameLength };
 }
 
+function mentionScanLabel(label: string, scanIsFolded: boolean): string {
+  if (!scanIsFolded) return label;
+  const folded = label.normalize('NFKC').toLowerCase();
+  return folded.length === label.length ? folded : label;
+}
+
+/**
+ * `@Name` ends before another ASCII letter or digit, so `@Engineers` is not
+ * `@Engineer`. Parentheses, CJK, and other punctuation are boundaries, which
+ * keeps `@Name(id=…)` and `请@Name看一下` on the bare-name span.
+ */
+function mentionBoundaryAfter(text: string, after: number): boolean {
+  if (after >= text.length) return true;
+  return !/[A-Za-z0-9_]/.test(text[after] ?? '');
+}
+
+/** ASCII word characters stick to `@` (emails, identifiers). CJK and punctuation do not. */
 function mentionBoundaryBefore(text: string, idx: number): boolean {
   if (idx === 0) return true;
-  return /[\s([{"']/.test(text[idx - 1] ?? '');
+  return !/[A-Za-z0-9_@]/.test(text[idx - 1] ?? '');
 }
 
 /**
  * Resolve bare `@DisplayName` against a room roster (longest name first).
- * **Send-side only** — turn model `@Name` into structured `mentions[]` before
- * `message.send`. Do not use this as the peer-wake / server persist primary.
+ * Case-insensitive, and fullwidth `＠` counts as `@`.
+ *
+ * Senders call this before `message.send`. Peer persist must not: a bot's
+ * bare `@Name` is not a wake. Human persist may: a person's `@Name` is.
  */
 export function parseRosterMentions(
   text: string | undefined | null,
@@ -120,17 +144,18 @@ export function parseRosterMentions(
 
   if (!sorted.length) return [];
 
+  const { scan, folded: scanIsFolded } = mentionScanText(text);
   const out: MessageMention[] = [];
   const used = new Set<string>();
 
   for (const m of sorted) {
-    const needle = `@${m.label}`;
+    const needle = `@${mentionScanLabel(m.label, scanIsFolded)}`;
     let from = 0;
-    while (from < text.length) {
-      const idx = text.indexOf(needle, from);
+    while (from < scan.length) {
+      const idx = scan.indexOf(needle, from);
       if (idx === -1) break;
       const after = idx + needle.length;
-      if (mentionBoundaryBefore(text, idx) && mentionBoundaryAfter(text, after)) {
+      if (mentionBoundaryBefore(scan, idx) && mentionBoundaryAfter(scan, after)) {
         const key = `${m.kind}:${m.id}:${idx}`;
         if (!used.has(key)) {
           used.add(key);

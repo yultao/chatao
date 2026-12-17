@@ -121,6 +121,17 @@ describe('parseRosterMentions + enrichMentionsForSend (send-side only)', () => {
       [],
     );
   });
+
+  it('matches a human @ ignoring case, fullwidth at-sign, and CJK beside the name', () => {
+    for (const text of ['@engineer please', '＠Engineer please', '请@Engineer看一下']) {
+      const parsed = parseRosterMentions(text, devTeamRoster);
+      assert.deepEqual(mentionedBotIds(parsed), ['bot_seed_engineer'], text);
+    }
+    assert.deepEqual(
+      mentionedBotIds(parseRosterMentions('dev@Engineer.com', devTeamRoster)),
+      [],
+    );
+  });
 });
 
 describe('shouldAutoAct peer cascade + structured mentions', () => {
