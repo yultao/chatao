@@ -5,13 +5,13 @@
  * env blocks work without UI provisioning. **Never use these in production** —
  * set `CHATAO_SEED=0` on hosted deployments and mint real tokens via the API/UI.
  *
- * Catalog: admin + guest + Glass + Devs + Minutes + Specs + Design + Chain +
- * Collect + Check + Robotao rooms + bots invited into those rooms. Role,
- * duty (`description`), capabilities, and reply policy (`autoAct`) are
+ * Catalog: admin + guest + Glass + Devs + Minutes + Specs + Design + Pulls +
+ * Chain + Collect + Check + Robotao rooms + bots invited into those rooms.
+ * Role, duty (`description`), capabilities, and reply policy (`autoAct`) are
  * seeded from `bot-profiles.ts` (the text the emit scripts used to publish
  * on `bot.register`). The bot process does not write those fields. Glass /
  * Chain / Collect / Check / Robotao run openai-stream; Devs + Minutes +
- * Specs + Design run claude-code. Specs keeps room id `room_seed_review`.
+ * Specs + Design + Pulls run claude-code. Specs keeps room id `room_seed_review`.
  * Model, timeout, tools, workdir, API key, and CLI
  * path stay on the process.
  *
@@ -92,6 +92,13 @@ export const SEED_PUBLIC_ROOMS = {
   design: {
     id: 'room_seed_design',
     name: 'Design',
+    visibility: 'public' as const,
+    autoActPolicy: 'mention' as const,
+  },
+  /** Pull-request review. Room `mention`, no flow. */
+  pulls: {
+    id: 'room_seed_pulls',
+    name: 'Pulls',
     visibility: 'public' as const,
     autoActPolicy: 'mention' as const,
   },
@@ -223,7 +230,10 @@ export const RETIRED_LEGACY_USERNAMES = ['yultao'] as const;
  * keeps `room_seed_review` and renames the display to Specs. The
  * Minutes, Specs, and Design bot ids are new and stay distinct. Design
  * is `room_seed_design` with `bot_seed_design_reader`,
- * `bot_seed_design_questioner`, and `bot_seed_design_commenter`. A saved
+ * `bot_seed_design_questioner`, and `bot_seed_design_commenter`. Pulls
+ * is `room_seed_pulls` with `bot_seed_pulls_reader`,
+ * `bot_seed_pulls_questioner`, and `bot_seed_pulls_commenter`. Those
+ * ids are not shared with Design, Specs, or Minutes. A saved
  * sqlite profile on an id that is still seeded is not overwritten, except
  * Minutes Reader (`bot_seed_meeting_reader`): a saved duty that does not
  * mention a folder is replaced with the seeded duty. A duty that already
@@ -232,7 +242,7 @@ export const RETIRED_LEGACY_USERNAMES = ['yultao'] as const;
  * `bot_seed_minutes_translator`. That duty is replaced so Reader names
  * Translator. A hand-edited Reader duty that already names
  * `bot_seed_minutes_translator` stays. Other bots' saved duties stay,
- * including Specs and Design (fill-if-blank).
+ * including Specs, Design, and Pulls (fill-if-blank).
  * Chinese's Glass duty is not overwritten.
  */
 export const RETIRED_SEED_ROOM_IDS = [
@@ -475,6 +485,29 @@ export const SEED_BOTS = {
     tokenId: 'tok_seed_design_commenter',
     token: 'chtb_local_dev_design_commenter_do_not_use_in_prod',
     rooms: ['design'] as const,
+  },
+  // —— Pulls (`room_seed_pulls`) — claude-code, mention, no flow ——
+  // Distinct ids from Design, Specs, and Minutes. A saved sqlite profile is not overwritten.
+  pullsReader: {
+    ...SEED_BOT_PROFILES.pullsReader,
+    id: 'bot_seed_pulls_reader',
+    tokenId: 'tok_seed_pulls_reader',
+    token: 'chtb_local_dev_pulls_reader_do_not_use_in_prod',
+    rooms: ['pulls'] as const,
+  },
+  pullsQuestioner: {
+    ...SEED_BOT_PROFILES.pullsQuestioner,
+    id: 'bot_seed_pulls_questioner',
+    tokenId: 'tok_seed_pulls_questioner',
+    token: 'chtb_local_dev_pulls_questioner_do_not_use_in_prod',
+    rooms: ['pulls'] as const,
+  },
+  pullsCommenter: {
+    ...SEED_BOT_PROFILES.pullsCommenter,
+    id: 'bot_seed_pulls_commenter',
+    tokenId: 'tok_seed_pulls_commenter',
+    token: 'chtb_local_dev_pulls_commenter_do_not_use_in_prod',
+    rooms: ['pulls'] as const,
   },
   // —— Chain (`room_seed_chain`) — openai-stream ——
   brief: {
