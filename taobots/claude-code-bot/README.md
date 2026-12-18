@@ -24,7 +24,7 @@ Uses `@chatao/sdk` only — no server changes required.
 
 Install the [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) so `claude` is on `PATH` (or set `CLAUDE_BIN` / `CLAUDE_CODE_BIN`).
 
-**Provider** is a single env switch (`CHATAO_CLAUDE_PROVIDER`) — no `.env` / NOTES fallbacks. `scripts/start-all.sh` defaults to **ollama** for Devs (Product / Interface designer / Architect / Engineer / Tester), Minutes (Reader / Interpreter / Registrar / Tracker / Inquirer / Translator), and Review (Reader / Gaps / Conflict). Chinese (`bot_seed_han`) stays in Glass as the openai-stream process; start-all does not start him again. Translator (`bot_seed_minutes_translator`, slug `minutes-translator`) is a Minutes Claude bot started once with the other Minutes seats.
+**Provider** is a single env switch (`CHATAO_CLAUDE_PROVIDER`) — no `.env` / NOTES fallbacks. `scripts/start-all.sh` defaults to **ollama** for Devs (Product / Interface designer / Architect / Engineer / Tester), Minutes (Reader / Interpreter / Registrar / Tracker / Inquirer / Translator), Specs (Reader / Gaps / Conflict), and Design (Reader / Questioner / Commenter). Chinese (`bot_seed_han`) stays in Glass as the openai-stream process; start-all does not start him again. Translator (`bot_seed_minutes_translator`, slug `minutes-translator`) is a Minutes Claude bot started once with the other Minutes seats. Design's three Claude bots are started once, in the Design room.
 
 | Mode | How |
 | --- | --- |
@@ -37,7 +37,7 @@ Without the binary, the process still starts in **mock** mode (`CLAUDE_MOCK` imp
 
 | Variable | Required | Notes |
 | --- | --- | --- |
-| `CHATAO_BOT_TOKEN` | yes | Local seed: Devs, Minutes, and Review tokens, or mint via UI / `POST /api/bots` |
+| `CHATAO_BOT_TOKEN` | yes | Local seed: Devs, Minutes, Specs, and Design tokens, or mint via UI / `POST /api/bots` |
 | `CHATAO_BOT_NAME` | no | Display name announced on `bot.register` |
 | `CHATAO_ROOM_ID` | no | Optional; durable invite memberships are auto-joined |
 | `CHATAO_WS_URL` | no | Default `ws://127.0.0.1:8787/ws` |
@@ -57,7 +57,7 @@ Without the binary, the process still starts in **mock** mode (`CLAUDE_MOCK` imp
 
 ## Run (local)
 
-Local bootstrap seeds **Product / Interface designer / Architect / Engineer / Tester** into `room_seed_dev_team`, **Reader / Interpreter / Registrar / Tracker / Inquirer / Translator** into `room_seed_doc_analysis` (display name Minutes), and **Reader / Gaps / Conflict** into `room_seed_review`, and starts them via `scripts/start-all.sh`. Chinese (`bot_seed_han`) stays in Glass and is started once, with Glass. Before each Claude process, start-all writes that bot's `.mcp.json` and `.claude/skills/` inside its workdir (`$HOME/Taobots/taobot_<slug>/`), not in `~/.claude` or `~/skills`. Minutes and Review use an empty server map; their skills use Claude Read and the shell. Translator's skills are Claude Read and the split skill. His workdir slug is `minutes-translator`. Chinese does not get a Minutes skill. Manual Devs run:
+Local bootstrap seeds **Product / Interface designer / Architect / Engineer / Tester** into `room_seed_dev_team`, **Reader / Interpreter / Registrar / Tracker / Inquirer / Translator** into `room_seed_doc_analysis` (display name Minutes), **Reader / Gaps / Conflict** into `room_seed_review` (display name Specs), and **Reader / Questioner / Commenter** into `room_seed_design` (display name Design), and starts them via `scripts/start-all.sh`. Chinese (`bot_seed_han`) stays in Glass and is started once, with Glass. Before each Claude process, start-all writes that bot's `.mcp.json` and `.claude/skills/` inside its workdir (`$HOME/Taobots/taobot_<slug>/`), not in `~/.claude` or `~/skills`. Minutes, Specs, and Design use an empty server map; their skills use Claude Read and the shell. Translator's skills are Claude Read and the split skill. His workdir slug is `minutes-translator`. Specs Reader and Design Reader also get the split skill. Chinese does not get a Minutes skill. Design's three bots are started once. Manual Devs run:
 
 ```bash
 # terminal 1

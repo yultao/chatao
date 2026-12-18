@@ -1,5 +1,6 @@
 /**
- * Review display names for `scripts/start-all.sh`.
+ * Specs display names for `scripts/start-all.sh`.
+ * Room id stays `room_seed_review`. Display name is Specs.
  *
  * Role, duty, capabilities, and reply policy are seeded on the server
  * (`apps/server/src/seed/bot-profiles.ts`). This script does not export them.

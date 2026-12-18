@@ -13,12 +13,13 @@
  * start-all launches those five. Any other slug gets an empty server map
  * and no skills, including retired names.
  *
- * Minutes and Review slugs get skills and an empty server map. Screenshot
- * and text files are Claude's Read tool. Splitting a long text is the shell.
- * Those bots do not get Playwright, an accessibility server, or git MCP.
- * `meeting_reader` and `review_reader` stay distinct. Translator
- * (`minutes-translator`) gets Claude Read and the same split skill.
- * Skills are written in the bot workdir, never ~/.claude or ~/skills.
+ * Minutes, Specs, and Design slugs get skills and an empty server map.
+ * Screenshot and text files are Claude's Read tool. Splitting a long text
+ * is the shell. Those bots do not get Playwright, an accessibility server,
+ * or git MCP. `meeting_reader`, `review_reader`, and `design_reader` stay
+ * distinct. Translator (`minutes-translator`) gets Claude Read and the same
+ * split skill. Skills are written in the bot workdir, never ~/.claude or
+ * ~/skills.
  */
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -207,9 +208,10 @@ const READ_THE_PRODUCT = skillFile(
 );
 
 /**
- * Minutes and Review. Claude Read and the shell. No MCP servers.
+ * Minutes, Specs, and Design. Claude Read and the shell. No MCP servers.
  * Chinese (`han`) is the Glass openai-stream process and gets no skills.
  * Translator reads meeting text and hands off Chinese by the split skill.
+ * Specs Reader and Design Reader hand off long text with the split skill.
  */
 const FILE_SHELL_SKILLS: Record<string, ClaudeSkillFile[]> = {
   meeting_reader: [READ_CAPTION, SPLIT_LONG_TEXT],
@@ -221,6 +223,9 @@ const FILE_SHELL_SKILLS: Record<string, ClaudeSkillFile[]> = {
   review_reader: [READ_TEXT, SPLIT_LONG_TEXT],
   gaps: [READ_TEXT],
   conflict: [READ_TEXT, READ_THE_PRODUCT],
+  design_reader: [READ_TEXT, SPLIT_LONG_TEXT],
+  design_questioner: [READ_TEXT],
+  design_commenter: [READ_TEXT],
 };
 
 function serversForRole(role: ClaudeDevsMcpRole): Record<string, ClaudeMcpServerSpec> {
@@ -265,15 +270,15 @@ export type ResolvedClaudeMcp = {
   slug: string;
   /**
    * Canonical Devs role. Null when this slug is not one of the five live
-   * Devs roles (Minutes, Review, and anything retired).
+   * Devs roles (Minutes, Specs, Design, and anything retired).
    */
   role: ClaudeDevsMcpRole | null;
   config: ClaudeMcpConfig;
   approval: ClaudeMcpApproval;
   /**
-   * Devs skills follow the MCP servers. Minutes and Review skills describe
-   * Claude Read and the shell, with an empty server map. Any other slug
-   * stays empty.
+   * Devs skills follow the MCP servers. Minutes, Specs, and Design skills
+   * describe Claude Read and the shell, with an empty server map. Any other
+   * slug stays empty.
    */
   skills: ClaudeSkillFile[];
 };
@@ -316,8 +321,8 @@ function skillsForSlug(slug: string, role: ClaudeDevsMcpRole | null): ClaudeSkil
 }
 
 /**
- * MCP config for one Claude bot slug. Minutes and Review get skills and an
- * empty server map. Any other slug gets an empty server map and no skills,
+ * MCP config for one Claude bot slug. Minutes, Specs, and Design get skills
+ * and an empty server map. Any other slug gets an empty server map and no skills,
  * so a retired id is not given a live role's tools. The workdir still gets
  * its own project file.
  */
