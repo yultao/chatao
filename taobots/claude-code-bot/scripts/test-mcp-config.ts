@@ -43,7 +43,13 @@ function assertNoGit(config: ClaudeMcpConfig): void {
 const playwright: ClaudeMcpServerSpec = {
   type: 'stdio',
   command: 'npx',
-  args: ['-y', '@playwright/mcp@latest', '--config', `./${CLAUDE_PLAYWRIGHT_MCP_CONFIG_REL}`],
+  args: [
+    '-y',
+    '@playwright/mcp@latest',
+    '--config',
+    `./${CLAUDE_PLAYWRIGHT_MCP_CONFIG_REL}`,
+    '--caps=devtools,testing',
+  ],
 };
 const fetchServer: ClaudeMcpServerSpec = {
   type: 'stdio',
@@ -249,11 +255,11 @@ assert.notEqual(interfaceSkill.body, qualitySkill.body);
 assert.match(interfaceSkill.body, /browser_navigate/);
 assert.match(interfaceSkill.body, /browser_take_screenshot/);
 assert.doesNotMatch(interfaceSkill.body, /browser_start_video/);
-assert.doesNotMatch(interfaceSkill.body, /playwright-recordings/);
-assert.match(qualitySkill.body, /playwright-recordings/);
+assert.match(qualitySkill.body, /browser_start_video/);
+assert.match(qualitySkill.body, /browser_stop_video/);
+assert.match(qualitySkill.body, /browser_verify_text_visible/);
+assert.match(qualitySkill.body, /caps are already enabled/);
 assert.match(qualitySkill.body, /\.webm/);
-assert.doesNotMatch(qualitySkill.body, /browser_start_video/);
-assert.doesNotMatch(qualitySkill.body, /caps are already enabled/);
 assert.match(product.skills[0]?.body ?? '', /fetch tool/);
 assert.match(engineerDocs.body, /resolve-library-id/);
 assert.match(engineerDocs.body, /query-docs/);
@@ -290,7 +296,7 @@ for (const resolved of [product, architect, engineer, quality, interfaceRole]) {
   assertNoGit(resolved.config);
 }
 
-const playwrightSummary = `playwright=npx -y @playwright/mcp@latest --config ./${CLAUDE_PLAYWRIGHT_MCP_CONFIG_REL}`;
+const playwrightSummary = `playwright=npx -y @playwright/mcp@latest --config ./${CLAUDE_PLAYWRIGHT_MCP_CONFIG_REL} --caps=devtools,testing`;
 assert.equal(
   formatClaudeMcpSummary(interfaceRole),
   `${playwrightSummary} | skills: browser-testing`,
@@ -482,7 +488,18 @@ assert.match(
   /taobots\/claude-code-bot\/scripts\/write-mcp-config\.ts/,
 );
 assert.doesNotMatch(startAll, /git-mcp/);
-assert.doesNotMatch(startAll, /--caps=devtools,testing/);
+assert.match(
+  startAll,
+  /interface → npx -y @playwright\/mcp@latest --config \.\/playwright-mcp\.config\.json --caps=devtools,testing/,
+);
+assert.match(
+  startAll,
+  /engineer  → npx -y @playwright\/mcp@latest --config \.\/playwright-mcp\.config\.json --caps=devtools,testing/,
+);
+assert.match(
+  startAll,
+  /quality   → npx -y @playwright\/mcp@latest --config \.\/playwright-mcp\.config\.json --caps=devtools,testing/,
+);
 const gitignore = readFileSync(fileURLToPath(new URL('../../../.gitignore', import.meta.url)), 'utf8');
 assert.match(gitignore, /^playwright-recordings\/$/m);
 const startFn = startAll.slice(startAll.indexOf('start_claude() {'));

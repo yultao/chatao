@@ -159,16 +159,16 @@ BAOTAO_OPENAI_MOCK="${BAOTAO_OPENAI_MOCK:-}"
 # Devs slugs (skills land in that bot's workdir, never ~/.claude or ~/skills):
 #   product   → uvx mcp-server-fetch
 #               skill fetch-a-page
-#   interface → npx -y @playwright/mcp@latest --config ./playwright-mcp.config.json
+#   interface → npx -y @playwright/mcp@latest --config ./playwright-mcp.config.json --caps=devtools,testing
 #               skill browser-testing
 #   architect → uvx mcp-server-fetch
 #               npx -y @upstash/context7-mcp
 #               skills fetch-a-page, current-library-docs
-#   engineer  → npx -y @playwright/mcp@latest --config ./playwright-mcp.config.json
+#   engineer  → npx -y @playwright/mcp@latest --config ./playwright-mcp.config.json --caps=devtools,testing
 #               npx -y @upstash/context7-mcp
 #               skills browser-testing, current-library-docs
-#   quality   → npx -y @playwright/mcp@latest --config ./playwright-mcp.config.json
-#               skill browser-testing (session video in ./playwright-recordings)
+#   quality   → npx -y @playwright/mcp@latest --config ./playwright-mcp.config.json --caps=devtools,testing
+#               skill browser-testing (also records video)
 # Interface, Engineer, and Tester also get playwright-mcp.config.json beside
 # .mcp.json (webkit, isolated, viewport 1280x800, video in ./playwright-recordings).
 # Engineer keeps context7 in that same .mcp.json. Other Claude bots do not.
