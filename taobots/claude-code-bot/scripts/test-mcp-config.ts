@@ -118,12 +118,21 @@ const reviewReader = resolveClaudeMcp('review_reader');
 const designReader = resolveClaudeMcp('bot_seed_design_reader');
 const designQuestioner = resolveClaudeMcp('design_questioner');
 const designCommenter = resolveClaudeMcp('taobot_design_commenter');
+const pullsReader = resolveClaudeMcp('bot_seed_pulls_reader');
+const pullsQuestioner = resolveClaudeMcp('pulls_questioner');
+const pullsCommenter = resolveClaudeMcp('taobot_pulls_commenter');
 assert.notEqual(meetingReader.slug, reviewReader.slug);
 assert.notEqual(reviewReader.slug, designReader.slug);
 assert.notEqual(meetingReader.slug, designReader.slug);
+assert.notEqual(pullsReader.slug, designReader.slug);
+assert.notEqual(pullsReader.slug, reviewReader.slug);
+assert.notEqual(pullsReader.slug, meetingReader.slug);
 assert.equal(designReader.slug, 'design_reader');
 assert.equal(designQuestioner.slug, 'design_questioner');
 assert.equal(designCommenter.slug, 'design_commenter');
+assert.equal(pullsReader.slug, 'pulls_reader');
+assert.equal(pullsQuestioner.slug, 'pulls_questioner');
+assert.equal(pullsCommenter.slug, 'pulls_commenter');
 const interpreter = resolveClaudeMcp('interpreter');
 const conflict = resolveClaudeMcp('taobot_conflict');
 assert.equal(meetingReader.role, null);
@@ -131,11 +140,17 @@ assert.equal(reviewReader.role, null);
 assert.equal(designReader.role, null);
 assert.equal(designQuestioner.role, null);
 assert.equal(designCommenter.role, null);
+assert.equal(pullsReader.role, null);
+assert.equal(pullsQuestioner.role, null);
+assert.equal(pullsCommenter.role, null);
 assert.deepEqual(meetingReader.config.mcpServers, {});
 assert.deepEqual(reviewReader.config.mcpServers, {});
 assert.deepEqual(designReader.config.mcpServers, {});
 assert.deepEqual(designQuestioner.config.mcpServers, {});
 assert.deepEqual(designCommenter.config.mcpServers, {});
+assert.deepEqual(pullsReader.config.mcpServers, {});
+assert.deepEqual(pullsQuestioner.config.mcpServers, {});
+assert.deepEqual(pullsCommenter.config.mcpServers, {});
 assert.deepEqual(interpreter.config.mcpServers, {});
 assert.deepEqual(conflict.config.mcpServers, {});
 assert.deepEqual(skillNames(meetingReader), ['read-caption', 'split-long-text']);
@@ -143,10 +158,17 @@ assert.deepEqual(skillNames(reviewReader), ['read-text', 'split-long-text']);
 assert.deepEqual(skillNames(designReader), ['read-text', 'split-long-text']);
 assert.deepEqual(skillNames(designQuestioner), ['read-text']);
 assert.deepEqual(skillNames(designCommenter), ['read-text']);
+assert.deepEqual(skillNames(pullsReader), ['read-text', 'split-long-text']);
+assert.deepEqual(skillNames(pullsQuestioner), ['read-text']);
+assert.deepEqual(skillNames(pullsCommenter), ['read-text']);
 assert.equal(designReader.skills[0]?.body, reviewReader.skills[0]?.body);
 assert.equal(designReader.skills[1]?.body, reviewReader.skills[1]?.body);
+assert.equal(pullsReader.skills[0]?.body, designReader.skills[0]?.body);
+assert.equal(pullsReader.skills[1]?.body, designReader.skills[1]?.body);
 assert.equal(designQuestioner.skills[0]?.body, resolveClaudeMcp('gaps').skills[0]?.body);
 assert.equal(designCommenter.skills[0]?.body, designQuestioner.skills[0]?.body);
+assert.equal(pullsQuestioner.skills[0]?.body, designQuestioner.skills[0]?.body);
+assert.equal(pullsCommenter.skills[0]?.body, designCommenter.skills[0]?.body);
 assert.deepEqual(skillNames(interpreter), ['read-text']);
 assert.deepEqual(skillNames(resolveClaudeMcp('registrar')), ['read-text']);
 assert.deepEqual(skillNames(resolveClaudeMcp('tracker')), ['read-text']);
@@ -193,6 +215,9 @@ for (const resolved of [
   designReader,
   designQuestioner,
   designCommenter,
+  pullsReader,
+  pullsQuestioner,
+  pullsCommenter,
 ]) {
   const blob = `${JSON.stringify(resolved.config)}\n${resolved.skills.map((item) => item.body).join('\n')}`.toLowerCase();
   assert.equal(blob.includes('playwright'), false, resolved.slug);
@@ -245,6 +270,9 @@ for (const resolved of [
   designReader,
   designQuestioner,
   designCommenter,
+  pullsReader,
+  pullsQuestioner,
+  pullsCommenter,
 ]) {
   for (const item of resolved.skills) {
     assert.equal(item.relativePath, path.join('.claude', 'skills', item.name, 'SKILL.md'));
