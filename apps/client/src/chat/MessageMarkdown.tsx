@@ -436,9 +436,10 @@ function remoteImage(src: string, alt: string, title?: string) {
   );
 }
 
-function markdownComponents(): NonNullable<MarkdownOptions['components']> {
+function markdownComponents(streaming = false): NonNullable<MarkdownOptions['components']> {
   return {
     img: ({ src, alt, title }) => {
+      if (streaming) return null;
       const raw = typeof src === 'string' ? src : '';
       const kind = allowedImageKind(raw);
       if (!kind) return null;
@@ -612,6 +613,12 @@ const EMPTY_MENTIONS: readonly MessageMention[] = [];
 type Props = {
   text: string;
   mentions?: readonly MessageMention[];
+  /**
+   * Partial streamed text: render Markdown, but do not turn image/video
+   * tokens into media yet — a half-typed path would flicker broken media.
+   * The durable message re-renders with media enabled.
+   */
+  streaming?: boolean;
 };
 
 /**
@@ -623,9 +630,9 @@ type Props = {
  * counts, and so does a token wrapped in quotes or backticks. Fenced code
  * stays code. The stored text is not changed here.
  */
-export function MessageMarkdown({ text, mentions }: Props) {
+export function MessageMarkdown({ text, mentions, streaming = false }: Props) {
   const mentionList = mentions ?? EMPTY_MENTIONS;
-  const picture = mentionList.length === 0 ? bareMessageImage(text) : null;
+  const picture = !streaming && mentionList.length === 0 ? bareMessageImage(text) : null;
   const { markdown, slots } = useMemo(
     () => encodeMentions(text, mentionList),
     [text, mentionList],
@@ -641,7 +648,7 @@ export function MessageMarkdown({ text, mentions }: Props) {
     [slots],
   );
 
-  const components = useMemo(() => markdownComponents(), []);
+  const components = useMemo(() => markdownComponents(streaming), [streaming]);
 
   if (picture) {
     return (
@@ -660,7 +667,7 @@ export function MessageMarkdown({ text, mentions }: Props) {
   return (
     <Box sx={markdownSx}>
       <ReactMarkdown
-        remarkPlugins={[remarkInlineImages, remarkGfm, remarkBreaks]}
+        remarkPlugins={streaming ? [remarkGfm, remarkBreaks] : [remarkInlineImages, remarkGfm, remarkBreaks]}
         rehypePlugins={rehypePlugins}
         components={components}
       >

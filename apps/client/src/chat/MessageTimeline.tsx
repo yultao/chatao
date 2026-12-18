@@ -761,7 +761,35 @@ export function MessageTimeline({
                       {!streamBody && ev.summary ? ` — ${ev.summary}` : ''}
                     </Typography>
                   </Box>
-                  {streamBody ? (
+                  {streamBody && assistantStream ? (
+                    <Box
+                      sx={{
+                        maxHeight: 320,
+                        overflow: 'auto',
+                        pl: 2,
+                        color: 'text.primary',
+                      }}
+                    >
+                      <MessageMarkdown text={streamBody} streaming />
+                      {showCaret ? (
+                        <Box
+                          component="span"
+                          sx={{
+                            display: 'inline-block',
+                            width: '0.55em',
+                            height: '1em',
+                            bgcolor: 'primary.main',
+                            verticalAlign: 'text-bottom',
+                            animation: 'chataoCaret 1s steps(1) infinite',
+                            '@keyframes chataoCaret': {
+                              '0%, 50%': { opacity: 1 },
+                              '50.01%, 100%': { opacity: 0 },
+                            },
+                          }}
+                        />
+                      ) : null}
+                    </Box>
+                  ) : streamBody ? (
                     <Typography
                       variant="body2"
                       component="pre"
@@ -781,7 +809,7 @@ export function MessageTimeline({
                         pl: 2,
                       }}
                     >
-                      {/* Plain text only — never Markdown — keeps runtime chrome XSS-safe. */}
+                      {/* Thinking/tool chrome stays plain text; assistant stream renders Markdown above. */}
                       {streamBody}
                       {showCaret ? (
                         <Box
