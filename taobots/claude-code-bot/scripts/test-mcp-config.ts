@@ -9,7 +9,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
+  CLAUDE_PLAYWRIGHT_MCP_CONFIG_REL,
   MANAGED_CLAUDE_SKILL_NAMES,
+  PLAYWRIGHT_MCP_CONFIG,
   formatClaudeMcpSummary,
   resolveClaudeMcp,
   writeClaudeMcpConfig,
@@ -41,12 +43,7 @@ function assertNoGit(config: ClaudeMcpConfig): void {
 const playwright: ClaudeMcpServerSpec = {
   type: 'stdio',
   command: 'npx',
-  args: ['@playwright/mcp@latest'],
-};
-const playwrightTesting: ClaudeMcpServerSpec = {
-  type: 'stdio',
-  command: 'npx',
-  args: ['@playwright/mcp@latest', '--caps=devtools,testing'],
+  args: ['-y', '@playwright/mcp@latest', '--config', `./${CLAUDE_PLAYWRIGHT_MCP_CONFIG_REL}`],
 };
 const fetchServer: ClaudeMcpServerSpec = {
   type: 'stdio',
@@ -72,10 +69,13 @@ assert.deepEqual(server(engineer.config, 'playwright'), playwright);
 assert.deepEqual(server(engineer.config, 'context7'), context7);
 assert.equal(server(engineer.config, 'fetch'), undefined);
 
-const quality = resolveClaudeMcp('quality');
+const quality = resolveClaudeMcp('bot_seed_quality');
 assert.equal(quality.role, 'quality');
-assert.deepEqual(server(quality.config, 'playwright'), playwrightTesting);
+assert.equal(quality.slug, 'quality');
+assert.deepEqual(server(quality.config, 'playwright'), playwright);
 assert.equal(server(quality.config, 'context7'), undefined);
+assert.deepEqual(server(interfaceRole.config, 'playwright'), server(engineer.config, 'playwright'));
+assert.deepEqual(Object.keys(engineer.config.mcpServers), ['playwright', 'context7']);
 
 const product = resolveClaudeMcp('product');
 assert.equal(product.role, 'product');
@@ -249,9 +249,11 @@ assert.notEqual(interfaceSkill.body, qualitySkill.body);
 assert.match(interfaceSkill.body, /browser_navigate/);
 assert.match(interfaceSkill.body, /browser_take_screenshot/);
 assert.doesNotMatch(interfaceSkill.body, /browser_start_video/);
-assert.match(qualitySkill.body, /browser_start_video/);
-assert.match(qualitySkill.body, /browser_stop_video/);
-assert.match(qualitySkill.body, /browser_verify_text_visible/);
+assert.doesNotMatch(interfaceSkill.body, /playwright-recordings/);
+assert.match(qualitySkill.body, /playwright-recordings/);
+assert.match(qualitySkill.body, /\.webm/);
+assert.doesNotMatch(qualitySkill.body, /browser_start_video/);
+assert.doesNotMatch(qualitySkill.body, /caps are already enabled/);
 assert.match(product.skills[0]?.body ?? '', /fetch tool/);
 assert.match(engineerDocs.body, /resolve-library-id/);
 assert.match(engineerDocs.body, /query-docs/);
@@ -288,17 +290,18 @@ for (const resolved of [product, architect, engineer, quality, interfaceRole]) {
   assertNoGit(resolved.config);
 }
 
+const playwrightSummary = `playwright=npx -y @playwright/mcp@latest --config ./${CLAUDE_PLAYWRIGHT_MCP_CONFIG_REL}`;
 assert.equal(
   formatClaudeMcpSummary(interfaceRole),
-  'playwright=npx @playwright/mcp@latest | skills: browser-testing',
+  `${playwrightSummary} | skills: browser-testing`,
 );
 assert.equal(
   formatClaudeMcpSummary(engineer),
-  'playwright=npx @playwright/mcp@latest; context7=npx -y @upstash/context7-mcp | skills: browser-testing, current-library-docs',
+  `${playwrightSummary}; context7=npx -y @upstash/context7-mcp | skills: browser-testing, current-library-docs`,
 );
 assert.equal(
   formatClaudeMcpSummary(quality),
-  'playwright=npx @playwright/mcp@latest --caps=devtools,testing | skills: browser-testing',
+  `${playwrightSummary} | skills: browser-testing`,
 );
 assert.equal(
   formatClaudeMcpSummary(product),
@@ -339,6 +342,11 @@ assert.deepEqual(approvalOnDisk, {
   enabledMcpjsonServers: ['playwright'],
 });
 assert.equal(path.basename(writtenTester.mcpPath), '.mcp.json');
+assert.equal(writtenTester.playwrightConfigPath, path.join(dir, CLAUDE_PLAYWRIGHT_MCP_CONFIG_REL));
+assert.deepEqual(
+  JSON.parse(readFileSync(writtenTester.playwrightConfigPath, 'utf8')),
+  PLAYWRIGHT_MCP_CONFIG,
+);
 assert.equal(
   path.relative(writtenTester.workdir, writtenTester.approvalPath),
   path.join('.claude', 'settings.local.json'),
@@ -347,6 +355,13 @@ assert.equal(
 const rewritten = await writeClaudeMcpConfig(dir, 'engineer');
 const replaced = JSON.parse(readFileSync(rewritten.mcpPath, 'utf8')) as ClaudeMcpConfig;
 assert.deepEqual(replaced, engineer.config);
+assert.deepEqual(server(replaced, 'playwright'), playwright);
+assert.deepEqual(server(replaced, 'context7'), context7);
+assert.equal(rewritten.playwrightConfigPath, path.join(dir, CLAUDE_PLAYWRIGHT_MCP_CONFIG_REL));
+assert.deepEqual(
+  JSON.parse(readFileSync(rewritten.playwrightConfigPath, 'utf8')),
+  PLAYWRIGHT_MCP_CONFIG,
+);
 assert.deepEqual(
   JSON.parse(readFileSync(rewritten.approvalPath, 'utf8')),
   rewritten.approval,
@@ -364,6 +379,9 @@ assert.equal(
 
 const cleared = await writeClaudeMcpConfig(dir, 'reader');
 assert.deepEqual(cleared.skillPaths, []);
+assert.equal(cleared.playwrightConfigPath, null);
+assert.equal(existsSync(path.join(dir, CLAUDE_PLAYWRIGHT_MCP_CONFIG_REL)), false);
+assert.deepEqual(JSON.parse(readFileSync(cleared.mcpPath, 'utf8')), { mcpServers: {} });
 for (const name of MANAGED_CLAUDE_SKILL_NAMES) {
   assert.equal(existsSync(path.join(dir, '.claude', 'skills', name, 'SKILL.md')), false, name);
 }
@@ -375,10 +393,14 @@ assert.deepEqual(
   { mcpServers: {} },
 );
 assert.deepEqual(writtenReader.skillPaths, []);
+assert.equal(writtenReader.playwrightConfigPath, null);
+assert.equal(existsSync(path.join(readerDir, CLAUDE_PLAYWRIGHT_MCP_CONFIG_REL)), false);
 
 const meetingsDir = mkdtempSync(path.join(tmpdir(), 'chatao-mcp-meetings-'));
 const writtenMeeting = await writeClaudeMcpConfig(meetingsDir, 'bot_seed_meeting_reader');
 assert.deepEqual(JSON.parse(readFileSync(writtenMeeting.mcpPath, 'utf8')), { mcpServers: {} });
+assert.equal(writtenMeeting.playwrightConfigPath, null);
+assert.equal(existsSync(path.join(meetingsDir, CLAUDE_PLAYWRIGHT_MCP_CONFIG_REL)), false);
 assert.deepEqual(
   writtenMeeting.skillPaths.map((skillPath) => path.relative(writtenMeeting.workdir, skillPath)).sort(),
   ['read-caption', 'split-long-text']
@@ -399,6 +421,45 @@ assert.equal(
   false,
 );
 assert.equal(replacedByQuality.skillPaths.length, 1);
+assert.deepEqual(
+  JSON.parse(readFileSync(path.join(meetingsDir, CLAUDE_PLAYWRIGHT_MCP_CONFIG_REL), 'utf8')),
+  PLAYWRIGHT_MCP_CONFIG,
+);
+
+const interfaceDir = mkdtempSync(path.join(tmpdir(), 'chatao-mcp-interface-'));
+const writtenInterface = await writeClaudeMcpConfig(interfaceDir, 'bot_seed_interface');
+assert.deepEqual(JSON.parse(readFileSync(writtenInterface.mcpPath, 'utf8')), interfaceRole.config);
+assert.deepEqual(
+  JSON.parse(readFileSync(path.join(interfaceDir, CLAUDE_PLAYWRIGHT_MCP_CONFIG_REL), 'utf8')),
+  PLAYWRIGHT_MCP_CONFIG,
+);
+
+const productDir = mkdtempSync(path.join(tmpdir(), 'chatao-mcp-product-'));
+const writtenProduct = await writeClaudeMcpConfig(productDir, 'product');
+assert.equal(writtenProduct.playwrightConfigPath, null);
+assert.equal(existsSync(path.join(productDir, CLAUDE_PLAYWRIGHT_MCP_CONFIG_REL)), false);
+assert.equal(server(writtenProduct.config, 'playwright'), undefined);
+
+for (const slug of [
+  'architect',
+  'bot_seed_meeting_reader',
+  'minutes-translator',
+  'review_reader',
+  'gaps',
+  'conflict',
+  'design_reader',
+  'design_questioner',
+  'design_commenter',
+  'pulls_reader',
+  'pulls_questioner',
+  'pulls_commenter',
+  'han',
+]) {
+  const resolved = resolveClaudeMcp(slug);
+  assert.equal(server(resolved.config, 'playwright'), undefined, slug);
+  const args = Object.values(resolved.config.mcpServers).flatMap((spec) => spec.args);
+  assert.equal(args.includes(`./${CLAUDE_PLAYWRIGHT_MCP_CONFIG_REL}`), false, slug);
+}
 
 assert.throws(() => resolveClaudeMcp('   '), /empty/);
 await assert.rejects(() => writeClaudeMcpConfig(homedir(), 'interface'), /user home/);
@@ -421,6 +482,9 @@ assert.match(
   /taobots\/claude-code-bot\/scripts\/write-mcp-config\.ts/,
 );
 assert.doesNotMatch(startAll, /git-mcp/);
+assert.doesNotMatch(startAll, /--caps=devtools,testing/);
+const gitignore = readFileSync(fileURLToPath(new URL('../../../.gitignore', import.meta.url)), 'utf8');
+assert.match(gitignore, /^playwright-recordings\/$/m);
 const startFn = startAll.slice(startAll.indexOf('start_claude() {'));
 const startBody = startFn.slice(0, startFn.indexOf('\nif (( start_english_bots ));'));
 const writeAt = startBody.indexOf('write_claude_mcp');
