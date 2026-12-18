@@ -718,7 +718,7 @@ export function ChatShell() {
         aria-pressed={sidebarsHidden}
         data-sidebar-focus={sidebarsHidden ? 'show' : 'hide'}
         onClick={toggleSidebarsHidden}
-        sx={{ color: iconTone.sidebar }}
+        sx={{ color: iconTone.paper }}
       >
         <SidebarFocusIcon hidden={sidebarsHidden} />
       </IconButton>
