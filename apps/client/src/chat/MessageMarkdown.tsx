@@ -647,7 +647,9 @@ export function MessageMarkdown({ text, mentions }: Props) {
     return (
       <Box sx={markdownSx}>
         {picture.kind === 'local' ? (
-          <LocalImage src={apiUrl(picture.src)} alt="" />
+          <LocalImage src={apiUrl(picture.src)} alt="" media={picture.media} />
+        ) : picture.media === 'video' ? (
+          remoteVideo(picture.src, '')
         ) : (
           remoteImage(picture.src, '')
         )}
