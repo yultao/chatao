@@ -310,7 +310,7 @@ export function SidebarNavIcon({ kind }: { kind: 'flows' | 'bots' }) {
 
 /**
  * Fullscreen corners for the chat-pane control.
- * Outward corners hide both rails; inward corners show the icon rails.
+ * Outward corners hide both rails; inward corners show the rails again.
  */
 export function SidebarFocusIcon({ hidden }: { hidden: boolean }) {
   const stroke = {

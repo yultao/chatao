@@ -67,11 +67,10 @@ import {
   RIGHT_SIDEBAR_EXPANDED_KEY,
   browserStorage,
   cycleSidebarsHidden,
-  readSidebarExpanded,
-  readSidebarsHidden,
+  persistSidebarFocus,
+  readSidebarChrome,
   sidebarColumnWidth,
   writeSidebarExpanded,
-  writeSidebarsHidden,
 } from './sidebarRails';
 import { UserProfileDialog } from './UserProfileDialog';
 import { ink } from '../theme';
@@ -121,15 +120,10 @@ export function ChatShell() {
   const { user, logout, setUser } = useAuth();
   const theme = useTheme();
   const isNarrow = useMediaQuery(theme.breakpoints.down('md'));
-  const [leftExpanded, setLeftExpanded] = useState(() =>
-    readSidebarExpanded(browserStorage(), LEFT_SIDEBAR_EXPANDED_KEY),
-  );
-  const [rightExpanded, setRightExpanded] = useState(() =>
-    readSidebarExpanded(browserStorage(), RIGHT_SIDEBAR_EXPANDED_KEY),
-  );
-  const [sidebarsHidden, setSidebarsHidden] = useState(() =>
-    readSidebarsHidden(browserStorage()),
-  );
+  const [initialChrome] = useState(() => readSidebarChrome(browserStorage()));
+  const [leftExpanded, setLeftExpanded] = useState(initialChrome.leftExpanded);
+  const [rightExpanded, setRightExpanded] = useState(initialChrome.rightExpanded);
+  const [sidebarsHidden, setSidebarsHidden] = useState(initialChrome.hidden);
 
   const persistLeft = useCallback((expanded: boolean) => {
     setLeftExpanded(expanded);
@@ -148,12 +142,7 @@ export function ChatShell() {
     setSidebarsHidden(next.hidden);
     setLeftExpanded(next.leftExpanded);
     setRightExpanded(next.rightExpanded);
-    const storage = browserStorage();
-    writeSidebarsHidden(storage, next.hidden);
-    if (!next.hidden) {
-      writeSidebarExpanded(storage, LEFT_SIDEBAR_EXPANDED_KEY, false);
-      writeSidebarExpanded(storage, RIGHT_SIDEBAR_EXPANDED_KEY, false);
-    }
+    persistSidebarFocus(browserStorage(), next);
   }, [sidebarsHidden, leftExpanded, rightExpanded]);
 
   const [rooms, setRooms] = useState<Room[]>([]);

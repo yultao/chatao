@@ -46,7 +46,7 @@ type Props = {
   onOpenMembers?: () => void;
   /** Room creator/admin only: clear history. Menu item hidden when absent. */
   onClearHistory?: () => Promise<void>;
-  /** Desktop chat-pane control: hide both sidebars, or show the icon rails. */
+  /** Desktop chat-pane control: hide both sidebars, or show each rail as it was. */
   sidebarFocus?: ReactNode;
 };
 

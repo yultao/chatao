@@ -7,11 +7,14 @@ import {
   RIGHT_SIDEBAR_EXPANDED_KEY,
   SIDEBARS_HIDDEN_KEY,
   cycleSidebarsHidden,
+  persistSidebarFocus,
+  readSidebarChrome,
   readSidebarExpanded,
   readSidebarsHidden,
   sidebarColumnWidth,
   writeSidebarExpanded,
   writeSidebarsHidden,
+  type SidebarChrome,
   type SidebarStorage,
 } from '../src/chat/sidebarRails.ts';
 
@@ -77,14 +80,91 @@ writeSidebarsHidden(throwing, true);
 const expanded = { hidden: false, leftExpanded: true, rightExpanded: false };
 const hidden = cycleSidebarsHidden(expanded);
 assert.deepEqual(hidden, { hidden: true, leftExpanded: true, rightExpanded: false });
-assert.deepEqual(cycleSidebarsHidden(hidden), {
-  hidden: false,
-  leftExpanded: false,
-  rightExpanded: false,
-});
+assert.deepEqual(cycleSidebarsHidden(hidden), expanded);
 assert.deepEqual(
   cycleSidebarsHidden({ hidden: false, leftExpanded: false, rightExpanded: false }),
   { hidden: true, leftExpanded: false, rightExpanded: false },
 );
+assert.deepEqual(
+  cycleSidebarsHidden(cycleSidebarsHidden({ hidden: false, leftExpanded: true, rightExpanded: true })),
+  { hidden: false, leftExpanded: true, rightExpanded: true },
+);
+assert.deepEqual(
+  cycleSidebarsHidden(
+    cycleSidebarsHidden({ hidden: false, leftExpanded: false, rightExpanded: true }),
+  ),
+  { hidden: false, leftExpanded: false, rightExpanded: true },
+);
+
+const fresh = new MemoryStorage();
+assert.deepEqual(readSidebarChrome(null), {
+  hidden: false,
+  leftExpanded: false,
+  rightExpanded: false,
+});
+assert.deepEqual(readSidebarChrome(fresh), {
+  hidden: false,
+  leftExpanded: false,
+  rightExpanded: false,
+});
+assert.deepEqual(readSidebarChrome(throwing), {
+  hidden: false,
+  leftExpanded: false,
+  rightExpanded: false,
+});
+persistSidebarFocus(throwing, { hidden: true, leftExpanded: true, rightExpanded: true });
+
+function reopen(storage: SidebarStorage): SidebarChrome {
+  return readSidebarChrome(storage);
+}
+
+function focus(storage: SidebarStorage, state: SidebarChrome): SidebarChrome {
+  const next = cycleSidebarsHidden(state);
+  persistSidebarFocus(storage, next);
+  return next;
+}
+
+const saved = new MemoryStorage();
+writeSidebarExpanded(saved, LEFT_SIDEBAR_EXPANDED_KEY, true);
+writeSidebarExpanded(saved, RIGHT_SIDEBAR_EXPANDED_KEY, false);
+let chrome = reopen(saved);
+assert.deepEqual(chrome, { hidden: false, leftExpanded: true, rightExpanded: false });
+chrome = focus(saved, chrome);
+assert.deepEqual(chrome, { hidden: true, leftExpanded: true, rightExpanded: false });
+assert.equal(saved.getItem(SIDEBARS_HIDDEN_KEY), '1');
+assert.equal(saved.getItem(LEFT_SIDEBAR_EXPANDED_KEY), '1');
+assert.equal(saved.getItem(RIGHT_SIDEBAR_EXPANDED_KEY), '0');
+assert.deepEqual(reopen(saved), chrome);
+chrome = focus(saved, reopen(saved));
+assert.deepEqual(chrome, { hidden: false, leftExpanded: true, rightExpanded: false });
+assert.deepEqual(reopen(saved), chrome);
+
+writeSidebarExpanded(saved, LEFT_SIDEBAR_EXPANDED_KEY, false);
+writeSidebarExpanded(saved, RIGHT_SIDEBAR_EXPANDED_KEY, false);
+chrome = focus(saved, reopen(saved));
+chrome = focus(saved, reopen(saved));
+assert.deepEqual(chrome, { hidden: false, leftExpanded: false, rightExpanded: false });
+
+writeSidebarExpanded(saved, LEFT_SIDEBAR_EXPANDED_KEY, true);
+writeSidebarExpanded(saved, RIGHT_SIDEBAR_EXPANDED_KEY, true);
+chrome = focus(saved, reopen(saved));
+assert.deepEqual(reopen(saved), {
+  hidden: true,
+  leftExpanded: true,
+  rightExpanded: true,
+});
+chrome = focus(saved, reopen(saved));
+assert.deepEqual(reopen(saved), {
+  hidden: false,
+  leftExpanded: true,
+  rightExpanded: true,
+});
+
+writeSidebarExpanded(saved, LEFT_SIDEBAR_EXPANDED_KEY, false);
+writeSidebarExpanded(saved, RIGHT_SIDEBAR_EXPANDED_KEY, true);
+chrome = focus(saved, reopen(saved));
+assert.deepEqual(reopen(saved), { hidden: true, leftExpanded: false, rightExpanded: true });
+chrome = focus(saved, reopen(saved));
+assert.deepEqual(chrome, { hidden: false, leftExpanded: false, rightExpanded: true });
 
 console.log('sidebar rail tests ok');

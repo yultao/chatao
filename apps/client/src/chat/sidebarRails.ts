@@ -70,15 +70,35 @@ export type SidebarChrome = {
   rightExpanded: boolean;
 };
 
+export function readSidebarChrome(storage: SidebarStorage | null): SidebarChrome {
+  return {
+    hidden: readSidebarsHidden(storage),
+    leftExpanded: readSidebarExpanded(storage, LEFT_SIDEBAR_EXPANDED_KEY),
+    rightExpanded: readSidebarExpanded(storage, RIGHT_SIDEBAR_EXPANDED_KEY),
+  };
+}
+
 /**
- * Chat-pane control: hide both rails, or show the shipped icon rails.
- * Showing again collapses both columns. It does not reopen the expanded lists.
+ * Hide both rails, or show each rail as it was before full hide.
+ * The expanded flags are that remembered state. This control does not change them.
  */
 export function cycleSidebarsHidden(state: SidebarChrome): SidebarChrome {
-  if (state.hidden) {
-    return { hidden: false, leftExpanded: false, rightExpanded: false };
-  }
-  return { ...state, hidden: true };
+  return {
+    hidden: !state.hidden,
+    leftExpanded: state.leftExpanded,
+    rightExpanded: state.rightExpanded,
+  };
+}
+
+/**
+ * Save full hide and each rail's expanded or collapsed state.
+ * Entering full hide writes the state to restore later. Leaving writes that
+ * same state back. A missing store stays on the collapsed icon rails.
+ */
+export function persistSidebarFocus(storage: SidebarStorage | null, state: SidebarChrome): void {
+  writeSidebarsHidden(storage, state.hidden);
+  writeSidebarExpanded(storage, LEFT_SIDEBAR_EXPANDED_KEY, state.leftExpanded);
+  writeSidebarExpanded(storage, RIGHT_SIDEBAR_EXPANDED_KEY, state.rightExpanded);
 }
 
 export function browserStorage(): SidebarStorage | null {
