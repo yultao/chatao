@@ -36,7 +36,7 @@ export const CLAUDE_PROJECT_MCP_REL = '.mcp.json';
 /**
  * Browser config for the Playwright MCP server. Written next to `.mcp.json`
  * only for bots that already run Playwright. The server loads it via
- * `--config ./playwright-mcp.config.json`.
+ * `--config ./playwright-mcp.config.json` and `--caps=devtools,testing`.
  */
 export const CLAUDE_PLAYWRIGHT_MCP_CONFIG_REL = 'playwright-mcp.config.json';
 
@@ -114,7 +114,13 @@ export type ClaudeDevsMcpRole = (typeof CLAUDE_DEVS_MCP_ROLES)[number];
 const PLAYWRIGHT: ClaudeMcpServerSpec = {
   type: 'stdio',
   command: 'npx',
-  args: ['-y', '@playwright/mcp@latest', '--config', `./${CLAUDE_PLAYWRIGHT_MCP_CONFIG_REL}`],
+  args: [
+    '-y',
+    '@playwright/mcp@latest',
+    '--config',
+    `./${CLAUDE_PLAYWRIGHT_MCP_CONFIG_REL}`,
+    '--caps=devtools,testing',
+  ],
 };
 
 const FETCH_SERVER: ClaudeMcpServerSpec = {
@@ -155,13 +161,15 @@ const BROWSER_TESTING = skillFile(
 const BROWSER_TESTING_WITH_RECORDING = skillFile(
   'browser-testing',
   'Open the running app in the Playwright browser, act on it, screenshot it, and record the flow.',
-  `Use the playwright MCP server. The browser records this session to ./playwright-recordings.
+  `Use the playwright MCP server. Devtools and testing caps are already enabled.
 
-1. browser_navigate to the running app URL.
-2. browser_snapshot, then browser_click or browser_type using the snapshot refs.
-3. browser_take_screenshot after the action that matters.
-4. The session video is a .webm file under ./playwright-recordings.
-5. Report the URL, the action, the screenshot, and the video path.`,
+1. browser_start_video before the flow.
+2. browser_navigate to the running app URL.
+3. browser_snapshot, then browser_click or browser_type using the snapshot refs.
+4. browser_verify_text_visible or browser_verify_element_visible for a check.
+5. browser_take_screenshot after the action that matters.
+6. browser_stop_video and keep the saved .webm path with the screenshot.
+7. Report the URL, the action, the screenshot, and the video path.`,
 );
 
 const FETCH_A_PAGE = skillFile(
