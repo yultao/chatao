@@ -46,6 +46,8 @@ type Props = {
   onOpenMembers?: () => void;
   /** Room creator/admin only: clear history. Menu item hidden when absent. */
   onClearHistory?: () => Promise<void>;
+  /** Desktop chat-pane control: hide both sidebars, or show the icon rails. */
+  sidebarFocus?: ReactNode;
 };
 
 function initials(name: string): string {
@@ -170,6 +172,7 @@ export function MessageTimeline({
   onDeleteMessage,
   onOpenMembers,
   onClearHistory,
+  sidebarFocus,
 }: Props) {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const followStreamRef = useRef(true);
@@ -410,6 +413,7 @@ export function MessageTimeline({
               <circle cx="12" cy="19" r="1.75" fill="currentColor" />
             </svg>
           </IconButton>
+          {sidebarFocus}
           <Menu
             id="room-header-menu"
             anchorEl={menuAnchor}
