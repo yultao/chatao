@@ -5,13 +5,14 @@
  * env blocks work without UI provisioning. **Never use these in production** —
  * set `CHATAO_SEED=0` on hosted deployments and mint real tokens via the API/UI.
  *
- * Catalog: admin + guest + Glass + Devs + Minutes + Review + Chain +
+ * Catalog: admin + guest + Glass + Devs + Minutes + Specs + Design + Chain +
  * Collect + Check + Robotao rooms + bots invited into those rooms. Role,
  * duty (`description`), capabilities, and reply policy (`autoAct`) are
  * seeded from `bot-profiles.ts` (the text the emit scripts used to publish
  * on `bot.register`). The bot process does not write those fields. Glass /
  * Chain / Collect / Check / Robotao run openai-stream; Devs + Minutes +
- * Review run claude-code. Model, timeout, tools, workdir, API key, and CLI
+ * Specs + Design run claude-code. Specs keeps room id `room_seed_review`.
+ * Model, timeout, tools, workdir, API key, and CLI
  * path stay on the process.
  *
  * Boot retires prior seed room/bot ids and leftover non-seed users (see
@@ -77,10 +78,20 @@ export const SEED_PUBLIC_ROOMS = {
     visibility: 'public' as const,
     autoActPolicy: 'mention' as const,
   },
-  /** Product writeups from other humans. Room `mention`, no flow. */
+  /**
+   * Product writeups from other humans. Display name Specs. Room id stays
+   * `room_seed_review`. Room `mention`, no flow.
+   */
   review: {
     id: 'room_seed_review',
-    name: 'Review',
+    name: 'Specs',
+    visibility: 'public' as const,
+    autoActPolicy: 'mention' as const,
+  },
+  /** Technical design documents. Room `mention`, no flow. */
+  design: {
+    id: 'room_seed_design',
+    name: 'Design',
     visibility: 'public' as const,
     autoActPolicy: 'mention' as const,
   },
@@ -208,16 +219,20 @@ export const RETIRED_LEGACY_USERNAMES = ['yultao'] as const;
  * `bot_seed_reader` and `bot_seed_questioner` were the Docs roster. Boot
  * deletes those ids and their room memberships, including a membership
  * left behind after the bot row is already gone. Minutes keeps
- * `room_seed_doc_analysis` and renames the display to Minutes. The
- * Minutes and Review bot ids are new and stay distinct. A saved sqlite
- * profile on an id that is still seeded is not overwritten, except
+ * `room_seed_doc_analysis` and renames the display to Minutes. Specs
+ * keeps `room_seed_review` and renames the display to Specs. The
+ * Minutes, Specs, and Design bot ids are new and stay distinct. Design
+ * is `room_seed_design` with `bot_seed_design_reader`,
+ * `bot_seed_design_questioner`, and `bot_seed_design_commenter`. A saved
+ * sqlite profile on an id that is still seeded is not overwritten, except
  * Minutes Reader (`bot_seed_meeting_reader`): a saved duty that does not
  * mention a folder is replaced with the seeded duty. A duty that already
  * mentions a folder stays, including a hand edit, unless it still
  * mentions `bot_seed_han` and does not mention
  * `bot_seed_minutes_translator`. That duty is replaced so Reader names
  * Translator. A hand-edited Reader duty that already names
- * `bot_seed_minutes_translator` stays. Other bots' saved duties stay.
+ * `bot_seed_minutes_translator` stays. Other bots' saved duties stay,
+ * including Specs and Design (fill-if-blank).
  * Chinese's Glass duty is not overwritten.
  */
 export const RETIRED_SEED_ROOM_IDS = [
@@ -414,8 +429,9 @@ export const SEED_BOTS = {
     token: 'chtb_local_dev_minutes_translator_do_not_use_in_prod',
     rooms: ['meetings'] as const,
   },
-  // —— Review (`room_seed_review`) — claude-code, mention, no flow ——
-  // Distinct Reader id from Minutes. A saved sqlite profile is not overwritten.
+  // —— Specs (`room_seed_review`) — claude-code, mention, no flow ——
+  // Display name Specs. Room id stays. Distinct Reader id from Minutes and
+  // Design. A saved sqlite profile is not overwritten.
   reviewReader: {
     ...SEED_BOT_PROFILES.reviewReader,
     id: 'bot_seed_review_reader',
@@ -436,6 +452,29 @@ export const SEED_BOTS = {
     tokenId: 'tok_seed_conflict',
     token: 'chtb_local_dev_conflict_do_not_use_in_prod',
     rooms: ['review'] as const,
+  },
+  // —— Design (`room_seed_design`) — claude-code, mention, no flow ——
+  // Distinct ids from Specs and Minutes. A saved sqlite profile is not overwritten.
+  designReader: {
+    ...SEED_BOT_PROFILES.designReader,
+    id: 'bot_seed_design_reader',
+    tokenId: 'tok_seed_design_reader',
+    token: 'chtb_local_dev_design_reader_do_not_use_in_prod',
+    rooms: ['design'] as const,
+  },
+  designQuestioner: {
+    ...SEED_BOT_PROFILES.designQuestioner,
+    id: 'bot_seed_design_questioner',
+    tokenId: 'tok_seed_design_questioner',
+    token: 'chtb_local_dev_design_questioner_do_not_use_in_prod',
+    rooms: ['design'] as const,
+  },
+  designCommenter: {
+    ...SEED_BOT_PROFILES.designCommenter,
+    id: 'bot_seed_design_commenter',
+    tokenId: 'tok_seed_design_commenter',
+    token: 'chtb_local_dev_design_commenter_do_not_use_in_prod',
+    rooms: ['design'] as const,
   },
   // —— Chain (`room_seed_chain`) — openai-stream ——
   brief: {

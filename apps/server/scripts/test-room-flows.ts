@@ -220,10 +220,17 @@ assert.equal(meetingsRoom.visibility, 'public');
 const reviewRoom = getRoomById(SEED_PUBLIC_ROOMS.review.id);
 assert.ok(reviewRoom);
 assert.equal(reviewRoom.id, 'room_seed_review');
-assert.equal(reviewRoom.name, 'Review');
+assert.equal(reviewRoom.name, 'Specs');
 assert.equal(reviewRoom.autoActPolicy, 'mention');
 assert.equal(reviewRoom.flowId, null);
 assert.equal(reviewRoom.visibility, 'public');
+const designRoom = getRoomById(SEED_PUBLIC_ROOMS.design.id);
+assert.ok(designRoom);
+assert.equal(designRoom.id, 'room_seed_design');
+assert.equal(designRoom.name, 'Design');
+assert.equal(designRoom.autoActPolicy, 'mention');
+assert.equal(designRoom.flowId, null);
+assert.equal(designRoom.visibility, 'public');
 const meetingsRoster = [
   {
     id: 'bot_seed_meeting_reader',
@@ -306,7 +313,37 @@ const reviewRoster = [
     owns: /product already being built/,
   },
 ] as const;
+const designRoster = [
+  {
+    id: 'bot_seed_design_reader',
+    name: 'Reader',
+    role: 'design-reader',
+    capabilities: ['design text'],
+    asksHuman: true,
+    owns: /Own the design text/,
+  },
+  {
+    id: 'bot_seed_design_questioner',
+    name: 'Questioner',
+    role: 'design-questioner',
+    capabilities: ['questions about whether the design holds'],
+    asksHuman: false,
+    draftsComments: false,
+    owns: /Own the questions about whether the design holds/,
+  },
+  {
+    id: 'bot_seed_design_commenter',
+    name: 'Commenter',
+    role: 'design-commenter',
+    capabilities: ['comments to paste on the doc'],
+    asksHuman: false,
+    draftsComments: true,
+    owns: /Own the comments the human can paste onto the doc/,
+  },
+] as const;
 assert.notEqual(meetingsRoster[0].id, reviewRoster[0].id);
+assert.notEqual(meetingsRoster[0].id, designRoster[0].id);
+assert.notEqual(reviewRoster[0].id, designRoster[0].id);
 const toolish = /Playwright|\bMCP\b|\bshell\b|\bOCR\b|SKILL\.md|\.mcp\.json|\bgit\b|Read tool/i;
 for (const spec of meetingsRoster) {
   const bot = getBotById(spec.id);
@@ -379,6 +416,10 @@ for (const spec of reviewRoster) {
   assert.match(duty, /When a role needs a judgment it does not own/);
   assert.match(duty, /Only Reader asks the human/);
   assert.match(duty, /not the Devs brief and not a meeting/);
+  assert.match(duty, /Room interaction \(Specs\)/);
+  assert.match(duty, /in Specs/);
+  assert.doesNotMatch(duty, /Room interaction \(Review\)/);
+  assert.doesNotMatch(duty, /in Review/);
   assert.match(duty, /No turn order/);
   assert.match(duty, /read the room text or the files/);
   assert.match(duty, /\[SILENT\]/);
@@ -394,6 +435,50 @@ for (const spec of reviewRoster) {
     assert.doesNotMatch(duty, /You are the only one who asks the human a question/);
   }
 }
+for (const spec of designRoster) {
+  const bot = getBotById(spec.id);
+  assert.ok(bot, spec.id);
+  assert.equal(bot.name, spec.name);
+  assert.equal(bot.role, spec.role);
+  assert.equal(bot.auto_act, 'mention');
+  assert.deepEqual(JSON.parse(bot.capabilities_json), [...spec.capabilities]);
+  const duty = bot.description ?? '';
+  assert.match(duty, spec.owns);
+  assert.match(duty, /When a role needs a judgment it does not own/);
+  assert.match(duty, /Only Reader asks the human/);
+  assert.match(duty, /technical design document/);
+  assert.match(duty, /Room interaction \(Design\)/);
+  assert.match(duty, /read the room text or the files/);
+  assert.match(duty, /No turn order/);
+  assert.match(duty, /\[SILENT\]/);
+  assert.doesNotMatch(duty, toolish);
+  assert.doesNotMatch(duty, /4000|24000|12000/);
+  if (spec.asksHuman) {
+    assert.match(duty, /You are the only one who asks the human a question/);
+    assert.match(duty, /pasted or linked/);
+    assert.match(duty, /never pasted into the room/);
+    assert.match(duty, /@Questioner \(id=bot_seed_design_questioner kind=bot\)/);
+    assert.match(duty, /@Commenter \(id=bot_seed_design_commenter kind=bot\)/);
+    assert.doesNotMatch(duty, /Never address the human/);
+    assert.doesNotMatch(duty, /Do not draft comments/);
+  } else if (spec.draftsComments) {
+    assert.match(duty, /Never address the human/);
+    assert.match(duty, /Do not decide the design/);
+    assert.match(duty, /Do not write back to the wiki/);
+    assert.match(duty, /paste them onto the doc/);
+    assert.doesNotMatch(duty, /You are the only one who asks the human a question/);
+    assert.doesNotMatch(duty, /Do not draft comments/);
+    assert.doesNotMatch(duty, /@Questioner \(id=bot_seed_design_questioner kind=bot\)/);
+  } else {
+    assert.match(duty, /Never address the human/);
+    assert.match(duty, /Do not draft comments/);
+    assert.match(duty, /assumptions, interfaces, and what happens on failure/);
+    assert.doesNotMatch(duty, /You are the only one who asks the human a question/);
+    assert.doesNotMatch(duty, /Do not decide the design/);
+    assert.doesNotMatch(duty, /wiki/);
+    assert.doesNotMatch(duty, /@Commenter \(id=bot_seed_design_commenter kind=bot\)/);
+  }
+}
 assert.deepEqual(
   listRoomMembers(SEED_PUBLIC_ROOMS.meetings.id)
     .filter((member) => member.actor_kind === 'bot')
@@ -407,6 +492,13 @@ assert.deepEqual(
     .map((member) => member.actor_id)
     .sort(),
   reviewRoster.map((spec) => spec.id).sort(),
+);
+assert.deepEqual(
+  listRoomMembers(SEED_PUBLIC_ROOMS.design.id)
+    .filter((member) => member.actor_kind === 'bot')
+    .map((member) => member.actor_id)
+    .sort(),
+  designRoster.map((spec) => spec.id).sort(),
 );
 for (const retiredId of ['bot_seed_reader', 'bot_seed_questioner']) {
   assert.equal(getBotById(retiredId), undefined, retiredId);
@@ -443,6 +535,9 @@ for (const id of liveBotIds) {
   assert.equal(retiredBotIds.has(id), false, id);
 }
 assert.notEqual(SEED_BOTS.meetingReader.id, SEED_BOTS.reviewReader.id);
+assert.notEqual(SEED_BOTS.meetingReader.id, SEED_BOTS.designReader.id);
+assert.notEqual(SEED_BOTS.reviewReader.id, SEED_BOTS.designReader.id);
+assert.notEqual(SEED_BOTS.designQuestioner.id, 'bot_seed_questioner');
 
 function botMembers(roomId: string): string[] {
   return listRoomMembers(roomId)
@@ -505,6 +600,14 @@ assert.deepEqual(botMembers(SEED_PUBLIC_ROOMS.review.id), [
   'bot_seed_gaps',
   'bot_seed_review_reader',
 ]);
+assert.deepEqual(botMembers(SEED_PUBLIC_ROOMS.design.id), [
+  'bot_seed_design_commenter',
+  'bot_seed_design_questioner',
+  'bot_seed_design_reader',
+]);
+assert.equal(botMembers(SEED_PUBLIC_ROOMS.review.id).includes('bot_seed_design_reader'), false);
+assert.equal(botMembers(SEED_PUBLIC_ROOMS.meetings.id).includes('bot_seed_design_reader'), false);
+assert.equal(botMembers(SEED_PUBLIC_ROOMS.design.id).includes('bot_seed_review_reader'), false);
 for (const spec of [
   { label: 'chain', graph: CHAIN_FLOW_GRAPH },
   { label: 'collect', graph: COLLECT_FLOW_GRAPH },
@@ -519,6 +622,7 @@ for (const flowId of [SEED_CHAIN_FLOW.id, SEED_COLLECT_FLOW.id, SEED_CHECK_FLOW.
 }
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.meetings.id)?.flowId, null);
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.review.id)?.flowId, null);
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.design.id)?.flowId, null);
 
 // A human @ of a live seeded bot wakes that bot. The client may send only
 // the text. Peer bare @Name still does not.
@@ -583,6 +687,27 @@ assert.equal(getRoomById(SEED_PUBLIC_ROOMS.review.id)?.flowId, null);
   });
   assert.deepEqual(mentionedBotIds(reader.mentions), [SEED_BOTS.meetingReader.id]);
   assert.equal(mentionedBotIds(reader.mentions).includes('bot_seed_reader'), false);
+  const specs = getRoomById(SEED_PUBLIC_ROOMS.review.id)!;
+  const specsReader = prepareDurableMessage({
+    roomId: specs.id,
+    sender: humanSender,
+    text: '@Reader the writeup',
+  });
+  assert.deepEqual(mentionedBotIds(specsReader.mentions), [SEED_BOTS.reviewReader.id]);
+  const design = getRoomById(SEED_PUBLIC_ROOMS.design.id)!;
+  const designReader = prepareDurableMessage({
+    roomId: design.id,
+    sender: humanSender,
+    text: '@Reader the design',
+  });
+  assert.deepEqual(mentionedBotIds(designReader.mentions), [SEED_BOTS.designReader.id]);
+  const designQuestioner = prepareDurableMessage({
+    roomId: design.id,
+    sender: humanSender,
+    text: '@Questioner what fails',
+  });
+  assert.deepEqual(mentionedBotIds(designQuestioner.mentions), [SEED_BOTS.designQuestioner.id]);
+  assert.notEqual(mentionedBotIds(designQuestioner.mentions)[0], 'bot_seed_questioner');
   const tester = prepareDurableMessage({
     roomId: devs.id,
     sender: humanSender,
@@ -613,7 +738,19 @@ const startAll = readFileSync(path.join(repoRoot, 'scripts/start-all.sh'), 'utf8
 assert.equal((startAll.match(/start_openai bot_seed_han\b/g) ?? []).length, 1);
 assert.equal(/start_claude bot_seed_han\b/.test(startAll), false);
 assert.equal((startAll.match(/start_claude bot_seed_minutes_translator\b/g) ?? []).length, 1);
+assert.equal((startAll.match(/start_claude bot_seed_review_reader\b/g) ?? []).length, 1);
 assert.match(startAll, /minutes-translator/);
+for (const id of [
+  'bot_seed_design_reader',
+  'bot_seed_design_questioner',
+  'bot_seed_design_commenter',
+]) {
+  assert.equal((startAll.match(new RegExp(`start_claude ${id}\\b`, 'g')) ?? []).length, 1, id);
+}
+const designStartAt = startAll.indexOf('start_claude bot_seed_design_reader');
+const designStart = startAll.slice(designStartAt, startAll.indexOf('if (( start_chain_bots )); then', designStartAt));
+assert.match(designStart, /\$ROOM_DESIGN/);
+assert.doesNotMatch(designStart, /ROOM_REVIEW|ROOM_MEETINGS|ROOM_DEV_TEAM/);
 
 for (const room of Object.values(SEED_PUBLIC_ROOMS)) {
   for (const retiredId of retiredBotIds) {
@@ -669,7 +806,9 @@ assert.equal(getRoomById(SEED_PUBLIC_ROOMS.meetings.id)?.name, 'Minutes');
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.meetings.id)?.autoActPolicy, 'mention');
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.meetings.id)?.flowId, null);
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.devTeam.id)?.name, 'Devs');
-assert.equal(getRoomById(SEED_PUBLIC_ROOMS.review.id)?.name, 'Review');
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.review.id)?.name, 'Specs');
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.design.id)?.name, 'Design');
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.design.id)?.flowId, null);
 assert.equal(getBotById('bot_seed_meeting_reader')?.name, 'Reader');
 assert.equal(getBotById('bot_seed_review_reader')?.name, 'Reader');
 const scrubbedFlow = getFlowById('flow_test_retired_reader');
@@ -693,9 +832,18 @@ for (const room of Object.values(SEED_PUBLIC_ROOMS)) {
 getDb()
   .prepare(`UPDATE rooms SET name = 'Docs', auto_act_policy = 'always' WHERE id = ?`)
   .run(SEED_PUBLIC_ROOMS.meetings.id);
+getDb()
+  .prepare(`UPDATE rooms SET name = 'Review' WHERE id = ?`)
+  .run(SEED_PUBLIC_ROOMS.review.id);
+getDb()
+  .prepare(`UPDATE rooms SET name = 'Drafts' WHERE id = ?`)
+  .run(SEED_PUBLIC_ROOMS.design.id);
 seedLocalDev();
 assert.equal(getBotById('bot_seed_reader'), undefined);
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.meetings.id)?.name, 'Minutes');
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.review.id)?.name, 'Specs');
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.design.id)?.name, 'Design');
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.design.id)?.flowId, null);
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.meetings.id)?.autoActPolicy, 'mention');
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.meetings.id)?.flowId, null);
 assertSeededRoomsMatchLiveBots();
@@ -706,6 +854,12 @@ assert.ok(interpreterBeforeReaderRewrite);
 getDb()
   .prepare(`UPDATE bots SET description = ? WHERE id = ?`)
   .run('saved interpreter duty that must stay', 'bot_seed_interpreter');
+getDb()
+  .prepare(`UPDATE bots SET description = ? WHERE id = ?`)
+  .run('saved design questioner duty that must stay', 'bot_seed_design_questioner');
+getDb()
+  .prepare(`UPDATE bots SET description = ? WHERE id = ?`)
+  .run('saved specs gaps duty that must stay', 'bot_seed_gaps');
 getDb()
   .prepare(`UPDATE bots SET name = ?, role = ?, description = ?, auto_act = ? WHERE id = ?`)
   .run(
@@ -728,6 +882,11 @@ assert.equal(
   getBotById('bot_seed_interpreter')?.description,
   'saved interpreter duty that must stay',
 );
+assert.equal(
+  getBotById('bot_seed_design_questioner')?.description,
+  'saved design questioner duty that must stay',
+);
+assert.equal(getBotById('bot_seed_gaps')?.description, 'saved specs gaps duty that must stay');
 getDb()
   .prepare(`UPDATE bots SET name = ?, role = ?, description = ?, auto_act = ? WHERE id = ?`)
   .run(
