@@ -328,7 +328,34 @@ function LocalImage({
   useEffect(() => {
     attempted.current = false;
     setShown(src);
-  }, [src]);
+    // <video> does not reliably fire onError for a failed src load, so the
+    // img-style fallback never runs. Fetch local videos up front with the
+    // bearer token and play the blob instead.
+    if (media !== 'video') return;
+    let cancelled = false;
+    const token = getStoredToken();
+    void fetch(src, {
+      credentials: 'include',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        const type = res.headers.get('content-type') ?? '';
+        if (!type.startsWith('video/')) return null;
+        return res.blob();
+      })
+      .then((blob) => {
+        if (!blob || cancelled) return;
+        const url = URL.createObjectURL(blob);
+        if (blobUrl.current) URL.revokeObjectURL(blobUrl.current);
+        blobUrl.current = url;
+        setShown(url);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [src, media]);
 
   useEffect(() => {
     return () => {
