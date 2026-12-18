@@ -159,16 +159,19 @@ BAOTAO_OPENAI_MOCK="${BAOTAO_OPENAI_MOCK:-}"
 # Devs slugs (skills land in that bot's workdir, never ~/.claude or ~/skills):
 #   product   → uvx mcp-server-fetch
 #               skill fetch-a-page
-#   interface → npx @playwright/mcp@latest
+#   interface → npx -y @playwright/mcp@latest --config ./playwright-mcp.config.json
 #               skill browser-testing
 #   architect → uvx mcp-server-fetch
 #               npx -y @upstash/context7-mcp
 #               skills fetch-a-page, current-library-docs
-#   engineer  → npx @playwright/mcp@latest
+#   engineer  → npx -y @playwright/mcp@latest --config ./playwright-mcp.config.json
 #               npx -y @upstash/context7-mcp
 #               skills browser-testing, current-library-docs
-#   quality   → npx @playwright/mcp@latest --caps=devtools,testing
-#               skill browser-testing (also records video)
+#   quality   → npx -y @playwright/mcp@latest --config ./playwright-mcp.config.json
+#               skill browser-testing (session video in ./playwright-recordings)
+# Interface, Engineer, and Tester also get playwright-mcp.config.json beside
+# .mcp.json (webkit, isolated, viewport 1280x800, video in ./playwright-recordings).
+# Engineer keeps context7 in that same .mcp.json. Other Claude bots do not.
 # Minutes, Specs, Design, and Pulls: no MCP servers. Screenshot and text files are Claude
 # Read. Splitting a long text is the shell. Skills land in that bot's workdir.
 #   meeting_reader → skills read-caption, split-long-text
@@ -700,8 +703,9 @@ start_baotao() {
 # Sandbox workdirs under $TAOBOT_HOME → default skip-permissions so non-interactive -p
 # does not hang on tool prompts (override with CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS=0).
 #
-# Write `.mcp.json` and `.claude/skills/<name>/SKILL.md` in the workdir before
-# the process starts. Role commands live in taobots/claude-code-bot/src/mcp-config.ts.
+# Write `.mcp.json`, `playwright-mcp.config.json` for Playwright bots, and
+# `.claude/skills/<name>/SKILL.md` in the workdir before the process starts.
+# Role commands live in taobots/claude-code-bot/src/mcp-config.ts.
 write_claude_mcp() {
   local bot_id="$1"
   local workdir="$2"
@@ -1042,7 +1046,7 @@ fi
 if (( start_dev_team_bots || start_meetings_bots || start_review_bots || start_design_bots || start_pulls_bots )); then
   claude_line="Claude:   provider=$CHATAO_CLAUDE_PROVIDER model=$CHATAO_CLAUDE_MODEL base=$CHATAO_CLAUDE_OLLAMA_BASE_URL mock=${CLAUDE_MOCK:-0}
             workdirs $TAOBOT_HOME/taobot_{${claude_workdirs}}/ (CLI cwd only; unreachable Ollama → CLAUDE_MOCK=1)
-MCP:      project .mcp.json and .claude/skills in each workdir (no git MCP, no API keys, not ~/.claude)
+MCP:      project .mcp.json and .claude/skills in each workdir (Playwright bots also get playwright-mcp.config.json; no git MCP, no API keys, not ~/.claude)
 ${MCP_NOTES}"
 fi
 

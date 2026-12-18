@@ -13,6 +13,11 @@
  * start-all launches those five. Any other slug gets an empty server map
  * and no skills, including retired names.
  *
+ * interface, engineer, and quality (Tester, `bot_seed_quality`) run Playwright.
+ * Their workdir also gets `playwright-mcp.config.json` (webkit, isolated,
+ * session video under `./playwright-recordings`). Engineer keeps context7 in
+ * the same `.mcp.json`. Other slugs do not get Playwright or that file.
+ *
  * Minutes, Specs, Design, and Pulls slugs get skills and an empty server map.
  * Screenshot and text files are Claude's Read tool. Splitting a long text
  * is the shell. Those bots do not get Playwright, an accessibility server,
@@ -27,6 +32,28 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
 /** Project MCP file Claude Code reads from the workdir (cwd). */
 export const CLAUDE_PROJECT_MCP_REL = '.mcp.json';
+
+/**
+ * Browser config for the Playwright MCP server. Written next to `.mcp.json`
+ * only for bots that already run Playwright. The server loads it via
+ * `--config ./playwright-mcp.config.json`.
+ */
+export const CLAUDE_PLAYWRIGHT_MCP_CONFIG_REL = 'playwright-mcp.config.json';
+
+export const PLAYWRIGHT_MCP_CONFIG = {
+  browser: {
+    browserName: 'webkit',
+    isolated: true,
+    contextOptions: {
+      viewport: { width: 1280, height: 800 },
+      recordVideo: {
+        dir: './playwright-recordings',
+        size: { width: 1280, height: 800 },
+      },
+    },
+  },
+  outputDir: './playwright-recordings',
+} as const;
 
 /**
  * Local project settings in the workdir. Approves the servers in `.mcp.json`
@@ -87,13 +114,7 @@ export type ClaudeDevsMcpRole = (typeof CLAUDE_DEVS_MCP_ROLES)[number];
 const PLAYWRIGHT: ClaudeMcpServerSpec = {
   type: 'stdio',
   command: 'npx',
-  args: ['@playwright/mcp@latest'],
-};
-
-const PLAYWRIGHT_TESTING: ClaudeMcpServerSpec = {
-  type: 'stdio',
-  command: 'npx',
-  args: ['@playwright/mcp@latest', '--caps=devtools,testing'],
+  args: ['-y', '@playwright/mcp@latest', '--config', `./${CLAUDE_PLAYWRIGHT_MCP_CONFIG_REL}`],
 };
 
 const FETCH_SERVER: ClaudeMcpServerSpec = {
@@ -134,15 +155,13 @@ const BROWSER_TESTING = skillFile(
 const BROWSER_TESTING_WITH_RECORDING = skillFile(
   'browser-testing',
   'Open the running app in the Playwright browser, act on it, screenshot it, and record the flow.',
-  `Use the playwright MCP server. Devtools and testing caps are already enabled.
+  `Use the playwright MCP server. The browser records this session to ./playwright-recordings.
 
-1. browser_start_video before the flow.
-2. browser_navigate to the running app URL.
-3. browser_snapshot, then browser_click or browser_type using the snapshot refs.
-4. browser_verify_text_visible or browser_verify_element_visible for a check.
-5. browser_take_screenshot after the action that matters.
-6. browser_stop_video and keep the saved .webm path with the screenshot.
-7. Report the URL, the action, the screenshot, and the video path.`,
+1. browser_navigate to the running app URL.
+2. browser_snapshot, then browser_click or browser_type using the snapshot refs.
+3. browser_take_screenshot after the action that matters.
+4. The session video is a .webm file under ./playwright-recordings.
+5. Report the URL, the action, the screenshot, and the video path.`,
 );
 
 const FETCH_A_PAGE = skillFile(
@@ -242,7 +261,7 @@ function serversForRole(role: ClaudeDevsMcpRole): Record<string, ClaudeMcpServer
         context7: copyServer(CONTEXT7),
       };
     case 'quality':
-      return { playwright: copyServer(PLAYWRIGHT_TESTING) };
+      return { playwright: copyServer(PLAYWRIGHT) };
     case 'product':
       return { fetch: copyServer(FETCH_SERVER) };
     case 'architect':
@@ -397,12 +416,17 @@ export type WrittenClaudeMcp = ResolvedClaudeMcp & {
   mcpPath: string;
   approvalPath: string;
   skillPaths: string[];
+  /** Set when this bot runs Playwright. Otherwise the config file is removed. */
+  playwrightConfigPath: string | null;
 };
 
 /**
  * Replace the workdir's project MCP config, local approval file, and the
  * skills that match those servers. Called before the Claude process starts.
- * Does not merge leftover servers. Drops managed skills this role does not get.
+ * The file is the role's server map: Playwright is one entry, and other
+ * servers for that role stay. Does not keep leftover servers from a previous
+ * role. Drops managed skills this role does not get. Writes
+ * `playwright-mcp.config.json` only when the role runs Playwright.
  */
 export async function writeClaudeMcpConfig(
   workdir: string,
@@ -412,8 +436,15 @@ export async function writeClaudeMcpConfig(
   const root = assertClaudeWorkdirIsNotUserHome(workdir);
   const mcpPath = join(root, CLAUDE_PROJECT_MCP_REL);
   const approvalPath = join(root, CLAUDE_PROJECT_MCP_APPROVAL_REL);
+  const playwrightConfigPath = join(root, CLAUDE_PLAYWRIGHT_MCP_CONFIG_REL);
   await writeJsonAtomic(mcpPath, resolved.config);
   await writeJsonAtomic(approvalPath, resolved.approval);
+  const wrotePlaywrightConfig = Object.hasOwn(resolved.config.mcpServers, 'playwright');
+  if (wrotePlaywrightConfig) {
+    await writeJsonAtomic(playwrightConfigPath, PLAYWRIGHT_MCP_CONFIG);
+  } else {
+    await rm(playwrightConfigPath, { force: true });
+  }
   const wanted = new Set(resolved.skills.map((item) => item.name));
   const skillPaths: string[] = [];
   for (const item of resolved.skills) {
@@ -425,5 +456,12 @@ export async function writeClaudeMcpConfig(
     if (wanted.has(name)) continue;
     await rm(join(root, CLAUDE_PROJECT_SKILLS_REL, name), { recursive: true, force: true });
   }
-  return { ...resolved, workdir: root, mcpPath, approvalPath, skillPaths };
+  return {
+    ...resolved,
+    workdir: root,
+    mcpPath,
+    approvalPath,
+    skillPaths,
+    playwrightConfigPath: wrotePlaywrightConfig ? playwrightConfigPath : null,
+  };
 }
