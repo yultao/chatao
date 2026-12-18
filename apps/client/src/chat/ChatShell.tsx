@@ -61,14 +61,17 @@ import { FlowList, FlowsPage } from './FlowsPage';
 import { RoomList } from './RoomList';
 import { RoomSettingsDialog } from './RoomSettingsDialog';
 import { SidebarRail } from './SidebarRail';
-import { SidebarChevron } from './sidebarIcons';
+import { SidebarChevron, SidebarFocusIcon, iconTone } from './sidebarIcons';
 import {
   LEFT_SIDEBAR_EXPANDED_KEY,
   RIGHT_SIDEBAR_EXPANDED_KEY,
   browserStorage,
+  cycleSidebarsHidden,
   readSidebarExpanded,
+  readSidebarsHidden,
   sidebarColumnWidth,
   writeSidebarExpanded,
+  writeSidebarsHidden,
 } from './sidebarRails';
 import { UserProfileDialog } from './UserProfileDialog';
 import { ink } from '../theme';
@@ -124,6 +127,9 @@ export function ChatShell() {
   const [rightExpanded, setRightExpanded] = useState(() =>
     readSidebarExpanded(browserStorage(), RIGHT_SIDEBAR_EXPANDED_KEY),
   );
+  const [sidebarsHidden, setSidebarsHidden] = useState(() =>
+    readSidebarsHidden(browserStorage()),
+  );
 
   const persistLeft = useCallback((expanded: boolean) => {
     setLeftExpanded(expanded);
@@ -133,6 +139,22 @@ export function ChatShell() {
     setRightExpanded(expanded);
     writeSidebarExpanded(browserStorage(), RIGHT_SIDEBAR_EXPANDED_KEY, expanded);
   }, []);
+  const toggleSidebarsHidden = useCallback(() => {
+    const next = cycleSidebarsHidden({
+      hidden: sidebarsHidden,
+      leftExpanded,
+      rightExpanded,
+    });
+    setSidebarsHidden(next.hidden);
+    setLeftExpanded(next.leftExpanded);
+    setRightExpanded(next.rightExpanded);
+    const storage = browserStorage();
+    writeSidebarsHidden(storage, next.hidden);
+    if (!next.hidden) {
+      writeSidebarExpanded(storage, LEFT_SIDEBAR_EXPANDED_KEY, false);
+      writeSidebarExpanded(storage, RIGHT_SIDEBAR_EXPANDED_KEY, false);
+    }
+  }, [sidebarsHidden, leftExpanded, rightExpanded]);
 
   const [rooms, setRooms] = useState<Room[]>([]);
   const [flows, setFlows] = useState<Flow[]>([]);
@@ -697,6 +719,23 @@ export function ChatShell() {
     </Box>
   );
 
+  const railsHidden = !isNarrow && sidebarsHidden;
+  const sidebarFocusLabel = sidebarsHidden ? 'Show sidebars' : 'Hide sidebars';
+  const sidebarFocusButton = !isNarrow ? (
+    <Tooltip title={sidebarFocusLabel}>
+      <IconButton
+        size="small"
+        aria-label={sidebarFocusLabel}
+        aria-pressed={sidebarsHidden}
+        data-sidebar-focus={sidebarsHidden ? 'show' : 'hide'}
+        onClick={toggleSidebarsHidden}
+        sx={{ color: iconTone.sidebar }}
+      >
+        <SidebarFocusIcon hidden={sidebarsHidden} />
+      </IconButton>
+    </Tooltip>
+  ) : null;
+
   const chatPane = activeRoom ? (
     <Box
       sx={{
@@ -732,13 +771,28 @@ export function ChatShell() {
               ? () => handleClearRoomHistory(activeRoom.id)
               : undefined
           }
+          sidebarFocus={sidebarFocusButton}
         />
       </Box>
       <Composer members={members} disabled={!activeRoomId} onSend={handleSend} />
     </Box>
   ) : (
-    <Box sx={{ height: '100%', minHeight: 0, display: 'grid', placeItems: 'center', p: 3 }}>
-      <Typography color="text.secondary">Select or create a room to start chatting.</Typography>
+    <Box
+      sx={{
+        height: '100%',
+        minHeight: 0,
+        display: 'flex',
+        flexDirection: 'column',
+      }}
+    >
+      {sidebarFocusButton ? (
+        <Box sx={{ display: 'flex', justifyContent: 'flex-end', px: 2.5, py: 1.25, flexShrink: 0 }}>
+          {sidebarFocusButton}
+        </Box>
+      ) : null}
+      <Box sx={{ flex: 1, display: 'grid', placeItems: 'center', p: 3 }}>
+        <Typography color="text.secondary">Select or create a room to start chatting.</Typography>
+      </Box>
     </Box>
   );
 
@@ -914,14 +968,16 @@ export function ChatShell() {
   return (
     <>
       <Box
+        data-sidebars-hidden={railsHidden ? 'true' : 'false'}
         sx={{
           flex: 1,
           minHeight: 0,
           width: '100%',
           height: '100%',
           display: 'grid',
-          gridTemplateColumns:
-            section === 'rooms'
+          gridTemplateColumns: railsHidden
+            ? 'minmax(0, 1fr)'
+            : section === 'rooms'
               ? `${sidebarColumnWidth(leftExpanded)}px minmax(0, 1fr) ${sidebarColumnWidth(rightExpanded)}px`
               : `${sidebarColumnWidth(leftExpanded)}px minmax(0, 1fr)`,
           gridTemplateRows: 'minmax(0, 1fr)',
@@ -930,7 +986,7 @@ export function ChatShell() {
           '& > *': { minHeight: 0, minWidth: 0, overflow: 'hidden' },
         }}
       >
-        {leftExpanded ? (
+        {railsHidden ? null : leftExpanded ? (
           renderSidebar(undefined, () => persistLeft(false))
         ) : (
           <SidebarRail
@@ -953,7 +1009,7 @@ export function ChatShell() {
           />
         )}
         {section === 'flows' ? flowsPane : section === 'bots' ? botsPane : chatPane}
-        {section === 'rooms' ? memberPane : null}
+        {!railsHidden && section === 'rooms' ? memberPane : null}
       </Box>
       {overlays}
     </>

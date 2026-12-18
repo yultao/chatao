@@ -308,6 +308,38 @@ export function SidebarNavIcon({ kind }: { kind: 'flows' | 'bots' }) {
   );
 }
 
+/**
+ * Fullscreen corners for the chat-pane control.
+ * Outward corners hide both rails; inward corners show the icon rails.
+ */
+export function SidebarFocusIcon({ hidden }: { hidden: boolean }) {
+  const stroke = {
+    stroke: 'currentColor',
+    strokeWidth: 1.75,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+  };
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
+      {hidden ? (
+        <>
+          <path d="M9 4.75V9H4.75" {...stroke} />
+          <path d="M15 4.75V9h4.25" {...stroke} />
+          <path d="M9 19.25V15H4.75" {...stroke} />
+          <path d="M15 19.25V15h4.25" {...stroke} />
+        </>
+      ) : (
+        <>
+          <path d="M9 4.75H4.75V9" {...stroke} />
+          <path d="M15 4.75h4.25V9" {...stroke} />
+          <path d="M9 19.25H4.75V15" {...stroke} />
+          <path d="M15 19.25h4.25V15" {...stroke} />
+        </>
+      )}
+    </svg>
+  );
+}
+
 /** Expand or collapse a sidebar rail. Points toward the motion. */
 export function SidebarChevron({ direction }: { direction: 'left' | 'right' }) {
   const d = direction === 'left' ? 'M14.5 6.5 9 12l5.5 5.5' : 'M9.5 6.5 15 12l-5.5 5.5';
