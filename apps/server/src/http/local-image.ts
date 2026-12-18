@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { Request, Response } from 'express';
 
 /** Extensions this route will read. SVG is intentionally absent. */
-const LOCAL_IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif']);
+const LOCAL_IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'webm', 'mp4']);
 
 const MAX_PATH = 4096;
 const MAX_BYTES = 32 * 1024 * 1024;
@@ -128,6 +128,20 @@ function matchesExtension(extension: string, header: Buffer): string | null {
       const brands = header.subarray(8, Math.min(header.length, 64)).toString('latin1');
       return brands.includes('avif') || brands.includes('avis') ? 'image/avif' : null;
     }
+    case 'webm':
+      // EBML header magic.
+      return header.length >= 4 &&
+        header[0] === 0x1a &&
+        header[1] === 0x45 &&
+        header[2] === 0xdf &&
+        header[3] === 0xa3
+        ? 'video/webm'
+        : null;
+    case 'mp4': {
+      if (ascii(header, 4, 8) !== 'ftyp') return null;
+      const brands = header.subarray(8, Math.min(header.length, 64)).toString('latin1');
+      return brands.includes('avif') || brands.includes('avis') ? null : 'video/mp4';
+    }
     default:
       return null;
   }
@@ -206,10 +220,30 @@ export function localImageHandler(req: Request, res: Response): void {
     return;
   }
   res.setHeader('Content-Type', image.contentType);
-  res.setHeader('Content-Length', String(image.bytes.length));
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Content-Security-Policy', "default-src 'none'");
   res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('Content-Disposition', 'inline');
+  // Range support so <video> can seek instead of downloading the whole file.
+  res.setHeader('Accept-Ranges', 'bytes');
+  const total = image.bytes.length;
+  const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
+  if (range && (range[1] || range[2])) {
+    let start = range[1] ? Number(range[1]) : Math.max(0, total - Number(range[2]));
+    let end = range[1] && range[2] ? Number(range[2]) : total - 1;
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= total) {
+      res.setHeader('Content-Range', `bytes */${total}`);
+      res.status(416).end();
+      return;
+    }
+    end = Math.min(end, total - 1);
+    start = Math.max(0, start);
+    res.status(206);
+    res.setHeader('Content-Range', `bytes ${start}-${end}/${total}`);
+    res.setHeader('Content-Length', String(end - start + 1));
+    res.end(image.bytes.subarray(start, end + 1));
+    return;
+  }
+  res.setHeader('Content-Length', String(total));
   res.end(image.bytes);
 }

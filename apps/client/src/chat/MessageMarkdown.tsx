@@ -15,6 +15,7 @@ import {
   allowedImageKind,
   bareMessageImage,
   localImageRoute,
+  mediaKindOfSrc,
   preparedImageSrc,
   splitMessageImages,
   type TimelineImage,
@@ -296,11 +297,30 @@ const imageSx = {
   my: 0.5,
 } as const;
 
+const videoSx = {
+  display: 'block',
+  maxWidth: '100%',
+  maxHeight: 480,
+  borderRadius: 1,
+  my: 0.5,
+  bgcolor: 'black',
+} as const;
+
 /**
  * The src is the authenticated file route. If the browser does not send the
  * session cookie (cross-site), load the same route with the bearer token.
  */
-function LocalImage({ src, alt, title }: { src: string; alt: string; title?: string }) {
+function LocalImage({
+  src,
+  alt,
+  title,
+  media = 'image',
+}: {
+  src: string;
+  alt: string;
+  title?: string;
+  media?: 'image' | 'video';
+}) {
   const [shown, setShown] = useState(src);
   const blobUrl = useRef<string | null>(null);
   const attempted = useRef(false);
@@ -319,14 +339,7 @@ function LocalImage({ src, alt, title }: { src: string; alt: string; title?: str
     };
   }, []);
 
-  return (
-    <Box
-      component="img"
-      src={shown}
-      alt={alt}
-      title={title}
-      sx={imageSx}
-      onError={() => {
+  const onError = () => {
         if (attempted.current) return;
         attempted.current = true;
         const token = getStoredToken();
@@ -337,7 +350,7 @@ function LocalImage({ src, alt, title }: { src: string; alt: string; title?: str
           .then(async (res) => {
             if (!res.ok) return null;
             const type = res.headers.get('content-type') ?? '';
-            if (!type.startsWith('image/')) return null;
+            if (!type.startsWith('image/') && !type.startsWith('video/')) return null;
             return res.blob();
           })
           .then((blob) => {
@@ -348,7 +361,37 @@ function LocalImage({ src, alt, title }: { src: string; alt: string; title?: str
             setShown(url);
           })
           .catch(() => undefined);
-      }}
+  };
+
+  if (media === 'video') {
+    return (
+      <Box
+        component="video"
+        src={shown}
+        title={title ?? alt}
+        controls
+        preload="metadata"
+        playsInline
+        sx={videoSx}
+        onError={onError}
+      />
+    );
+  }
+  return (
+    <Box component="img" src={shown} alt={alt} title={title} sx={imageSx} onError={onError} />
+  );
+}
+
+function remoteVideo(src: string, alt: string, title?: string) {
+  return (
+    <Box
+      component="video"
+      src={src}
+      title={title ?? alt}
+      controls
+      preload="metadata"
+      playsInline
+      sx={videoSx}
     />
   );
 }
@@ -374,11 +417,14 @@ function markdownComponents(): NonNullable<MarkdownOptions['components']> {
       if (!kind) return null;
       const label = typeof alt === 'string' ? alt : '';
       const tip = typeof title === 'string' ? title : undefined;
+      const media = mediaKindOfSrc(raw);
       if (kind === 'local') {
         const route = raw.trim().startsWith('/api/local-images?') ? raw.trim() : localImageRoute(raw);
-        return <LocalImage src={apiUrl(route)} alt={label} title={tip} />;
+        return <LocalImage src={apiUrl(route)} alt={label} title={tip} media={media} />;
       }
-      return remoteImage(raw.trim(), label, tip);
+      return media === 'video'
+        ? remoteVideo(raw.trim(), label, tip)
+        : remoteImage(raw.trim(), label, tip);
     },
     span: ({ className, children, ...props }) => {
       const classes = classList(className);

@@ -4,13 +4,16 @@ const REMOTE_IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 
 /** Local files the authenticated route will open. */
 const LOCAL_IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif']);
 
+/** Video extensions rendered with a player instead of an <img>. */
+export const VIDEO_EXTS = new Set(['webm', 'mp4']);
+
 const MAX_LOCAL_PATH = 4096;
 
 export const LOCAL_IMAGE_API_PATH = '/api/local-images';
 
 export type TimelineImage =
-  | { kind: 'remote'; src: string }
-  | { kind: 'local'; src: string };
+  | { kind: 'remote'; src: string; media: 'image' | 'video' }
+  | { kind: 'local'; src: string; media: 'image' | 'video' };
 
 function extensionOfPath(pathname: string): string | null {
   const base = pathname.split(/[\\/]/).pop() ?? '';
@@ -55,7 +58,7 @@ export function isRemoteImageUrl(value: string): boolean {
     return false;
   }
   const ext = extensionOfPath(url.pathname);
-  return ext != null && REMOTE_IMAGE_EXTS.has(ext);
+  return ext != null && (REMOTE_IMAGE_EXTS.has(ext) || VIDEO_EXTS.has(ext));
 }
 
 /**
@@ -74,7 +77,7 @@ export function isLocalImagePath(value: string): boolean {
   if (!tilde && !absolute) return false;
   if (pathSegments(text).includes('..')) return false;
   const ext = extensionOfPath(text);
-  return ext != null && LOCAL_IMAGE_EXTS.has(ext);
+  return ext != null && (LOCAL_IMAGE_EXTS.has(ext) || VIDEO_EXTS.has(ext));
 }
 
 export function localImageRoute(filePath: string): string {
@@ -111,10 +114,42 @@ function unwrapImageToken(text: string): string {
   return value;
 }
 
+function mediaOfPath(pathname: string): 'image' | 'video' {
+  const ext = extensionOfPath(pathname);
+  return ext != null && VIDEO_EXTS.has(ext) ? 'video' : 'image';
+}
+
 function timelineImage(token: string): TimelineImage | null {
-  if (isRemoteImageUrl(token)) return { kind: 'remote', src: withLowerScheme(token) };
-  if (isLocalImagePath(token)) return { kind: 'local', src: localImageRoute(token) };
+  if (isRemoteImageUrl(token)) {
+    let media: 'image' | 'video' = 'image';
+    try {
+      media = mediaOfPath(new URL(token.trim()).pathname);
+    } catch {
+      /* keep image */
+    }
+    return { kind: 'remote', src: withLowerScheme(token), media };
+  }
+  if (isLocalImagePath(token)) {
+    return { kind: 'local', src: localImageRoute(token), media: mediaOfPath(token.trim()) };
+  }
   return null;
+}
+
+/** Whether an img src (remote URL, local path, or file route) is a video. */
+export function mediaKindOfSrc(src: string): 'image' | 'video' {
+  const trimmed = src.trim();
+  if (trimmed.startsWith(`${LOCAL_IMAGE_API_PATH}?`)) {
+    const filePath = readRoutePath(trimmed);
+    return filePath ? mediaOfPath(filePath) : 'image';
+  }
+  if (isSafeHttpUrl(trimmed)) {
+    try {
+      return mediaOfPath(new URL(trimmed).pathname);
+    } catch {
+      return 'image';
+    }
+  }
+  return mediaOfPath(trimmed);
 }
 
 /** Quotes or backticks around one image token, or the token itself. */
@@ -217,7 +252,9 @@ function matchLocal(
   let end = index + 1;
   while (end < text.length && !isTokenStop(text[end] ?? '')) end += 1;
   return acceptTrimmed(text, index, end, (value) =>
-    isLocalImagePath(value) ? { kind: 'local', src: localImageRoute(value) } : null,
+    isLocalImagePath(value)
+      ? { kind: 'local', src: localImageRoute(value), media: mediaOfPath(value.trim()) }
+      : null,
   );
 }
 
