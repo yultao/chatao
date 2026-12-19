@@ -113,6 +113,8 @@ export const theme = createTheme({
           '--chatao-mention-human': '#115e59',
           '--chatao-arrow': 'rgba(74, 88, 104, 0.72)',
           '--chatao-avatar-bg': '#8fa3b5',
+          '--chatao-scrollbar-thumb': 'rgba(74, 88, 104, 0.35)',
+          '--chatao-scrollbar-thumb-hover': 'rgba(74, 88, 104, 0.55)',
         },
         '[data-mui-color-scheme="dark"]': {
           '--chatao-sidebar': '#080d13',
@@ -133,6 +135,8 @@ export const theme = createTheme({
           '--chatao-mention-human': '#2dd4bf',
           '--chatao-arrow': 'rgba(159, 176, 192, 0.72)',
           '--chatao-avatar-bg': '#3d4f61',
+          '--chatao-scrollbar-thumb': 'rgba(159, 176, 192, 0.30)',
+          '--chatao-scrollbar-thumb-hover': 'rgba(159, 176, 192, 0.50)',
         },
         html: {
           width: '100%',
@@ -149,6 +153,29 @@ export const theme = createTheme({
           overflow: 'hidden',
           backgroundColor: 'var(--chatao-body-bg)',
           backgroundImage: 'var(--chatao-body-image)',
+        },
+        '*': {
+          scrollbarWidth: 'thin',
+          scrollbarColor: 'var(--chatao-scrollbar-thumb) transparent',
+        },
+        '*::-webkit-scrollbar': {
+          width: 8,
+          height: 8,
+        },
+        '*::-webkit-scrollbar-track': {
+          background: 'transparent',
+        },
+        '*::-webkit-scrollbar-thumb': {
+          backgroundColor: 'var(--chatao-scrollbar-thumb)',
+          borderRadius: 8,
+          border: '2px solid transparent',
+          backgroundClip: 'padding-box',
+        },
+        '*::-webkit-scrollbar-thumb:hover': {
+          backgroundColor: 'var(--chatao-scrollbar-thumb-hover)',
+        },
+        '*::-webkit-scrollbar-corner': {
+          background: 'transparent',
         },
         '#root': {
           width: '100%',
