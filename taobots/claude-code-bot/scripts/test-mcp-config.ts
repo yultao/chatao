@@ -62,9 +62,9 @@ const context7: ClaudeMcpServerSpec = {
   args: ['-y', '@upstash/context7-mcp'],
 };
 
-const interfaceRole = resolveClaudeMcp('bot_seed_interface');
-assert.equal(interfaceRole.role, 'interface');
-assert.equal(interfaceRole.slug, 'interface');
+const interfaceRole = resolveClaudeMcp('bot_seed_interface_designer');
+assert.equal(interfaceRole.role, 'interface_designer');
+assert.equal(interfaceRole.slug, 'interface_designer');
 assert.deepEqual(server(interfaceRole.config, 'playwright'), playwright);
 assert.equal(server(interfaceRole.config, 'context7'), undefined);
 assert.equal(server(interfaceRole.config, 'fetch'), undefined);
@@ -75,11 +75,11 @@ assert.deepEqual(server(engineer.config, 'playwright'), playwright);
 assert.deepEqual(server(engineer.config, 'context7'), context7);
 assert.equal(server(engineer.config, 'fetch'), undefined);
 
-const quality = resolveClaudeMcp('bot_seed_quality');
-assert.equal(quality.role, 'quality');
-assert.equal(quality.slug, 'quality');
-assert.deepEqual(server(quality.config, 'playwright'), playwright);
-assert.equal(server(quality.config, 'context7'), undefined);
+const tester = resolveClaudeMcp('bot_seed_tester');
+assert.equal(tester.role, 'tester');
+assert.equal(tester.slug, 'tester');
+assert.deepEqual(server(tester.config, 'playwright'), playwright);
+assert.equal(server(tester.config, 'context7'), undefined);
 assert.deepEqual(server(interfaceRole.config, 'playwright'), server(engineer.config, 'playwright'));
 assert.deepEqual(Object.keys(engineer.config.mcpServers), ['playwright', 'context7']);
 
@@ -94,16 +94,14 @@ for (const slug of [
   'questioner',
   'designer',
   'developer',
-  'tester',
+  'quality',
   'bot_seed_reader',
   'bot_seed_questioner',
   'bot_seed_designer',
   'bot_seed_developer',
-  'bot_seed_tester',
   'taobot_designer',
   'taobot_developer',
-  'taobot_tester',
-  'bot_seed_han',
+  'bot_seed_chinese',
   'han',
 ]) {
   const resolved = resolveClaudeMcp(slug);
@@ -240,26 +238,26 @@ function skillNames(resolved: { skills: { name: string }[] }): string[] {
 
 assert.deepEqual(skillNames(interfaceRole), ['browser-testing']);
 assert.deepEqual(skillNames(engineer), ['browser-testing', 'current-library-docs']);
-assert.deepEqual(skillNames(quality), ['browser-testing']);
+assert.deepEqual(skillNames(tester), ['browser-testing']);
 assert.deepEqual(skillNames(product), ['fetch-a-page']);
 assert.deepEqual(skillNames(architect), ['fetch-a-page', 'current-library-docs']);
 
 const interfaceSkill = interfaceRole.skills[0];
-const qualitySkill = quality.skills[0];
+const testerSkill = tester.skills[0];
 const engineerDocs = engineer.skills[1];
 assert.ok(interfaceSkill);
-assert.ok(qualitySkill);
+assert.ok(testerSkill);
 assert.ok(engineerDocs);
 assert.equal(interfaceSkill.body, engineer.skills[0]?.body);
-assert.notEqual(interfaceSkill.body, qualitySkill.body);
+assert.notEqual(interfaceSkill.body, testerSkill.body);
 assert.match(interfaceSkill.body, /browser_navigate/);
 assert.match(interfaceSkill.body, /browser_take_screenshot/);
 assert.doesNotMatch(interfaceSkill.body, /browser_start_video/);
-assert.match(qualitySkill.body, /browser_start_video/);
-assert.match(qualitySkill.body, /browser_stop_video/);
-assert.match(qualitySkill.body, /browser_verify_text_visible/);
-assert.match(qualitySkill.body, /caps are already enabled/);
-assert.match(qualitySkill.body, /\.webm/);
+assert.match(testerSkill.body, /browser_start_video/);
+assert.match(testerSkill.body, /browser_stop_video/);
+assert.match(testerSkill.body, /browser_verify_text_visible/);
+assert.match(testerSkill.body, /caps are already enabled/);
+assert.match(testerSkill.body, /\.webm/);
 assert.match(product.skills[0]?.body ?? '', /fetch tool/);
 assert.match(engineerDocs.body, /resolve-library-id/);
 assert.match(engineerDocs.body, /query-docs/);
@@ -269,7 +267,7 @@ for (const resolved of [
   product,
   architect,
   engineer,
-  quality,
+  tester,
   interfaceRole,
   meetingReader,
   reviewReader,
@@ -292,7 +290,7 @@ for (const resolved of [
   }
 }
 
-for (const resolved of [product, architect, engineer, quality, interfaceRole]) {
+for (const resolved of [product, architect, engineer, tester, interfaceRole]) {
   assertNoGit(resolved.config);
 }
 
@@ -306,7 +304,7 @@ assert.equal(
   `${playwrightSummary}; context7=npx -y @upstash/context7-mcp | skills: browser-testing, current-library-docs`,
 );
 assert.equal(
-  formatClaudeMcpSummary(quality),
+  formatClaudeMcpSummary(tester),
   `${playwrightSummary} | skills: browser-testing`,
 );
 assert.equal(
@@ -319,7 +317,7 @@ assert.equal(
 );
 
 const dir = mkdtempSync(path.join(tmpdir(), 'chatao-mcp-'));
-const writtenTester = await writeClaudeMcpConfig(dir, 'quality');
+const writtenTester = await writeClaudeMcpConfig(dir, 'tester');
 assert.equal(writtenTester.skillPaths.length, 1);
 const testerSkillPath = writtenTester.skillPaths[0];
 assert.ok(testerSkillPath);
@@ -327,7 +325,7 @@ assert.equal(
   path.relative(writtenTester.workdir, testerSkillPath),
   path.join('.claude', 'skills', 'browser-testing', 'SKILL.md'),
 );
-assert.equal(readFileSync(testerSkillPath, 'utf8'), qualitySkill.body);
+assert.equal(readFileSync(testerSkillPath, 'utf8'), testerSkill.body);
 assert.equal(
   existsSync(path.join(dir, '.claude', 'skills', 'fetch-a-page', 'SKILL.md')),
   false,
@@ -342,7 +340,7 @@ const mcpOnDisk = JSON.parse(
 const approvalOnDisk = JSON.parse(
   readFileSync(writtenTester.approvalPath, 'utf8'),
 ) as { enableAllProjectMcpServers: boolean; enabledMcpjsonServers: string[] };
-assert.deepEqual(mcpOnDisk, quality.config);
+assert.deepEqual(mcpOnDisk, tester.config);
 assert.deepEqual(approvalOnDisk, {
   enableAllProjectMcpServers: true,
   enabledMcpjsonServers: ['playwright'],
@@ -417,7 +415,7 @@ assert.equal(
   readFileSync(path.join(meetingsDir, '.claude', 'skills', 'read-caption', 'SKILL.md'), 'utf8'),
   captionSkill.body,
 );
-const replacedByQuality = await writeClaudeMcpConfig(meetingsDir, 'quality');
+const replacedByTester = await writeClaudeMcpConfig(meetingsDir, 'tester');
 assert.equal(
   existsSync(path.join(meetingsDir, '.claude', 'skills', 'read-caption', 'SKILL.md')),
   false,
@@ -426,14 +424,14 @@ assert.equal(
   existsSync(path.join(meetingsDir, '.claude', 'skills', 'split-long-text', 'SKILL.md')),
   false,
 );
-assert.equal(replacedByQuality.skillPaths.length, 1);
+assert.equal(replacedByTester.skillPaths.length, 1);
 assert.deepEqual(
   JSON.parse(readFileSync(path.join(meetingsDir, CLAUDE_PLAYWRIGHT_MCP_CONFIG_REL), 'utf8')),
   PLAYWRIGHT_MCP_CONFIG,
 );
 
 const interfaceDir = mkdtempSync(path.join(tmpdir(), 'chatao-mcp-interface-'));
-const writtenInterface = await writeClaudeMcpConfig(interfaceDir, 'bot_seed_interface');
+const writtenInterface = await writeClaudeMcpConfig(interfaceDir, 'bot_seed_interface_designer');
 assert.deepEqual(JSON.parse(readFileSync(writtenInterface.mcpPath, 'utf8')), interfaceRole.config);
 assert.deepEqual(
   JSON.parse(readFileSync(path.join(interfaceDir, CLAUDE_PLAYWRIGHT_MCP_CONFIG_REL), 'utf8')),
@@ -490,7 +488,7 @@ assert.match(
 assert.doesNotMatch(startAll, /git-mcp/);
 assert.match(
   startAll,
-  /interface → npx -y @playwright\/mcp@latest --config \.\/playwright-mcp\.config\.json --caps=devtools,testing/,
+  /interface_designer → npx -y @playwright\/mcp@latest --config \.\/playwright-mcp\.config\.json --caps=devtools,testing/,
 );
 assert.match(
   startAll,
@@ -498,12 +496,12 @@ assert.match(
 );
 assert.match(
   startAll,
-  /quality   → npx -y @playwright\/mcp@latest --config \.\/playwright-mcp\.config\.json --caps=devtools,testing/,
+  /tester    → npx -y @playwright\/mcp@latest --config \.\/playwright-mcp\.config\.json --caps=devtools,testing/,
 );
 const gitignore = readFileSync(fileURLToPath(new URL('../../../.gitignore', import.meta.url)), 'utf8');
 assert.match(gitignore, /^playwright-recordings\/$/m);
 const startFn = startAll.slice(startAll.indexOf('start_claude() {'));
-const startBody = startFn.slice(0, startFn.indexOf('\nif (( start_english_bots ));'));
+const startBody = startFn.slice(0, startFn.indexOf('\nif (( start_glass_bots ));'));
 const writeAt = startBody.indexOf('write_claude_mcp');
 const npmAt = startBody.indexOf('npm --prefix');
 assert.ok(writeAt !== -1 && npmAt !== -1 && writeAt < npmAt, 'MCP config is written before the Claude process starts');

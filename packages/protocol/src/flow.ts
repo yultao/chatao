@@ -152,20 +152,20 @@ export const COLLECT_JOIN_NODE_ID = 'sys_join_collect';
 export const COLLECT_FLOW_GRAPH: FlowGraph = {
   nodes: [
     { id: HUMAN_NODE_ID, kind: 'human' },
-    { id: 'bot_seed_dispatch', kind: 'bot' },
+    { id: 'bot_seed_dispatcher', kind: 'bot' },
     { id: 'bot_seed_survey', kind: 'bot' },
     { id: 'bot_seed_researcher', kind: 'bot' },
     { id: COLLECT_JOIN_NODE_ID, kind: 'system', systemOp: 'join' },
-    { id: 'bot_seed_review', kind: 'bot' },
+    { id: 'bot_seed_reviewer', kind: 'bot' },
   ],
   edges: [
-    { from: HUMAN_NODE_ID, to: 'bot_seed_dispatch' },
-    { from: 'bot_seed_dispatch', to: 'bot_seed_survey' },
-    { from: 'bot_seed_dispatch', to: 'bot_seed_researcher' },
+    { from: HUMAN_NODE_ID, to: 'bot_seed_dispatcher' },
+    { from: 'bot_seed_dispatcher', to: 'bot_seed_survey' },
+    { from: 'bot_seed_dispatcher', to: 'bot_seed_researcher' },
     { from: 'bot_seed_survey', to: COLLECT_JOIN_NODE_ID },
     { from: 'bot_seed_researcher', to: COLLECT_JOIN_NODE_ID },
-    { from: COLLECT_JOIN_NODE_ID, to: 'bot_seed_review' },
-    { from: 'bot_seed_review', to: HUMAN_NODE_ID },
+    { from: COLLECT_JOIN_NODE_ID, to: 'bot_seed_reviewer' },
+    { from: 'bot_seed_reviewer', to: HUMAN_NODE_ID },
   ],
 };
 

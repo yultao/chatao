@@ -83,30 +83,30 @@ Discovery role is the server column.
 
 ## 6. Run the example
 
-Local-dev seed (default on server boot) provisions `admin` (role admin) + `guest` (role user) + Glass (`autoActPolicy=decide`), Chain, Collect, Check, Devs, Minutes, Specs, Design, Pulls, and Robotao (`autoActPolicy=mention`) + thirty-eight bots invited into those rooms. Password for both seed users is `1234`. Seed writes each bot's name, role, duty, capabilities, and reply policy (Glass bots `always` except English and Teacher, which are `mention`; every other seeded bot is `mention`). A saved sqlite profile is not overwritten on re-seed; `bot_seed_han` keeps its id with seed display name Chinese and stays in Glass only (one openai-stream process). Seed drops that id from Minutes. Chinese wording in Minutes is Translator (`bot_seed_minutes_translator`, slug `minutes-translator`), a Claude Code bot. The same fill-if-blank rule applies to Minutes, Specs, Design, and Pulls bot ids that are still seeded, except Minutes Reader (`bot_seed_meeting_reader`): a saved duty that does not mention a folder is replaced with the seeded duty, and a duty that already mentions a folder stays, unless it still mentions `bot_seed_han` and does not mention `bot_seed_minutes_translator`. A hand-edited Reader duty that already names the new id stays. Chinese's Glass duty is not overwritten. Specs keeps room id `room_seed_review`. Design is `room_seed_design` with its own Reader, Questioner, and Commenter. Pulls is `room_seed_pulls` with its own Reader, Questioner, and Commenter, not shared with Design, Specs, or Minutes. The room override still wins. Processes register name and runtime only and read duty back from the server. Glass / Chain / Collect / Check / Robotao bots run openai-stream; Devs, Minutes, Specs, Design, and Pulls bots run claude-code. Baotao's process gets `OPENAI_MODEL`, `OPENAI_BASE_URL`, and `OPENAI_API_KEY` from `BAOTAO_OPENAI_MODEL`, `BAOTAO_OPENAI_BASE_URL`, and `BAOTAO_OPENAI_API_KEY`, not from the shared `OPENAI_*` block. **Seed tokens are local-only; never use them in production.** Wipe `apps/server/data/chatao.sqlite` after catalog changes.
+Local-dev seed (default on server boot) provisions `admin` (role admin) + `guest` (role user) + Glass (`autoActPolicy=decide`), Chain, Collect, Check, Devs, Minutes, Specs, Design, Pulls, and Robotao (`autoActPolicy=mention`) + thirty-eight bots invited into those rooms. Password for both seed users is `1234`. Seed writes each bot's name, role, duty, capabilities, and reply policy (Glass bots `always` except English and Teacher, which are `mention`; every other seeded bot is `mention`). A saved sqlite profile is not overwritten on re-seed; `bot_seed_chinese` (Chinese) stays in Glass only (one openai-stream process). Seed drops that id from Minutes. Chinese wording in Minutes is Translator (`bot_seed_minutes_translator`, slug `minutes-translator`), a Claude Code bot. The same fill-if-blank rule applies to Minutes, Specs, Design, and Pulls bot ids that are still seeded, except Minutes Reader (`bot_seed_meeting_reader`): a saved duty that does not mention a folder is replaced with the seeded duty, and a duty that already mentions a folder stays, unless it still mentions `bot_seed_chinese` and does not mention `bot_seed_minutes_translator`. A hand-edited Reader duty that already names the new id stays. Chinese's Glass duty is not overwritten. Design is `room_seed_design` with its own Reader, Questioner, and Commenter. Pulls is `room_seed_pulls` with its own Reader, Questioner, and Commenter, not shared with Design, Specs, or Minutes. The room override still wins. Processes register name and runtime only and read duty back from the server. Glass / Chain / Collect / Check / Robotao bots run openai-stream; Devs, Minutes, Specs, Design, and Pulls bots run claude-code. Baotao's process gets `OPENAI_MODEL`, `OPENAI_BASE_URL`, and `OPENAI_API_KEY` from `BAOTAO_OPENAI_MODEL`, `BAOTAO_OPENAI_BASE_URL`, and `BAOTAO_OPENAI_API_KEY`, not from the shared `OPENAI_*` block. **Seed tokens are local-only; never use them in production.** Wipe `apps/server/data/chatao.sqlite` after catalog changes.
 
 ```bash
 npm run build -w @chatao/protocol -w @chatao/sdk
 npm run dev:server
 
-eval "$(npx tsx scripts/emit-english-bot-env.ts)"
+eval "$(npx tsx scripts/emit-glass-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_rephrase_do_not_use_in_prod \
 CHATAO_BOT_NAME="$REPHRASE_NAME" \
-CHATAO_ROOM_ID=room_seed_english \
+CHATAO_ROOM_ID=room_seed_glass \
 npm start -w @chatao/openai-stream-bot-example
 
-eval "$(npx tsx scripts/emit-dev-team-bot-env.ts)"
+eval "$(npx tsx scripts/emit-devs-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_product_do_not_use_in_prod \
 CHATAO_BOT_NAME="$PRODUCT_NAME" \
-CHATAO_ROOM_ID=room_seed_dev_team \
+CHATAO_ROOM_ID=room_seed_devs \
 CLAUDE_STREAM=1 npm start -w @chatao/claude-code-bot-example
 
 
 # Minutes Claude Code bots (seeded tokens; room id kept from Docs):
-eval "$(npx tsx scripts/emit-meetings-bot-env.ts)"
+eval "$(npx tsx scripts/emit-minutes-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_meeting_reader_do_not_use_in_prod \
 CHATAO_BOT_NAME="$MEETING_READER_NAME" \
-CHATAO_ROOM_ID=room_seed_doc_analysis \
+CHATAO_ROOM_ID=room_seed_minutes \
 CLAUDE_STREAM=1 \
 npm start -w @chatao/claude-code-bot-example
 

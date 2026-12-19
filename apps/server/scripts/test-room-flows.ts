@@ -60,14 +60,14 @@ assert.equal(collectRoom.flowId, SEED_COLLECT_FLOW.id);
 assert.equal(collectRoom.autoActPolicy, 'mention');
 assert.equal(collectRoom.visibility, 'public');
 assert.equal(collectRoom.created_by, SEED_USERS.admin.id);
-assert.equal(getRoomById(SEED_PUBLIC_ROOMS.english.id)?.name, 'Glass');
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.glass.id)?.name, 'Glass');
 const glassRoster = [
-  { id: 'bot_seed_proof', name: 'Grammar', autoAct: 'always' as const },
-  { id: 'bot_seed_clip', name: 'Concise', autoAct: 'always' as const },
-  { id: 'bot_seed_bloom', name: 'Enrich', autoAct: 'always' as const },
+  { id: 'bot_seed_grammar', name: 'Grammar', autoAct: 'always' as const },
+  { id: 'bot_seed_concise', name: 'Concise', autoAct: 'always' as const },
+  { id: 'bot_seed_enrich', name: 'Enrich', autoAct: 'always' as const },
   { id: 'bot_seed_rephrase', name: 'Rephrase', autoAct: 'always' as const },
-  { id: 'bot_seed_han', name: 'Chinese', autoAct: 'always' as const, duty: /given English, write the Chinese/ },
-  { id: 'bot_seed_eng', name: 'English', autoAct: 'mention' as const, duty: /given Chinese, write the English/ },
+  { id: 'bot_seed_chinese', name: 'Chinese', autoAct: 'always' as const, duty: /given English, write the Chinese/ },
+  { id: 'bot_seed_english', name: 'English', autoAct: 'mention' as const, duty: /given Chinese, write the English/ },
   { id: 'bot_seed_teacher', name: 'Teacher', autoAct: 'mention' as const, duty: /English-speaking culture/ },
 ] as const;
 for (const spec of glassRoster) {
@@ -77,7 +77,7 @@ for (const spec of glassRoster) {
   assert.equal(bot.auto_act, spec.autoAct);
   if ('duty' in spec) assert.match(bot.description ?? '', spec.duty);
 }
-const englishBot = getBotById('bot_seed_eng');
+const englishBot = getBotById('bot_seed_english');
 assert.ok(englishBot);
 assert.doesNotMatch(englishBot.description ?? '', /like a teacher|English-speaking culture/);
 const teacherBot = getBotById('bot_seed_teacher');
@@ -85,7 +85,7 @@ assert.ok(teacherBot);
 assert.match(teacherBot.description ?? '', /do not translate/i);
 assert.match(teacherBot.description ?? '', /unless you are mentioned/);
 assert.deepEqual(
-  listRoomMembers(SEED_PUBLIC_ROOMS.english.id)
+  listRoomMembers(SEED_PUBLIC_ROOMS.glass.id)
     .filter((member) => member.actor_kind === 'bot')
     .map((member) => member.actor_id)
     .sort(),
@@ -94,20 +94,20 @@ assert.deepEqual(
 // Fill-if-blank: a saved duty blocks the seed rename. The id stays.
 getDb()
   .prepare(`UPDATE bots SET name = ?, description = ? WHERE id = ?`)
-  .run('Saved name', 'saved duty that must stay', 'bot_seed_han');
+  .run('Saved name', 'saved duty that must stay', 'bot_seed_chinese');
 seedLocalDev();
-assert.equal(getBotById('bot_seed_han')?.name, 'Saved name');
-assert.equal(getBotById('bot_seed_han')?.description, 'saved duty that must stay');
-getDb().prepare(`UPDATE bots SET role = '', description = '' WHERE id = ?`).run('bot_seed_han');
+assert.equal(getBotById('bot_seed_chinese')?.name, 'Saved name');
+assert.equal(getBotById('bot_seed_chinese')?.description, 'saved duty that must stay');
+getDb().prepare(`UPDATE bots SET role = '', description = '' WHERE id = ?`).run('bot_seed_chinese');
 seedLocalDev();
-assert.equal(getBotById('bot_seed_han')?.name, 'Chinese');
-assert.match(getBotById('bot_seed_han')?.description ?? '', /given English, write the Chinese/);
-assert.equal(getRoomById(SEED_PUBLIC_ROOMS.devTeam.id)?.name, 'Devs');
+assert.equal(getBotById('bot_seed_chinese')?.name, 'Chinese');
+assert.match(getBotById('bot_seed_chinese')?.description ?? '', /given English, write the Chinese/);
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.devs.id)?.name, 'Devs');
 assert.equal(getRoomById('room_seed_hub'), undefined);
 for (const hubBotId of ['bot_seed_lead', 'bot_seed_hub_scout', 'bot_seed_crafter', 'bot_seed_critic']) {
   assert.equal(getBotById(hubBotId), undefined);
 }
-const devsRoom = getRoomById(SEED_PUBLIC_ROOMS.devTeam.id);
+const devsRoom = getRoomById(SEED_PUBLIC_ROOMS.devs.id);
 assert.ok(devsRoom);
 assert.equal(devsRoom.autoActPolicy, 'mention');
 assert.equal(devsRoom.flowId, null);
@@ -120,9 +120,9 @@ const devRoster = [
     asksHuman: true,
   },
   {
-    id: 'bot_seed_interface',
+    id: 'bot_seed_interface_designer',
     name: 'Interface designer',
-    role: 'interface',
+    role: 'interface_designer',
     capabilities: ['interaction and screens', 'interface implementation', 'states and copy'],
     asksHuman: false,
   },
@@ -141,9 +141,9 @@ const devRoster = [
     asksHuman: false,
   },
   {
-    id: 'bot_seed_quality',
+    id: 'bot_seed_tester',
     name: 'Tester',
-    role: 'quality',
+    role: 'tester',
     capabilities: ['risk and checks', 'evidence and repro', 'acceptance verdict'],
     asksHuman: false,
   },
@@ -169,17 +169,17 @@ for (const spec of devRoster) {
   }
 }
 assert.deepEqual(
-  listRoomMembers(SEED_PUBLIC_ROOMS.devTeam.id)
+  listRoomMembers(SEED_PUBLIC_ROOMS.devs.id)
     .filter((member) => member.actor_kind === 'bot')
     .map((member) => member.actor_id)
     .sort(),
   devRoster.map((spec) => spec.id).sort(),
 );
-for (const retiredId of ['bot_seed_designer', 'bot_seed_developer', 'bot_seed_tester']) {
+for (const retiredId of ['bot_seed_designer', 'bot_seed_developer']) {
   assert.equal(getBotById(retiredId), undefined, retiredId);
 }
 const retiredAt = '2020-01-01T00:00:00.000Z';
-for (const retiredId of ['bot_seed_designer', 'bot_seed_developer', 'bot_seed_tester']) {
+for (const retiredId of ['bot_seed_designer', 'bot_seed_developer']) {
   getDb()
     .prepare(
       `INSERT INTO bots (
@@ -191,35 +191,35 @@ for (const retiredId of ['bot_seed_designer', 'bot_seed_developer', 'bot_seed_te
   getDb()
     .prepare(
       `INSERT INTO room_members (room_id, actor_id, actor_kind, display_name, joined_at)
-       VALUES ('room_seed_dev_team', ?, 'bot', ?, ?)`,
+       VALUES ('room_seed_devs', ?, 'bot', ?, ?)`,
     )
     .run(retiredId, retiredId, retiredAt);
 }
 seedLocalDev();
-for (const retiredId of ['bot_seed_designer', 'bot_seed_developer', 'bot_seed_tester']) {
+for (const retiredId of ['bot_seed_designer', 'bot_seed_developer']) {
   assert.equal(getBotById(retiredId), undefined, retiredId);
   assert.equal(
-    listRoomMembers(SEED_PUBLIC_ROOMS.devTeam.id).some((member) => member.actor_id === retiredId),
+    listRoomMembers(SEED_PUBLIC_ROOMS.devs.id).some((member) => member.actor_id === retiredId),
     false,
     retiredId,
   );
 }
-assert.equal(getRoomById(SEED_PUBLIC_ROOMS.devTeam.id)?.flowId, null);
-assert.equal(getRoomById(SEED_PUBLIC_ROOMS.devTeam.id)?.autoActPolicy, 'mention');
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.devs.id)?.flowId, null);
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.devs.id)?.autoActPolicy, 'mention');
 assert.equal(getBotById('bot_seed_product')?.name, 'Product');
-assert.equal(getBotById('bot_seed_quality')?.name, 'Tester');
-assert.equal(getBotById('bot_seed_quality')?.role, 'quality');
+assert.equal(getBotById('bot_seed_tester')?.name, 'Tester');
+assert.equal(getBotById('bot_seed_tester')?.role, 'tester');
 
-const meetingsRoom = getRoomById(SEED_PUBLIC_ROOMS.meetings.id);
+const meetingsRoom = getRoomById(SEED_PUBLIC_ROOMS.minutes.id);
 assert.ok(meetingsRoom);
-assert.equal(meetingsRoom.id, 'room_seed_doc_analysis');
+assert.equal(meetingsRoom.id, 'room_seed_minutes');
 assert.equal(meetingsRoom.name, 'Minutes');
 assert.equal(meetingsRoom.autoActPolicy, 'mention');
 assert.equal(meetingsRoom.flowId, null);
 assert.equal(meetingsRoom.visibility, 'public');
-const reviewRoom = getRoomById(SEED_PUBLIC_ROOMS.review.id);
+const reviewRoom = getRoomById(SEED_PUBLIC_ROOMS.specs.id);
 assert.ok(reviewRoom);
-assert.equal(reviewRoom.id, 'room_seed_review');
+assert.equal(reviewRoom.id, 'room_seed_specs');
 assert.equal(reviewRoom.name, 'Specs');
 assert.equal(reviewRoom.autoActPolicy, 'mention');
 assert.equal(reviewRoom.flowId, null);
@@ -420,7 +420,7 @@ for (const spec of meetingsRoster) {
     assert.match(duty, /@Tracker \(id=bot_seed_tracker kind=bot\)/);
     assert.match(duty, /@Inquirer \(id=bot_seed_inquirer kind=bot\)/);
     assert.match(duty, /@Translator \(id=bot_seed_minutes_translator kind=bot\)/);
-    assert.doesNotMatch(duty, /bot_seed_han/);
+    assert.doesNotMatch(duty, /bot_seed_chinese/);
     assert.match(duty, /Translator translates the meeting text into Chinese/);
     assert.match(duty, /Translator does not ask the human/);
     assert.doesNotMatch(duty, /Never address the human/);
@@ -434,7 +434,7 @@ for (const spec of meetingsRoster) {
     assert.match(duty, /Do not decide what the meeting means/);
     assert.doesNotMatch(duty, /You are the only one who asks the human a question/);
     assert.doesNotMatch(duty, /filename order/);
-    assert.doesNotMatch(duty, /bot_seed_han/);
+    assert.doesNotMatch(duty, /bot_seed_chinese/);
   } else {
     assert.match(duty, /Never address the human/);
     assert.doesNotMatch(duty, /You are the only one who asks the human a question/);
@@ -594,14 +594,14 @@ for (const spec of pullsRoster) {
   }
 }
 assert.deepEqual(
-  listRoomMembers(SEED_PUBLIC_ROOMS.meetings.id)
+  listRoomMembers(SEED_PUBLIC_ROOMS.minutes.id)
     .filter((member) => member.actor_kind === 'bot')
     .map((member) => member.actor_id)
     .sort(),
   meetingsRoster.map((spec) => spec.id).sort(),
 );
 assert.deepEqual(
-  listRoomMembers(SEED_PUBLIC_ROOMS.review.id)
+  listRoomMembers(SEED_PUBLIC_ROOMS.specs.id)
     .filter((member) => member.actor_kind === 'bot')
     .map((member) => member.actor_id)
     .sort(),
@@ -636,7 +636,7 @@ for (const retiredId of ['bot_seed_reader', 'bot_seed_questioner']) {
   getDb()
     .prepare(
       `INSERT INTO room_members (room_id, actor_id, actor_kind, display_name, joined_at)
-       VALUES ('room_seed_doc_analysis', ?, 'bot', ?, ?)`,
+       VALUES ('room_seed_minutes', ?, 'bot', ?, ?)`,
     )
     .run(retiredId, retiredId, retiredAt);
 }
@@ -644,7 +644,7 @@ seedLocalDev();
 for (const retiredId of ['bot_seed_reader', 'bot_seed_questioner']) {
   assert.equal(getBotById(retiredId), undefined, retiredId);
   assert.equal(
-    listRoomMembers(SEED_PUBLIC_ROOMS.meetings.id).some((member) => member.actor_id === retiredId),
+    listRoomMembers(SEED_PUBLIC_ROOMS.minutes.id).some((member) => member.actor_id === retiredId),
     false,
     retiredId,
   );
@@ -709,7 +709,7 @@ function assertGraphUsesLiveBots(
 }
 
 assertSeededRoomsMatchLiveBots();
-assert.deepEqual(botMembers(SEED_PUBLIC_ROOMS.meetings.id), [
+assert.deepEqual(botMembers(SEED_PUBLIC_ROOMS.minutes.id), [
   'bot_seed_inquirer',
   'bot_seed_interpreter',
   'bot_seed_meeting_reader',
@@ -717,11 +717,11 @@ assert.deepEqual(botMembers(SEED_PUBLIC_ROOMS.meetings.id), [
   'bot_seed_registrar',
   'bot_seed_tracker',
 ]);
-assert.equal(botMembers(SEED_PUBLIC_ROOMS.meetings.id).includes('bot_seed_han'), false);
-assert.ok(botMembers(SEED_PUBLIC_ROOMS.english.id).includes('bot_seed_han'));
-assert.equal(getBotById('bot_seed_han')?.auto_act, 'always');
-assert.match(getBotById('bot_seed_han')?.description ?? '', /given English, write the Chinese/);
-assert.deepEqual(botMembers(SEED_PUBLIC_ROOMS.review.id), [
+assert.equal(botMembers(SEED_PUBLIC_ROOMS.minutes.id).includes('bot_seed_chinese'), false);
+assert.ok(botMembers(SEED_PUBLIC_ROOMS.glass.id).includes('bot_seed_chinese'));
+assert.equal(getBotById('bot_seed_chinese')?.auto_act, 'always');
+assert.match(getBotById('bot_seed_chinese')?.description ?? '', /given English, write the Chinese/);
+assert.deepEqual(botMembers(SEED_PUBLIC_ROOMS.specs.id), [
   'bot_seed_conflict',
   'bot_seed_gaps',
   'bot_seed_review_reader',
@@ -736,15 +736,15 @@ assert.deepEqual(botMembers(SEED_PUBLIC_ROOMS.pulls.id), [
   'bot_seed_pulls_questioner',
   'bot_seed_pulls_reader',
 ]);
-assert.equal(botMembers(SEED_PUBLIC_ROOMS.review.id).includes('bot_seed_design_reader'), false);
-assert.equal(botMembers(SEED_PUBLIC_ROOMS.meetings.id).includes('bot_seed_design_reader'), false);
+assert.equal(botMembers(SEED_PUBLIC_ROOMS.specs.id).includes('bot_seed_design_reader'), false);
+assert.equal(botMembers(SEED_PUBLIC_ROOMS.minutes.id).includes('bot_seed_design_reader'), false);
 assert.equal(botMembers(SEED_PUBLIC_ROOMS.design.id).includes('bot_seed_review_reader'), false);
 assert.equal(botMembers(SEED_PUBLIC_ROOMS.pulls.id).includes('bot_seed_design_reader'), false);
 assert.equal(botMembers(SEED_PUBLIC_ROOMS.pulls.id).includes('bot_seed_review_reader'), false);
 assert.equal(botMembers(SEED_PUBLIC_ROOMS.pulls.id).includes('bot_seed_meeting_reader'), false);
 assert.equal(botMembers(SEED_PUBLIC_ROOMS.design.id).includes('bot_seed_pulls_reader'), false);
-assert.equal(botMembers(SEED_PUBLIC_ROOMS.review.id).includes('bot_seed_pulls_reader'), false);
-assert.equal(botMembers(SEED_PUBLIC_ROOMS.meetings.id).includes('bot_seed_pulls_reader'), false);
+assert.equal(botMembers(SEED_PUBLIC_ROOMS.specs.id).includes('bot_seed_pulls_reader'), false);
+assert.equal(botMembers(SEED_PUBLIC_ROOMS.minutes.id).includes('bot_seed_pulls_reader'), false);
 for (const spec of [
   { label: 'chain', graph: CHAIN_FLOW_GRAPH },
   { label: 'collect', graph: COLLECT_FLOW_GRAPH },
@@ -757,15 +757,15 @@ for (const flowId of [SEED_CHAIN_FLOW.id, SEED_COLLECT_FLOW.id, SEED_CHECK_FLOW.
   assert.ok(flow, flowId);
   assertGraphUsesLiveBots(flow.graph, flowId);
 }
-assert.equal(getRoomById(SEED_PUBLIC_ROOMS.meetings.id)?.flowId, null);
-assert.equal(getRoomById(SEED_PUBLIC_ROOMS.review.id)?.flowId, null);
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.minutes.id)?.flowId, null);
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.specs.id)?.flowId, null);
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.design.id)?.flowId, null);
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.pulls.id)?.flowId, null);
 
 // A human @ of a live seeded bot wakes that bot. The client may send only
 // the text. Peer bare @Name still does not.
 {
-  const devs = getRoomById(SEED_PUBLIC_ROOMS.devTeam.id)!;
+  const devs = getRoomById(SEED_PUBLIC_ROOMS.devs.id)!;
   const humanSender = {
     id: SEED_USERS.admin.id,
     kind: 'user' as const,
@@ -817,7 +817,7 @@ assert.equal(getRoomById(SEED_PUBLIC_ROOMS.pulls.id)?.flowId, null);
     { act: false, reason: 'not_mentioned' },
   );
 
-  const minutes = getRoomById(SEED_PUBLIC_ROOMS.meetings.id)!;
+  const minutes = getRoomById(SEED_PUBLIC_ROOMS.minutes.id)!;
   const reader = prepareDurableMessage({
     roomId: minutes.id,
     sender: humanSender,
@@ -825,7 +825,7 @@ assert.equal(getRoomById(SEED_PUBLIC_ROOMS.pulls.id)?.flowId, null);
   });
   assert.deepEqual(mentionedBotIds(reader.mentions), [SEED_BOTS.meetingReader.id]);
   assert.equal(mentionedBotIds(reader.mentions).includes('bot_seed_reader'), false);
-  const specs = getRoomById(SEED_PUBLIC_ROOMS.review.id)!;
+  const specs = getRoomById(SEED_PUBLIC_ROOMS.specs.id)!;
   const specsReader = prepareDurableMessage({
     roomId: specs.id,
     sender: humanSender,
@@ -872,8 +872,8 @@ assert.equal(getRoomById(SEED_PUBLIC_ROOMS.pulls.id)?.flowId, null);
     sender: humanSender,
     text: '@Tester check this',
   });
-  assert.deepEqual(mentionedBotIds(tester.mentions), [SEED_BOTS.quality.id]);
-  assert.equal(mentionedBotIds(tester.mentions).includes('bot_seed_tester'), false);
+  assert.deepEqual(mentionedBotIds(tester.mentions), [SEED_BOTS.tester.id]);
+  assert.equal(mentionedBotIds(tester.mentions).includes('bot_seed_tester'), true);
 }
 
 const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
@@ -894,8 +894,8 @@ for (const file of scannedSources) {
   }
 }
 const startAll = readFileSync(path.join(repoRoot, 'scripts/start-all.sh'), 'utf8');
-assert.equal((startAll.match(/start_openai bot_seed_han\b/g) ?? []).length, 1);
-assert.equal(/start_claude bot_seed_han\b/.test(startAll), false);
+assert.equal((startAll.match(/start_openai bot_seed_chinese\b/g) ?? []).length, 1);
+assert.equal(/start_claude bot_seed_chinese\b/.test(startAll), false);
 assert.equal((startAll.match(/start_claude bot_seed_minutes_translator\b/g) ?? []).length, 1);
 assert.equal((startAll.match(/start_claude bot_seed_review_reader\b/g) ?? []).length, 1);
 assert.match(startAll, /minutes-translator/);
@@ -931,7 +931,7 @@ for (const room of Object.values(SEED_PUBLIC_ROOMS)) {
 }
 getDb()
   .prepare(`UPDATE rooms SET name = 'Meetings', auto_act_policy = 'always' WHERE id = ?`)
-  .run(SEED_PUBLIC_ROOMS.meetings.id);
+  .run(SEED_PUBLIC_ROOMS.minutes.id);
 getDb()
   .prepare(
     `INSERT INTO flows (id, name, graph_json, created_by, created_at, updated_at)
@@ -968,11 +968,11 @@ for (const room of Object.values(SEED_PUBLIC_ROOMS)) {
   }
 }
 assertSeededRoomsMatchLiveBots();
-assert.equal(getRoomById(SEED_PUBLIC_ROOMS.meetings.id)?.name, 'Minutes');
-assert.equal(getRoomById(SEED_PUBLIC_ROOMS.meetings.id)?.autoActPolicy, 'mention');
-assert.equal(getRoomById(SEED_PUBLIC_ROOMS.meetings.id)?.flowId, null);
-assert.equal(getRoomById(SEED_PUBLIC_ROOMS.devTeam.id)?.name, 'Devs');
-assert.equal(getRoomById(SEED_PUBLIC_ROOMS.review.id)?.name, 'Specs');
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.minutes.id)?.name, 'Minutes');
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.minutes.id)?.autoActPolicy, 'mention');
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.minutes.id)?.flowId, null);
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.devs.id)?.name, 'Devs');
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.specs.id)?.name, 'Specs');
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.design.id)?.name, 'Design');
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.design.id)?.flowId, null);
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.pulls.id)?.name, 'Pulls');
@@ -999,10 +999,10 @@ for (const room of Object.values(SEED_PUBLIC_ROOMS)) {
 }
 getDb()
   .prepare(`UPDATE rooms SET name = 'Docs', auto_act_policy = 'always' WHERE id = ?`)
-  .run(SEED_PUBLIC_ROOMS.meetings.id);
+  .run(SEED_PUBLIC_ROOMS.minutes.id);
 getDb()
   .prepare(`UPDATE rooms SET name = 'Review' WHERE id = ?`)
-  .run(SEED_PUBLIC_ROOMS.review.id);
+  .run(SEED_PUBLIC_ROOMS.specs.id);
 getDb()
   .prepare(`UPDATE rooms SET name = 'Drafts' WHERE id = ?`)
   .run(SEED_PUBLIC_ROOMS.design.id);
@@ -1011,16 +1011,16 @@ getDb()
   .run(SEED_PUBLIC_ROOMS.pulls.id);
 seedLocalDev();
 assert.equal(getBotById('bot_seed_reader'), undefined);
-assert.equal(getRoomById(SEED_PUBLIC_ROOMS.meetings.id)?.name, 'Minutes');
-assert.equal(getRoomById(SEED_PUBLIC_ROOMS.review.id)?.name, 'Specs');
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.minutes.id)?.name, 'Minutes');
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.specs.id)?.name, 'Specs');
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.design.id)?.name, 'Design');
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.design.id)?.flowId, null);
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.pulls.id)?.name, 'Pulls');
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.pulls.id)?.flowId, null);
-assert.equal(getRoomById(SEED_PUBLIC_ROOMS.meetings.id)?.autoActPolicy, 'mention');
-assert.equal(getRoomById(SEED_PUBLIC_ROOMS.meetings.id)?.flowId, null);
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.minutes.id)?.autoActPolicy, 'mention');
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.minutes.id)?.flowId, null);
 assertSeededRoomsMatchLiveBots();
-const chineseBeforeReaderRewrite = getBotById('bot_seed_han');
+const chineseBeforeReaderRewrite = getBotById('bot_seed_chinese');
 assert.ok(chineseBeforeReaderRewrite);
 const interpreterBeforeReaderRewrite = getBotById('bot_seed_interpreter');
 assert.ok(interpreterBeforeReaderRewrite);
@@ -1052,8 +1052,8 @@ assert.equal(
   getBotById('bot_seed_meeting_reader')?.description,
   'hand edit already mentions a folder',
 );
-assert.equal(getBotById('bot_seed_han')?.description, chineseBeforeReaderRewrite.description);
-assert.equal(getBotById('bot_seed_han')?.auto_act, 'always');
+assert.equal(getBotById('bot_seed_chinese')?.description, chineseBeforeReaderRewrite.description);
+assert.equal(getBotById('bot_seed_chinese')?.auto_act, 'always');
 assert.equal(
   getBotById('bot_seed_interpreter')?.description,
   'saved interpreter duty that must stay',
@@ -1072,7 +1072,7 @@ getDb()
   .run(
     'Saved reader',
     'custom-reader',
-    'hand edit already names @Chinese (id=bot_seed_han kind=bot)',
+    'hand edit already names @Chinese (id=bot_seed_chinese kind=bot)',
     'mention',
     'bot_seed_meeting_reader',
   );
@@ -1101,7 +1101,7 @@ assert.match(
   getBotById('bot_seed_meeting_reader')?.description ?? '',
   /@Translator \(id=bot_seed_minutes_translator kind=bot\)/,
 );
-assert.doesNotMatch(getBotById('bot_seed_meeting_reader')?.description ?? '', /bot_seed_han/);
+assert.doesNotMatch(getBotById('bot_seed_meeting_reader')?.description ?? '', /bot_seed_chinese/);
 assert.equal(
   getBotById('bot_seed_interpreter')?.description,
   'saved interpreter duty that must stay',
@@ -1111,7 +1111,7 @@ getDb()
   .run(
     'Saved reader',
     'custom-reader',
-    'folder walk still names @Chinese (id=bot_seed_han kind=bot)',
+    'folder walk still names @Chinese (id=bot_seed_chinese kind=bot)',
     'mention',
     'bot_seed_meeting_reader',
   );
@@ -1124,7 +1124,7 @@ assert.match(
   getBotById('bot_seed_meeting_reader')?.description ?? '',
   /@Translator \(id=bot_seed_minutes_translator kind=bot\)/,
 );
-assert.equal(getBotById('bot_seed_han')?.description, chineseBeforeReaderRewrite.description);
+assert.equal(getBotById('bot_seed_chinese')?.description, chineseBeforeReaderRewrite.description);
 getDb()
   .prepare(`UPDATE bots SET name = ?, role = ?, description = ?, auto_act = ? WHERE id = ?`)
   .run(
@@ -1142,29 +1142,29 @@ assert.equal(
   getBotById('bot_seed_meeting_reader')?.description,
   'hand edit already names @Translator (id=bot_seed_minutes_translator kind=bot)',
 );
-assert.equal(getBotById('bot_seed_han')?.description, chineseBeforeReaderRewrite.description);
-assert.equal(getBotById('bot_seed_han')?.auto_act, 'always');
+assert.equal(getBotById('bot_seed_chinese')?.description, chineseBeforeReaderRewrite.description);
+assert.equal(getBotById('bot_seed_chinese')?.auto_act, 'always');
 getDb()
   .prepare(
     `INSERT INTO room_members (room_id, actor_id, actor_kind, display_name, joined_at)
-     VALUES (?, 'bot_seed_han', 'bot', 'Chinese', ?)
+     VALUES (?, 'bot_seed_chinese', 'bot', 'Chinese', ?)
      ON CONFLICT(room_id, actor_id) DO NOTHING`,
   )
-  .run(SEED_PUBLIC_ROOMS.meetings.id, retiredAt);
+  .run(SEED_PUBLIC_ROOMS.minutes.id, retiredAt);
 seedLocalDev();
-assert.equal(botMembers(SEED_PUBLIC_ROOMS.meetings.id).includes('bot_seed_han'), false);
-assert.ok(botMembers(SEED_PUBLIC_ROOMS.meetings.id).includes('bot_seed_minutes_translator'));
-assert.ok(botMembers(SEED_PUBLIC_ROOMS.english.id).includes('bot_seed_han'));
-assert.equal(getBotById('bot_seed_han')?.description, chineseBeforeReaderRewrite.description);
+assert.equal(botMembers(SEED_PUBLIC_ROOMS.minutes.id).includes('bot_seed_chinese'), false);
+assert.ok(botMembers(SEED_PUBLIC_ROOMS.minutes.id).includes('bot_seed_minutes_translator'));
+assert.ok(botMembers(SEED_PUBLIC_ROOMS.glass.id).includes('bot_seed_chinese'));
+assert.equal(getBotById('bot_seed_chinese')?.description, chineseBeforeReaderRewrite.description);
 getDb()
   .prepare(`UPDATE bots SET description = ? WHERE id = ?`)
   .run(interpreterBeforeReaderRewrite.description, 'bot_seed_interpreter');
-assert.equal(getBotById('bot_seed_han')?.name, 'Chinese');
-assert.equal(getBotById('bot_seed_han')?.auto_act, 'always');
-assert.match(getBotById('bot_seed_han')?.description ?? '', /given English, write the Chinese/);
-assert.ok(botMembers(SEED_PUBLIC_ROOMS.english.id).includes('bot_seed_han'));
-assert.equal(botMembers(SEED_PUBLIC_ROOMS.meetings.id).includes('bot_seed_han'), false);
-assert.ok(botMembers(SEED_PUBLIC_ROOMS.meetings.id).includes('bot_seed_minutes_translator'));
+assert.equal(getBotById('bot_seed_chinese')?.name, 'Chinese');
+assert.equal(getBotById('bot_seed_chinese')?.auto_act, 'always');
+assert.match(getBotById('bot_seed_chinese')?.description ?? '', /given English, write the Chinese/);
+assert.ok(botMembers(SEED_PUBLIC_ROOMS.glass.id).includes('bot_seed_chinese'));
+assert.equal(botMembers(SEED_PUBLIC_ROOMS.minutes.id).includes('bot_seed_chinese'), false);
+assert.ok(botMembers(SEED_PUBLIC_ROOMS.minutes.id).includes('bot_seed_minutes_translator'));
 getDb()
   .prepare(`UPDATE bots SET role = '', description = '' WHERE id = ?`)
   .run('bot_seed_meeting_reader');
@@ -1180,23 +1180,23 @@ assert.match(
   getBotById('bot_seed_meeting_reader')?.description ?? '',
   /@Translator \(id=bot_seed_minutes_translator kind=bot\)/,
 );
-assert.equal(getBotById('bot_seed_han')?.description, chineseBeforeReaderRewrite.description);
-assert.equal(botMembers(SEED_PUBLIC_ROOMS.meetings.id).includes('bot_seed_han'), false);
-getDb().prepare(`UPDATE rooms SET name = 'Docs' WHERE id = ?`).run(SEED_PUBLIC_ROOMS.meetings.id);
+assert.equal(getBotById('bot_seed_chinese')?.description, chineseBeforeReaderRewrite.description);
+assert.equal(botMembers(SEED_PUBLIC_ROOMS.minutes.id).includes('bot_seed_chinese'), false);
+getDb().prepare(`UPDATE rooms SET name = 'Docs' WHERE id = ?`).run(SEED_PUBLIC_ROOMS.minutes.id);
 seedLocalDev();
-assert.equal(getRoomById(SEED_PUBLIC_ROOMS.meetings.id)?.name, 'Minutes');
-assert.equal(getRoomById(SEED_PUBLIC_ROOMS.meetings.id)?.flowId, null);
-assert.equal(getRoomById(SEED_PUBLIC_ROOMS.meetings.id)?.autoActPolicy, 'mention');
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.minutes.id)?.name, 'Minutes');
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.minutes.id)?.flowId, null);
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.minutes.id)?.autoActPolicy, 'mention');
 getDb().prepare(`UPDATE rooms SET auto_act_policy = 'always' WHERE id = ?`).run(collectRoom.id);
 getDb()
   .prepare(`UPDATE rooms SET auto_act_policy = 'always' WHERE id = ?`)
-  .run(SEED_PUBLIC_ROOMS.english.id);
+  .run(SEED_PUBLIC_ROOMS.glass.id);
 getDb().prepare(`UPDATE rooms SET auto_act_policy = 'always' WHERE id = ?`).run(chain.id);
 migrateSchema();
 assert.equal(getRoomById(chain.id)?.autoActPolicy, 'mention');
 assert.equal(getRoomById(collectRoom.id)?.autoActPolicy, 'mention');
 // A room with no flow keeps stored always. A flow room stays mention.
-assert.equal(getRoomById(SEED_PUBLIC_ROOMS.english.id)?.autoActPolicy, 'always');
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.glass.id)?.autoActPolicy, 'always');
 const chainPolicyRow = getDb()
   .prepare(`SELECT auto_act_policy FROM rooms WHERE id = ?`)
   .get(chain.id) as { auto_act_policy: string };
@@ -1212,10 +1212,10 @@ assert.equal(collectFlow.name, 'Collect');
 assert.equal(collectFlow.created_by, SEED_USERS.admin.id);
 assert.deepEqual(collectFlow.graph, COLLECT_FLOW_GRAPH);
 assert.equal(getBotById('bot_seed_brief')?.created_by, SEED_USERS.admin.id);
-assert.equal(getBotById('bot_seed_dispatch')?.created_by, SEED_USERS.admin.id);
+assert.equal(getBotById('bot_seed_dispatcher')?.created_by, SEED_USERS.admin.id);
 assert.equal(getBotById('bot_seed_survey')?.created_by, SEED_USERS.admin.id);
 assert.equal(getBotById('bot_seed_researcher')?.created_by, SEED_USERS.admin.id);
-assert.equal(getBotById('bot_seed_review')?.created_by, SEED_USERS.admin.id);
+assert.equal(getBotById('bot_seed_reviewer')?.created_by, SEED_USERS.admin.id);
 const checkRoom = getRoomById(SEED_PUBLIC_ROOMS.check.id);
 assert.ok(checkRoom);
 assert.equal(checkRoom.name, 'Check');
@@ -1296,15 +1296,15 @@ assert.equal(
     .get('room_seed_robotao', 'bot_seed_baotao') !== undefined,
   true,
 );
-assert.equal(getRoomById(SEED_PUBLIC_ROOMS.english.id)?.name, 'Glass');
-assert.equal(getRoomById(SEED_PUBLIC_ROOMS.devTeam.id)?.name, 'Devs');
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.glass.id)?.name, 'Glass');
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.devs.id)?.name, 'Devs');
 assert.equal(getBotById('bot_seed_product')?.name, 'Product');
 
 for (const room of [
-  SEED_PUBLIC_ROOMS.english,
-  SEED_PUBLIC_ROOMS.devTeam,
-  SEED_PUBLIC_ROOMS.meetings,
-  SEED_PUBLIC_ROOMS.review,
+  SEED_PUBLIC_ROOMS.glass,
+  SEED_PUBLIC_ROOMS.devs,
+  SEED_PUBLIC_ROOMS.minutes,
+  SEED_PUBLIC_ROOMS.specs,
   SEED_PUBLIC_ROOMS.robotao,
 ]) {
   const row = getRoomById(room.id);
@@ -1377,29 +1377,29 @@ const human = prepareDurableMessage({
 assert.deepEqual(mentionedBotIds(human.mentions), [composeId]);
 assert.equal(human.text.includes('Start '), true);
 
-const english = getRoomById(SEED_PUBLIC_ROOMS.english.id)!;
+const english = getRoomById(SEED_PUBLIC_ROOMS.glass.id)!;
 assert.equal(english.autoActPolicy, 'decide');
 assert.equal(english.flowId, null);
 const englishSend = prepareDurableMessage({
   roomId: english.id,
-  sender: { id: 'bot_seed_proof', kind: 'bot', displayName: 'Proof' },
-  text: 'Keep @Clip (id=bot_seed_clip kind=bot)',
+  sender: { id: 'bot_seed_grammar', kind: 'bot', displayName: 'Proof' },
+  text: 'Keep @Clip (id=bot_seed_concise kind=bot)',
 });
-assert.deepEqual(mentionedBotIds(englishSend.mentions), ['bot_seed_clip']);
-assert.equal(englishSend.text, 'Keep @Clip (id=bot_seed_clip kind=bot)');
+assert.deepEqual(mentionedBotIds(englishSend.mentions), ['bot_seed_concise']);
+assert.equal(englishSend.text, 'Keep @Clip (id=bot_seed_concise kind=bot)');
 
 const fanout = parseFlowGraphInput({
   nodes: [
     { id: HUMAN_NODE_ID, kind: 'human' },
     { id: 'bot_seed_product', kind: 'bot' },
-    { id: 'bot_seed_interface', kind: 'bot' },
+    { id: 'bot_seed_interface_designer', kind: 'bot' },
     { id: 'bot_seed_architect', kind: 'bot' },
   ],
   edges: [
     { from: HUMAN_NODE_ID, to: 'bot_seed_product' },
-    { from: 'bot_seed_product', to: 'bot_seed_interface' },
+    { from: 'bot_seed_product', to: 'bot_seed_interface_designer' },
     { from: 'bot_seed_product', to: 'bot_seed_architect' },
-    { from: 'bot_seed_interface', to: 'bot_seed_product' },
+    { from: 'bot_seed_interface_designer', to: 'bot_seed_product' },
     { from: 'bot_seed_architect', to: 'bot_seed_product' },
     { from: 'bot_seed_product', to: HUMAN_NODE_ID },
   ],
@@ -1449,19 +1449,19 @@ const dispatched = prepareDurableMessage({
   text: 'Plan @Architect (id=bot_seed_architect kind=bot) only',
 });
 assert.deepEqual(mentionedBotIds(dispatched.mentions), [
-  'bot_seed_interface',
+  'bot_seed_interface_designer',
   'bot_seed_architect',
 ]);
 assert.equal(
   dispatched.mentions.some((mention) => mention.kind === 'user' && mention.id === 'user_seed_admin'),
   true,
 );
-assert.match(dispatched.text, /id=bot_seed_interface kind=bot/);
+assert.match(dispatched.text, /id=bot_seed_interface_designer kind=bot/);
 assert.match(dispatched.text, /id=bot_seed_architect kind=bot/);
 
 const back = prepareDurableMessage({
   roomId: english.id,
-  sender: { id: 'bot_seed_interface', kind: 'bot', displayName: 'Interface designer' },
+  sender: { id: 'bot_seed_interface_designer', kind: 'bot', displayName: 'Interface designer' },
   text: 'Done @Architect (id=bot_seed_architect kind=bot)',
 });
 assert.deepEqual(mentionedBotIds(back.mentions), ['bot_seed_product']);
@@ -1490,10 +1490,10 @@ assert.deepEqual(mentionedBotIds(afterClear.mentions), [composeId]);
 // Collect round: human → Dispatcher → Survey / Researcher → Joiner(system)
 // → Reviewer → human. The completing worker reply mentions nobody; the
 // Joiner system message bundles both replies and mentions Reviewer.
-const dispatcher = { id: 'bot_seed_dispatch', kind: 'bot' as const, displayName: 'Dispatcher' };
+const dispatcher = { id: 'bot_seed_dispatcher', kind: 'bot' as const, displayName: 'Dispatcher' };
 const surveyId = 'bot_seed_survey';
 const researcherId = 'bot_seed_researcher';
-const reviewerId = 'bot_seed_review';
+const reviewerId = 'bot_seed_reviewer';
 const collectSend = (
   sender: { id: string; kind: 'bot' | 'user'; displayName: string },
   text: string,
@@ -1692,9 +1692,9 @@ assert.equal(getFlowById(SEED_CHAIN_FLOW.id)?.name, 'Chain (renamed)');
 const renamedCollect = updateFlow(SEED_COLLECT_FLOW.id, { name: 'Collect (renamed)' });
 assert.equal(renamedCollect?.name, 'Collect (renamed)');
 const editedCollect = updateFlow(SEED_COLLECT_FLOW.id, {
-  graph: { nodes: [{ id: 'bot_seed_dispatch', kind: 'bot' }], edges: [] },
+  graph: { nodes: [{ id: 'bot_seed_dispatcher', kind: 'bot' }], edges: [] },
 });
-assert.deepEqual(editedCollect?.graph.nodes, [{ id: 'bot_seed_dispatch', kind: 'bot' }]);
+assert.deepEqual(editedCollect?.graph.nodes, [{ id: 'bot_seed_dispatcher', kind: 'bot' }]);
 assert.equal(deleteFlow(SEED_CHAIN_FLOW.id), true);
 assert.equal(getFlowById(SEED_CHAIN_FLOW.id), undefined);
 assert.equal(deleteFlow(SEED_COLLECT_FLOW.id), true);
@@ -1718,13 +1718,13 @@ getDb()
   .run(SEED_USERS.guest.id, chain.id);
 getDb()
   .prepare(`UPDATE bots SET created_by = ? WHERE id = ?`)
-  .run(SEED_USERS.guest.id, 'bot_seed_dispatch');
+  .run(SEED_USERS.guest.id, 'bot_seed_dispatcher');
 getDb()
   .prepare(`UPDATE flows SET created_by = ? WHERE id = ?`)
   .run(SEED_USERS.guest.id, SEED_COLLECT_FLOW.id);
 seedLocalDev();
 assert.equal(getRoomById(chain.id)?.created_by, SEED_USERS.admin.id);
-assert.equal(getBotById('bot_seed_dispatch')?.created_by, SEED_USERS.admin.id);
+assert.equal(getBotById('bot_seed_dispatcher')?.created_by, SEED_USERS.admin.id);
 assert.equal(getFlowById(SEED_COLLECT_FLOW.id)?.created_by, SEED_USERS.admin.id);
 
 deleteFlow(savedFlow.id);
@@ -1999,12 +1999,12 @@ const migratedSend = prepareDurableMessage({
   text: 'Ready @Polish (id=bot_seed_polish kind=bot)',
 });
 assert.deepEqual(mentionedBotIds(migratedSend.mentions), ['bot_seed_outline']);
-const migratedEnglish = getRoomById('room_seed_english');
+const migratedEnglish = getRoomById('room_seed_glass');
 assert.ok(migratedEnglish?.flowId);
 assert.equal(migratedEnglish.autoActPolicy, 'mention');
 const migratedEnglishRaw = getDb()
   .prepare(`SELECT auto_act_policy FROM rooms WHERE id = ?`)
-  .get('room_seed_english') as { auto_act_policy: string };
+  .get('room_seed_glass') as { auto_act_policy: string };
 assert.equal(migratedEnglishRaw.auto_act_policy, 'mention');
 assert.equal(getFlowById(migratedEnglish.flowId)?.graph.edges.length, 1);
 assert.equal(getRoomById('room_seed_hub'), undefined);
@@ -2018,8 +2018,8 @@ const customOpenRaw = getDb()
   .get('room_custom_open') as { auto_act_policy: string };
 assert.equal(customAlwaysRaw.auto_act_policy, 'always');
 assert.equal(customOpenRaw.auto_act_policy, 'decide');
-assert.equal(getRoomById('room_seed_english')?.name, 'Glass');
-assert.equal(getRoomById('room_seed_dev_team')?.name, 'Devs');
+assert.equal(getRoomById('room_seed_glass')?.name, 'Glass');
+assert.equal(getRoomById('room_seed_devs')?.name, 'Devs');
 const roomCols = getDb()
   .prepare(`PRAGMA table_info(rooms)`)
   .all() as Array<{ name: string }>;
@@ -2029,15 +2029,15 @@ assert.equal(roomCols.some((col) => col.name === 'bot_sequence_json'), false);
 seedLocalDev();
 assert.equal(getRoomById('room_seed_chain')?.flowId, SEED_CHAIN_FLOW.id);
 assert.deepEqual(getFlowById(SEED_CHAIN_FLOW.id)?.graph, CHAIN_FLOW_GRAPH);
-assert.equal(getRoomById('room_seed_english')?.flowId, migratedEnglish.flowId);
-assert.equal(getRoomById('room_seed_english')?.autoActPolicy, 'mention');
+assert.equal(getRoomById('room_seed_glass')?.flowId, migratedEnglish.flowId);
+assert.equal(getRoomById('room_seed_glass')?.autoActPolicy, 'mention');
 const seededEnglishRaw = getDb()
   .prepare(`SELECT auto_act_policy FROM rooms WHERE id = ?`)
-  .get('room_seed_english') as { auto_act_policy: string };
+  .get('room_seed_glass') as { auto_act_policy: string };
 assert.equal(seededEnglishRaw.auto_act_policy, 'mention');
 assert.equal(getRoomById('room_seed_hub'), undefined);
-assert.equal(getRoomById('room_seed_english')?.name, 'Glass');
-assert.equal(getRoomById('room_seed_dev_team')?.name, 'Devs');
+assert.equal(getRoomById('room_seed_glass')?.name, 'Glass');
+assert.equal(getRoomById('room_seed_devs')?.name, 'Devs');
 assert.equal(getRoomById('room_seed_chain')?.autoActPolicy, 'mention');
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.collect.id)?.flowId, SEED_COLLECT_FLOW.id);
 assert.deepEqual(getFlowById(SEED_COLLECT_FLOW.id)?.graph, COLLECT_FLOW_GRAPH);
@@ -2096,15 +2096,15 @@ assert.deepEqual(getFlowById('flow_custom')?.graph.nodes, [
 // graph and a non-seeded flow with the legacy shape are left alone.
 const legacyCollectGraph = {
   nodes: [
-    { id: 'bot_seed_review', kind: 'bot' },
-    { id: 'bot_seed_dispatch', kind: 'bot', join: 'all' },
+    { id: 'bot_seed_reviewer', kind: 'bot' },
+    { id: 'bot_seed_dispatcher', kind: 'bot', join: 'all' },
     { id: 'bot_seed_survey', kind: 'bot' },
   ],
   edges: [
-    { from: 'bot_seed_review', to: 'bot_seed_dispatch' },
-    { from: 'bot_seed_dispatch', to: 'bot_seed_review' },
-    { from: 'bot_seed_survey', to: 'bot_seed_dispatch' },
-    { from: 'bot_seed_dispatch', to: 'bot_seed_survey' },
+    { from: 'bot_seed_reviewer', to: 'bot_seed_dispatcher' },
+    { from: 'bot_seed_dispatcher', to: 'bot_seed_reviewer' },
+    { from: 'bot_seed_survey', to: 'bot_seed_dispatcher' },
+    { from: 'bot_seed_dispatcher', to: 'bot_seed_survey' },
   ],
 };
 getDb()
@@ -2117,25 +2117,25 @@ migrateSchema();
 assert.deepEqual(getFlowById(SEED_COLLECT_FLOW.id)?.graph, COLLECT_FLOW_GRAPH);
 assert.deepEqual(
   getFlowById('flow_custom')?.graph.nodes.map((node) => node.id).sort(),
-  ['bot_seed_dispatch', 'bot_seed_review', 'bot_seed_survey'],
+  ['bot_seed_dispatcher', 'bot_seed_reviewer', 'bot_seed_survey'],
 );
 // The previous seeded shape (Reviewer join:'all', no Joiner) also
 // converts in place; the same shape on a non-seeded flow does not.
 const previousCollectGraph = {
   nodes: [
     { id: 'human', kind: 'human' },
-    { id: 'bot_seed_dispatch', kind: 'bot' },
+    { id: 'bot_seed_dispatcher', kind: 'bot' },
     { id: 'bot_seed_survey', kind: 'bot' },
     { id: 'bot_seed_researcher', kind: 'bot' },
-    { id: 'bot_seed_review', kind: 'bot', join: 'all' },
+    { id: 'bot_seed_reviewer', kind: 'bot', join: 'all' },
   ],
   edges: [
-    { from: 'human', to: 'bot_seed_dispatch' },
-    { from: 'bot_seed_dispatch', to: 'bot_seed_survey' },
-    { from: 'bot_seed_dispatch', to: 'bot_seed_researcher' },
-    { from: 'bot_seed_survey', to: 'bot_seed_review' },
-    { from: 'bot_seed_researcher', to: 'bot_seed_review' },
-    { from: 'bot_seed_review', to: 'human' },
+    { from: 'human', to: 'bot_seed_dispatcher' },
+    { from: 'bot_seed_dispatcher', to: 'bot_seed_survey' },
+    { from: 'bot_seed_dispatcher', to: 'bot_seed_researcher' },
+    { from: 'bot_seed_survey', to: 'bot_seed_reviewer' },
+    { from: 'bot_seed_researcher', to: 'bot_seed_reviewer' },
+    { from: 'bot_seed_reviewer', to: 'human' },
   ],
 };
 getDb()
@@ -2259,5 +2259,238 @@ getDb()
   .run(JSON.stringify(editedCheckGraph), SEED_CHECK_FLOW.id);
 migrateSchema();
 assert.deepEqual(getFlowById(SEED_CHECK_FLOW.id)?.graph, editedCheckGraph);
+closeDb();
+
+// Seed id renames: an existing database with pre-rename room/bot/token ids
+// and history renames in place; nothing is lost and token hashes stay.
+const renamePath = path.join(dir, 'rename.sqlite');
+initDb(renamePath);
+{
+  const db = getDb();
+  const at = '2020-01-01T00:00:00.000Z';
+  db.prepare(
+    `INSERT INTO users (id, username, display_name, password_hash, role, created_at)
+     VALUES ('user_seed_admin', 'admin', 'Admin', 'x', 'admin', ?)`,
+  ).run(at);
+  const insertRoom = db.prepare(
+    `INSERT INTO rooms (id, name, visibility, auto_act_policy, created_by, created_at)
+     VALUES (?, ?, 'public', 'mention', 'user_seed_admin', ?)`,
+  );
+  insertRoom.run('room_seed_english', 'Glass', at);
+  insertRoom.run('room_seed_dev_team', 'Devs', at);
+  insertRoom.run('room_seed_doc_analysis', 'Minutes', at);
+  insertRoom.run('room_seed_review', 'Specs', at);
+  const insertBot = db.prepare(
+    `INSERT INTO bots (id, name, token_hash, token_prefix, role, description,
+       capabilities_json, auto_act, created_by, created_at, updated_at)
+     VALUES (?, ?, ?, 'chtb_local_', ?, ?, '[]', 'mention', 'user_seed_admin', ?, ?)`,
+  );
+  const oldBots: Array<[string, string, string | null, string]> = [
+    ['bot_seed_proof', 'Grammar', 'corrector', 'duty'],
+    ['bot_seed_clip', 'Concise', 'condense', 'duty'],
+    ['bot_seed_bloom', 'Enrich', 'enrich', 'duty'],
+    ['bot_seed_han', 'Chinese', 'translate-zh', 'duty'],
+    ['bot_seed_eng', 'English', 'translate-en', 'duty'],
+    ['bot_seed_quality', 'Tester', 'quality', 'duty'],
+    ['bot_seed_dispatch', 'Dispatcher', 'dispatcher', 'duty'],
+    ['bot_seed_review', 'Reviewer', 'reviewer', 'duty'],
+    ['bot_seed_interface', 'Interface designer', 'interface', 'ask @Tester (id=bot_seed_quality kind=bot)'],
+  ];
+  for (const [id, name, role, description] of oldBots) {
+    insertBot.run(id, name, `hash-${id}`, role, description, at, at);
+    db.prepare(
+      `INSERT INTO bot_tokens (id, bot_id, token_hash, token_prefix, label, created_at)
+       VALUES (?, ?, ?, 'chtb_local_', 'local-dev', ?)`,
+    ).run(id.replace('bot_', 'tok_'), id, `hash-${id}`, at);
+  }
+  const insertMember = db.prepare(
+    `INSERT INTO room_members (room_id, actor_id, actor_kind, display_name, joined_at)
+     VALUES (?, ?, 'bot', ?, ?)`,
+  );
+  insertMember.run('room_seed_english', 'bot_seed_proof', 'Grammar', at);
+  insertMember.run('room_seed_dev_team', 'bot_seed_quality', 'Tester', at);
+  insertMember.run('room_seed_doc_analysis', 'bot_seed_han', 'Chinese', at);
+  insertMember.run('room_seed_review', 'bot_seed_review', 'Reviewer', at);
+  db.prepare(
+    `INSERT INTO messages (id, room_id, sender_id, sender_kind, sender_display_name, text, created_at)
+     VALUES ('msg_1', 'room_seed_dev_team', 'user_seed_admin', 'user', 'Admin',
+             'ping @Tester (id=bot_seed_quality kind=bot) and @Reader (id=bot_seed_review_reader kind=bot)', ?)`,
+  ).run(at);
+  db.prepare(
+    `INSERT INTO messages (id, room_id, sender_id, sender_kind, sender_display_name, text, created_at)
+     VALUES ('msg_2', 'room_seed_dev_team', 'bot_seed_quality', 'bot', 'Tester', 'verdict: pass', ?)`,
+  ).run(at);
+  db.prepare(
+    `INSERT INTO message_mentions (message_id, mention_id, mention_kind, display_name)
+     VALUES ('msg_1', 'bot_seed_quality', 'bot', 'Tester'),
+            ('msg_1', 'room_seed_dev_team', 'room', 'Devs')`,
+  ).run();
+  db.prepare(
+    `INSERT INTO bot_sessions (bot_id, room_id, runtime_session_id, last_seen_message_id, created_at, updated_at)
+     VALUES ('bot_seed_quality', 'room_seed_dev_team', 'sess-1', 'msg_2', ?, ?)`,
+  ).run(at, at);
+  db.prepare(
+    `INSERT INTO room_active_interlocutors (room_id, user_id, bot_id, updated_at)
+     VALUES ('room_seed_dev_team', 'user_seed_admin', 'bot_seed_quality', ?)`,
+  ).run(at);
+  db.prepare(
+    `INSERT INTO bot_reply_claims (bot_id, inbound_message_id, created_at)
+     VALUES ('bot_seed_quality', 'msg_1', ?)`,
+  ).run(at);
+  db.prepare(
+    `INSERT INTO flows (id, name, graph_json, created_by, created_at, updated_at)
+     VALUES ('flow_custom_rename', 'Mine', ?, 'user_seed_admin', ?, ?)`,
+  ).run(
+    JSON.stringify({
+      nodes: [
+        { id: 'bot_seed_dispatch', kind: 'bot' },
+        { id: 'bot_seed_review', kind: 'bot' },
+        { id: 'bot_seed_review_reader', kind: 'bot' },
+      ],
+      edges: [
+        { from: 'bot_seed_dispatch', to: 'bot_seed_review' },
+        { from: 'bot_seed_review', to: 'bot_seed_review_reader' },
+      ],
+    }),
+    at,
+    at,
+  );
+}
+migrateSchema();
+{
+  const db = getDb();
+  const ids = (sql: string) =>
+    (db.prepare(sql).all() as Array<{ id: string }>).map((row) => row.id).sort();
+  assert.deepEqual(ids(`SELECT id FROM rooms`), [
+    'room_seed_devs',
+    'room_seed_glass',
+    'room_seed_minutes',
+    'room_seed_specs',
+  ]);
+  assert.deepEqual(ids(`SELECT id FROM bots`), [
+    'bot_seed_chinese',
+    'bot_seed_concise',
+    'bot_seed_dispatcher',
+    'bot_seed_english',
+    'bot_seed_enrich',
+    'bot_seed_grammar',
+    'bot_seed_interface_designer',
+    'bot_seed_reviewer',
+    'bot_seed_tester',
+  ]);
+  assert.deepEqual(ids(`SELECT id FROM bot_tokens`), [
+    'tok_seed_chinese',
+    'tok_seed_concise',
+    'tok_seed_dispatcher',
+    'tok_seed_english',
+    'tok_seed_enrich',
+    'tok_seed_grammar',
+    'tok_seed_interface_designer',
+    'tok_seed_reviewer',
+    'tok_seed_tester',
+  ]);
+  // Token hash (the credential) is untouched by the id rename.
+  const testerToken = db
+    .prepare(`SELECT bot_id, token_hash FROM bot_tokens WHERE id = 'tok_seed_tester'`)
+    .get() as { bot_id: string; token_hash: string };
+  assert.equal(testerToken.bot_id, 'bot_seed_tester');
+  assert.equal(testerToken.token_hash, 'hash-bot_seed_quality');
+  assert.equal(getBotById('bot_seed_tester')?.role, 'tester');
+  assert.equal(getBotById('bot_seed_interface_designer')?.role, 'interface_designer');
+  assert.match(
+    getBotById('bot_seed_interface_designer')?.description ?? '',
+    /id=bot_seed_tester kind=bot/,
+  );
+  assert.deepEqual(
+    listRoomMembers('room_seed_glass').map((member) => member.actor_id),
+    ['bot_seed_grammar'],
+  );
+  assert.deepEqual(
+    listRoomMembers('room_seed_specs').map((member) => member.actor_id),
+    ['bot_seed_reviewer'],
+  );
+  const messages = listRoomMessages('room_seed_devs');
+  assert.equal(messages.length, 2);
+  assert.match(messages[0]!.text, /id=bot_seed_tester kind=bot/);
+  // Disambiguated ids are not rewritten by a prefix rename.
+  assert.match(messages[0]!.text, /id=bot_seed_review_reader kind=bot/);
+  assert.equal(messages[1]!.sender.id, 'bot_seed_tester');
+  const mentions = db
+    .prepare(`SELECT mention_id, mention_kind FROM message_mentions ORDER BY mention_kind`)
+    .all() as Array<{ mention_id: string; mention_kind: string }>;
+  assert.deepEqual(
+    mentions.map((mention) => ({ ...mention })),
+    [
+    { mention_id: 'bot_seed_tester', mention_kind: 'bot' },
+      { mention_id: 'room_seed_devs', mention_kind: 'room' },
+    ],
+  );
+  const session = db
+    .prepare(`SELECT bot_id, room_id, runtime_session_id FROM bot_sessions`)
+    .get() as { bot_id: string; room_id: string; runtime_session_id: string };
+  assert.deepEqual({ ...session }, {
+    bot_id: 'bot_seed_tester',
+    room_id: 'room_seed_devs',
+    runtime_session_id: 'sess-1',
+  });
+  const interlocutor = db
+    .prepare(`SELECT room_id, bot_id FROM room_active_interlocutors`)
+    .get() as { room_id: string; bot_id: string };
+  assert.deepEqual({ ...interlocutor }, {
+    room_id: 'room_seed_devs',
+    bot_id: 'bot_seed_tester',
+  });
+  const claim = db.prepare(`SELECT bot_id FROM bot_reply_claims`).get() as {
+    bot_id: string;
+  };
+  assert.equal(claim.bot_id, 'bot_seed_tester');
+  assert.deepEqual(
+    getFlowById('flow_custom_rename')?.graph.nodes.map((node) => node.id),
+    ['bot_seed_dispatcher', 'bot_seed_reviewer', 'bot_seed_review_reader'],
+  );
+  assert.deepEqual(getFlowById('flow_custom_rename')?.graph.edges, [
+    { from: 'bot_seed_dispatcher', to: 'bot_seed_reviewer' },
+    { from: 'bot_seed_reviewer', to: 'bot_seed_review_reader' },
+  ]);
+  assert.deepEqual(db.prepare(`PRAGMA foreign_key_check`).all(), []);
+}
+// Idempotent: a second boot changes nothing.
+migrateSchema();
+assert.equal(getRoomById('room_seed_glass')?.name, 'Glass');
+assert.ok(getBotById('bot_seed_tester'));
+closeDb();
+
+// Conflict: when both old and new ids exist, that rename is skipped (no
+// merge/delete) while unrelated renames still apply.
+const conflictPath = path.join(dir, 'rename-conflict.sqlite');
+initDb(conflictPath);
+{
+  const db = getDb();
+  const at = '2020-01-01T00:00:00.000Z';
+  db.prepare(
+    `INSERT INTO users (id, username, display_name, password_hash, role, created_at)
+     VALUES ('user_seed_admin', 'admin', 'Admin', 'x', 'admin', ?)`,
+  ).run(at);
+  const insertRoom = db.prepare(
+    `INSERT INTO rooms (id, name, visibility, auto_act_policy, created_by, created_at)
+     VALUES (?, ?, 'public', 'mention', 'user_seed_admin', ?)`,
+  );
+  insertRoom.run('room_seed_english', 'Glass', at);
+  insertRoom.run('room_seed_glass', 'Old Glass', at);
+  const insertBot = db.prepare(
+    `INSERT INTO bots (id, name, token_hash, token_prefix, capabilities_json, auto_act, created_by, created_at, updated_at)
+     VALUES (?, ?, ?, 'chtb_local_', '[]', 'mention', 'user_seed_admin', ?, ?)`,
+  );
+  insertBot.run('bot_seed_quality', 'Tester', 'hash-quality', at, at);
+  insertBot.run('bot_seed_tester', 'Old Tester', 'hash-old-tester', at, at);
+  insertBot.run('bot_seed_han', 'Chinese', 'hash-han', at, at);
+}
+migrateSchema();
+assert.ok(getRoomById('room_seed_english'));
+assert.ok(getRoomById('room_seed_glass'));
+assert.ok(getBotById('bot_seed_quality'));
+assert.equal(getBotById('bot_seed_tester')?.name, 'Old Tester');
+assert.ok(getBotById('bot_seed_chinese'));
+assert.equal(getBotById('bot_seed_han'), undefined);
 closeDb();
 console.log('room flows ok');

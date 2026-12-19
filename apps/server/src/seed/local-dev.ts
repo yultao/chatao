@@ -96,7 +96,7 @@ function ensureUser(spec: {
  * does not overwrite a duty someone already saved in the UI.
  *
  * Minutes Reader is the exception. A saved duty is replaced when it does
- * not mention a folder, or when it still mentions `bot_seed_han` and does
+ * not mention a folder, or when it still mentions `bot_seed_chinese` and does
  * not mention `bot_seed_minutes_translator`. A duty that already names
  * `bot_seed_minutes_translator` stays, including a hand edit. Name, role,
  * capabilities, and reply policy on that row stay either way. Other bots'
@@ -146,7 +146,7 @@ function ensureBot(spec: {
     const replaceReaderDuty =
       spec.id === SEED_BOTS.meetingReader.id &&
       !readerNamesNewTranslator &&
-      (!/folder/i.test(readerDuty) || readerDuty.includes('bot_seed_han'));
+      (!/folder/i.test(readerDuty) || readerDuty.includes('bot_seed_chinese'));
     if (blank) {
       db.prepare(
         `UPDATE bots
@@ -442,7 +442,7 @@ export function seedLocalDev(): void {
       `DELETE FROM room_members
        WHERE room_id = ? AND actor_id = ? AND actor_kind = 'bot'`,
     )
-    .run(SEED_PUBLIC_ROOMS.meetings.id, SEED_BOTS.han.id);
+    .run(SEED_PUBLIC_ROOMS.minutes.id, SEED_BOTS.chinese.id);
 
   console.log(
     `[chatao-server] local-dev seed ready: users admin+guest (pw ${SEED_USERS.admin.password}), ` +

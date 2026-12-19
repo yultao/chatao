@@ -30,21 +30,20 @@
 #   CHATAO_CLAUDE_PROVIDER / MODEL / OLLAMA_BASE_URL — Devs + Minutes + Specs + Design + Pulls (default ollama; .env or shell env)
 #   CHATAO_ENV_FILE — env file to load (default: $ROOT/.env; see .env.example)
 #   CLAUDE_* / ANTHROPIC_* — inherited by claude-code bots when provider=anthropic
-#   BOOTSTRAP_ROOMS — all|english|devteam|meetings|review|design|pulls|chain|collect|check|baotao (default: all)
-#                     docanalysis is accepted as an alias for meetings
-#                     specs is accepted as an alias for review (Specs room, id room_seed_review)
+#   BOOTSTRAP_ROOMS — all|glass|devs|minutes|specs|design|pulls|chain|collect|check|baotao (default: all)
+#                     english|devteam|meetings|review|docanalysis are accepted as aliases
 #   SKIP_INSTALL=1  skip npm install
 #   SKIP_BUILD=1    skip npm run build
 #
 # Display names (process CHATAO_BOT_NAME only):
-#   Glass → scripts/emit-english-bot-env.ts → openai-stream
+#   Glass → scripts/emit-glass-bot-env.ts → openai-stream
 #   Chain → scripts/emit-chain-bot-env.ts → openai-stream
 #   Collect → scripts/emit-collect-bot-env.ts → openai-stream
 #   Check → scripts/emit-check-bot-env.ts → openai-stream
 #   Baotao → scripts/emit-baotao-bot-env.ts → openai-stream
-#   Devs → scripts/emit-dev-team-bot-env.ts → claude-code-bot
-#   Minutes → scripts/emit-meetings-bot-env.ts → claude-code-bot
-#   Specs → scripts/emit-review-bot-env.ts → claude-code-bot
+#   Devs → scripts/emit-devs-bot-env.ts → claude-code-bot
+#   Minutes → scripts/emit-minutes-bot-env.ts → claude-code-bot
+#   Specs → scripts/emit-specs-bot-env.ts → claude-code-bot
 #   Design → scripts/emit-design-bot-env.ts → claude-code-bot
 #   Pulls → scripts/emit-pulls-bot-env.ts → claude-code-bot
 # Role, duty, capabilities, and reply policy are server seed
@@ -159,7 +158,7 @@ BAOTAO_OPENAI_MOCK="${BAOTAO_OPENAI_MOCK:-}"
 # Devs slugs (skills land in that bot's workdir, never ~/.claude or ~/skills):
 #   product   → uvx mcp-server-fetch
 #               skill fetch-a-page
-#   interface → npx -y @playwright/mcp@latest --config ./playwright-mcp.config.json --caps=devtools,testing
+#   interface_designer → npx -y @playwright/mcp@latest --config ./playwright-mcp.config.json --caps=devtools,testing
 #               skill browser-testing
 #   architect → uvx mcp-server-fetch
 #               npx -y @upstash/context7-mcp
@@ -167,7 +166,7 @@ BAOTAO_OPENAI_MOCK="${BAOTAO_OPENAI_MOCK:-}"
 #   engineer  → npx -y @playwright/mcp@latest --config ./playwright-mcp.config.json --caps=devtools,testing
 #               npx -y @upstash/context7-mcp
 #               skills browser-testing, current-library-docs
-#   quality   → npx -y @playwright/mcp@latest --config ./playwright-mcp.config.json --caps=devtools,testing
+#   tester    → npx -y @playwright/mcp@latest --config ./playwright-mcp.config.json --caps=devtools,testing
 #               skill browser-testing (also records video)
 # Interface, Engineer, and Tester also get playwright-mcp.config.json beside
 # .mcp.json (webkit, isolated, viewport 1280x800, video in ./playwright-recordings).
@@ -183,7 +182,7 @@ BAOTAO_OPENAI_MOCK="${BAOTAO_OPENAI_MOCK:-}"
 #   design_questioner, design_commenter → skill read-text
 #   pulls_reader → skills read-text, split-long-text
 #   pulls_questioner, pulls_commenter → skill read-text
-# Chinese (bot_seed_han) stays in Glass only. One openai-stream process,
+# Chinese (bot_seed_chinese) stays in Glass only. One openai-stream process,
 # started with Glass. He is not a Minutes member and is not started again.
 # Minutes Translator (bot_seed_minutes_translator, slug minutes-translator)
 # is a Claude bot started once with the other Minutes seats.
@@ -208,10 +207,10 @@ PIDS=()
 MCP_NOTES=""
 
 # Seed rooms (rename in UI anytime)
-ROOM_ENGLISH=room_seed_english
-ROOM_DEV_TEAM=room_seed_dev_team
-ROOM_MEETINGS=room_seed_doc_analysis
-ROOM_REVIEW=room_seed_review
+ROOM_GLASS=room_seed_glass
+ROOM_DEVS=room_seed_devs
+ROOM_MINUTES=room_seed_minutes
+ROOM_SPECS=room_seed_specs
 ROOM_DESIGN=room_seed_design
 ROOM_PULLS=room_seed_pulls
 ROOM_CHAIN=room_seed_chain
@@ -220,17 +219,17 @@ ROOM_CHECK=room_seed_check
 ROOM_ROBOTAO=room_seed_robotao
 
 case "$BOOTSTRAP_ROOMS" in
-  all|english|devteam|meetings|review|specs|docanalysis|design|pulls|chain|collect|check|baotao) ;;
+  all|glass|devs|minutes|specs|design|pulls|chain|collect|check|baotao|english|devteam|meetings|review|docanalysis) ;;
   *)
-    printf '[bootstrap] invalid BOOTSTRAP_ROOMS=%s (use all|english|devteam|meetings|review|design|pulls|chain|collect|check|baotao; specs aliases review)\n' "$BOOTSTRAP_ROOMS" >&2
+    printf '[bootstrap] invalid BOOTSTRAP_ROOMS=%s (use all|glass|devs|minutes|specs|design|pulls|chain|collect|check|baotao)\n' "$BOOTSTRAP_ROOMS" >&2
     exit 1
     ;;
 esac
 
-start_english_bots=0
-start_dev_team_bots=0
-start_meetings_bots=0
-start_review_bots=0
+start_glass_bots=0
+start_devs_bots=0
+start_minutes_bots=0
+start_specs_bots=0
 start_design_bots=0
 start_pulls_bots=0
 start_chain_bots=0
@@ -239,10 +238,10 @@ start_check_bots=0
 start_baotao_bots=0
 case "$BOOTSTRAP_ROOMS" in
   all)
-    start_english_bots=1
-    start_dev_team_bots=1
-    start_meetings_bots=1
-    start_review_bots=1
+    start_glass_bots=1
+    start_devs_bots=1
+    start_minutes_bots=1
+    start_specs_bots=1
     start_design_bots=1
     start_pulls_bots=1
     start_chain_bots=1
@@ -250,17 +249,17 @@ case "$BOOTSTRAP_ROOMS" in
     start_check_bots=1
     start_baotao_bots=1
     ;;
-  english)
-    start_english_bots=1
+  glass|english)
+    start_glass_bots=1
     ;;
-  devteam)
-    start_dev_team_bots=1
+  devs|devteam)
+    start_devs_bots=1
     ;;
-  meetings|docanalysis)
-    start_meetings_bots=1
+  minutes|meetings|docanalysis)
+    start_minutes_bots=1
     ;;
-  review|specs)
-    start_review_bots=1
+  specs|review)
+    start_specs_bots=1
     ;;
   design)
     start_design_bots=1
@@ -284,30 +283,30 @@ esac
 
 # Display names only. Profile fields are server seed.
 # Loaded after npm install so tsx is available.
-load_english_bot_duties() {
+load_glass_bot_duties() {
   # shellcheck disable=SC1090
-  eval "$(npx --no-install tsx "$ROOT/scripts/emit-english-bot-env.ts")"
-  : "${PROOF_NAME:?}" "${CLIP_NAME:?}" "${BLOOM_NAME:?}"
-  : "${REPHRASE_NAME:?}" "${HAN_NAME:?}" "${ENG_NAME:?}" "${TEACHER_NAME:?}"
+  eval "$(npx --no-install tsx "$ROOT/scripts/emit-glass-bot-env.ts")"
+  : "${GRAMMAR_NAME:?}" "${CONCISE_NAME:?}" "${ENRICH_NAME:?}"
+  : "${REPHRASE_NAME:?}" "${CHINESE_NAME:?}" "${ENGLISH_NAME:?}" "${TEACHER_NAME:?}"
 }
 
-load_dev_team_bot_duties() {
+load_devs_bot_duties() {
   # shellcheck disable=SC1090
-  eval "$(npx --no-install tsx "$ROOT/scripts/emit-dev-team-bot-env.ts")"
-  : "${PRODUCT_NAME:?}" "${INTERFACE_NAME:?}" "${ARCHITECT_NAME:?}"
-  : "${ENGINEER_NAME:?}" "${QUALITY_NAME:?}"
+  eval "$(npx --no-install tsx "$ROOT/scripts/emit-devs-bot-env.ts")"
+  : "${PRODUCT_NAME:?}" "${INTERFACE_DESIGNER_NAME:?}" "${ARCHITECT_NAME:?}"
+  : "${ENGINEER_NAME:?}" "${TESTER_NAME:?}"
 }
 
-load_meetings_bot_duties() {
+load_minutes_bot_duties() {
   # shellcheck disable=SC1090
-  eval "$(npx --no-install tsx "$ROOT/scripts/emit-meetings-bot-env.ts")"
+  eval "$(npx --no-install tsx "$ROOT/scripts/emit-minutes-bot-env.ts")"
   : "${MEETING_READER_NAME:?}" "${INTERPRETER_NAME:?}" "${REGISTRAR_NAME:?}"
   : "${TRACKER_NAME:?}" "${INQUIRER_NAME:?}" "${MINUTES_TRANSLATOR_NAME:?}"
 }
 
-load_review_bot_duties() {
+load_specs_bot_duties() {
   # shellcheck disable=SC1090
-  eval "$(npx --no-install tsx "$ROOT/scripts/emit-review-bot-env.ts")"
+  eval "$(npx --no-install tsx "$ROOT/scripts/emit-specs-bot-env.ts")"
   : "${REVIEW_READER_NAME:?}" "${GAPS_NAME:?}" "${CONFLICT_NAME:?}"
 }
 
@@ -492,10 +491,10 @@ assert_seed_rooms() {
   local missing=()
   local id found
 
-  (( start_english_bots )) && expected+=("$ROOM_ENGLISH")
-  (( start_dev_team_bots )) && expected+=("$ROOM_DEV_TEAM")
-  (( start_meetings_bots )) && expected+=("$ROOM_MEETINGS")
-  (( start_review_bots )) && expected+=("$ROOM_REVIEW")
+  (( start_glass_bots )) && expected+=("$ROOM_GLASS")
+  (( start_devs_bots )) && expected+=("$ROOM_DEVS")
+  (( start_minutes_bots )) && expected+=("$ROOM_MINUTES")
+  (( start_specs_bots )) && expected+=("$ROOM_SPECS")
   (( start_design_bots )) && expected+=("$ROOM_DESIGN")
   (( start_pulls_bots )) && expected+=("$ROOM_PULLS")
   (( start_chain_bots )) && expected+=("$ROOM_CHAIN")
@@ -549,7 +548,7 @@ assert_seed_rooms() {
 # bots. Do not try to install them. npx was already required with Node.
 note_external_tools() {
   local claude_bin
-  if (( start_dev_team_bots || start_meetings_bots || start_review_bots || start_design_bots )); then
+  if (( start_devs_bots || start_minutes_bots || start_specs_bots || start_design_bots )); then
     claude_bin="${CLAUDE_BIN:-${CLAUDE_CODE_BIN:-claude}}"
     if command -v "$claude_bin" >/dev/null 2>&1; then
       log "claude CLI: $claude_bin"
@@ -559,7 +558,7 @@ note_external_tools() {
       log "WARN: $claude_bin is not on PATH. Devs, Minutes, Specs, and Design will mock. Install the Claude Code CLI on this machine; it cannot be cloned."
     fi
   fi
-  if (( start_dev_team_bots )); then
+  if (( start_devs_bots )); then
     if command -v uvx >/dev/null 2>&1 || command -v uv >/dev/null 2>&1; then
       log "uv on PATH (uvx MCP)"
     else
@@ -577,9 +576,9 @@ else
   log "skip npm install (SKIP_INSTALL=1)"
 fi
 
-if (( start_english_bots )); then
-  load_english_bot_duties
-  log "Glass bot config from scripts/emit-english-bot-env.ts"
+if (( start_glass_bots )); then
+  load_glass_bot_duties
+  log "Glass bot config from scripts/emit-glass-bot-env.ts"
 fi
 if (( start_chain_bots )); then
   load_chain_bot_duties
@@ -597,17 +596,17 @@ if (( start_baotao_bots )); then
   load_baotao_bot_duties
   log "Baotao bot config from scripts/emit-baotao-bot-env.ts (openai-stream)"
 fi
-if (( start_dev_team_bots )); then
-  load_dev_team_bot_duties
-  log "Devs bot config from scripts/emit-dev-team-bot-env.ts (claude-code)"
+if (( start_devs_bots )); then
+  load_devs_bot_duties
+  log "Devs bot config from scripts/emit-devs-bot-env.ts (claude-code)"
 fi
-if (( start_meetings_bots )); then
-  load_meetings_bot_duties
-  log "Minutes bot config from scripts/emit-meetings-bot-env.ts (claude-code)"
+if (( start_minutes_bots )); then
+  load_minutes_bot_duties
+  log "Minutes bot config from scripts/emit-minutes-bot-env.ts (claude-code)"
 fi
-if (( start_review_bots )); then
-  load_review_bot_duties
-  log "Specs bot config from scripts/emit-review-bot-env.ts (claude-code)"
+if (( start_specs_bots )); then
+  load_specs_bot_duties
+  log "Specs bot config from scripts/emit-specs-bot-env.ts (claude-code)"
 fi
 if (( start_design_bots )); then
   load_design_bot_duties
@@ -626,24 +625,24 @@ fi
 
 mkdir -p "$LOG_DIR"
 
-if (( start_english_bots || start_chain_bots || start_collect_bots || start_check_bots )); then
+if (( start_glass_bots || start_chain_bots || start_collect_bots || start_check_bots )); then
   maybe_fallback_openai_mock
 fi
 if (( start_baotao_bots )); then
   maybe_fallback_baotao_mock
 fi
-if (( start_dev_team_bots || start_meetings_bots || start_review_bots || start_design_bots || start_pulls_bots )); then
+if (( start_devs_bots || start_minutes_bots || start_specs_bots || start_design_bots || start_pulls_bots )); then
   maybe_fallback_claude_mock
 fi
 
 log "logs → $LOG_DIR"
-if (( start_english_bots || start_chain_bots || start_collect_bots || start_check_bots )); then
+if (( start_glass_bots || start_chain_bots || start_collect_bots || start_check_bots )); then
   log "OpenAI → base=$OPENAI_BASE_URL model=$OPENAI_MODEL mock=${OPENAI_MOCK:-0}"
 fi
 if (( start_baotao_bots )); then
   log "Baotao → base=$BAOTAO_OPENAI_BASE_URL model=$BAOTAO_OPENAI_MODEL mock=${BAOTAO_OPENAI_MOCK:-0}"
 fi
-if (( start_dev_team_bots || start_meetings_bots || start_review_bots || start_design_bots || start_pulls_bots )); then
+if (( start_devs_bots || start_minutes_bots || start_specs_bots || start_design_bots || start_pulls_bots )); then
   log "Claude → provider=$CHATAO_CLAUDE_PROVIDER model=$CHATAO_CLAUDE_MODEL base=$CHATAO_CLAUDE_OLLAMA_BASE_URL mock=${CLAUDE_MOCK:-0} skipPerms=${CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS:-1}"
 fi
 log "BOOTSTRAP_ROOMS=$BOOTSTRAP_ROOMS"
@@ -753,119 +752,119 @@ start_claude() {
     npm --prefix "$ROOT" start -w @chatao/claude-code-bot-example
 }
 
-if (( start_english_bots )); then
-  start_openai bot_seed_proof \
+if (( start_glass_bots )); then
+  start_openai bot_seed_grammar \
     chtb_local_dev_proof_do_not_use_in_prod \
-    "$PROOF_NAME" \
-    "$ROOM_ENGLISH"
+    "$GRAMMAR_NAME" \
+    "$ROOM_GLASS"
 
-  start_openai bot_seed_clip \
+  start_openai bot_seed_concise \
     chtb_local_dev_clip_do_not_use_in_prod \
-    "$CLIP_NAME" \
-    "$ROOM_ENGLISH"
+    "$CONCISE_NAME" \
+    "$ROOM_GLASS"
 
-  start_openai bot_seed_bloom \
+  start_openai bot_seed_enrich \
     chtb_local_dev_bloom_do_not_use_in_prod \
-    "$BLOOM_NAME" \
-    "$ROOM_ENGLISH"
+    "$ENRICH_NAME" \
+    "$ROOM_GLASS"
 
   start_openai bot_seed_rephrase \
     chtb_local_dev_rephrase_do_not_use_in_prod \
     "$REPHRASE_NAME" \
-    "$ROOM_ENGLISH"
+    "$ROOM_GLASS"
 
-  start_openai bot_seed_han \
+  start_openai bot_seed_chinese \
     chtb_local_dev_han_do_not_use_in_prod \
-    "$HAN_NAME" \
-    "$ROOM_ENGLISH"
+    "$CHINESE_NAME" \
+    "$ROOM_GLASS"
 
-  start_openai bot_seed_eng \
+  start_openai bot_seed_english \
     chtb_local_dev_eng_do_not_use_in_prod \
-    "$ENG_NAME" \
-    "$ROOM_ENGLISH"
+    "$ENGLISH_NAME" \
+    "$ROOM_GLASS"
 
   start_openai bot_seed_teacher \
     chtb_local_dev_teacher_do_not_use_in_prod \
     "$TEACHER_NAME" \
-    "$ROOM_ENGLISH"
+    "$ROOM_GLASS"
 fi
 
-if (( start_dev_team_bots )); then
+if (( start_devs_bots )); then
   start_claude bot_seed_product \
     chtb_local_dev_product_do_not_use_in_prod \
     "$PRODUCT_NAME" \
-    "$ROOM_DEV_TEAM"
+    "$ROOM_DEVS"
 
-  start_claude bot_seed_interface \
+  start_claude bot_seed_interface_designer \
     chtb_local_dev_interface_do_not_use_in_prod \
-    "$INTERFACE_NAME" \
-    "$ROOM_DEV_TEAM"
+    "$INTERFACE_DESIGNER_NAME" \
+    "$ROOM_DEVS"
 
   start_claude bot_seed_architect \
     chtb_local_dev_architect_do_not_use_in_prod \
     "$ARCHITECT_NAME" \
-    "$ROOM_DEV_TEAM"
+    "$ROOM_DEVS"
 
   start_claude bot_seed_engineer \
     chtb_local_dev_engineer_do_not_use_in_prod \
     "$ENGINEER_NAME" \
-    "$ROOM_DEV_TEAM"
+    "$ROOM_DEVS"
 
-  start_claude bot_seed_quality \
+  start_claude bot_seed_tester \
     chtb_local_dev_quality_do_not_use_in_prod \
-    "$QUALITY_NAME" \
-    "$ROOM_DEV_TEAM"
+    "$TESTER_NAME" \
+    "$ROOM_DEVS"
 fi
 
-if (( start_meetings_bots )); then
-  # Chinese (bot_seed_han) stays the Glass openai-stream process.
+if (( start_minutes_bots )); then
+  # Chinese (bot_seed_chinese) stays the Glass openai-stream process.
   # start-all starts him once, with Glass. Do not start him again.
   start_claude bot_seed_meeting_reader \
     chtb_local_dev_meeting_reader_do_not_use_in_prod \
     "$MEETING_READER_NAME" \
-    "$ROOM_MEETINGS"
+    "$ROOM_MINUTES"
 
   start_claude bot_seed_interpreter \
     chtb_local_dev_interpreter_do_not_use_in_prod \
     "$INTERPRETER_NAME" \
-    "$ROOM_MEETINGS"
+    "$ROOM_MINUTES"
 
   start_claude bot_seed_registrar \
     chtb_local_dev_registrar_do_not_use_in_prod \
     "$REGISTRAR_NAME" \
-    "$ROOM_MEETINGS"
+    "$ROOM_MINUTES"
 
   start_claude bot_seed_tracker \
     chtb_local_dev_tracker_do_not_use_in_prod \
     "$TRACKER_NAME" \
-    "$ROOM_MEETINGS"
+    "$ROOM_MINUTES"
 
   start_claude bot_seed_inquirer \
     chtb_local_dev_inquirer_do_not_use_in_prod \
     "$INQUIRER_NAME" \
-    "$ROOM_MEETINGS"
+    "$ROOM_MINUTES"
 
   start_claude bot_seed_minutes_translator \
     chtb_local_dev_minutes_translator_do_not_use_in_prod \
     "$MINUTES_TRANSLATOR_NAME" \
-    "$ROOM_MEETINGS"
+    "$ROOM_MINUTES"
 fi
 
-if (( start_review_bots )); then
+if (( start_specs_bots )); then
   start_claude bot_seed_review_reader \
     chtb_local_dev_review_reader_do_not_use_in_prod \
     "$REVIEW_READER_NAME" \
-    "$ROOM_REVIEW"
+    "$ROOM_SPECS"
 
   start_claude bot_seed_gaps \
     chtb_local_dev_gaps_do_not_use_in_prod \
     "$GAPS_NAME" \
-    "$ROOM_REVIEW"
+    "$ROOM_SPECS"
 
   start_claude bot_seed_conflict \
     chtb_local_dev_conflict_do_not_use_in_prod \
     "$CONFLICT_NAME" \
-    "$ROOM_REVIEW"
+    "$ROOM_SPECS"
 fi
 
 if (( start_design_bots )); then
@@ -926,7 +925,7 @@ if (( start_chain_bots )); then
 fi
 
 if (( start_collect_bots )); then
-  start_openai bot_seed_dispatch \
+  start_openai bot_seed_dispatcher \
     chtb_local_dev_dispatch_do_not_use_in_prod \
     "$DISPATCHER_NAME" \
     "$ROOM_COLLECT"
@@ -941,7 +940,7 @@ if (( start_collect_bots )); then
     "$RESEARCHER_NAME" \
     "$ROOM_COLLECT"
 
-  start_openai bot_seed_review \
+  start_openai bot_seed_reviewer \
     chtb_local_dev_review_do_not_use_in_prod \
     "$REVIEWER_NAME" \
     "$ROOM_COLLECT"
@@ -968,8 +967,8 @@ fi
 
 ready_rooms=""
 ready_bots=""
-if (( start_english_bots )); then
-  ready_rooms+="Glass ($ROOM_ENGLISH) — room decide, bots autoAct=always except English and Teacher mention"$'\n'"  "
+if (( start_glass_bots )); then
+  ready_rooms+="Glass ($ROOM_GLASS) — room decide, bots autoAct=always except English and Teacher mention"$'\n'"  "
   ready_bots+="Grammar / Concise / Enrich / Rephrase / Chinese / English / Teacher — openai-stream"$'\n'"  "
 fi
 if (( start_chain_bots )); then
@@ -988,16 +987,16 @@ if (( start_baotao_bots )); then
   ready_rooms+="Robotao ($ROOM_ROBOTAO) — room mention, bots autoAct=mention"$'\n'"  "
   ready_bots+="Baotao — openai-stream"$'\n'"  "
 fi
-if (( start_dev_team_bots )); then
-  ready_rooms+="Devs ($ROOM_DEV_TEAM) — room mention, bots autoAct=mention"$'\n'"  "
+if (( start_devs_bots )); then
+  ready_rooms+="Devs ($ROOM_DEVS) — room mention, bots autoAct=mention"$'\n'"  "
   ready_bots+="Product / Interface designer / Architect / Engineer / Tester — claude-code"$'\n'"  "
 fi
-if (( start_meetings_bots )); then
-  ready_rooms+="Minutes ($ROOM_MEETINGS) — room mention, no flow, bots autoAct=mention"$'\n'"  "
+if (( start_minutes_bots )); then
+  ready_rooms+="Minutes ($ROOM_MINUTES) — room mention, no flow, bots autoAct=mention"$'\n'"  "
   ready_bots+="Reader / Interpreter / Registrar / Tracker / Inquirer / Translator — claude-code"$'\n'"  "
 fi
-if (( start_review_bots )); then
-  ready_rooms+="Specs ($ROOM_REVIEW) — room mention, no flow, bots autoAct=mention"$'\n'"  "
+if (( start_specs_bots )); then
+  ready_rooms+="Specs ($ROOM_SPECS) — room mention, no flow, bots autoAct=mention"$'\n'"  "
   ready_bots+="Reader / Gaps / Conflict — claude-code"$'\n'"  "
 fi
 if (( start_design_bots )); then
@@ -1010,7 +1009,7 @@ if (( start_pulls_bots )); then
 fi
 
 openai_line="OpenAI:   (not started — BOOTSTRAP_ROOMS=$BOOTSTRAP_ROOMS)"
-if (( start_english_bots || start_chain_bots || start_collect_bots || start_check_bots )); then
+if (( start_glass_bots || start_chain_bots || start_collect_bots || start_check_bots )); then
   openai_line="OpenAI:   ${OPENAI_BASE_URL} model ${OPENAI_MODEL} mock=${OPENAI_MOCK:-0}
             (Glass/Chain/Collect/Check only; unreachable local Ollama → OPENAI_MOCK=1)"
 fi
@@ -1024,14 +1023,14 @@ fi
 
 claude_line=""
 claude_workdirs=""
-if (( start_dev_team_bots )); then
-  claude_workdirs+="product,interface,architect,engineer,quality"
+if (( start_devs_bots )); then
+  claude_workdirs+="product,interface_designer,architect,engineer,tester"
 fi
-if (( start_meetings_bots )); then
+if (( start_minutes_bots )); then
   [[ -n "$claude_workdirs" ]] && claude_workdirs+=","
   claude_workdirs+="meeting_reader,interpreter,registrar,tracker,inquirer,minutes-translator"
 fi
-if (( start_review_bots )); then
+if (( start_specs_bots )); then
   [[ -n "$claude_workdirs" ]] && claude_workdirs+=","
   claude_workdirs+="review_reader,gaps,conflict"
 fi
@@ -1043,7 +1042,7 @@ if (( start_pulls_bots )); then
   [[ -n "$claude_workdirs" ]] && claude_workdirs+=","
   claude_workdirs+="pulls_reader,pulls_questioner,pulls_commenter"
 fi
-if (( start_dev_team_bots || start_meetings_bots || start_review_bots || start_design_bots || start_pulls_bots )); then
+if (( start_devs_bots || start_minutes_bots || start_specs_bots || start_design_bots || start_pulls_bots )); then
   claude_line="Claude:   provider=$CHATAO_CLAUDE_PROVIDER model=$CHATAO_CLAUDE_MODEL base=$CHATAO_CLAUDE_OLLAMA_BASE_URL mock=${CLAUDE_MOCK:-0}
             workdirs $TAOBOT_HOME/taobot_{${claude_workdirs}}/ (CLI cwd only; unreachable Ollama → CLAUDE_MOCK=1)
 MCP:      project .mcp.json and .claude/skills in each workdir (Playwright bots also get playwright-mcp.config.json; no git MCP, no API keys, not ~/.claude)
@@ -1058,7 +1057,7 @@ cat <<EOF
   Rooms:    ${ready_rooms}
   Bots:     ${ready_bots}role, duty, capabilities, and reply policy on the server
   Config:   CHATAO_BOT_NAME only (profile is the bots row)
-  Select:   BOOTSTRAP_ROOMS=all|english|chain|collect|check|baotao|devteam|meetings|review|design|pulls (current: $BOOTSTRAP_ROOMS; specs aliases review)
+  Select:   BOOTSTRAP_ROOMS=all|glass|chain|collect|check|baotao|devs|minutes|specs|design|pulls (current: $BOOTSTRAP_ROOMS)
   Logs:     $LOG_DIR/<taobot_<slug>|server|client>.log
   Machine:  Node.js 22+ and npx (this run: $(node -v)). Claude CLI and uv are not in the clone.
   Env:      $CHATAO_ENV_FILE

@@ -528,10 +528,10 @@ describe('Collect graph (system Joiner)', () => {
   // human → Dispatcher → Survey / Researcher → Joiner(system) → Reviewer → human.
   // Bot ids are the historical seed ids.
   const graph = COLLECT_FLOW_GRAPH;
-  const dispatcher = { id: 'bot_seed_dispatch', kind: 'bot', displayName: 'Dispatcher' };
+  const dispatcher = { id: 'bot_seed_dispatcher', kind: 'bot', displayName: 'Dispatcher' };
   const survey = { id: 'bot_seed_survey', kind: 'bot', displayName: 'Survey' };
   const researcher = { id: 'bot_seed_researcher', kind: 'bot', displayName: 'Researcher' };
-  const reviewer = { id: 'bot_seed_review', kind: 'bot', displayName: 'Reviewer' };
+  const reviewer = { id: 'bot_seed_reviewer', kind: 'bot', displayName: 'Reviewer' };
   const roster = [dispatcher, survey, researcher, reviewer, human];
 
   it('routes a human send to Dispatcher whatever the human mentioned', () => {
@@ -603,7 +603,7 @@ describe('Collect graph (system Joiner)', () => {
 
     const early = send(
       survey,
-      'Scope matters @Researcher (id=bot_seed_researcher kind=bot) @Reviewer (id=bot_seed_review kind=bot)',
+      'Scope matters @Researcher (id=bot_seed_researcher kind=bot) @Reviewer (id=bot_seed_reviewer kind=bot)',
     );
     assert.equal(early.applied, true);
     assert.deepEqual(botIds(early.mentions), []);
@@ -611,7 +611,7 @@ describe('Collect graph (system Joiner)', () => {
     assert.doesNotMatch(early.text, /kind=bot/);
 
     // Duplicate worker reply in the same round still wakes nobody.
-    const again = send(survey, 'More scope @Reviewer (id=bot_seed_review kind=bot)');
+    const again = send(survey, 'More scope @Reviewer (id=bot_seed_reviewer kind=bot)');
     assert.deepEqual(botIds(again.mentions), []);
     assert.equal(again.systemMessage, undefined);
 
@@ -633,11 +633,11 @@ describe('Collect graph (system Joiner)', () => {
     );
     assert.match(
       last.systemMessage.text,
-      /@Reviewer \(id=bot_seed_review kind=bot\)$/,
+      /@Reviewer \(id=bot_seed_reviewer kind=bot\)$/,
     );
 
     // A further worker reply before Reviewer speaks does not refire.
-    const extra = send(researcher, 'Again @Reviewer (id=bot_seed_review kind=bot)');
+    const extra = send(researcher, 'Again @Reviewer (id=bot_seed_reviewer kind=bot)');
     assert.deepEqual(botIds(extra.mentions), []);
     assert.equal(extra.systemMessage, undefined);
 

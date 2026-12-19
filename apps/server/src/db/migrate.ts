@@ -15,6 +15,7 @@ import { RETIRED_SEED_BOT_IDS } from '../seed/defaults.js';
  * Safe to call on every startup.
  */
 export function migrateSchema(): void {
+  migrateSeedIdRenames();
   migrateRoomVisibilityColumn();
   migrateRoomAutoActPolicy();
   migrateRoomFlows();
@@ -26,6 +27,213 @@ export function migrateSchema(): void {
   migrateActiveInterlocutorsTable();
   migrateUserRoleColumn();
   migrateSeedRoomCatalog();
+}
+
+/**
+ * Seed ids were renamed to match display names (2026-12-18): Glass/Devs/
+ * Minutes/Specs rooms and Grammar/Concise/Enrich/Chinese/English/Tester/
+ * Dispatcher/Reviewer/Interface designer bots. Existing databases rename
+ * ids in place so history, memberships, sessions, and flow graphs survive.
+ * Token values are unchanged; only token row ids move. Runs on every boot
+ * (including CHATAO_SEED=0) and is a no-op once the old ids are gone. If
+ * both the old and new id exist (e.g. an ancient retired `room_seed_glass`
+ * or `bot_seed_tester` row beside the live one), that rename is skipped
+ * and logged rather than merging or deleting either row.
+ */
+const SEED_ROOM_ID_RENAMES: ReadonlyArray<readonly [string, string]> = [
+  ['room_seed_english', 'room_seed_glass'],
+  ['room_seed_dev_team', 'room_seed_devs'],
+  ['room_seed_doc_analysis', 'room_seed_minutes'],
+  ['room_seed_review', 'room_seed_specs'],
+];
+
+const SEED_BOT_ID_RENAMES: ReadonlyArray<readonly [string, string]> = [
+  ['bot_seed_proof', 'bot_seed_grammar'],
+  ['bot_seed_clip', 'bot_seed_concise'],
+  ['bot_seed_bloom', 'bot_seed_enrich'],
+  ['bot_seed_han', 'bot_seed_chinese'],
+  ['bot_seed_eng', 'bot_seed_english'],
+  ['bot_seed_quality', 'bot_seed_tester'],
+  ['bot_seed_dispatch', 'bot_seed_dispatcher'],
+  ['bot_seed_review', 'bot_seed_reviewer'],
+  ['bot_seed_interface', 'bot_seed_interface_designer'],
+];
+
+const SEED_TOKEN_ID_RENAMES: ReadonlyArray<readonly [string, string]> = [
+  ['tok_seed_proof', 'tok_seed_grammar'],
+  ['tok_seed_clip', 'tok_seed_concise'],
+  ['tok_seed_bloom', 'tok_seed_enrich'],
+  ['tok_seed_han', 'tok_seed_chinese'],
+  ['tok_seed_eng', 'tok_seed_english'],
+  ['tok_seed_quality', 'tok_seed_tester'],
+  ['tok_seed_dispatch', 'tok_seed_dispatcher'],
+  ['tok_seed_review', 'tok_seed_reviewer'],
+  ['tok_seed_interface', 'tok_seed_interface_designer'],
+];
+
+function tableExists(name: string): boolean {
+  const row = getDb()
+    .prepare(`SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = ?`)
+    .get(name) as { ok: number } | undefined;
+  return Boolean(row);
+}
+
+function rowExists(table: string, column: string, value: string): boolean {
+  if (!tableExists(table)) return false;
+  const row = getDb()
+    .prepare(`SELECT 1 AS ok FROM ${table} WHERE ${column} = ? LIMIT 1`)
+    .get(value) as { ok: number } | undefined;
+  return Boolean(row);
+}
+
+function updateIdColumn(
+  table: string,
+  column: string,
+  from: string,
+  to: string,
+  extraWhere = '',
+): void {
+  if (!tableExists(table)) return;
+  getDb()
+    .prepare(`UPDATE ${table} SET ${column} = ? WHERE ${column} = ? ${extraWhere}`)
+    .run(to, from);
+}
+
+/** Rewrite `oldId` mention tokens / JSON ids inside a text column. */
+function rewriteIdInTextColumn(
+  table: string,
+  column: string,
+  from: string,
+  to: string,
+): void {
+  if (!tableExists(table)) return;
+  const cols = rows<{ name: string }>(
+    getDb().prepare(`PRAGMA table_info(${table})`).all(),
+  );
+  if (!cols.some((col) => col.name === column)) return;
+  // Whole-token replace only: the character after the id must not extend
+  // it (so bot_seed_review does not touch bot_seed_review_reader).
+  const pattern = new RegExp(
+    `(?<![A-Za-z0-9_])${from}(?![A-Za-z0-9_])`,
+    'g',
+  );
+  const found = rows<{ id: string; value: string }>(
+    getDb()
+      .prepare(
+        `SELECT id, ${column} AS value FROM ${table} WHERE ${column} LIKE ?`,
+      )
+      .all(`%${from}%`),
+  );
+  const update = getDb().prepare(
+    `UPDATE ${table} SET ${column} = ? WHERE id = ?`,
+  );
+  for (const row of found) {
+    if (typeof row.value !== 'string') continue;
+    const next = row.value.replace(pattern, to);
+    if (next !== row.value) update.run(next, row.id);
+  }
+}
+
+function migrateSeedIdRenames(): void {
+  const db = getDb();
+  // Decide up front which renames are safe: old row present, new absent.
+  const roomRenames = SEED_ROOM_ID_RENAMES.filter(([from, to]) => {
+    if (!rowExists('rooms', 'id', from)) return false;
+    if (rowExists('rooms', 'id', to)) {
+      console.warn(
+        `[chatao-server] seed id rename skipped: both ${from} and ${to} exist; leaving both untouched`,
+      );
+      return false;
+    }
+    return true;
+  });
+  const botRenames = SEED_BOT_ID_RENAMES.filter(([from, to]) => {
+    if (!rowExists('bots', 'id', from)) return false;
+    if (rowExists('bots', 'id', to)) {
+      console.warn(
+        `[chatao-server] seed id rename skipped: both ${from} and ${to} exist; leaving both untouched`,
+      );
+      return false;
+    }
+    return true;
+  });
+  const tokenRenames = SEED_TOKEN_ID_RENAMES.filter(([from, to]) => {
+    if (!rowExists('bot_tokens', 'id', from)) return false;
+    if (rowExists('bot_tokens', 'id', to)) {
+      console.warn(
+        `[chatao-server] seed token id rename skipped: both ${from} and ${to} exist; leaving both untouched`,
+      );
+      return false;
+    }
+    return true;
+  });
+  if (!roomRenames.length && !botRenames.length && !tokenRenames.length) {
+    return;
+  }
+
+  // FKs are ON DELETE only (no ON UPDATE CASCADE), so rename inside one
+  // transaction with foreign_keys off, then verify integrity before commit.
+  db.exec('PRAGMA foreign_keys = OFF');
+  try {
+    db.exec('BEGIN');
+    for (const [from, to] of roomRenames) {
+      updateIdColumn('room_members', 'room_id', from, to);
+      updateIdColumn('messages', 'room_id', from, to);
+      updateIdColumn('bot_sessions', 'room_id', from, to);
+      updateIdColumn('room_active_interlocutors', 'room_id', from, to);
+      updateIdColumn('message_mentions', 'mention_id', from, to, `AND mention_kind = 'room'`);
+      updateIdColumn('rooms', 'id', from, to);
+    }
+    for (const [from, to] of botRenames) {
+      updateIdColumn('room_members', 'actor_id', from, to, `AND actor_kind = 'bot'`);
+      updateIdColumn('messages', 'sender_id', from, to, `AND sender_kind = 'bot'`);
+      updateIdColumn('message_mentions', 'mention_id', from, to, `AND mention_kind = 'bot'`);
+      updateIdColumn('bot_tokens', 'bot_id', from, to);
+      updateIdColumn('bot_sessions', 'bot_id', from, to);
+      updateIdColumn('room_active_interlocutors', 'bot_id', from, to);
+      updateIdColumn('bot_reply_claims', 'bot_id', from, to);
+      updateIdColumn('bots', 'id', from, to);
+      // Flow graphs, stored mention tokens, and saved duties cite bot ids.
+      rewriteIdInTextColumn('flows', 'graph_json', from, to);
+      rewriteIdInTextColumn('messages', 'text', from, to);
+      rewriteIdInTextColumn('bots', 'description', from, to);
+      rewriteIdInTextColumn('rooms', 'bot_sequence_json', from, to);
+    }
+    for (const [from, to] of tokenRenames) {
+      updateIdColumn('bot_tokens', 'id', from, to);
+    }
+    // Role slugs follow the id for the two Devs seats whose slug changed.
+    if (tableExists('bots')) {
+      db.prepare(
+        `UPDATE bots SET role = 'tester' WHERE id = 'bot_seed_tester' AND role = 'quality'`,
+      ).run();
+      db.prepare(
+        `UPDATE bots SET role = 'interface_designer' WHERE id = 'bot_seed_interface_designer' AND role = 'interface'`,
+      ).run();
+    }
+    const violations = rows<Record<string, unknown>>(
+      db.prepare(`PRAGMA foreign_key_check`).all(),
+    );
+    if (violations.length) {
+      throw new Error(
+        `seed id rename would break ${violations.length} foreign key(s); rolling back`,
+      );
+    }
+    db.exec('COMMIT');
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // Transaction already closed.
+    }
+    throw err;
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON');
+  }
+  const renamed = [...roomRenames, ...botRenames]
+    .map(([from, to]) => `${from} -> ${to}`)
+    .join(', ');
+  console.log(`[chatao-server] renamed seed ids in place: ${renamed}`);
 }
 
 /**
@@ -165,38 +373,38 @@ function migrateFlowImplToGraph(): void {
 /**
  * Older seeded Collect graphs, kept only to recognize an unedited seeded
  * Collect flow for `migrateSeededCollectGraph`:
- * - legacy: Dispatch was its own join aggregator (Dispatch ⇄ Survey / Review).
+ * - legacy: Dispatcher was its own join aggregator (Dispatcher ⇄ Survey / Reviewer).
  * - previous: Reviewer carried `join: 'all'` (before the system Joiner).
  */
 const LEGACY_COLLECT_FLOW_GRAPH: FlowGraph = {
   nodes: [
-    { id: 'bot_seed_dispatch', kind: 'bot', join: 'all' },
+    { id: 'bot_seed_dispatcher', kind: 'bot', join: 'all' },
     { id: 'bot_seed_survey', kind: 'bot' },
-    { id: 'bot_seed_review', kind: 'bot' },
+    { id: 'bot_seed_reviewer', kind: 'bot' },
   ],
   edges: [
-    { from: 'bot_seed_dispatch', to: 'bot_seed_survey' },
-    { from: 'bot_seed_dispatch', to: 'bot_seed_review' },
-    { from: 'bot_seed_survey', to: 'bot_seed_dispatch' },
-    { from: 'bot_seed_review', to: 'bot_seed_dispatch' },
+    { from: 'bot_seed_dispatcher', to: 'bot_seed_survey' },
+    { from: 'bot_seed_dispatcher', to: 'bot_seed_reviewer' },
+    { from: 'bot_seed_survey', to: 'bot_seed_dispatcher' },
+    { from: 'bot_seed_reviewer', to: 'bot_seed_dispatcher' },
   ],
 };
 
 const PREVIOUS_COLLECT_FLOW_GRAPH: FlowGraph = {
   nodes: [
     { id: 'human', kind: 'human' },
-    { id: 'bot_seed_dispatch', kind: 'bot' },
+    { id: 'bot_seed_dispatcher', kind: 'bot' },
     { id: 'bot_seed_survey', kind: 'bot' },
     { id: 'bot_seed_researcher', kind: 'bot' },
-    { id: 'bot_seed_review', kind: 'bot', join: 'all' },
+    { id: 'bot_seed_reviewer', kind: 'bot', join: 'all' },
   ],
   edges: [
-    { from: 'human', to: 'bot_seed_dispatch' },
-    { from: 'bot_seed_dispatch', to: 'bot_seed_survey' },
-    { from: 'bot_seed_dispatch', to: 'bot_seed_researcher' },
-    { from: 'bot_seed_survey', to: 'bot_seed_review' },
-    { from: 'bot_seed_researcher', to: 'bot_seed_review' },
-    { from: 'bot_seed_review', to: 'human' },
+    { from: 'human', to: 'bot_seed_dispatcher' },
+    { from: 'bot_seed_dispatcher', to: 'bot_seed_survey' },
+    { from: 'bot_seed_dispatcher', to: 'bot_seed_researcher' },
+    { from: 'bot_seed_survey', to: 'bot_seed_reviewer' },
+    { from: 'bot_seed_researcher', to: 'bot_seed_reviewer' },
+    { from: 'bot_seed_reviewer', to: 'human' },
   ],
 };
 
@@ -478,10 +686,9 @@ CREATE INDEX IF NOT EXISTS idx_room_active_interlocutors_bot
 /**
  * Seeded-room catalog changes that must apply on every boot, including
  * hosted deploys with CHATAO_SEED=0 (seed itself is local-dev only):
- * - `room_seed_english` is renamed to Glass, `room_seed_dev_team` to Devs,
- *   and `room_seed_doc_analysis` to Minutes (ids unchanged, so history
- *   survives). Minutes stays mention-only. A flow the room already stores
- *   is left in place.
+ * - Display names are forced to Glass / Devs / Minutes on the seeded
+ *   room ids (id renames happen in `migrateSeedIdRenames`). Minutes stays
+ *   mention-only. A flow the room already stores is left in place.
  * - Every id in `RETIRED_SEED_BOT_IDS` is removed from `room_members` even
  *   when the bot row is already gone (`room_members.actor_id` does not
  *   reference `bots`). The bot row is deleted when it is still there.
@@ -493,9 +700,9 @@ CREATE INDEX IF NOT EXISTS idx_room_active_interlocutors_bot
 function migrateSeedRoomCatalog(): void {
   const db = getDb();
   const renames: Array<[string, string]> = [
-    ['room_seed_english', 'Glass'],
-    ['room_seed_dev_team', 'Devs'],
-    ['room_seed_doc_analysis', 'Minutes'],
+    ['room_seed_glass', 'Glass'],
+    ['room_seed_devs', 'Devs'],
+    ['room_seed_minutes', 'Minutes'],
   ];
   for (const [roomId, name] of renames) {
     const row = db.prepare(`SELECT name FROM rooms WHERE id = ?`).get(roomId) as
@@ -506,13 +713,13 @@ function migrateSeedRoomCatalog(): void {
       console.log(`[chatao-server] renamed seeded room ${roomId} '${row.name}' -> '${name}'`);
     }
   }
-  const meetingsPolicy = db
+  const minutesPolicy = db
     .prepare(
       `UPDATE rooms SET auto_act_policy = 'mention'
-       WHERE id = 'room_seed_doc_analysis' AND auto_act_policy != 'mention'`,
+       WHERE id = 'room_seed_minutes' AND auto_act_policy != 'mention'`,
     )
     .run();
-  if (Number(meetingsPolicy.changes ?? 0) > 0) {
+  if (Number(minutesPolicy.changes ?? 0) > 0) {
     console.log('[chatao-server] Minutes room policy set to mention');
   }
   const retired = new Set<string>(RETIRED_SEED_BOT_IDS);

@@ -31,7 +31,7 @@ const developer: ActorRef = {
   displayName: 'Engineer',
 };
 const tester: ActorRef = {
-  id: 'bot_seed_quality',
+  id: 'bot_seed_tester',
   kind: 'bot',
   displayName: 'Tester',
 };
@@ -355,14 +355,14 @@ describe('shouldAutoAct peer cascade + structured mentions', () => {
   });
 
   it('merges structured mentions with annotated text', () => {
-    const text = 'Also ping @Tester (id=bot_seed_quality kind=bot)';
+    const text = 'Also ping @Tester (id=bot_seed_tester kind=bot)';
     const merged = mentionsFromMessage({
       text,
       mentions: [{ id: 'bot_seed_engineer', kind: 'bot', displayName: 'Engineer' }],
     });
     assert.deepEqual(mentionedBotIds(merged).sort(), [
       'bot_seed_engineer',
-      'bot_seed_quality',
+      'bot_seed_tester',
     ]);
   });
 
@@ -370,7 +370,7 @@ describe('shouldAutoAct peer cascade + structured mentions', () => {
     // Devs handoff: Engineer @Tester while replying to Architect's message.
     // Architect must stay quiet — only Tester wakes.
     const text =
-      '@Tester (id=bot_seed_quality kind=bot) implementation ready — please verify.';
+      '@Tester (id=bot_seed_tester kind=bot) implementation ready — please verify.';
     const designerDecision = shouldAutoAct({
       botId: designer.id,
       sender: developer,

@@ -11,7 +11,7 @@
  * seeded from `bot-profiles.ts` (the text the emit scripts used to publish
  * on `bot.register`). The bot process does not write those fields. Glass /
  * Chain / Collect / Check / Robotao run openai-stream; Devs + Minutes +
- * Specs + Design + Pulls run claude-code. Specs keeps room id `room_seed_review`.
+ * Specs + Design + Pulls run claude-code.
  * Model, timeout, tools, workdir, API key, and CLI
  * path stay on the process.
  *
@@ -54,36 +54,34 @@ export const SEED_USERS = {
 /** Stable public rooms — everyone can join; private rooms are typed for ACL. */
 export const SEED_PUBLIC_ROOMS = {
   /** OpenAI language helpers. Room `decide`; Glass bots `always` except English and Teacher (`mention`). */
-  english: {
-    id: 'room_seed_english',
+  glass: {
+    id: 'room_seed_glass',
     name: 'Glass',
     visibility: 'public' as const,
     autoActPolicy: 'decide' as const,
   },
   /** Five seats. Room `mention`, no flow. */
-  devTeam: {
-    id: 'room_seed_dev_team',
+  devs: {
+    id: 'room_seed_devs',
     name: 'Devs',
     visibility: 'public' as const,
     autoActPolicy: 'mention' as const,
   },
   /**
-   * Minutes. Room id stays `room_seed_doc_analysis` so an existing Docs or
-   * Meetings row is renamed in place. Sidebar shows the title-case name.
+   * Minutes (meeting transcripts). Sidebar shows the title-case name.
    * Room `mention`, no flow.
    */
-  meetings: {
-    id: 'room_seed_doc_analysis',
+  minutes: {
+    id: 'room_seed_minutes',
     name: 'Minutes',
     visibility: 'public' as const,
     autoActPolicy: 'mention' as const,
   },
   /**
-   * Product writeups from other humans. Display name Specs. Room id stays
-   * `room_seed_review`. Room `mention`, no flow.
+   * Product writeups from other humans. Room `mention`, no flow.
    */
-  review: {
-    id: 'room_seed_review',
+  specs: {
+    id: 'room_seed_specs',
     name: 'Specs',
     visibility: 'public' as const,
     autoActPolicy: 'mention' as const,
@@ -204,46 +202,34 @@ export const RETIRED_LEGACY_USERNAMES = ['yultao'] as const;
 /**
  * Prior seed rooms/bots. Removed on boot so upgrades do not leave duplicates.
  * Fresh DBs never see these. Prefer wiping `chatao.sqlite` for a full reset.
- * Note: `room_seed_glass` was an older room id; today's Glass room keeps
- * `room_seed_english`. `room_seed_hub` (Hub) was retired 2026-12-14 with its
- * four bots; boot deletes the room (and its messages) and the bot stubs.
- * `bot_seed_designer`, `bot_seed_developer`, and `bot_seed_tester` were the
- * Devs roster before the five seats. Boot deletes those stubs and their
- * memberships. `room_seed_agentao` was the Robotao room and `bot_seed_agentao`
- * was its bot before those ids moved to `room_seed_robotao` and
- * `bot_seed_baotao` (Baotao). Boot deletes the old room (messages included)
- * and the old bot so a database does not keep both ids. A saved duty on a
- * bot id that is still seeded is not overwritten. `bot_seed_han` keeps its
- * id; the seed display name is Chinese and the seed duty is given English,
- * write the Chinese. Re-seed does not overwrite a saved sqlite profile
- * (name, duty, capabilities, reply policy) on that id. Wipe
- * `apps/server/data/chatao.sqlite` to load the new seed text. The same
- * fill-if-blank rule applies to `bot_seed_eng` (display name English).
- * `bot_seed_han` stays in Glass only. His Glass duty, reply policy, and
- * Glass membership stay. He is one openai-stream process. Minutes
- * membership for that id is removed on seed. Chinese wording in Minutes
- * belongs to `bot_seed_minutes_translator` (Translator), a Claude Code bot.
- * `bot_seed_reader` and `bot_seed_questioner` were the Docs roster. Boot
- * deletes those ids and their room memberships, including a membership
- * left behind after the bot row is already gone. Minutes keeps
- * `room_seed_doc_analysis` and renames the display to Minutes. Specs
- * keeps `room_seed_review` and renames the display to Specs. The
- * Minutes, Specs, and Design bot ids are new and stay distinct. Design
- * is `room_seed_design` with `bot_seed_design_reader`,
- * `bot_seed_design_questioner`, and `bot_seed_design_commenter`. Pulls
- * is `room_seed_pulls` with `bot_seed_pulls_reader`,
- * `bot_seed_pulls_questioner`, and `bot_seed_pulls_commenter`. Those
- * ids are not shared with Design, Specs, or Minutes. A saved
- * sqlite profile on an id that is still seeded is not overwritten, except
- * Minutes Reader (`bot_seed_meeting_reader`): a saved duty that does not
- * mention a folder is replaced with the seeded duty. A duty that already
- * mentions a folder stays, including a hand edit, unless it still
- * mentions `bot_seed_han` and does not mention
+ * `room_seed_hub` (Hub) was retired 2026-12-14 with its four bots; boot
+ * deletes the room (and its messages) and the bot stubs. `bot_seed_designer`
+ * and `bot_seed_developer` were the Devs roster before the five seats; boot
+ * deletes those stubs and their memberships. `room_seed_agentao` was the
+ * Robotao room and `bot_seed_agentao` was its bot before those ids moved to
+ * `room_seed_robotao` and `bot_seed_baotao` (Baotao); boot deletes the old
+ * room (messages included) and the old bot so a database does not keep both
+ * ids. `bot_seed_reader` and `bot_seed_questioner` were the Docs roster;
+ * boot deletes those ids and their room memberships, including a membership
+ * left behind after the bot row is already gone.
+ *
+ * Seed ids match display names. Older databases are renamed in place on
+ * boot (see `migrateSeedIdRenames` in `db/migrate.ts`), preserving history.
+ * A saved duty on a bot id that is still seeded is not overwritten
+ * (fill-if-blank), except Minutes Reader (`bot_seed_meeting_reader`): a
+ * saved duty that does not mention a folder is replaced with the seeded
+ * duty, and a duty that already mentions a folder stays, including a hand
+ * edit, unless it still mentions `bot_seed_chinese` and does not mention
  * `bot_seed_minutes_translator`. That duty is replaced so Reader names
  * Translator. A hand-edited Reader duty that already names
  * `bot_seed_minutes_translator` stays. Other bots' saved duties stay,
- * including Specs, Design, and Pulls (fill-if-blank).
- * Chinese's Glass duty is not overwritten.
+ * including Specs, Design, and Pulls. Chinese (`bot_seed_chinese`) stays
+ * in Glass only; Minutes membership for that id is removed on seed, and
+ * Chinese wording in Minutes belongs to `bot_seed_minutes_translator`
+ * (Translator), a Claude Code bot. The Minutes, Specs, and Design bot ids
+ * stay distinct (`bot_seed_design_reader`, `bot_seed_design_questioner`,
+ * `bot_seed_design_commenter`, `bot_seed_pulls_reader`,
+ * `bot_seed_pulls_questioner`, `bot_seed_pulls_commenter`).
  */
 export const RETIRED_SEED_ROOM_IDS = [
   'room_seed_inbox',
@@ -252,7 +238,6 @@ export const RETIRED_SEED_ROOM_IDS = [
   'room_seed_signal',
   'room_seed_forge',
   'room_seed_redink',
-  'room_seed_glass',
   'room_seed_hub',
   'room_seed_agentao',
 ] as const;
@@ -292,7 +277,6 @@ export const RETIRED_SEED_BOT_IDS = [
   'bot_seed_critic',
   'bot_seed_designer',
   'bot_seed_developer',
-  'bot_seed_tester',
   'bot_seed_agentao',
   'bot_seed_reader',
   'bot_seed_questioner',
@@ -303,165 +287,165 @@ export const RETIRED_SEED_BOT_IDS = [
  * Profile (name, role, duty, capabilities, reply policy) is written by seed.
  */
 export const SEED_BOTS = {
-  // —— Glass (`room_seed_english`) — openai-stream ——
-  proof: {
-    ...SEED_BOT_PROFILES.proof,
-    id: 'bot_seed_proof',
-    tokenId: 'tok_seed_proof',
+  // —— Glass (`room_seed_glass`) — openai-stream ——
+  grammar: {
+    ...SEED_BOT_PROFILES.grammar,
+    id: 'bot_seed_grammar',
+    tokenId: 'tok_seed_grammar',
     token: 'chtb_local_dev_proof_do_not_use_in_prod',
-    rooms: ['english'] as const,
+    rooms: ['glass'] as const,
   },
-  clip: {
-    ...SEED_BOT_PROFILES.clip,
-    id: 'bot_seed_clip',
-    tokenId: 'tok_seed_clip',
+  concise: {
+    ...SEED_BOT_PROFILES.concise,
+    id: 'bot_seed_concise',
+    tokenId: 'tok_seed_concise',
     token: 'chtb_local_dev_clip_do_not_use_in_prod',
-    rooms: ['english'] as const,
+    rooms: ['glass'] as const,
   },
-  bloom: {
-    ...SEED_BOT_PROFILES.bloom,
-    id: 'bot_seed_bloom',
-    tokenId: 'tok_seed_bloom',
+  enrich: {
+    ...SEED_BOT_PROFILES.enrich,
+    id: 'bot_seed_enrich',
+    tokenId: 'tok_seed_enrich',
     token: 'chtb_local_dev_bloom_do_not_use_in_prod',
-    rooms: ['english'] as const,
+    rooms: ['glass'] as const,
   },
   rephrase: {
     ...SEED_BOT_PROFILES.rephrase,
     id: 'bot_seed_rephrase',
     tokenId: 'tok_seed_rephrase',
     token: 'chtb_local_dev_rephrase_do_not_use_in_prod',
-    rooms: ['english'] as const,
+    rooms: ['glass'] as const,
   },
-  // Id stays bot_seed_han. Display name is Chinese. A saved sqlite profile is not overwritten.
+  // Display name Chinese. A saved sqlite profile is not overwritten.
   // Glass only. One openai-stream process. Not a Minutes member.
-  han: {
-    ...SEED_BOT_PROFILES.han,
-    id: 'bot_seed_han',
-    tokenId: 'tok_seed_han',
+  chinese: {
+    ...SEED_BOT_PROFILES.chinese,
+    id: 'bot_seed_chinese',
+    tokenId: 'tok_seed_chinese',
     token: 'chtb_local_dev_han_do_not_use_in_prod',
-    rooms: ['english'] as const,
+    rooms: ['glass'] as const,
   },
-  eng: {
-    ...SEED_BOT_PROFILES.eng,
-    id: 'bot_seed_eng',
-    tokenId: 'tok_seed_eng',
+  english: {
+    ...SEED_BOT_PROFILES.english,
+    id: 'bot_seed_english',
+    tokenId: 'tok_seed_english',
     token: 'chtb_local_dev_eng_do_not_use_in_prod',
-    rooms: ['english'] as const,
+    rooms: ['glass'] as const,
   },
   teacher: {
     ...SEED_BOT_PROFILES.teacher,
     id: 'bot_seed_teacher',
     tokenId: 'tok_seed_teacher',
     token: 'chtb_local_dev_teacher_do_not_use_in_prod',
-    rooms: ['english'] as const,
+    rooms: ['glass'] as const,
   },
-  // —— Devs (`room_seed_dev_team`) — claude-code, mention, no flow ——
+  // —— Devs (`room_seed_devs`) — claude-code, mention, no flow ——
   product: {
     ...SEED_BOT_PROFILES.product,
     id: 'bot_seed_product',
     tokenId: 'tok_seed_product',
     token: 'chtb_local_dev_product_do_not_use_in_prod',
-    rooms: ['devTeam'] as const,
+    rooms: ['devs'] as const,
   },
-  interface: {
-    ...SEED_BOT_PROFILES.interface,
-    id: 'bot_seed_interface',
-    tokenId: 'tok_seed_interface',
+  interfaceDesigner: {
+    ...SEED_BOT_PROFILES.interfaceDesigner,
+    id: 'bot_seed_interface_designer',
+    tokenId: 'tok_seed_interface_designer',
     token: 'chtb_local_dev_interface_do_not_use_in_prod',
-    rooms: ['devTeam'] as const,
+    rooms: ['devs'] as const,
   },
   architect: {
     ...SEED_BOT_PROFILES.architect,
     id: 'bot_seed_architect',
     tokenId: 'tok_seed_architect',
     token: 'chtb_local_dev_architect_do_not_use_in_prod',
-    rooms: ['devTeam'] as const,
+    rooms: ['devs'] as const,
   },
   engineer: {
     ...SEED_BOT_PROFILES.engineer,
     id: 'bot_seed_engineer',
     tokenId: 'tok_seed_engineer',
     token: 'chtb_local_dev_engineer_do_not_use_in_prod',
-    rooms: ['devTeam'] as const,
+    rooms: ['devs'] as const,
   },
-  quality: {
-    ...SEED_BOT_PROFILES.quality,
-    id: 'bot_seed_quality',
-    tokenId: 'tok_seed_quality',
+  tester: {
+    ...SEED_BOT_PROFILES.tester,
+    id: 'bot_seed_tester',
+    tokenId: 'tok_seed_tester',
     token: 'chtb_local_dev_quality_do_not_use_in_prod',
-    rooms: ['devTeam'] as const,
+    rooms: ['devs'] as const,
   },
-  // —— Minutes (`room_seed_doc_analysis`) — claude-code, mention, no flow ——
+  // —— Minutes (`room_seed_minutes`) — claude-code, mention, no flow ——
   // A saved sqlite profile on these ids is not overwritten (fill-if-blank),
   // except Reader: a duty that does not mention a folder is replaced, and a
-  // duty that still mentions bot_seed_han and does not mention
+  // duty that still mentions bot_seed_chinese and does not mention
   // bot_seed_minutes_translator is replaced. A duty that already names the
-  // new id stays. Chinese (`bot_seed_han`) is not a member.
+  // new id stays. Chinese (`bot_seed_chinese`) is not a member.
   meetingReader: {
     ...SEED_BOT_PROFILES.meetingReader,
     id: 'bot_seed_meeting_reader',
     tokenId: 'tok_seed_meeting_reader',
     token: 'chtb_local_dev_meeting_reader_do_not_use_in_prod',
-    rooms: ['meetings'] as const,
+    rooms: ['minutes'] as const,
   },
   interpreter: {
     ...SEED_BOT_PROFILES.interpreter,
     id: 'bot_seed_interpreter',
     tokenId: 'tok_seed_interpreter',
     token: 'chtb_local_dev_interpreter_do_not_use_in_prod',
-    rooms: ['meetings'] as const,
+    rooms: ['minutes'] as const,
   },
   registrar: {
     ...SEED_BOT_PROFILES.registrar,
     id: 'bot_seed_registrar',
     tokenId: 'tok_seed_registrar',
     token: 'chtb_local_dev_registrar_do_not_use_in_prod',
-    rooms: ['meetings'] as const,
+    rooms: ['minutes'] as const,
   },
   tracker: {
     ...SEED_BOT_PROFILES.tracker,
     id: 'bot_seed_tracker',
     tokenId: 'tok_seed_tracker',
     token: 'chtb_local_dev_tracker_do_not_use_in_prod',
-    rooms: ['meetings'] as const,
+    rooms: ['minutes'] as const,
   },
   inquirer: {
     ...SEED_BOT_PROFILES.inquirer,
     id: 'bot_seed_inquirer',
     tokenId: 'tok_seed_inquirer',
     token: 'chtb_local_dev_inquirer_do_not_use_in_prod',
-    rooms: ['meetings'] as const,
+    rooms: ['minutes'] as const,
   },
   minutesTranslator: {
     ...SEED_BOT_PROFILES.minutesTranslator,
     id: 'bot_seed_minutes_translator',
     tokenId: 'tok_seed_minutes_translator',
     token: 'chtb_local_dev_minutes_translator_do_not_use_in_prod',
-    rooms: ['meetings'] as const,
+    rooms: ['minutes'] as const,
   },
-  // —— Specs (`room_seed_review`) — claude-code, mention, no flow ——
-  // Display name Specs. Room id stays. Distinct Reader id from Minutes and
+  // —— Specs (`room_seed_specs`) — claude-code, mention, no flow ——
+  // Distinct Reader id from Minutes and
   // Design. A saved sqlite profile is not overwritten.
   reviewReader: {
     ...SEED_BOT_PROFILES.reviewReader,
     id: 'bot_seed_review_reader',
     tokenId: 'tok_seed_review_reader',
     token: 'chtb_local_dev_review_reader_do_not_use_in_prod',
-    rooms: ['review'] as const,
+    rooms: ['specs'] as const,
   },
   gaps: {
     ...SEED_BOT_PROFILES.gaps,
     id: 'bot_seed_gaps',
     tokenId: 'tok_seed_gaps',
     token: 'chtb_local_dev_gaps_do_not_use_in_prod',
-    rooms: ['review'] as const,
+    rooms: ['specs'] as const,
   },
   conflict: {
     ...SEED_BOT_PROFILES.conflict,
     id: 'bot_seed_conflict',
     tokenId: 'tok_seed_conflict',
     token: 'chtb_local_dev_conflict_do_not_use_in_prod',
-    rooms: ['review'] as const,
+    rooms: ['specs'] as const,
   },
   // —— Design (`room_seed_design`) — claude-code, mention, no flow ——
   // Distinct ids from Specs and Minutes. A saved sqlite profile is not overwritten.
@@ -540,10 +524,10 @@ export const SEED_BOTS = {
   },
   // —— Collect (`room_seed_collect`) — openai-stream — Dispatcher / Survey /
   // Researcher / Reviewer. dispatch/review ids are historical.
-  dispatch: {
-    ...SEED_BOT_PROFILES.dispatch,
-    id: 'bot_seed_dispatch',
-    tokenId: 'tok_seed_dispatch',
+  dispatcher: {
+    ...SEED_BOT_PROFILES.dispatcher,
+    id: 'bot_seed_dispatcher',
+    tokenId: 'tok_seed_dispatcher',
     token: 'chtb_local_dev_dispatch_do_not_use_in_prod',
     rooms: ['collect'] as const,
   },
@@ -561,10 +545,10 @@ export const SEED_BOTS = {
     token: 'chtb_local_dev_researcher_do_not_use_in_prod',
     rooms: ['collect'] as const,
   },
-  review: {
-    ...SEED_BOT_PROFILES.review,
-    id: 'bot_seed_review',
-    tokenId: 'tok_seed_review',
+  reviewer: {
+    ...SEED_BOT_PROFILES.reviewer,
+    id: 'bot_seed_reviewer',
+    tokenId: 'tok_seed_reviewer',
     token: 'chtb_local_dev_review_do_not_use_in_prod',
     rooms: ['collect'] as const,
   },

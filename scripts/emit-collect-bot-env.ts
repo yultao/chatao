@@ -14,10 +14,10 @@ function bashSingleQuote(value: string): string {
 }
 
 const names = [
-  ['dispatch', 'DISPATCHER'],
+  ['dispatcher', 'DISPATCHER'],
   ['survey', 'SURVEY'],
   ['researcher', 'RESEARCHER'],
-  ['review', 'REVIEWER'],
+  ['reviewer', 'REVIEWER'],
 ] as const;
 
 for (const [key, prefix] of names) {

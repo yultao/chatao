@@ -9,11 +9,11 @@
  * `~/.claude` or `~/skills`. There are no API keys and no git MCP — the
  * Claude Code shell already has git.
  *
- * Devs slugs are product, interface, architect, engineer, and quality.
+ * Devs slugs are product, interface_designer, architect, engineer, and tester.
  * start-all launches those five. Any other slug gets an empty server map
  * and no skills, including retired names.
  *
- * interface, engineer, and quality (Tester, `bot_seed_quality`) run Playwright.
+ * interface_designer, engineer, and tester (Tester, `bot_seed_tester`) run Playwright.
  * Their workdir also gets `playwright-mcp.config.json` (webkit, isolated,
  * session video under `./playwright-recordings`). Engineer keeps context7 in
  * the same `.mcp.json`. Other slugs do not get Playwright or that file.
@@ -103,10 +103,10 @@ export type ClaudeSkillFile = {
 
 export const CLAUDE_DEVS_MCP_ROLES = [
   'product',
-  'interface',
+  'interface_designer',
   'architect',
   'engineer',
-  'quality',
+  'tester',
 ] as const;
 
 export type ClaudeDevsMcpRole = (typeof CLAUDE_DEVS_MCP_ROLES)[number];
@@ -261,14 +261,14 @@ const FILE_SHELL_SKILLS: Record<string, ClaudeSkillFile[]> = {
 
 function serversForRole(role: ClaudeDevsMcpRole): Record<string, ClaudeMcpServerSpec> {
   switch (role) {
-    case 'interface':
+    case 'interface_designer':
       return { playwright: copyServer(PLAYWRIGHT) };
     case 'engineer':
       return {
         playwright: copyServer(PLAYWRIGHT),
         context7: copyServer(CONTEXT7),
       };
-    case 'quality':
+    case 'tester':
       return { playwright: copyServer(PLAYWRIGHT) };
     case 'product':
       return { fetch: copyServer(FETCH_SERVER) };
@@ -283,11 +283,11 @@ function serversForRole(role: ClaudeDevsMcpRole): Record<string, ClaudeMcpServer
 /** Skills that match the MCP servers for this role. How to use the tools, not the duty. */
 function skillsForRole(role: ClaudeDevsMcpRole): ClaudeSkillFile[] {
   switch (role) {
-    case 'interface':
+    case 'interface_designer':
       return [BROWSER_TESTING];
     case 'engineer':
       return [BROWSER_TESTING, CURRENT_LIBRARY_DOCS];
-    case 'quality':
+    case 'tester':
       return [BROWSER_TESTING_WITH_RECORDING];
     case 'product':
       return [FETCH_A_PAGE];

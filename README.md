@@ -18,14 +18,14 @@ chatao/
 │   └── claude-code-bot/       # Claude Code CLI via SDK
 ├── scripts/
 │   ├── start-all.sh                       # One-command local bootstrap
-│   ├── emit-english-bot-env.ts         # Glass display names
+│   ├── emit-glass-bot-env.ts         # Glass display names
 │   ├── emit-chain-bot-env.ts           # Chain display names
 │   ├── emit-collect-bot-env.ts         # Collect display names
 │   ├── emit-check-bot-env.ts           # Check display names
 │   ├── emit-baotao-bot-env.ts          # Baotao display name
-│   ├── emit-dev-team-bot-env.ts        # Devs display names
-│   ├── emit-meetings-bot-env.ts        # Minutes display names
-│   ├── emit-review-bot-env.ts          # Specs display names
+│   ├── emit-devs-bot-env.ts        # Devs display names
+│   ├── emit-minutes-bot-env.ts        # Minutes display names
+│   ├── emit-specs-bot-env.ts          # Specs display names
 │   ├── emit-design-bot-env.ts          # Design display names
 │   └── emit-pulls-bot-env.ts           # Pulls display names
 ├── docs/
@@ -48,14 +48,14 @@ From a fresh clone, one command creates `.env` from `.env.example` when `.env` i
 ```bash
 npm run bootstrap:local
 # same as: bash scripts/start-all.sh
-# Glass only: BOOTSTRAP_ROOMS=english bash scripts/start-all.sh
+# Glass only: BOOTSTRAP_ROOMS=glass bash scripts/start-all.sh
 # Chain only: BOOTSTRAP_ROOMS=chain bash scripts/start-all.sh
 # Collect only: BOOTSTRAP_ROOMS=collect bash scripts/start-all.sh
 # Check only: BOOTSTRAP_ROOMS=check bash scripts/start-all.sh
 # Robotao only: BOOTSTRAP_ROOMS=baotao bash scripts/start-all.sh
-# Devs only: BOOTSTRAP_ROOMS=devteam bash scripts/start-all.sh
-# Minutes only: BOOTSTRAP_ROOMS=meetings bash scripts/start-all.sh
-# Specs only: BOOTSTRAP_ROOMS=review bash scripts/start-all.sh
+# Devs only: BOOTSTRAP_ROOMS=devs bash scripts/start-all.sh
+# Minutes only: BOOTSTRAP_ROOMS=minutes bash scripts/start-all.sh
+# Specs only: BOOTSTRAP_ROOMS=specs bash scripts/start-all.sh
 # Design only: BOOTSTRAP_ROOMS=design bash scripts/start-all.sh
 # Pulls only: BOOTSTRAP_ROOMS=pulls bash scripts/start-all.sh
 ```
@@ -64,11 +64,11 @@ npm run bootstrap:local
 - Logs: `~/Taobots/logs/`
 - Glass / Chain / Collect / Check bots use `taobots/openai-stream-bot` (defaults: Ollama `http://127.0.0.1:11434/v1` + `qwen3`; `OPENAI_MOCK=1` offline)
 - Baotao is another process of that same package. Its endpoint is `BAOTAO_OPENAI_MODEL`, `BAOTAO_OPENAI_BASE_URL`, and `BAOTAO_OPENAI_API_KEY`, not the shared `OPENAI_*` block
-- Devs + Minutes + Specs + Design + Pulls bots use `taobots/claude-code-bot` (`CHATAO_CLAUDE_PROVIDER` defaults to `ollama` in `start-all.sh`; mock when `claude` missing; workdirs under `~/Taobots/taobot_{product,interface,architect,engineer,quality,meeting_reader,interpreter,registrar,tracker,inquirer,minutes-translator,review_reader,gaps,conflict,design_reader,design_questioner,design_commenter,pulls_reader,pulls_questioner,pulls_commenter}/`)
+- Devs + Minutes + Specs + Design + Pulls bots use `taobots/claude-code-bot` (`CHATAO_CLAUDE_PROVIDER` defaults to `ollama` in `start-all.sh`; mock when `claude` missing; workdirs under `~/Taobots/taobot_{product,interface_designer,architect,engineer,tester,meeting_reader,interpreter,registrar,tracker,inquirer,minutes-translator,review_reader,gaps,conflict,design_reader,design_questioner,design_commenter,pulls_reader,pulls_questioner,pulls_commenter}/`)
 - Seeded reply policy lives on each bot row: Glass bots are `always` except English and Teacher (`mention`); every other seeded bot is `mention`. Seeded Glass room policy is `decide` (its `always` bots all reply when nobody is @-mentioned; @ one bot and only it replies); Chain, Collect, Check, Devs, Minutes, Specs, Design, Pulls, and Robotao rooms are `mention`. A room set to `always` wakes every member bot on a human message, including a bot whose own policy is `mention`.
 - Ctrl-C stops everything
 
-Skip steps with `SKIP_INSTALL=1` / `SKIP_BUILD=1`. Override log home with `TAOBOT_HOME=…`. Select rooms with `BOOTSTRAP_ROOMS=all|english|chain|collect|check|baotao|devteam|meetings|review|design|pulls` (default `all`). `docanalysis` still starts Minutes. `specs` is an alias for `review` (Specs room, id `room_seed_review`).
+Skip steps with `SKIP_INSTALL=1` / `SKIP_BUILD=1`. Override log home with `TAOBOT_HOME=…`. Select rooms with `BOOTSTRAP_ROOMS=all|glass|chain|collect|check|baotao|devs|minutes|specs|design|pulls` (default `all`). Old values `english|devteam|meetings|review|docanalysis` are still accepted as aliases.
 
 ### Per-machine config (`.env`)
 
@@ -109,19 +109,19 @@ On first boot the server seeds local-dev data (idempotent):
 | --- | --- | --- |
 | User | `admin` | role `admin`, password `1234` |
 | User | `guest` | role `user`, password `1234` (public rooms + own private only) |
-| Room | `room_seed_english` (`Glass`) | `visibility=public`, `autoActPolicy=decide`; seeded `autoAct=always` except English and Teacher `mention` |
-| Bot stub | `bot_seed_proof` / `clip` / `bloom` / `rephrase` / `han` (Chinese) / `eng` (English) / `teacher` (Teacher) | Glass invites; profile on the bots row; openai-stream process. Chinese stays in Glass only. One process, started with Glass. |
+| Room | `room_seed_glass` (`Glass`) | `visibility=public`, `autoActPolicy=decide`; seeded `autoAct=always` except English and Teacher `mention` |
+| Bot stub | `bot_seed_grammar` / `concise` / `enrich` / `rephrase` / `chinese` (Chinese) / `english` (English) / `teacher` (Teacher) | Glass invites; profile on the bots row; openai-stream process. Chinese stays in Glass only. One process, started with Glass. |
 | Room | `room_seed_chain` (`Chain`) | `visibility=public`, `autoActPolicy=mention`, flow id `flow_seed_chain` (Chain graph: Brief → Outline → Compose → Polish); seeded `autoAct=mention` |
 | Bot stub | `bot_seed_brief` / `outline` / `compose` / `polish` | Chain invites; profile on the bots row; openai-stream process |
 | Room | `room_seed_collect` (`Collect`) | `visibility=public`, `autoActPolicy=mention`, flow id `flow_seed_collect` (Collect graph, Joiner bundles for Reviewer); seeded `autoAct=mention`. Shows in the sidebar. |
-| Bot stub | `bot_seed_dispatch` / `survey` / `researcher` / `review` (Dispatcher / Survey / Researcher / Reviewer) | Collect invites; profile on the bots row; openai-stream process |
+| Bot stub | `bot_seed_dispatcher` / `survey` / `researcher` / `reviewer` (Dispatcher / Survey / Researcher / Reviewer) | Collect invites; profile on the bots row; openai-stream process |
 | Room | `room_seed_check` (`Check`) | `visibility=public`, `autoActPolicy=mention`, flow id `flow_seed_check` (Check graph, Decisioner branches pass/revise/else, maxRounds 3); seeded `autoAct=mention`. Shows in the sidebar. |
 | Bot stub | `bot_seed_worker` / `checker` (Worker / Checker) | Check invites; profile on the bots row; openai-stream process |
-| Room | `room_seed_dev_team` (`Devs`) | `visibility=public`, `autoActPolicy=mention`, no flow; seeded `autoAct=mention` |
-| Bot stub | `bot_seed_product` / `interface` / `architect` / `engineer` / `quality` (Product / Interface designer / Architect / Engineer / Tester) | Devs invites; profile on the bots row; claude-code process |
-| Room | `room_seed_doc_analysis` (`Minutes`) | `visibility=public`, `autoActPolicy=mention`, no flow; seeded `autoAct=mention`. Display name was Docs; the room id stays. |
-| Bot stub | `bot_seed_meeting_reader` / `interpreter` / `registrar` / `tracker` / `inquirer` / `minutes_translator` (Reader / Interpreter / Registrar / Tracker / Inquirer / Translator) | Minutes invites the six claude-code seats. Translator id is `bot_seed_minutes_translator`, slug `minutes-translator`. Chinese (`bot_seed_han`) is not a member. `bot_seed_reader` and `bot_seed_questioner` are retired on boot. |
-| Room | `room_seed_review` (`Specs`) | `visibility=public`, `autoActPolicy=mention`, no flow; seeded `autoAct=mention`. Display name was Review; the room id stays. |
+| Room | `room_seed_devs` (`Devs`) | `visibility=public`, `autoActPolicy=mention`, no flow; seeded `autoAct=mention` |
+| Bot stub | `bot_seed_product` / `interface_designer` / `architect` / `engineer` / `tester` (Product / Interface designer / Architect / Engineer / Tester) | Devs invites; profile on the bots row; claude-code process |
+| Room | `room_seed_minutes` (`Minutes`) | `visibility=public`, `autoActPolicy=mention`, no flow; seeded `autoAct=mention` |
+| Bot stub | `bot_seed_meeting_reader` / `interpreter` / `registrar` / `tracker` / `inquirer` / `minutes_translator` (Reader / Interpreter / Registrar / Tracker / Inquirer / Translator) | Minutes invites the six claude-code seats. Translator id is `bot_seed_minutes_translator`, slug `minutes-translator`. Chinese (`bot_seed_chinese`) is not a member. `bot_seed_reader` and `bot_seed_questioner` are retired on boot. |
+| Room | `room_seed_specs` (`Specs`) | `visibility=public`, `autoActPolicy=mention`, no flow; seeded `autoAct=mention` |
 | Bot stub | `bot_seed_review_reader` / `gaps` / `conflict` (Reader / Gaps / Conflict) | Specs invites; profile on the bots row; claude-code process. Specs' Reader id is not the Minutes Reader or the Design Reader. |
 | Room | `room_seed_design` (`Design`) | `visibility=public`, `autoActPolicy=mention`, no flow; seeded `autoAct=mention` |
 | Bot stub | `bot_seed_design_reader` / `design_questioner` / `design_commenter` (Reader / Questioner / Commenter) | Design invites; profile on the bots row; claude-code process. These ids are not shared with Specs or Minutes. |
@@ -143,7 +143,7 @@ rm -f apps/server/data/chatao.sqlite
 # or: CHATAO_DB=/tmp/chatao-fresh.sqlite npm run dev:server
 ```
 
-Boot retires prior seed room/bot ids **and** leftover non-seed users listed in `RETIRED_LEGACY_USERNAMES` (currently `yultao`) plus rooms/bots they own — so re-bootstrap without a manual sqlite wipe still cleans those leftovers. Admin + guest + Glass / Chain / Collect / Check / Devs / Minutes / Specs / Design / Pulls / Robotao rooms + thirty-eight bot token stubs stay. `bot_seed_han` keeps its id; the seed display name is Chinese. Re-seed does not overwrite a saved sqlite profile on that id (fill-if-blank). Wipe the database to load the new name and duty. Chinese stays in Glass only; Glass membership, duty, and reply policy stay, and seed drops that id from Minutes. Chinese wording in Minutes is Translator (`bot_seed_minutes_translator`). The same fill-if-blank rule applies to `bot_seed_eng` (seed display name English) and to every Minutes, Specs, Design, and Pulls bot id that is still seeded, except Minutes Reader (`bot_seed_meeting_reader`): a saved duty that does not mention a folder is replaced with the seeded duty, and a duty that already mentions a folder stays, unless it still mentions `bot_seed_han` and does not mention `bot_seed_minutes_translator`. A hand-edited Reader duty that already names the new id stays. Other saved rows are not overwritten, including Specs, Design, and Pulls. Designer, Developer, and Tester are retired on boot, as are Docs bots `bot_seed_reader` and `bot_seed_questioner`. Minutes keeps room id `room_seed_doc_analysis` and renames the display to Minutes. Specs keeps room id `room_seed_review` and renames the display to Specs. Design is a new room, `room_seed_design`. Pulls is a new room, `room_seed_pulls`, with its own Reader, Questioner, and Commenter. The previous Robotao room id `room_seed_agentao` and its bot `bot_seed_agentao` are retired (Baotao is `bot_seed_baotao` in `room_seed_robotao`). On boot the seeded English/Dev Team rooms are renamed to Glass/Devs in place, and the retired Hub room and its four bots are deleted (Hub messages included), even with `CHATAO_SEED=0`. A clean wipe remains the nuclear reset path.
+Boot renames older seed ids to match display names in place (rooms Glass/Devs/Minutes/Specs; bots Grammar/Concise/Enrich/Chinese/English/Tester/Dispatcher/Reviewer/Interface designer), preserving history, memberships, and sessions; token values are unchanged. If both an old and new id exist, that rename is skipped and logged. Boot also retires prior seed room/bot ids **and** leftover non-seed users listed in `RETIRED_LEGACY_USERNAMES` (currently `yultao`) plus rooms/bots they own — so re-bootstrap without a manual sqlite wipe still cleans those leftovers. Admin + guest + Glass / Chain / Collect / Check / Devs / Minutes / Specs / Design / Pulls / Robotao rooms + thirty-eight bot token stubs stay. Re-seed does not overwrite a saved sqlite profile (fill-if-blank). Chinese (`bot_seed_chinese`) stays in Glass only; seed drops that id from Minutes. Chinese wording in Minutes is Translator (`bot_seed_minutes_translator`). The fill-if-blank rule applies to every Minutes, Specs, Design, and Pulls bot id that is still seeded, except Minutes Reader (`bot_seed_meeting_reader`): a saved duty that does not mention a folder is replaced with the seeded duty, and a duty that already mentions a folder stays, unless it still mentions `bot_seed_chinese` and does not mention `bot_seed_minutes_translator`. A hand-edited Reader duty that already names the new id stays. Other saved rows are not overwritten, including Specs, Design, and Pulls. Designer and Developer are retired on boot, as are Docs bots `bot_seed_reader` and `bot_seed_questioner`. Design is `room_seed_design`. Pulls is `room_seed_pulls`, with its own Reader, Questioner, and Commenter. The previous Robotao room id `room_seed_agentao` and its bot `bot_seed_agentao` are retired (Baotao is `bot_seed_baotao` in `room_seed_robotao`). The retired Hub room and its four bots are deleted (Hub messages included), even with `CHATAO_SEED=0`. A clean wipe remains the nuclear reset path.
 
 #### Terminal 2 — client
 
@@ -157,41 +157,41 @@ Log in as `admin` / `1234` (or `guest` / `1234`), open **Glass**, **Chain**, **C
 
 Tokens are fixed for local clone→run (no UI bot create required). Seed writes each bot's profile and invites it into its room; pin `CHATAO_ROOM_ID` when you want that room only. Prefer `npm run bootstrap:local`. Manual starts set `CHATAO_BOT_NAME` from the matching emit script. Role, duty, capabilities, and reply policy come from the server row.
 
-#### Glass (`room_seed_english`) — openai-stream
+#### Glass (`room_seed_glass`) — openai-stream
 
 Grammar, Concise, Enrich, Rephrase, Chinese, and English share a reply shape: modified or translated content, then one empty separator line, then a short reason. Duties must not ask the model to literally write “blank line”. Teacher does not use that shape: when mentioned, it corrects the English and explains the cultural meaning. It does not translate.
 
-**Grammar** (`bot_seed_proof`) — grammar polish, same language:
+**Grammar** (`bot_seed_grammar`) — grammar polish, same language:
 
 ```bash
-eval "$(npx tsx scripts/emit-english-bot-env.ts)"
+eval "$(npx tsx scripts/emit-glass-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_proof_do_not_use_in_prod \
 CHATAO_BOT_NAME="$PROOF_NAME" \
-CHATAO_ROOM_ID=room_seed_english \
+CHATAO_ROOM_ID=room_seed_glass \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 npm start -w @chatao/openai-stream-bot-example
 ```
 
-**Concise** (`bot_seed_clip`) — condense / shorten, same language:
+**Concise** (`bot_seed_concise`) — condense / shorten, same language:
 
 ```bash
-eval "$(npx tsx scripts/emit-english-bot-env.ts)"
+eval "$(npx tsx scripts/emit-glass-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_clip_do_not_use_in_prod \
 CHATAO_BOT_NAME="$CLIP_NAME" \
-CHATAO_ROOM_ID=room_seed_english \
+CHATAO_ROOM_ID=room_seed_glass \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 npm start -w @chatao/openai-stream-bot-example
 ```
 
-**Enrich** (`bot_seed_bloom`) — enrich / expand, same language:
+**Enrich** (`bot_seed_enrich`) — enrich / expand, same language:
 
 ```bash
-eval "$(npx tsx scripts/emit-english-bot-env.ts)"
+eval "$(npx tsx scripts/emit-glass-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_bloom_do_not_use_in_prod \
 CHATAO_BOT_NAME="$BLOOM_NAME" \
-CHATAO_ROOM_ID=room_seed_english \
+CHATAO_ROOM_ID=room_seed_glass \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 npm start -w @chatao/openai-stream-bot-example
@@ -200,34 +200,34 @@ npm start -w @chatao/openai-stream-bot-example
 **Rephrase** (`bot_seed_rephrase`) — rewrite wording, same language:
 
 ```bash
-eval "$(npx tsx scripts/emit-english-bot-env.ts)"
+eval "$(npx tsx scripts/emit-glass-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_rephrase_do_not_use_in_prod \
 CHATAO_BOT_NAME="$REPHRASE_NAME" \
-CHATAO_ROOM_ID=room_seed_english \
+CHATAO_ROOM_ID=room_seed_glass \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 npm start -w @chatao/openai-stream-bot-example
 ```
 
-**Chinese** (`bot_seed_han`) — given English, write the Chinese. Reply policy `always`. The id stays `bot_seed_han`. He stays in Glass only. `start-all` starts this process once, with Glass, and does not start a second process. A saved sqlite profile on that id is not overwritten:
+**Chinese** (`bot_seed_chinese`) — given English, write the Chinese. Reply policy `always`. He stays in Glass only. `start-all` starts this process once, with Glass, and does not start a second process. A saved sqlite profile on that id is not overwritten:
 
 ```bash
-eval "$(npx tsx scripts/emit-english-bot-env.ts)"
+eval "$(npx tsx scripts/emit-glass-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_han_do_not_use_in_prod \
 CHATAO_BOT_NAME="$HAN_NAME" \
-CHATAO_ROOM_ID=room_seed_english \
+CHATAO_ROOM_ID=room_seed_glass \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 npm start -w @chatao/openai-stream-bot-example
 ```
 
-**English** (`bot_seed_eng`) — given Chinese, write the English. Reply policy `mention`:
+**English** (`bot_seed_english`) — given Chinese, write the English. Reply policy `mention`:
 
 ```bash
-eval "$(npx tsx scripts/emit-english-bot-env.ts)"
+eval "$(npx tsx scripts/emit-glass-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_eng_do_not_use_in_prod \
 CHATAO_BOT_NAME="$ENG_NAME" \
-CHATAO_ROOM_ID=room_seed_english \
+CHATAO_ROOM_ID=room_seed_glass \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 npm start -w @chatao/openai-stream-bot-example
@@ -236,10 +236,10 @@ npm start -w @chatao/openai-stream-bot-example
 **Teacher** (`bot_seed_teacher`) — when mentioned, correct the English and explain what it means in English-speaking culture. Reply policy `mention`. Does not translate:
 
 ```bash
-eval "$(npx tsx scripts/emit-english-bot-env.ts)"
+eval "$(npx tsx scripts/emit-glass-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_teacher_do_not_use_in_prod \
 CHATAO_BOT_NAME="$TEACHER_NAME" \
-CHATAO_ROOM_ID=room_seed_english \
+CHATAO_ROOM_ID=room_seed_glass \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 npm start -w @chatao/openai-stream-bot-example
@@ -267,7 +267,7 @@ npm start -w @chatao/openai-stream-bot-example
 
 Public room on the sidebar. One phase per bot: human → Dispatcher → Survey / Researcher → Joiner(system) → Reviewer → human. A human send routes to Dispatcher; Dispatcher's reply fans out to Survey and Researcher; the first worker reply wakes nobody and the second completes the non-AI Joiner, whose `[Joiner complete]` system message bundles the ask and both replies and mentions Reviewer, whose summary mentions the human. Joiner progress is recomputed from messages already stored, and each bot's prompt includes the recent room transcript (messages after its own last message are the current round). The room stores only `flow_seed_collect`. Room `autoActPolicy=mention`. Included in default `BOOTSTRAP_ROOMS=all` (or `BOOTSTRAP_ROOMS=collect`).
 
-**Dispatcher** (`bot_seed_dispatch`):
+**Dispatcher** (`bot_seed_dispatcher`):
 
 ```bash
 eval "$(npx tsx scripts/emit-collect-bot-env.ts)"
@@ -299,17 +299,17 @@ npm start -w @chatao/openai-stream-bot-example
 
 **Checker** — same pattern with `chtb_local_dev_checker_do_not_use_in_prod` and `$CHECKER_*`.
 
-#### Devs (`room_seed_dev_team`) — claude-code
+#### Devs (`room_seed_devs`) — claude-code
 
 Public room, `autoActPolicy=mention`, no flow. Five seats: Product, Interface designer, Architect, Engineer, Tester. Reply policy is `mention`. Only Product asks the human. `scripts/start-all.sh` writes each bot's MCP config and skills into that bot's workdir.
 
 **Product** (`bot_seed_product`):
 
 ```bash
-eval "$(npx tsx scripts/emit-dev-team-bot-env.ts)"
+eval "$(npx tsx scripts/emit-devs-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_product_do_not_use_in_prod \
 CHATAO_BOT_NAME="$PRODUCT_NAME" \
-CHATAO_ROOM_ID=room_seed_dev_team \
+CHATAO_ROOM_ID=room_seed_devs \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 CLAUDE_STREAM=1 \
@@ -319,17 +319,17 @@ npm start -w @chatao/claude-code-bot-example
 **Interface designer** / **Architect** / **Engineer** / **Tester** — same pattern with `chtb_local_dev_{interface,architect,engineer,quality}_do_not_use_in_prod` and `$INTERFACE_NAME` / `$ARCHITECT_NAME` / `$ENGINEER_NAME` / `$QUALITY_NAME`.
 
 
-#### Minutes (`room_seed_doc_analysis`) — claude-code
+#### Minutes (`room_seed_minutes`) — claude-code
 
-Public room, display name Minutes, `autoActPolicy=mention`, no flow. Seats: Reader, Interpreter, Registrar, Tracker, Inquirer, and Translator (`bot_seed_minutes_translator`, slug `minutes-translator`). Translator is a Claude Code bot with reply policy `mention`. He translates the meeting text Reader posted, in the room or the file paths, into Chinese, and he reads those files. He hands off the Chinese text by the size rule in the split skill and does not paste a huge translation into the room. The character cutoffs stay in that skill. He does not ask the human, does not walk the folder, and does not decide meaning, decisions, commitments, or questions. Chinese (`bot_seed_han`) stays in Glass only. `start-all` starts that openai-stream process once, with Glass, and does not start him again. `BOOTSTRAP_ROOMS=meetings` starts Translator with the other Minutes Claude bots and does not start Chinese. The human addresses Reader. Only Reader asks the human. Only Reader reads a folder. Other bots do not walk the folder. A folder path is one input. Reader lists that folder, walks it in filename order, converts each screenshot to text, skips a file that is already text, and posts the converted text in that same order. Then Reader hands off by the size rule in the split skill, and mentions Interpreter, Registrar, Tracker, Inquirer, and Translator with `@Name (id=… kind=bot)`. They read the room text or the files. Meaning belongs to Interpreter, decisions to Registrar, commitments to Tracker, what to ask to Inquirer, and Chinese wording to Translator. No turn order. No Archivist. `scripts/start-all.sh` writes each Claude bot's `.mcp.json` (empty server map) and skills into that bot's workdir. Screenshot and text files are Claude Read. Splitting a long text is the shell. Translator's skills are Claude Read and that same split skill. No Playwright. A saved sqlite profile on the Claude seat ids is not overwritten, except Reader: a duty that does not mention a folder is replaced with the seeded duty. A duty that already mentions a folder stays, unless it still mentions `bot_seed_han` and does not mention `bot_seed_minutes_translator`. A hand-edited Reader duty that already names the new id stays. Chinese's Glass duty is not overwritten. Seed drops `bot_seed_han` from Minutes membership. The other seats keep a saved duty until `apps/server/data/chatao.sqlite` is wiped or the bot is edited.
+Public room, display name Minutes, `autoActPolicy=mention`, no flow. Seats: Reader, Interpreter, Registrar, Tracker, Inquirer, and Translator (`bot_seed_minutes_translator`, slug `minutes-translator`). Translator is a Claude Code bot with reply policy `mention`. He translates the meeting text Reader posted, in the room or the file paths, into Chinese, and he reads those files. He hands off the Chinese text by the size rule in the split skill and does not paste a huge translation into the room. The character cutoffs stay in that skill. He does not ask the human, does not walk the folder, and does not decide meaning, decisions, commitments, or questions. Chinese (`bot_seed_chinese`) stays in Glass only. `start-all` starts that openai-stream process once, with Glass, and does not start him again. `BOOTSTRAP_ROOMS=minutes` starts Translator with the other Minutes Claude bots and does not start Chinese. The human addresses Reader. Only Reader asks the human. Only Reader reads a folder. Other bots do not walk the folder. A folder path is one input. Reader lists that folder, walks it in filename order, converts each screenshot to text, skips a file that is already text, and posts the converted text in that same order. Then Reader hands off by the size rule in the split skill, and mentions Interpreter, Registrar, Tracker, Inquirer, and Translator with `@Name (id=… kind=bot)`. They read the room text or the files. Meaning belongs to Interpreter, decisions to Registrar, commitments to Tracker, what to ask to Inquirer, and Chinese wording to Translator. No turn order. No Archivist. `scripts/start-all.sh` writes each Claude bot's `.mcp.json` (empty server map) and skills into that bot's workdir. Screenshot and text files are Claude Read. Splitting a long text is the shell. Translator's skills are Claude Read and that same split skill. No Playwright. A saved sqlite profile on the Claude seat ids is not overwritten, except Reader: a duty that does not mention a folder is replaced with the seeded duty. A duty that already mentions a folder stays, unless it still mentions `bot_seed_chinese` and does not mention `bot_seed_minutes_translator`. A hand-edited Reader duty that already names the new id stays. Chinese's Glass duty is not overwritten. Seed drops `bot_seed_chinese` from Minutes membership. The other seats keep a saved duty until `apps/server/data/chatao.sqlite` is wiped or the bot is edited.
 
 **Reader** (`bot_seed_meeting_reader`):
 
 ```bash
-eval "$(npx tsx scripts/emit-meetings-bot-env.ts)"
+eval "$(npx tsx scripts/emit-minutes-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_meeting_reader_do_not_use_in_prod \
 CHATAO_BOT_NAME="$MEETING_READER_NAME" \
-CHATAO_ROOM_ID=room_seed_doc_analysis \
+CHATAO_ROOM_ID=room_seed_minutes \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 CLAUDE_STREAM=1 \
@@ -338,17 +338,17 @@ npm start -w @chatao/claude-code-bot-example
 
 **Interpreter** / **Registrar** / **Tracker** / **Inquirer** / **Translator** — same pattern with `chtb_local_dev_{interpreter,registrar,tracker,inquirer,minutes_translator}_do_not_use_in_prod` and `$INTERPRETER_NAME` / `$REGISTRAR_NAME` / `$TRACKER_NAME` / `$INQUIRER_NAME` / `$MINUTES_TRANSLATOR_NAME`. Translator's workdir slug is `minutes-translator`.
 
-#### Specs (`room_seed_review`) — claude-code
+#### Specs (`room_seed_specs`) — claude-code
 
-Public room, display name Specs, `autoActPolicy=mention`, no flow. The room id stays `room_seed_review`. Incoming product writeups from other humans, not the Devs brief and not a meeting. Three seats: Reader, Gaps, Conflict. Specs' Reader (`bot_seed_review_reader`) is a different bot from Minutes' Reader and from Design's Reader. The human addresses this Reader. Only this Reader asks the human. Reader names Gaps and Conflict. Same size handoff, same empty MCP map, skills in the workdir. A saved sqlite profile on these ids is not overwritten.
+Public room, display name Specs, `autoActPolicy=mention`, no flow. Incoming product writeups from other humans, not the Devs brief and not a meeting. Three seats: Reader, Gaps, Conflict. Specs' Reader (`bot_seed_review_reader`) is a different bot from Minutes' Reader and from Design's Reader. The human addresses this Reader. Only this Reader asks the human. Reader names Gaps and Conflict. Same size handoff, same empty MCP map, skills in the workdir. A saved sqlite profile on these ids is not overwritten.
 
 **Reader** (`bot_seed_review_reader`):
 
 ```bash
-eval "$(npx tsx scripts/emit-review-bot-env.ts)"
+eval "$(npx tsx scripts/emit-specs-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_review_reader_do_not_use_in_prod \
 CHATAO_BOT_NAME="$REVIEW_READER_NAME" \
-CHATAO_ROOM_ID=room_seed_review \
+CHATAO_ROOM_ID=room_seed_specs \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 CLAUDE_STREAM=1 \

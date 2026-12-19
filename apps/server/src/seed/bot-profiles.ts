@@ -128,7 +128,7 @@ const CHECK_ROOM_INTERACTION = `Room interaction (both Check bots)
 * No meta role questions. Stay in your step.`;
 
 export const SEED_BOT_PROFILES = {
-  proof: {
+  grammar: {
     name: 'Grammar',
     role: 'corrector',
     capabilities: ['grammar correction', 'explain errors'],
@@ -143,7 +143,7 @@ export const SEED_BOT_PROFILES = {
       'Runtime skips peer bot messages unless you are @mentioned.',
     ].join(' '),
   },
-  clip: {
+  concise: {
     name: 'Concise',
     role: 'condense',
     capabilities: ['shorten text', 'remove redundancy'],
@@ -158,7 +158,7 @@ export const SEED_BOT_PROFILES = {
       'Runtime skips peer bot messages unless you are @mentioned.',
     ].join(' '),
   },
-  bloom: {
+  enrich: {
     name: 'Enrich',
     role: 'enrich',
     capabilities: ['richer vocabulary', 'more expressive phrasing'],
@@ -187,7 +187,7 @@ export const SEED_BOT_PROFILES = {
       'Runtime skips peer bot messages unless you are @mentioned.',
     ].join(' '),
   },
-  han: {
+  chinese: {
     name: 'Chinese',
     role: 'translate-zh',
     capabilities: ['translate to Chinese'],
@@ -203,7 +203,7 @@ export const SEED_BOT_PROFILES = {
       'Runtime skips peer bot messages unless you are @mentioned.',
     ].join(' '),
   },
-  eng: {
+  english: {
     name: 'English',
     role: 'translate-en',
     capabilities: ['translate to English'],
@@ -257,9 +257,9 @@ Own the product bet and the written brief: who it is for, what done is, and the 
 
 ${DEVS_ROOM_INTERACTION}`,
   },
-  interface: {
+  interfaceDesigner: {
     name: 'Interface designer',
-    role: 'interface',
+    role: 'interface_designer',
     capabilities: ['interaction and screens', 'interface implementation', 'states and copy'],
     autoAct: 'mention',
     description: `Role: Interface designer
@@ -332,9 +332,9 @@ Own the running change: implementation, fit with the product, and the engineerin
 
 ${DEVS_ROOM_INTERACTION}`,
   },
-  quality: {
+  tester: {
     name: 'Tester',
-    role: 'quality',
+    role: 'tester',
     capabilities: ['risk and checks', 'evidence and repro', 'acceptance verdict'],
     autoAct: 'mention',
     description: `Role: Tester
@@ -756,7 +756,7 @@ Hard no
 
 * No extra stage, no celebration messages, no blank “done” messages.`,
   },
-  dispatch: {
+  dispatcher: {
     name: 'Dispatcher',
     role: 'dispatcher',
     capabilities: ['restate and assign sub-questions'],
@@ -818,7 +818,7 @@ Hard no
 
 * No summary for the human and no @ of Dispatcher, Survey, or Reviewer.`,
   },
-  review: {
+  reviewer: {
     name: 'Reviewer',
     role: 'reviewer',
     capabilities: ['risks and gaps', 'final summary'],
