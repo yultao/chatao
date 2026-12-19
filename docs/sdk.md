@@ -7,7 +7,6 @@ Build a bot against a running Chatao **Server** using Protocol v1 only. You do *
 | Contract | `@chatao/protocol` | Envelopes, types, `shouldAutoAct`, limits |
 | Helpers | `@chatao/sdk` | WS client, ACK wait, HTTP token/session helpers |
 | Stream example | `taobots/openai-stream-bot` | OpenAI Completions `stream: true` → event deltas + `message.send` |
-| Cursor example | `taobots/cursor-agent-bot` | Cursor CLI (`agent`) → stream events + `message.send` + `BotSession.runtimeSessionId` |
 | Claude Code example | `taobots/claude-code-bot` | Local `claude -p` CLI → BotSession resume + optional stream-json deltas |
 
 ## 1. Provision a bot token (HTTP)
@@ -70,7 +69,7 @@ ChatAo stores/broadcasts participant capability fields only. Collaboration strat
 - Peers see role and capabilities on `room.joined.members`, HTTP member lists, and `presence.changed.actor` (profile refresh reuses presence fan-out). Roster prompts omit other bots' duty. Client bot detail shows the profile and lets the owner edit it. Runtime stays read-only.
 - `bot.roomContext` / `getRoomBots(roomId)` keep a local Room Context: roster, room reply policy, and a capped transcript cache (default 50 messages per room, `roomHistoryLimit` to change, 0 to disable) seeded from `room.joined` history and appended on every `message.new`, deduped by message id.
 - AI bots: `buildRoomCollaborationPrompt(roomId)` (or `formatRoomRosterForPrompt` + `DEFAULT_COLLABORATION_INSTRUCTION`) injects the roster and the collaboration protocol: do not @ a peer unless the duty explicitly calls for a handoff (a room flow may route the reply), and when it does, the peer `@` must use the structured roster token `@Name (id=… kind=bot)`; bare `@Name` is not valid peer addressing. Do not put a room's next hop in that instruction. The room only stores a flow id; the flow's graph rewrites mentions on the server.
-- Transcript context: `getRoomHistory(roomId)` returns cached recent messages (oldest to newest); `buildRoomTranscriptPrompt(roomId, { latestMessageId, excludeLatest: true })` formats them for a prompt with sender labels and the round rule — messages after the bot's own last message are the current round, earlier ones are context only. The duty says what the bot does; the transcript supplies the inputs. Present the waking message separately as the latest message so it is not duplicated. The openai-stream example includes the transcript on every turn; the claude-code / cursor-agent examples seed it only into a fresh resumed session.
+- Transcript context: `getRoomHistory(roomId)` returns cached recent messages (oldest to newest); `buildRoomTranscriptPrompt(roomId, { latestMessageId, excludeLatest: true })` formats them for a prompt with sender labels and the round rule — messages after the bot's own last message are the current round, earlier ones are context only. The duty says what the bot does; the transcript supplies the inputs. Present the waking message separately as the latest message so it is not duplicated. The openai-stream example includes the transcript on every turn; the claude-code example seeds it only into a fresh resumed session.
 
 Discovery role is the server column.
 

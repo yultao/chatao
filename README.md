@@ -14,7 +14,6 @@ chatao/
 │   └── sdk/             # @chatao/sdk — third-party bot helpers
 ├── taobots/
 │   ├── openai-stream-bot/    # OpenAI streaming Completions via SDK
-│   ├── cursor-agent-bot/     # Cursor CLI (agent) via SDK
 │   └── claude-code-bot/       # Claude Code CLI via SDK
 ├── scripts/
 │   ├── start-all.sh                       # One-command local bootstrap
@@ -439,7 +438,6 @@ Health: `GET http://localhost:8787/api/health`. The `chatao-data` volume is moun
 
 - SDK guide: [`docs/sdk.md`](docs/sdk.md)
 - OpenAI stream example: [`taobots/openai-stream-bot`](taobots/openai-stream-bot) (Glass, Chain, Collect, Check, and Robotao)
-- Cursor Agent example: [`taobots/cursor-agent-bot`](taobots/cursor-agent-bot)
 - Claude Code CLI example: [`taobots/claude-code-bot`](taobots/claude-code-bot)
 
 ## Smokes
@@ -448,7 +446,6 @@ Health: `GET http://localhost:8787/api/health`. The `chatao-data` volume is moun
 npm run smoke            # realtime two-client
 npm run smoke:phase6     # tokens, permissions, idempotency ACK
 npm run smoke:openai-stream
-npm run smoke:cursor-agent   # SKIP if agent/cursor-agent missing
 npm run smoke:claude-code
 ```
 

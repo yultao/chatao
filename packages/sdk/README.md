@@ -52,4 +52,3 @@ await bot.waitUntilConnected();
 - Protocol: [`docs/protocol-v1.md`](../../docs/protocol-v1.md)
 - SDK guide: [`docs/sdk.md`](../../docs/sdk.md)
 - OpenAI stream example: [`taobots/openai-stream-bot`](../../taobots/openai-stream-bot)
-- Cursor Agent example: [`taobots/cursor-agent-bot`](../../taobots/cursor-agent-bot)

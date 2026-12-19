@@ -429,7 +429,7 @@ bot_log_slug() {
   printf '%s' "$slug"
 }
 
-# Per-bot Claude/Cursor workdir under $TAOBOT_HOME/taobot_<slug> (never share across bots).
+# Per-bot Claude workdir under $TAOBOT_HOME/taobot_<slug> (never share across bots).
 bot_workdir() {
   printf '%s/%s' "$TAOBOT_HOME" "$(bot_log_slug "$1")"
 }
