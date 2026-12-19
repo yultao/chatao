@@ -2,7 +2,7 @@
   "name": "@chatao/server",
   "private": true,
   "version": "0.1.0",
-  "description": "Chatao Node + TypeScript server \u2014 Auth, Room, Message, Bot Registry, WebSocket",
+  "description": "Chatao Node + TypeScript server — Auth, Room, Message, Bot Registry, WebSocket",
   "type": "module",
   "main": "./dist/index.js",
   "scripts": {
@@ -21,7 +21,8 @@
     "test:local-image": "tsx scripts/test-local-image.ts",
     "smoke:presence": "tsx scripts/smoke-presence-sync.ts",
     "clean": "rm -rf dist data",
-    "test:seed-data": "tsx scripts/test-seed-data.ts"
+    "test:seed-data": "tsx scripts/test-seed-data.ts",
+    "test:config-file": "tsx scripts/test-config-file.ts"
   },
   "dependencies": {
     "@chatao/protocol": "*",

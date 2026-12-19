@@ -1,6 +1,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveMachineConfig } from './config-file.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -23,11 +24,26 @@ function parseSameSite(raw: string | undefined, cookieSecure: boolean): 'lax' | 
 
 const cookieSecure = process.env.COOKIE_SECURE === '1';
 
+/**
+ * Non-secret machine settings: env > ~/.chatao/config.json > default.
+ * See config-file.ts. Secrets/endpoints/models stay in .env.
+ */
+const machine = resolveMachineConfig({
+  defaults: {
+    exportDir: path.join(os.homedir(), '.chatao', 'exports'),
+    dbPath: path.resolve(__dirname, '../data/chatao.sqlite'),
+    port: 8787,
+    host: '0.0.0.0',
+  },
+});
+
 export const config = {
-  port: Number(process.env.PORT ?? 8787),
-  host: process.env.HOST ?? '0.0.0.0',
-  /** SQLite file path. Defaults to apps/server/data/chatao.sqlite */
-  dbPath: process.env.CHATAO_DB ?? path.resolve(__dirname, '../data/chatao.sqlite'),
+  port: machine.port,
+  host: machine.host,
+  /** SQLite file path. Env CHATAO_DB, config dbPath, default apps/server/data/chatao.sqlite */
+  dbPath: machine.dbPath,
+  /** Config file consulted for machine settings (may not exist). */
+  configFile: machine.configFile,
   /** Cookie name for human HTTP/WS session auth. */
   sessionCookie: 'chatao_session',
   /** Session TTL in milliseconds (7 days). */
@@ -45,5 +61,5 @@ export const config = {
    */
   corsOrigins: parseCorsOrigins(process.env.CHATAO_CORS_ORIGINS),
   /** Root folder for timeline Markdown exports. Folder inside = topic. */
-  exportDir: process.env.CHATAO_EXPORT_DIR ?? path.join(os.homedir(), '.chatao', 'exports'),
+  exportDir: machine.exportDir,
 } as const;

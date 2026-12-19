@@ -65,9 +65,35 @@ Defaults target a home setup: OpenAI bots → local Ollama (`qwen3`), Claude bot
 
 Company example: gateway `OPENAI_BASE_URL` / `OPENAI_MODEL` / `OPENAI_API_KEY` for the OpenAI bots, plus `CHATAO_CLAUDE_PROVIDER=anthropic` for the Claude bots (model is not forced for anthropic — Claude Code uses its own default/login, or `ANTHROPIC_MODEL` if set). Variables already set in your shell win over `.env`, so one-off overrides like `OPENAI_MODEL=other bash scripts/start-all.sh` still work. `CHATAO_ENV_FILE` points start-all.sh at a different file.
 
+### Per-machine settings (`~/.chatao/config.json`)
+
+Non-secret machine settings (paths, listen address) live in `~/.chatao/config.json` — one file per machine, so home and company setups differ without touching code or `.env`. Secrets, endpoints, and models stay in repo-root `.env`; CORS/cookie deploy settings stay env-only.
+
+Precedence, highest first: **environment variable > `config.json` > hardcoded default**. A missing config file means defaults (company machine: nothing to set up). An invalid file (bad JSON, wrong types) is a startup error naming the file and field — never a silent fallback. Unknown keys warn and are ignored. `CHATAO_CONFIG` points at a different file. Paths expand a leading `~/`; other relative paths resolve against the server's working directory.
+
+Home-machine example (exports land in the notao knowledge base, one folder per project):
+
+```json
+{
+  "exportDir": "~/Projects/notao/projects",
+  "dbPath": "~/.chatao/server/chatao.sqlite",
+  "port": 8787,
+  "host": "0.0.0.0"
+}
+```
+
+| Key | Env override | Default |
+| --- | --- | --- |
+| `exportDir` | `CHATAO_EXPORT_DIR` | `~/.chatao/exports` |
+| `dbPath` | `CHATAO_DB` | `apps/server/data/chatao.sqlite` |
+| `port` | `PORT` | `8787` |
+| `host` | `HOST` | `0.0.0.0` |
+
+One-off override still works: `CHATAO_EXPORT_DIR=/tmp/test bash scripts/start-all.sh` wins over `config.json` for that run only.
+
 ### Config map (one knob → one place)
 
-One env file only: repo-root `.env` (gitignored; `scripts/start-all.sh` creates it from `.env.example` when missing), loaded by `scripts/start-all.sh` before its defaults. Shell environment wins over `.env`. No dotenv in server/client, no `openai.env` / `.env.local` stacks.
+One env file only: repo-root `.env` (gitignored; `scripts/start-all.sh` creates it from `.env.example` when missing), loaded by `scripts/start-all.sh` before its defaults. Shell environment wins over `.env`. No dotenv in server/client, no `openai.env` / `.env.local` stacks. Non-secret machine settings are the exception above: `~/.chatao/config.json`, env still wins.
 
 | Knob | Single place |
 | --- | --- |
@@ -80,6 +106,7 @@ One env file only: repo-root `.env` (gitignored; `scripts/start-all.sh` creates 
 | Claude CLI workdir / stream | `CLAUDE_WORKDIR` / `CHATAO_WORKDIR` + `CLAUDE_STREAM=1` from `start-all.sh` (cwd only — not duty text) |
 | Claude backend (`ollama` default \| `anthropic`) | `CHATAO_CLAUDE_PROVIDER` (+ `CHATAO_CLAUDE_MODEL` / `CHATAO_CLAUDE_OLLAMA_BASE_URL`) — repo-root `.env` or shell env, defaults in `start-all.sh`; applied by claude-code-bot for Devs + Minutes + Specs + Design + Pulls bots (`CHATAO_CLAUDE_MODEL` is ollama-only; anthropic forces no model) |
 | Bot room pin | Env `CHATAO_ROOM_ID` only |
+| Export dir / DB path / port / host | `~/.chatao/config.json` (`exportDir` / `dbPath` / `port` / `host`); env `CHATAO_EXPORT_DIR` / `CHATAO_DB` / `PORT` / `HOST` wins; hardcoded default last |
 
 Whether a bot replies is its own `autoAct` after the room override (`shouldAutoAct`). Room `always` promotes every member bot; room `mention` demotes every bot. A room with a flow is mention only. Continuity is human↔bot: after a human @s or replies to a bot, that bot keeps following the human’s messages without @ until the human @-mentions someone else. A bot message does not continue a thread. Rooms without a flow keep the model's mentions. Every flow is a graph: mentions become that sender's outgoing targets, a Joiner bundles every inbound bot's reply into one `[Joiner complete]` system message (Chain is a linear graph ending at Polish; Collect's Joiner feeds Reviewer), a Decisioner branches on rules over the upstream output (Check: pass/revise/else on Checker's PASS/FAIL verdict, capped by `maxRounds`), and a legacy bot with conditional outgoing edges mentions only the branch its final `ROUTE: <label>` line selects. Duty text describes the step, not the next hop. See `docs/protocol-v1.md` §7. Server seed sets room `autoActPolicy`, the Chain, Collect, and Check flows, invites, and each bot's name, duty, capabilities, and reply policy. After connect the process reads its duty from that row. Admin owns every seeded room, bot, and flow.
 
