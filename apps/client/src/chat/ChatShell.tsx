@@ -775,7 +775,7 @@ export function ChatShell() {
       }}
     >
       {sidebarFocusButton ? (
-        <Box sx={{ display: 'flex', justifyContent: 'flex-end', px: 2.5, py: 1.25, flexShrink: 0 }}>
+        <Box sx={{ display: 'flex', justifyContent: 'flex-start', px: 2.5, py: 1.25, flexShrink: 0 }}>
           {sidebarFocusButton}
         </Box>
       ) : null}
