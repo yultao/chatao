@@ -541,7 +541,7 @@ export function CollaborationTimelineDialog({
         <Stack spacing={0.25}>
           <Box component="span">Collaboration timeline</Box>
           <Typography variant="caption" color="text.secondary" fontWeight={500}>
-            {roomName} · one segment at a time · @ handoff waterfall
+            {roomName} · one segment at a time · wake waterfall
           </Typography>
         </Stack>
       </DialogTitle>
@@ -549,7 +549,7 @@ export function CollaborationTimelineDialog({
         {windows.length === 0 ? (
           <Typography color="text.secondary" sx={{ py: 2 }}>
             No collaboration chain yet. Each human message opens a segment;
-            structured @mentions in that segment wake bots.
+            bots that answer it — by @mention or always-policy — appear here.
           </Typography>
         ) : (
           <Stack
@@ -634,8 +634,9 @@ export function CollaborationTimelineDialog({
               ) : null}
               {!hasRows || !timeline ? (
                 <Typography color="text.secondary" sx={{ py: 2 }}>
-                  No bot calls in this segment. Structured @mentions here draw
-                  one row per actor from wake to handoff.
+                  No bot replies in this segment yet. Bots that answer here,
+                  by @mention or always-policy, draw one row per actor from
+                  wake to finish.
                 </Typography>
               ) : (
                 <Box
@@ -654,8 +655,10 @@ export function CollaborationTimelineDialog({
               )}
               <Typography variant="caption" color="text.secondary">
                 This axis runs from the human message through the last message
-                before the next one. Bars run wake to @handoff or finish. Arrows
-                run from the end of a caller span to the start of the callee span.
+                before the next one. Bars run wake to @handoff or finish;
+                always-policy bots start at the human message even without an
+                @. Arrows run from the end of a caller span to the start of
+                the callee span.
               </Typography>
             </Stack>
           </Stack>

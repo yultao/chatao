@@ -10,6 +10,13 @@
  * - At most one open span per bot — extra wakes while already open are
  *   absorbed (no overlapping bars). Same bot woken again later → new segment.
  * - Edges come from structured `mentions[]` bot ids, not bare `@Name`.
+ * - Always-policy rooms (e.g. Glass): the human never @s anyone, yet every
+ *   always bot answers. A bot reply inside a window (human head → next
+ *   human) with no waking mention is therefore shown as woken by the head:
+ *   segment from the head's time, edge human → bot with reason 'always',
+ *   depth 1. Repeat unwoken replies from the same bot in one window get
+ *   follow-on segments starting where its previous segment ended (never
+ *   overlapping, one 'always' edge per bot per window).
  *
  * The dialog does not plot a whole room on one clock. `listCollaborationWindows`
  * cuts the room at each human message so a long idle gap is a different
@@ -46,6 +53,8 @@ export type CollabRow = {
   maxDepth: number;
 };
 
+export type CollabEdgeReason = 'mention' | 'always';
+
 export type CollabEdge = {
   id: string;
   fromActorId: string;
@@ -55,6 +64,8 @@ export type CollabEdge = {
   /** Handoff time (caller message createdAt). */
   atMs: number;
   messageId: string;
+  /** 'mention' = structured @; 'always' = always-policy wake, no @. */
+  reason: CollabEdgeReason;
 };
 
 export type CollabTimeline = {
@@ -110,6 +121,10 @@ export function buildCollaborationTimeline(
   const depthByMessageId = new Map<string, number>();
   const closedMessageIds = new Set<string>();
   let segSeq = 0;
+  // Current window head (latest human message) and bots already edged from
+  // it, so always-policy replies attach to the head exactly once.
+  let windowHead: RoomMessage | null = null;
+  const headEdgeBots = new Set<string>();
 
   function nextSegId(prefix: string): string {
     segSeq += 1;
@@ -270,6 +285,7 @@ export function buildCollaborationTimeline(
       toSegmentId: edge.toSegmentId,
       atMs: edge.atMs,
       messageId: edge.messageId,
+      reason: edge.reason,
     });
   }
 
@@ -301,54 +317,121 @@ export function buildCollaborationTimeline(
         toSegmentId,
         atMs,
         messageId: m.id,
+        reason: 'mention',
+      });
+      if (windowHead && m.id === windowHead.id) headEdgeBots.add(botId);
+    }
+  }
+
+  /**
+   * Always-policy wake: a bot replied in this window without any waking
+   * mention. Open a span from the window head's time (or from where this
+   * bot's previous segment in the window ended, so repeat replies never
+   * overlap) and record the human → bot 'always' edge once per window.
+   */
+  function wakeAlwaysBot(m: RoomMessage): void {
+    const head = windowHead!;
+    const headMs = messageTime(head);
+    const row = ensureRow({
+      id: m.sender.id,
+      kind: 'bot',
+      displayName: actorName(m.sender),
+    });
+    const lastEnd = row.segments.reduce(
+      (max, seg) => Math.max(max, seg.endMs),
+      Number.NEGATIVE_INFINITY,
+    );
+    const startMs = Math.min(
+      Math.max(headMs, Number.isFinite(lastEnd) ? lastEnd : headMs),
+      messageTime(m),
+    );
+    const id = nextSegId(`seg:${m.sender.id}`);
+    openByBot.set(m.sender.id, {
+      id,
+      startMs,
+      wakeMessageId: head.id,
+      depth: 1,
+      replied: false,
+      label: 'Waiting for reply…',
+    });
+    const fromSegmentId = ensureHumanRoot(head);
+    if (!headEdgeBots.has(m.sender.id)) {
+      headEdgeBots.add(m.sender.id);
+      addEdge({
+        fromActorId: head.sender.id,
+        toActorId: m.sender.id,
+        fromSegmentId,
+        toSegmentId: id,
+        atMs: headMs,
+        messageId: head.id,
+        reason: 'always',
       });
     }
+  }
+
+  /** A bot with an open span posted: hand off on @, else terminal finish. */
+  function closeOpenBot(m: RoomMessage, outbound: string[]): void {
+    const open = openByBot.get(m.sender.id)!;
+    open.replied = true;
+    open.label = previewText(m.text) || open.label;
+    depthByMessageId.set(m.id, open.depth);
+
+    if (outbound.length) {
+      registerHandoffs(m, open.depth);
+      return;
+    }
+    const end = messageTime(m);
+    const row = ensureRow({
+      id: m.sender.id,
+      kind: 'bot',
+      displayName: actorName(m.sender),
+    });
+    pushSegment(row, {
+      id: open.id,
+      kind: 'active',
+      label: previewText(m.text) || open.label,
+      startMs: open.startMs,
+      endMs: Math.max(end, open.startMs),
+      messageId: m.id,
+      wakeMessageId: open.wakeMessageId,
+      depth: open.depth,
+    });
+    openByBot.delete(m.sender.id);
+    closedMessageIds.add(m.id);
   }
 
   for (const m of ordered) {
     const outbound = outboundBotIds(m);
 
     if (m.sender.kind === 'bot') {
-      const open = openByBot.get(m.sender.id);
-      if (open) {
-        open.replied = true;
-        open.label = previewText(m.text) || open.label;
-        depthByMessageId.set(m.id, open.depth);
-
-        if (outbound.length) {
-          registerHandoffs(m, open.depth);
-        } else {
-          // Terminal finish — close continuous work, no further @.
-          const end = messageTime(m);
-          const row = ensureRow({
-            id: m.sender.id,
-            kind: 'bot',
-            displayName: actorName(m.sender),
-          });
-          pushSegment(row, {
-            id: open.id,
-            kind: 'active',
-            label: previewText(m.text) || open.label,
-            startMs: open.startMs,
-            endMs: Math.max(end, open.startMs),
-            messageId: m.id,
-            wakeMessageId: open.wakeMessageId,
-            depth: open.depth,
-          });
-          openByBot.delete(m.sender.id);
-          closedMessageIds.add(m.id);
-        }
+      if (openByBot.has(m.sender.id)) {
+        closeOpenBot(m, outbound);
         continue;
       }
 
-      // No open span: only chain-relevant if this message @-hands off.
+      // No open span. Inside a window this is an always-policy reply
+      // (woken by the human head, no @): synthesize the wake from the
+      // head, then close/hand off exactly like a mention-woken span.
+      if (windowHead) {
+        wakeAlwaysBot(m);
+        closeOpenBot(m, outbound);
+        continue;
+      }
+
+      // Before any human message: only chain-relevant if it @-hands off.
       if (outbound.length) {
         registerHandoffs(m, 1);
       }
       continue;
     }
 
-    // Human (or non-bot) message with structured bot @s.
+    // Human message opens a new window. The root row is created lazily —
+    // by a structured @ below, or by the first always-policy reply — so a
+    // human message nobody answered still draws nothing.
+    if (m.sender.kind === 'user') {
+      windowHead = m;
+      headEdgeBots.clear();
+    }
     if (outbound.length) {
       registerHandoffs(m, 0);
     }
@@ -576,10 +659,11 @@ export function timelineExportMarkdown(roomName: string, window: CollabWindow): 
     for (const e of timeline.edges) {
       const from = nameById.get(e.fromActorId) ?? e.fromActorId;
       const to = nameById.get(e.toActorId) ?? e.toActorId;
-      const key = `${from}->${to}`;
+      const key = `${from}->${to}:${e.reason}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      lines.push(`  ${exportSlug(from, 24)}["${from}"] --> ${exportSlug(to, 24)}["${to}"]`);
+      const arrow = e.reason === 'always' ? '-->|always|' : '-->';
+      lines.push(`  ${exportSlug(from, 24)}["${from}"] ${arrow} ${exportSlug(to, 24)}["${to}"]`);
     }
     lines.push('```', '');
   }

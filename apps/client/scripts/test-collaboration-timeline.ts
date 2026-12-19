@@ -7,6 +7,7 @@ import {
   buildCollaborationTimeline,
   handoffArrowPath,
   listCollaborationWindows,
+  timelineExportMarkdown,
   timelineForWindow,
 } from '../src/chat/collaborationTimeline.ts';
 
@@ -539,4 +540,204 @@ const upward = handoffArrowPath({
 });
 assert.equal(upward, 'M 40 71.5 L 40 30 L 120 30');
 
-console.log('OK — collaboration timeline one-row-per-actor + Hub Lead→specialists→Lead');
+// ---------------------------------------------------------------------------
+// Always-policy room (Glass): human never @s; every always bot answers.
+// No structured mentions anywhere — bots must still get rows + edges.
+// ---------------------------------------------------------------------------
+const botC: ActorRef = { id: 'bot_c', kind: 'bot', displayName: 'Grammar' };
+const glassMessages = [
+  msg({
+    id: 'glass_h',
+    sender: human,
+    text: 'I has went to school yesterday.',
+    createdAt: new Date(t0).toISOString(),
+  }),
+  msg({
+    id: 'glass_a',
+    sender: botA,
+    text: 'Corrected: I went to school yesterday.',
+    createdAt: new Date(t1).toISOString(),
+  }),
+  msg({
+    id: 'glass_b',
+    sender: botB,
+    text: 'More natural: I went to school yesterday.',
+    createdAt: new Date(t2).toISOString(),
+  }),
+  msg({
+    id: 'glass_c',
+    sender: botC,
+    text: 'went = past tense of go.',
+    createdAt: new Date(t3).toISOString(),
+  }),
+];
+const glass = buildCollaborationTimeline(glassMessages, { nowMs: t3 + 1000 });
+assert.equal(glass.rows.length, 4, 'human + 3 always bots');
+const glassBy = Object.fromEntries(glass.rows.map((r) => [r.actorId, r]));
+assert.equal(glassBy.user_1.segments[0]?.kind, 'root');
+assert.equal(glassBy.user_1.segments[0]?.startMs, t0);
+for (const [id, end, mid] of [
+  ['bot_a', t1, 'glass_a'],
+  ['bot_b', t2, 'glass_b'],
+  ['bot_c', t3, 'glass_c'],
+] as const) {
+  const row = glassBy[id]!;
+  assert.equal(row.segments.length, 1, `${id} one segment`);
+  assert.equal(row.segments[0]?.startMs, t0, `${id} starts at human head`);
+  assert.equal(row.segments[0]?.endMs, end);
+  assert.equal(row.segments[0]?.messageId, mid);
+  assert.equal(row.segments[0]?.wakeMessageId, 'glass_h');
+  assert.equal(row.segments[0]?.depth, 1);
+}
+assert.equal(glass.edges.length, 3, 'one always edge per bot');
+for (const e of glass.edges) {
+  assert.equal(e.fromActorId, 'user_1');
+  assert.equal(e.reason, 'always');
+  assert.equal(e.atMs, t0);
+  assert.equal(e.messageId, 'glass_h');
+}
+assert.deepEqual(
+  glass.edges.map((e) => e.toActorId).sort(),
+  ['bot_a', 'bot_b', 'bot_c'],
+);
+
+// Window view + export: mermaid graph and every message present.
+const glassWindows = listCollaborationWindows(glassMessages);
+assert.equal(glassWindows.length, 1);
+assert.equal(timelineForWindow(glassWindows[0]!).rows.length, 4);
+const glassMd = timelineExportMarkdown('Glass', glassWindows[0]!);
+assert.ok(glassMd.includes('```mermaid'), 'export has graph');
+assert.ok(glassMd.includes('-->|always|'), 'always edges labelled in graph');
+for (const name of ['Ada', 'Relay', 'Echo', 'Grammar']) {
+  assert.ok(glassMd.includes(`["${name}"]`), `graph node ${name}`);
+}
+for (const m of glassMessages) {
+  assert.ok(glassMd.includes(m.text), `export includes ${m.id} verbatim`);
+  assert.ok(glassMd.includes(m.id), `export anchors ${m.id}`);
+}
+
+// Same always bot replies twice in one window: two non-overlapping
+// segments, still one always edge.
+const twice = buildCollaborationTimeline([
+  msg({
+    id: 'tw_h',
+    sender: human,
+    text: 'check this',
+    createdAt: new Date(t0).toISOString(),
+  }),
+  msg({
+    id: 'tw_1',
+    sender: botA,
+    text: 'first pass',
+    createdAt: new Date(t1).toISOString(),
+  }),
+  msg({
+    id: 'tw_2',
+    sender: botA,
+    text: 'second thought',
+    createdAt: new Date(t3).toISOString(),
+  }),
+]);
+const twiceRow = twice.rows.find((r) => r.actorId === 'bot_a')!;
+assert.equal(twiceRow.segments.length, 2);
+assert.equal(twiceRow.segments[0]?.startMs, t0);
+assert.equal(twiceRow.segments[0]?.endMs, t1);
+assert.equal(twiceRow.segments[1]?.startMs, t1, 'follow-on starts at prior finish');
+assert.equal(twiceRow.segments[1]?.endMs, t3);
+noOverlap(twiceRow.segments);
+assert.equal(
+  twice.edges.filter((e) => e.reason === 'always').length,
+  1,
+  'one always edge per bot per window',
+);
+
+// Mixed: always reply that @-hands off, plus a mention-woken bot and an
+// always bot side by side. Chains keep depth/edges; no duplicate edges.
+const mixed = buildCollaborationTimeline([
+  msg({
+    id: 'mx_h',
+    sender: human,
+    text: '@Relay start; others chime in',
+    createdAt: new Date(t0).toISOString(),
+    mentions: [{ id: 'bot_a', kind: 'bot', displayName: 'Relay' }],
+  }),
+  msg({
+    id: 'mx_c',
+    sender: botC,
+    text: '@Echo take the grammar part',
+    createdAt: new Date(t1).toISOString(),
+    mentions: [{ id: 'bot_b', kind: 'bot', displayName: 'Echo' }],
+  }),
+  msg({
+    id: 'mx_b',
+    sender: botB,
+    text: 'grammar done',
+    createdAt: new Date(t2).toISOString(),
+  }),
+  msg({
+    id: 'mx_a',
+    sender: botA,
+    text: 'relay done',
+    createdAt: new Date(t3).toISOString(),
+  }),
+]);
+const mixedBy = Object.fromEntries(mixed.rows.map((r) => [r.actorId, r]));
+assert.equal(mixed.rows.length, 4, 'human + Relay + Echo + Grammar');
+// Grammar: always-woken by head, hands off to Echo at its message.
+assert.equal(mixedBy.bot_c.segments[0]?.startMs, t0);
+assert.equal(mixedBy.bot_c.segments[0]?.endMs, t1);
+assert.equal(mixedBy.bot_c.segments[0]?.depth, 1);
+// Echo: mention-woken by Grammar, depth 2.
+assert.equal(mixedBy.bot_b.segments[0]?.startMs, t1);
+assert.equal(mixedBy.bot_b.segments[0]?.endMs, t2);
+assert.equal(mixedBy.bot_b.segments[0]?.depth, 2);
+// Relay: mention-woken by human, no extra always edge.
+assert.equal(mixedBy.bot_a.segments[0]?.startMs, t0);
+assert.equal(mixedBy.bot_a.segments[0]?.endMs, t3);
+const mixedEdges = mixed.edges.map(
+  (e) => `${e.fromActorId}->${e.toActorId}:${e.reason}`,
+);
+assert.ok(mixedEdges.includes('user_1->bot_a:mention'));
+assert.ok(mixedEdges.includes('user_1->bot_c:always'));
+assert.ok(mixedEdges.includes('bot_c->bot_b:mention'));
+assert.equal(mixed.edges.length, 3, 'no duplicate/spurious edges');
+
+// Next human message = new window: always edge re-arms for the same bot.
+const twoWindows = buildCollaborationTimeline([
+  msg({
+    id: 'w1_h',
+    sender: human,
+    text: 'first sentence',
+    createdAt: new Date(t0).toISOString(),
+  }),
+  msg({
+    id: 'w1_a',
+    sender: botA,
+    text: 'fixed one',
+    createdAt: new Date(t1).toISOString(),
+  }),
+  msg({
+    id: 'w2_h',
+    sender: human,
+    text: 'second sentence',
+    createdAt: new Date(t2).toISOString(),
+  }),
+  msg({
+    id: 'w2_a',
+    sender: botA,
+    text: 'fixed two',
+    createdAt: new Date(t3).toISOString(),
+  }),
+]);
+assert.equal(
+  twoWindows.edges.filter((e) => e.reason === 'always').length,
+  2,
+  'one always edge per window',
+);
+const twoRow = twoWindows.rows.find((r) => r.actorId === 'bot_a')!;
+assert.equal(twoRow.segments.length, 2);
+assert.equal(twoRow.segments[1]?.startMs, t2, 'second segment starts at second head');
+noOverlap(twoRow.segments);
+
+
+console.log('OK — collaboration timeline one-row-per-actor + Hub + always-policy (Glass)');
