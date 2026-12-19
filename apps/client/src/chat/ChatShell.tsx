@@ -645,23 +645,6 @@ export function ChatShell() {
           </Tooltip>
         ) : null}
       </Box>
-      <Box sx={{ px: 2, pb: 2, flexShrink: 0 }}>
-        <Button
-          size="small"
-          onClick={() => setProfileOpen(true)}
-          sx={{
-            color: ink.sidebarBright,
-            px: 0,
-            minWidth: 0,
-            justifyContent: 'flex-start',
-            textTransform: 'none',
-            fontWeight: 500,
-            '&:hover': { color: ink.accent, bgcolor: 'transparent' },
-          }}
-        >
-          {user?.displayName ?? user?.username ?? ''}
-        </Button>
-      </Box>
       {!singleSection || singleSection === 'rooms' ? (
       <RoomList
         rooms={rooms}
@@ -705,6 +688,23 @@ export function ChatShell() {
         }}
       />
       ) : null}
+      <Box sx={{ px: 2, py: 1.5, flexShrink: 0, mt: 'auto', borderTop: '1px solid rgba(255,255,255,0.12)' }}>
+        <Button
+          size="small"
+          onClick={() => setProfileOpen(true)}
+          sx={{
+            color: ink.sidebarBright,
+            px: 0,
+            minWidth: 0,
+            justifyContent: 'flex-start',
+            textTransform: 'none',
+            fontWeight: 500,
+            '&:hover': { color: ink.accent, bgcolor: 'transparent' },
+          }}
+        >
+          {user?.displayName ?? user?.username ?? ''}
+        </Button>
+      </Box>
     </Box>
   );
 
