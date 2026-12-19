@@ -75,6 +75,8 @@ for (const spec of glassRoster) {
   assert.ok(bot, spec.id);
   assert.equal(bot.name, spec.name);
   assert.equal(bot.auto_act, spec.autoAct);
+  // Glass duties carry no [SILENT] instruction (other rooms keep it).
+  assert.doesNotMatch(bot.description ?? '', /\[SILENT\]/, spec.id);
   if ('duty' in spec) assert.match(bot.description ?? '', spec.duty);
 }
 const englishBot = getBotById('bot_seed_english');
@@ -2492,5 +2494,55 @@ assert.ok(getBotById('bot_seed_quality'));
 assert.equal(getBotById('bot_seed_tester')?.name, 'Old Tester');
 assert.ok(getBotById('bot_seed_chinese'));
 assert.equal(getBotById('bot_seed_han'), undefined);
+closeDb();
+
+// Glass [SILENT] duty strip: saved Glass duties lose the seeded sentence
+// (both variants), the rest of the duty is preserved exactly, and a
+// non-Glass bot's [SILENT] instruction is untouched.
+const silentPath = path.join(dir, 'glass-silent.sqlite');
+initDb(silentPath);
+const glassLongDuty =
+  'Reply in this exact shape. If you have nothing useful to post after a wake, reply with exactly [SILENT] (runtime posts no chat message) — never post whitespace-only or instruction-about-empty-lines text. Job: correct grammar.';
+const glassShortDuty =
+  'Role: Teacher. You do not translate. If you have nothing useful to post after a wake, reply with exactly [SILENT] (runtime posts no chat message).';
+const devsDuty =
+  'Role: Tester. When you truly have nothing to add after a wake: reply with exactly [SILENT] and nothing else (runtime posts no chat message).';
+{
+  const db = getDb();
+  const at = '2020-01-01T00:00:00.000Z';
+  db.prepare(
+    `INSERT INTO users (id, username, display_name, password_hash, role, created_at)
+     VALUES ('user_seed_admin', 'admin', 'Admin', 'x', 'admin', ?)`,
+  ).run(at);
+  const insertBot = db.prepare(
+    `INSERT INTO bots (id, name, token_hash, token_prefix, description, capabilities_json, auto_act, created_by, created_at, updated_at)
+     VALUES (?, ?, ?, 'chtb_local_', ?, '[]', 'mention', 'user_seed_admin', ?, ?)`,
+  );
+  insertBot.run('bot_seed_grammar', 'Grammar', 'hash-grammar', glassLongDuty, at, at);
+  insertBot.run('bot_seed_enrich', 'Enrich', 'hash-enrich', glassLongDuty, at, at);
+  insertBot.run('bot_seed_teacher', 'Teacher', 'hash-teacher', glassShortDuty, at, at);
+  insertBot.run('bot_seed_tester', 'Tester', 'hash-tester', devsDuty, at, at);
+}
+migrateSchema();
+assert.equal(
+  getBotById('bot_seed_grammar')?.description,
+  'Reply in this exact shape. Job: correct grammar.',
+);
+assert.equal(
+  getBotById('bot_seed_enrich')?.description,
+  'Reply in this exact shape. Job: correct grammar.',
+);
+assert.equal(
+  getBotById('bot_seed_teacher')?.description,
+  'Role: Teacher. You do not translate.',
+);
+assert.equal(getBotById('bot_seed_tester')?.description, devsDuty);
+// Idempotent: a second boot changes nothing.
+migrateSchema();
+assert.equal(
+  getBotById('bot_seed_teacher')?.description,
+  'Role: Teacher. You do not translate.',
+);
+assert.equal(getBotById('bot_seed_tester')?.description, devsDuty);
 closeDb();
 console.log('room flows ok');

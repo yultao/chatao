@@ -25,6 +25,7 @@
 import type { MessageNewPayload } from '@chatao/protocol';
 import { ChataoBot, isReplyAlreadySent, shouldAutoAct } from '@chatao/sdk';
 import { createOpenAiStreamer, resolveOpenAiConfig } from './stream.js';
+import { stripTrailingSilentToken } from './reply-text.js';
 
 function requireEnv(name: string): string {
   const v = process.env[name]?.trim();
@@ -174,6 +175,8 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     // Duty may elect silence after protocol wake (e.g. nothing new to add).
     // Also stay silent on empty / whitespace-only model output — do not post a
     // literal empty-line or “(empty model response)” chat message.
+    // A trailing [SILENT] after real text is a model tic, not silence:
+    // strip it below and post the answer.
     if (!trimmed || /^\[SILENT\]$/i.test(trimmed)) {
       bot.publishEvent({
         roomId: message.roomId,
@@ -188,7 +191,7 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
       return;
     }
 
-    const reply = trimmed;
+    const reply = stripTrailingSilentToken(trimmed);
 
     const acked = await bot.sendMessageAndWait({
       roomId: message.roomId,

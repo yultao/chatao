@@ -16,6 +16,7 @@ import { RETIRED_SEED_BOT_IDS } from '../seed/defaults.js';
  */
 export function migrateSchema(): void {
   migrateSeedIdRenames();
+  migrateGlassSilentDuty();
   migrateRoomVisibilityColumn();
   migrateRoomAutoActPolicy();
   migrateRoomFlows();
@@ -234,6 +235,80 @@ function migrateSeedIdRenames(): void {
     .map(([from, to]) => `${from} -> ${to}`)
     .join(', ');
   console.log(`[chatao-server] renamed seed ids in place: ${renamed}`);
+}
+
+/**
+ * Glass bots no longer carry a [SILENT] instruction (2026-12-18): Teacher
+ * and Enrich appended the token to real replies. Seed profiles dropped the
+ * sentence, but saved duties are fill-if-blank, so strip the sentence from
+ * the seven Glass bots' stored descriptions. Other rooms keep [SILENT].
+ * Idempotent; only the exact seeded sentences are removed, the rest of the
+ * duty text is preserved byte for byte.
+ */
+const GLASS_BOT_IDS = [
+  'bot_seed_grammar',
+  'bot_seed_concise',
+  'bot_seed_enrich',
+  'bot_seed_rephrase',
+  'bot_seed_chinese',
+  'bot_seed_english',
+  'bot_seed_teacher',
+] as const;
+
+const GLASS_SILENT_SENTENCES = [
+  // REPLY_FORMAT long form (Grammar/Concise/Enrich/Rephrase/Chinese/English).
+  'If you have nothing useful to post after a wake, reply with exactly [SILENT] (runtime posts no chat message) — never post whitespace-only or instruction-about-empty-lines text.',
+  // Teacher short form.
+  'If you have nothing useful to post after a wake, reply with exactly [SILENT] (runtime posts no chat message).',
+] as const;
+
+function stripGlassSilentSentences(description: string): string {
+  let next = description;
+  for (const sentence of GLASS_SILENT_SENTENCES) {
+    // Mid/end of duty: the sentence follows a space separator.
+    next = next.split(` ${sentence}`).join('');
+    // Start of duty: sentence plus its trailing separator space.
+    if (next.startsWith(`${sentence} `)) {
+      next = next.slice(sentence.length + 1);
+    } else if (next === sentence) {
+      next = '';
+    }
+  }
+  return next;
+}
+
+function migrateGlassSilentDuty(): void {
+  if (!tableExists('bots')) return;
+  const cols = rows<{ name: string }>(
+    getDb().prepare(`PRAGMA table_info(bots)`).all(),
+  );
+  if (!cols.some((col) => col.name === 'description')) return;
+  const placeholders = GLASS_BOT_IDS.map(() => '?').join(', ');
+  const found = rows<{ id: string; description: string | null }>(
+    getDb()
+      .prepare(
+        `SELECT id, description FROM bots
+         WHERE id IN (${placeholders}) AND description LIKE '%[SILENT]%'`,
+      )
+      .all(...GLASS_BOT_IDS),
+  );
+  const update = getDb().prepare(
+    `UPDATE bots SET description = ? WHERE id = ?`,
+  );
+  let stripped = 0;
+  for (const row of found) {
+    if (typeof row.description !== 'string') continue;
+    const next = stripGlassSilentSentences(row.description);
+    if (next !== row.description) {
+      update.run(next, row.id);
+      stripped += 1;
+    }
+  }
+  if (stripped) {
+    console.log(
+      `[chatao-server] removed [SILENT] instruction from ${stripped} Glass bot dut${stripped === 1 ? 'y' : 'ies'}`,
+    );
+  }
 }
 
 /**

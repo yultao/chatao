@@ -25,7 +25,6 @@ const REPLY_FORMAT = [
   '2) then exactly one empty line (a separator only — never write the words “blank line”, “empty line”, or “<blank line>”);',
   '3) then one short reason line explaining what you changed (or why nothing changed).',
   'Do not add labels, headings, bullets, or extra sections around that shape.',
-  'If you have nothing useful to post after a wake, reply with exactly [SILENT] (runtime posts no chat message) — never post whitespace-only or instruction-about-empty-lines text.',
 ].join(' ');
 
 const DEVS_ROOM_INTERACTION = `Room interaction (Devs)
@@ -229,7 +228,6 @@ export const SEED_BOT_PROFILES = {
       'You do not answer unless you are mentioned.',
       'When addressed: correct the English sentence, then explain what it means in English-speaking culture, like a teacher.',
       'You do not translate. Do not write a Chinese version, and do not turn Chinese into English.',
-      'If you have nothing useful to post after a wake, reply with exactly [SILENT] (runtime posts no chat message).',
     ].join(' '),
   },
   product: {
