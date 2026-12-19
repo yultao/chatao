@@ -122,14 +122,9 @@ export function ensureFlow(input: {
   graph: FlowGraph;
   createdBy: string;
 }): FlowRow {
+  // Insert-only (seed): an existing flow row is DB-owned, untouched.
   const existing = getFlowById(input.id);
   if (!existing) return createFlow(input);
-  if (existing.created_by !== input.createdBy) {
-    getDb()
-      .prepare(`UPDATE flows SET created_by = ?, updated_at = ? WHERE id = ?`)
-      .run(input.createdBy, nowIso(), input.id);
-    return getFlowById(input.id)!;
-  }
   return existing;
 }
 

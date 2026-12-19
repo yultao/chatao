@@ -15,9 +15,10 @@
  * Model, timeout, tools, workdir, API key, and CLI
  * path stay on the process.
  *
- * Boot retires prior seed room/bot ids and leftover non-seed users (see
- * `RETIRED_LEGACY_USERNAMES`). A full wipe of `apps/server/data/chatao.sqlite`
- * (or a fresh `CHATAO_DB`) remains the nuclear reset path.
+ * Seed creates initial data only (insert-only): once a row exists, the
+ * database owns it and re-seeding never overwrites or deletes it. A full
+ * wipe of `apps/server/data/chatao.sqlite` (or a fresh `CHATAO_DB`)
+ * remains the nuclear reset path.
  */
 
 import {
@@ -194,97 +195,17 @@ export type SeedBotStub = SeedBotProfile & {
 };
 
 /**
- * Non-seed usernames removed on boot (owned rooms/bots + memberships).
- * Keeps `admin` / `guest`, seeded public rooms, and bot token stubs intact.
- */
-export const RETIRED_LEGACY_USERNAMES = ['yultao'] as const;
-
-/**
- * Prior seed rooms/bots. Removed on boot so upgrades do not leave duplicates.
- * Fresh DBs never see these. Prefer wiping `chatao.sqlite` for a full reset.
- * `room_seed_hub` (Hub) was retired 2026-12-14 with its four bots; boot
- * deletes the room (and its messages) and the bot stubs. `bot_seed_designer`
- * and `bot_seed_developer` were the Devs roster before the five seats; boot
- * deletes those stubs and their memberships. `room_seed_agentao` was the
- * Robotao room and `bot_seed_agentao` was its bot before those ids moved to
- * `room_seed_robotao` and `bot_seed_baotao` (Baotao); boot deletes the old
- * room (messages included) and the old bot so a database does not keep both
- * ids. `bot_seed_reader` and `bot_seed_questioner` were the Docs roster;
- * boot deletes those ids and their room memberships, including a membership
- * left behind after the bot row is already gone.
- *
  * Seed ids match display names. Older databases are renamed in place on
  * boot (see `migrateSeedIdRenames` in `db/migrate.ts`), preserving history.
- * A saved duty on a bot id that is still seeded is not overwritten
- * (fill-if-blank), except Minutes Reader (`bot_seed_meeting_reader`): a
- * saved duty that does not mention a folder is replaced with the seeded
- * duty, and a duty that already mentions a folder stays, including a hand
- * edit, unless it still mentions `bot_seed_chinese` and does not mention
- * `bot_seed_minutes_translator`. That duty is replaced so Reader names
- * Translator. A hand-edited Reader duty that already names
- * `bot_seed_minutes_translator` stays. Other bots' saved duties stay,
- * including Specs, Design, and Pulls. Chinese (`bot_seed_chinese`) stays
- * in Glass only; Minutes membership for that id is removed on seed, and
- * Chinese wording in Minutes belongs to `bot_seed_minutes_translator`
- * (Translator), a Claude Code bot. The Minutes, Specs, and Design bot ids
- * stay distinct (`bot_seed_design_reader`, `bot_seed_design_questioner`,
- * `bot_seed_design_commenter`, `bot_seed_pulls_reader`,
- * `bot_seed_pulls_questioner`, `bot_seed_pulls_commenter`).
+ * Seed is insert-only: existing rows are DB-owned and never overwritten
+ * or deleted by re-seeding.
  */
-export const RETIRED_SEED_ROOM_IDS = [
-  'room_seed_inbox',
-  'room_seed_dev',
-  'room_seed_public_lobby',
-  'room_seed_signal',
-  'room_seed_forge',
-  'room_seed_redink',
-  'room_seed_hub',
-  'room_seed_agentao',
-] as const;
-
-export const RETIRED_SEED_BOT_IDS = [
-  'bot_seed_inbox_intake',
-  'bot_seed_inbox_translator',
-  'bot_seed_inbox_reply',
-  'bot_seed_inbox_risk',
-  'bot_seed_dev_architect',
-  'bot_seed_dev_implementer',
-  'bot_seed_dev_reviewer',
-  'bot_seed_dev_tester',
-  'bot_seed_taobot_echo',
-  'bot_seed_taobot_claude_1',
-  'bot_seed_taobot_cursor_1',
-  'bot_seed_scout',
-  'bot_seed_polyglot',
-  'bot_seed_quill',
-  'bot_seed_sentinel',
-  'bot_seed_compass',
-  'bot_seed_anvil',
-  'bot_seed_lens',
-  'bot_seed_probe',
-  'bot_seed_atlas',
-  'bot_seed_needle',
-  'bot_seed_interrogator',
-  'bot_seed_verifier',
-  'bot_seed_alias',
-  'bot_seed_starch',
-  'bot_seed_soft',
-  'bot_seed_prism',
-  'bot_seed_analyst',
-  'bot_seed_lead',
-  'bot_seed_hub_scout',
-  'bot_seed_crafter',
-  'bot_seed_critic',
-  'bot_seed_designer',
-  'bot_seed_developer',
-  'bot_seed_agentao',
-  'bot_seed_reader',
-  'bot_seed_questioner',
-] as const;
 
 /**
  * Seeded bots invited into public rooms.
- * Profile (name, role, duty, capabilities, reply policy) is written by seed.
+ * Profile (name, role, duty, capabilities, reply policy) is the initial
+ * value written when the bot row is first created; after that the
+ * database owns it.
  */
 export const SEED_BOTS = {
   // —— Glass (`room_seed_glass`) — openai-stream ——
@@ -376,7 +297,7 @@ export const SEED_BOTS = {
     rooms: ['devs'] as const,
   },
   // —— Minutes (`room_seed_minutes`) — claude-code, mention, no flow ——
-  // A saved sqlite profile on these ids is not overwritten (fill-if-blank),
+  // A saved sqlite profile on these ids is not overwritten (insert-only seed),
   // except Reader: a duty that does not mention a folder is replaced, and a
   // duty that still mentions bot_seed_chinese and does not mention
   // bot_seed_minutes_translator is replaced. A duty that already names the

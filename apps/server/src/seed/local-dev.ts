@@ -1,29 +1,20 @@
 /**
- * Idempotent local-dev seed: users, public rooms, TaoBots + tokens.
+ * Local-dev seed: creates the initial users, public rooms, flows, TaoBots
+ * + tokens, and memberships — insert-only. Once a row exists in the
+ * database, the database owns it: re-seeding never renames, overwrites,
+ * or deletes existing data. The one exception is bot token credentials,
+ * refreshed so start-all bots keep authenticating with the seed tokens.
  * Disabled with CHATAO_SEED=0 (Render sets this). See seed/defaults.ts.
  */
 import { createHash } from 'node:crypto';
 import { getDb } from '../db/index.js';
-import { deleteBot, getBotById, getBotTokenById, listBots } from '../repos/bots.js';
+import { getBotById, getBotTokenById } from '../repos/bots.js';
 import { ensureFlow } from '../repos/flows.js';
-import {
-  addRoomMember,
-  deleteRoom,
-  getRoomById,
-  listRooms,
-} from '../repos/rooms.js';
-import {
-  getUserById,
-  getUserByUsername,
-  updateUserRole,
-  type UserRole,
-} from '../repos/users.js';
+import { addRoomMember, getRoomById, getRoomMember } from '../repos/rooms.js';
+import { getUserById, getUserByUsername, type UserRole } from '../repos/users.js';
 import { hashPassword } from '../util/passwords.js';
 import { nowIso } from '../util/ids.js';
 import {
-  RETIRED_LEGACY_USERNAMES,
-  RETIRED_SEED_BOT_IDS,
-  RETIRED_SEED_ROOM_IDS,
   SEED_BOTS,
   SEED_CHAIN_FLOW,
   SEED_CHECK_FLOW,
@@ -51,56 +42,30 @@ function ensureUser(spec: {
   password: string;
   role: UserRole;
 }): void {
+  // Insert-only: an existing user row (by id or username) is DB-owned —
+  // seed never resets its password, display name, or role.
   const existing = getUserById(spec.id) ?? getUserByUsername(spec.username);
-  if (!existing) {
-    const createdAt = nowIso();
-    getDb()
-      .prepare(
-        `INSERT INTO users (id, username, display_name, password_hash, avatar_url, role, created_at)
-         VALUES (?, ?, ?, ?, NULL, ?, ?)`,
-      )
-      .run(
-        spec.id,
-        spec.username,
-        spec.displayName,
-        hashPassword(spec.password),
-        spec.role,
-        createdAt,
-      );
-    return;
-  }
-  // Keep seed credentials + role in sync on re-boot (local-dev only).
+  if (existing) return;
   getDb()
     .prepare(
-      `UPDATE users
-       SET username = ?, display_name = ?, password_hash = ?, role = ?
-       WHERE id = ?`,
+      `INSERT INTO users (id, username, display_name, password_hash, avatar_url, role, created_at)
+       VALUES (?, ?, ?, ?, NULL, ?, ?)`,
     )
     .run(
+      spec.id,
       spec.username,
       spec.displayName,
       hashPassword(spec.password),
       spec.role,
-      existing.id,
+      nowIso(),
     );
-  if (existing.id !== spec.id) {
-    // Username collided with a non-seed id — role already updated on that row.
-    updateUserRole(existing.id, spec.role);
-  }
 }
 
 /**
- * Ensure a local-dev bot row + token exist for connect.
- * Inserts the server-owned profile (name, role, duty, capabilities, reply
- * policy). On re-seed, refreshes the token and fills a blank profile, and
- * does not overwrite a duty someone already saved in the UI.
- *
- * Minutes Reader is the exception. A saved duty is replaced when it does
- * not mention a folder, or when it still mentions `bot_seed_chinese` and does
- * not mention `bot_seed_minutes_translator`. A duty that already names
- * `bot_seed_minutes_translator` stays, including a hand edit. Name, role,
- * capabilities, and reply policy on that row stay either way. Other bots'
- * saved duties stay. Chinese's Glass duty is not overwritten.
+ * Create a local-dev bot row + token if missing. An existing bot row is
+ * DB-owned: name, role, duty, capabilities, and reply policy are never
+ * overwritten (no fill-if-blank, no duty replacement). Only the token
+ * credential is refreshed so start-all bots keep authenticating.
  */
 function ensureBot(spec: {
   id: string;
@@ -140,57 +105,10 @@ function ensureBot(spec: {
       now,
     );
   } else {
-    const blank = !existing.role?.trim() && !existing.description?.trim();
-    const readerDuty = existing.description ?? '';
-    const readerNamesNewTranslator = readerDuty.includes('bot_seed_minutes_translator');
-    const replaceReaderDuty =
-      spec.id === SEED_BOTS.meetingReader.id &&
-      !readerNamesNewTranslator &&
-      (!/folder/i.test(readerDuty) || readerDuty.includes('bot_seed_chinese'));
-    if (blank) {
-      db.prepare(
-        `UPDATE bots
-         SET name = ?,
-             token_hash = ?,
-             token_prefix = ?,
-             role = ?,
-             description = ?,
-             capabilities_json = ?,
-             auto_act = ?,
-             created_by = ?,
-             updated_at = ?
-         WHERE id = ?`,
-      ).run(
-        spec.name,
-        tokenHash,
-        tokenPrefix,
-        spec.role,
-        spec.description,
-        capabilitiesJson,
-        spec.autoAct,
-        spec.createdBy,
-        now,
-        spec.id,
-      );
-    } else if (replaceReaderDuty) {
-      // Duty only. A hand-edited Reader duty that already names Translator stays.
-      db.prepare(
-        `UPDATE bots
-         SET description = ?,
-             token_hash = ?,
-             token_prefix = ?,
-             created_by = ?,
-             updated_at = ?
-         WHERE id = ?`,
-      ).run(spec.description, tokenHash, tokenPrefix, spec.createdBy, now, spec.id);
-    } else {
-      // Keep a saved profile. Refresh connect credentials only.
-      db.prepare(
-        `UPDATE bots
-         SET token_hash = ?, token_prefix = ?, created_by = ?, updated_at = ?
-         WHERE id = ?`,
-      ).run(tokenHash, tokenPrefix, spec.createdBy, now, spec.id);
-    }
+    // Existing row is DB-owned. Refresh connect credentials only.
+    db.prepare(
+      `UPDATE bots SET token_hash = ?, token_prefix = ? WHERE id = ?`,
+    ).run(tokenHash, tokenPrefix, spec.id);
   }
 
   const tokenRow = getBotTokenById(spec.tokenId);
@@ -217,56 +135,21 @@ function ensurePublicRoom(
     name: string;
     visibility: 'public' | 'private';
     autoActPolicy: 'always' | 'mention' | 'decide';
-    /** When set, re-seed assigns this flow. Omitted leaves any saved assignment. */
     flowId?: string;
   },
   createdBy: string,
 ): void {
-  const existing = getRoomById(room.id);
-  // A stored flow (seeded or kept) is mention-only. No flow keeps the catalog policy.
-  const resultingFlowId = room.flowId ?? existing?.flowId ?? null;
-  const autoActPolicy = resultingFlowId ? 'mention' : room.autoActPolicy;
-  if (!existing) {
-    getDb()
-      .prepare(
-        `INSERT INTO rooms (
-           id, name, visibility, auto_act_policy, flow_id, created_by, created_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        room.id,
-        room.name,
-        room.visibility,
-        autoActPolicy,
-        room.flowId ?? null,
-        createdBy,
-        nowIso(),
-      );
-  } else if (room.flowId) {
-    getDb()
-      .prepare(
-        `UPDATE rooms
-         SET name = ?,
-             visibility = ?,
-             auto_act_policy = ?,
-             flow_id = ?,
-             created_by = ?
-         WHERE id = ?`,
-      )
-      .run(room.name, room.visibility, autoActPolicy, room.flowId, createdBy, room.id);
-  } else {
-    // Rooms without a seeded flow keep a flow the user assigned.
-    getDb()
-      .prepare(
-        `UPDATE rooms
-         SET name = ?,
-             visibility = ?,
-             auto_act_policy = ?,
-             created_by = ?
-         WHERE id = ?`,
-      )
-      .run(room.name, room.visibility, autoActPolicy, createdBy, room.id);
-  }
+  // Insert-only: an existing room keeps its name, visibility, policy,
+  // and flow assignment exactly as stored.
+  if (getRoomById(room.id)) return;
+  const autoActPolicy = room.flowId ? 'mention' : room.autoActPolicy;
+  getDb()
+    .prepare(
+      `INSERT INTO rooms (
+         id, name, visibility, auto_act_policy, flow_id, created_by, created_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(room.id, room.name, room.visibility, autoActPolicy, room.flowId ?? null, createdBy, nowIso());
 }
 
 function ensureMember(
@@ -275,102 +158,13 @@ function ensureMember(
   actorKind: 'user' | 'bot',
   displayName?: string,
 ): void {
+  // Insert-only: an existing membership (and its display_name) is kept.
+  if (getRoomMember(roomId, actorId)) return;
   addRoomMember(
     displayName === undefined
       ? { roomId, actorId, actorKind }
       : { roomId, actorId, actorKind, displayName },
   );
-}
-
-/**
- * Drop prior seed rooms/bots when upgrading an existing local DB.
- * Memberships go even when the bot row is already gone: `room_members`
- * does not reference `bots`, so an earlier delete can leave the id on a room.
- */
-function retireLegacySeedCatalog(): void {
-  const db = getDb();
-  for (const botId of RETIRED_SEED_BOT_IDS) {
-    db.prepare(
-      `DELETE FROM room_members WHERE actor_id = ? AND actor_kind = 'bot'`,
-    ).run(botId);
-    if (getBotById(botId)) {
-      deleteBot(botId);
-    }
-  }
-  for (const roomId of RETIRED_SEED_ROOM_IDS) {
-    if (getRoomById(roomId)) {
-      deleteRoom(roomId);
-    }
-  }
-}
-
-/**
- * Remove leftover non-seed users (at least `yultao`) and anything they own.
- * Protected seed rooms/bot stubs are reassigned to admin if somehow still owned
- * by the retired user — never deleted.
- */
-function retireLegacyUsers(adminId: string): void {
-  const protectRoomIds = new Set<string>(Object.values(SEED_PUBLIC_ROOMS).map((r) => r.id));
-  const protectBotIds = new Set<string>(Object.values(SEED_BOTS).map((b) => b.id));
-  const protectUserIds = new Set<string>([
-    ...Object.values(SEED_USERS).map((u) => u.id),
-    adminId,
-  ]);
-  const protectUsernames = new Set(
-    Object.values(SEED_USERS).map((u) => u.username.toLowerCase()),
-  );
-  const db = getDb();
-
-  for (const username of RETIRED_LEGACY_USERNAMES) {
-    const user = getUserByUsername(username);
-    if (!user) continue;
-    if (protectUserIds.has(user.id)) continue;
-    if (protectUsernames.has(user.username.toLowerCase())) continue;
-
-    // Keep seeded public rooms + bot stubs; re-home to admin if needed.
-    for (const botId of protectBotIds) {
-      const bot = getBotById(botId);
-      if (bot?.created_by === user.id) {
-        db.prepare(`UPDATE bots SET created_by = ?, updated_at = ? WHERE id = ?`).run(
-          adminId,
-          nowIso(),
-          botId,
-        );
-      }
-    }
-    for (const roomId of protectRoomIds) {
-      const room = getRoomById(roomId);
-      if (room?.created_by === user.id) {
-        db.prepare(`UPDATE rooms SET created_by = ? WHERE id = ?`).run(adminId, roomId);
-      }
-    }
-
-    for (const bot of listBots()) {
-      if (bot.created_by === user.id && !protectBotIds.has(bot.id)) {
-        deleteBot(bot.id);
-      }
-    }
-    for (const room of listRooms()) {
-      if (room.created_by === user.id && !protectRoomIds.has(room.id)) {
-        deleteRoom(room.id);
-      }
-    }
-
-    db.prepare(
-      `DELETE FROM room_members WHERE actor_id = ? AND actor_kind = 'user'`,
-    ).run(user.id);
-    // sessions + room_active_interlocutors cascade from users
-    db.prepare(`DELETE FROM users WHERE id = ?`).run(user.id);
-    console.log(
-      `[chatao-server] local-dev seed retired legacy user ${user.username} (${user.id})`,
-    );
-  }
-}
-
-/** Retire old seed catalog + leftover non-seed users. */
-function retireLegacy(adminId: string): void {
-  retireLegacySeedCatalog();
-  retireLegacyUsers(adminId);
 }
 
 /** Seed local-dev users, public rooms, and TaoBots when enabled. */
@@ -391,8 +185,6 @@ export function seedLocalDev(): void {
   if (!guest) {
     throw new Error('local-dev seed: guest user missing after ensure');
   }
-
-  retireLegacy(admin.id);
 
   ensureFlow({
     id: SEED_CHAIN_FLOW.id,
@@ -435,14 +227,6 @@ export function seedLocalDev(): void {
       ensureMember(room.id, bot.id, 'bot');
     }
   }
-
-  // Chinese stays in Glass. Drop a Minutes membership left from an older seed.
-  getDb()
-    .prepare(
-      `DELETE FROM room_members
-       WHERE room_id = ? AND actor_id = ? AND actor_kind = 'bot'`,
-    )
-    .run(SEED_PUBLIC_ROOMS.minutes.id, SEED_BOTS.chinese.id);
 
   console.log(
     `[chatao-server] local-dev seed ready: users admin+guest (pw ${SEED_USERS.admin.password}), ` +

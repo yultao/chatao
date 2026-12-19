@@ -27,7 +27,6 @@ process.env.CHATAO_SEED = '1';
 const { initDb, closeDb, getDb } = await import('../src/db/index.ts');
 const { migrateSchema } = await import('../src/db/migrate.ts');
 const {
-  RETIRED_SEED_BOT_IDS,
   SEED_BOTS,
   SEED_CHAIN_FLOW,
   SEED_CHECK_FLOW,
@@ -47,6 +46,42 @@ const { prepareDurableMessage } = await import('../src/ws/prepare-message.ts');
 initDb();
 migrateSchema();
 seedLocalDev();
+
+// Fresh DB: seed creates all initial data.
+assert.equal(Object.values(SEED_PUBLIC_ROOMS).every((room) => getRoomById(room.id)), true);
+assert.equal(Object.values(SEED_BOTS).every((bot) => getBotById(bot.id)), true);
+assert.ok(getFlowById(SEED_CHAIN_FLOW.id));
+assert.ok(getFlowById(SEED_COLLECT_FLOW.id));
+assert.ok(getFlowById(SEED_CHECK_FLOW.id));
+// Existing user row is DB-owned: seed does not reset name/password/role.
+const originalAdminHash = (
+  getDb().prepare(`SELECT password_hash FROM users WHERE id = ?`).get(SEED_USERS.admin.id) as {
+    password_hash: string;
+  }
+).password_hash;
+getDb()
+  .prepare(`UPDATE users SET display_name = 'Renamed Admin', password_hash = 'kept-hash', role = 'user' WHERE id = ?`)
+  .run(SEED_USERS.admin.id);
+seedLocalDev();
+const keptAdmin = getDb()
+  .prepare(`SELECT display_name, password_hash, role FROM users WHERE id = ?`)
+  .get(SEED_USERS.admin.id) as { display_name: string; password_hash: string; role: string };
+assert.equal(keptAdmin.display_name, 'Renamed Admin');
+assert.equal(keptAdmin.password_hash, 'kept-hash');
+assert.equal(keptAdmin.role, 'user');
+getDb()
+  .prepare(`UPDATE users SET display_name = 'Admin', password_hash = ?, role = 'admin' WHERE id = ?`)
+  .run(originalAdminHash, SEED_USERS.admin.id);
+// Membership display_name is DB-owned.
+getDb()
+  .prepare(`UPDATE room_members SET display_name = 'Kept Member Name' WHERE room_id = ? AND actor_id = ?`)
+  .run(SEED_PUBLIC_ROOMS.glass.id, SEED_USERS.admin.id);
+seedLocalDev();
+assert.equal(
+  listRoomMembers(SEED_PUBLIC_ROOMS.glass.id).find((m) => m.actor_id === SEED_USERS.admin.id)
+    ?.display_name,
+  'Kept Member Name',
+);
 
 const chain = getRoomById(SEED_PUBLIC_ROOMS.chain.id);
 assert.ok(chain);
@@ -93,7 +128,7 @@ assert.deepEqual(
     .sort(),
   glassRoster.map((spec) => spec.id).sort(),
 );
-// Fill-if-blank: a saved duty blocks the seed rename. The id stays.
+// Insert-only seed: a saved profile is DB-owned and never overwritten.
 getDb()
   .prepare(`UPDATE bots SET name = ?, description = ? WHERE id = ?`)
   .run('Saved name', 'saved duty that must stay', 'bot_seed_chinese');
@@ -102,8 +137,13 @@ assert.equal(getBotById('bot_seed_chinese')?.name, 'Saved name');
 assert.equal(getBotById('bot_seed_chinese')?.description, 'saved duty that must stay');
 getDb().prepare(`UPDATE bots SET role = '', description = '' WHERE id = ?`).run('bot_seed_chinese');
 seedLocalDev();
-assert.equal(getBotById('bot_seed_chinese')?.name, 'Chinese');
-assert.match(getBotById('bot_seed_chinese')?.description ?? '', /given English, write the Chinese/);
+// Even a blank profile is not refilled — the row exists, the DB owns it.
+assert.equal(getBotById('bot_seed_chinese')?.name, 'Saved name');
+assert.equal(getBotById('bot_seed_chinese')?.description, '');
+// Restore the seeded profile by hand for the checks below.
+getDb()
+  .prepare(`UPDATE bots SET name = ?, role = ?, description = ? WHERE id = ?`)
+  .run(SEED_BOTS.chinese.name, SEED_BOTS.chinese.role, SEED_BOTS.chinese.description, 'bot_seed_chinese');
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.devs.id)?.name, 'Devs');
 assert.equal(getRoomById('room_seed_hub'), undefined);
 for (const hubBotId of ['bot_seed_lead', 'bot_seed_hub_scout', 'bot_seed_crafter', 'bot_seed_critic']) {
@@ -198,13 +238,16 @@ for (const retiredId of ['bot_seed_designer', 'bot_seed_developer']) {
     .run(retiredId, retiredId, retiredAt);
 }
 seedLocalDev();
+// Seed never deletes DB data: retired-id rows survive re-seeding.
 for (const retiredId of ['bot_seed_designer', 'bot_seed_developer']) {
-  assert.equal(getBotById(retiredId), undefined, retiredId);
+  assert.ok(getBotById(retiredId), retiredId);
   assert.equal(
     listRoomMembers(SEED_PUBLIC_ROOMS.devs.id).some((member) => member.actor_id === retiredId),
-    false,
+    true,
     retiredId,
   );
+  getDb().prepare(`DELETE FROM room_members WHERE actor_id = ?`).run(retiredId);
+  getDb().prepare(`DELETE FROM bots WHERE id = ?`).run(retiredId);
 }
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.devs.id)?.flowId, null);
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.devs.id)?.autoActPolicy, 'mention');
@@ -644,15 +687,31 @@ for (const retiredId of ['bot_seed_reader', 'bot_seed_questioner']) {
 }
 seedLocalDev();
 for (const retiredId of ['bot_seed_reader', 'bot_seed_questioner']) {
-  assert.equal(getBotById(retiredId), undefined, retiredId);
+  assert.ok(getBotById(retiredId), retiredId);
   assert.equal(
     listRoomMembers(SEED_PUBLIC_ROOMS.minutes.id).some((member) => member.actor_id === retiredId),
-    false,
+    true,
     retiredId,
   );
+  getDb().prepare(`DELETE FROM room_members WHERE actor_id = ?`).run(retiredId);
+  getDb().prepare(`DELETE FROM bots WHERE id = ?`).run(retiredId);
 }
 
-const retiredBotIds = new Set<string>(RETIRED_SEED_BOT_IDS);
+// Historical retired bot ids: seed catalogs/graphs/sources must not name
+// them, but rows with these ids in a DB are DB-owned and survive seeding.
+const retiredBotIds = new Set<string>([
+  'bot_seed_inbox_intake', 'bot_seed_inbox_translator', 'bot_seed_inbox_reply',
+  'bot_seed_inbox_risk', 'bot_seed_dev_architect', 'bot_seed_dev_implementer',
+  'bot_seed_dev_reviewer', 'bot_seed_dev_tester', 'bot_seed_taobot_echo',
+  'bot_seed_taobot_claude_1', 'bot_seed_taobot_cursor_1', 'bot_seed_scout',
+  'bot_seed_polyglot', 'bot_seed_quill', 'bot_seed_sentinel', 'bot_seed_compass',
+  'bot_seed_anvil', 'bot_seed_lens', 'bot_seed_probe', 'bot_seed_atlas',
+  'bot_seed_needle', 'bot_seed_interrogator', 'bot_seed_verifier',
+  'bot_seed_alias', 'bot_seed_starch', 'bot_seed_soft', 'bot_seed_prism',
+  'bot_seed_analyst', 'bot_seed_lead', 'bot_seed_hub_scout', 'bot_seed_crafter',
+  'bot_seed_critic', 'bot_seed_designer', 'bot_seed_developer',
+  'bot_seed_agentao', 'bot_seed_reader', 'bot_seed_questioner',
+]);
 const liveBotIds = new Set(Object.values(SEED_BOTS).map((bot) => bot.id));
 for (const id of liveBotIds) {
   assert.equal(retiredBotIds.has(id), false, id);
@@ -960,18 +1019,28 @@ getDb()
     retiredAt,
   );
 migrateSchema();
+seedLocalDev();
+// Neither migration nor seed deletes DB data or force-renames rooms:
+// retired-id memberships, the renamed Minutes room, and its policy survive.
 for (const room of Object.values(SEED_PUBLIC_ROOMS)) {
   for (const retiredId of retiredBotIds) {
     assert.equal(
       listRoomMembers(room.id).some((member) => member.actor_id === retiredId),
-      false,
+      true,
       `${room.id} ${retiredId}`,
     );
   }
 }
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.minutes.id)?.name, 'Meetings');
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.minutes.id)?.autoActPolicy, 'always');
+// Manual cleanup + restore for the checks below.
+for (const retiredId of retiredBotIds) {
+  getDb().prepare(`DELETE FROM room_members WHERE actor_id = ?`).run(retiredId);
+}
+getDb()
+  .prepare(`UPDATE rooms SET name = 'Minutes', auto_act_policy = 'mention' WHERE id = ?`)
+  .run(SEED_PUBLIC_ROOMS.minutes.id);
 assertSeededRoomsMatchLiveBots();
-assert.equal(getRoomById(SEED_PUBLIC_ROOMS.minutes.id)?.name, 'Minutes');
-assert.equal(getRoomById(SEED_PUBLIC_ROOMS.minutes.id)?.autoActPolicy, 'mention');
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.minutes.id)?.flowId, null);
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.devs.id)?.name, 'Devs');
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.specs.id)?.name, 'Specs');
@@ -983,11 +1052,12 @@ assert.equal(getBotById('bot_seed_meeting_reader')?.name, 'Reader');
 assert.equal(getBotById('bot_seed_review_reader')?.name, 'Reader');
 const scrubbedFlow = getFlowById('flow_test_retired_reader');
 assert.ok(scrubbedFlow);
+// Flow graphs are DB-owned too: retired nodes are not scrubbed on boot.
 assert.deepEqual(
   scrubbedFlow.graph.nodes.map((node) => node.id).sort(),
-  ['bot_seed_meeting_reader', 'human'],
+  ['bot_seed_meeting_reader', 'bot_seed_questioner', 'bot_seed_reader', 'human'],
 );
-assert.deepEqual(scrubbedFlow.graph.edges, []);
+assert.equal(scrubbedFlow.graph.edges.length, 3);
 getDb().prepare(`DELETE FROM flows WHERE id = ?`).run('flow_test_retired_reader');
 
 for (const room of Object.values(SEED_PUBLIC_ROOMS)) {
@@ -1012,15 +1082,25 @@ getDb()
   .prepare(`UPDATE rooms SET name = 'Reviews' WHERE id = ?`)
   .run(SEED_PUBLIC_ROOMS.pulls.id);
 seedLocalDev();
-assert.equal(getBotById('bot_seed_reader'), undefined);
-assert.equal(getRoomById(SEED_PUBLIC_ROOMS.minutes.id)?.name, 'Minutes');
-assert.equal(getRoomById(SEED_PUBLIC_ROOMS.specs.id)?.name, 'Specs');
-assert.equal(getRoomById(SEED_PUBLIC_ROOMS.design.id)?.name, 'Design');
+// Renamed rooms and retired memberships are preserved exactly as stored.
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.minutes.id)?.name, 'Docs');
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.specs.id)?.name, 'Review');
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.design.id)?.name, 'Drafts');
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.design.id)?.flowId, null);
-assert.equal(getRoomById(SEED_PUBLIC_ROOMS.pulls.id)?.name, 'Pulls');
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.pulls.id)?.name, 'Reviews');
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.pulls.id)?.flowId, null);
-assert.equal(getRoomById(SEED_PUBLIC_ROOMS.minutes.id)?.autoActPolicy, 'mention');
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.minutes.id)?.autoActPolicy, 'always');
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.minutes.id)?.flowId, null);
+assert.equal(
+  listRoomMembers(SEED_PUBLIC_ROOMS.minutes.id).some((m) => m.actor_id === 'bot_seed_reader'),
+  true,
+);
+// Manual cleanup + restore for the checks below.
+getDb().prepare(`DELETE FROM room_members WHERE actor_id = 'bot_seed_reader'`).run();
+getDb().prepare(`UPDATE rooms SET name = 'Minutes', auto_act_policy = 'mention' WHERE id = ?`).run(SEED_PUBLIC_ROOMS.minutes.id);
+getDb().prepare(`UPDATE rooms SET name = 'Specs' WHERE id = ?`).run(SEED_PUBLIC_ROOMS.specs.id);
+getDb().prepare(`UPDATE rooms SET name = 'Design' WHERE id = ?`).run(SEED_PUBLIC_ROOMS.design.id);
+getDb().prepare(`UPDATE rooms SET name = 'Pulls' WHERE id = ?`).run(SEED_PUBLIC_ROOMS.pulls.id);
 assertSeededRoomsMatchLiveBots();
 const chineseBeforeReaderRewrite = getBotById('bot_seed_chinese');
 assert.ok(chineseBeforeReaderRewrite);
@@ -1082,28 +1162,11 @@ seedLocalDev();
 assert.equal(getBotById('bot_seed_meeting_reader')?.name, 'Saved reader');
 assert.equal(getBotById('bot_seed_meeting_reader')?.role, 'custom-reader');
 assert.equal(getBotById('bot_seed_meeting_reader')?.auto_act, 'mention');
+// No Reader duty replacement: a saved duty naming Chinese stays as stored.
 assert.equal(
   getBotById('bot_seed_meeting_reader')?.description,
-  SEED_BOTS.meetingReader.description,
+  'hand edit already names @Chinese (id=bot_seed_chinese kind=bot)',
 );
-assert.match(getBotById('bot_seed_meeting_reader')?.description ?? '', /folder/);
-assert.match(
-  getBotById('bot_seed_meeting_reader')?.description ?? '',
-  /walk it in filename order/,
-);
-assert.match(
-  getBotById('bot_seed_meeting_reader')?.description ?? '',
-  /Post the converted text in that same filename order/,
-);
-assert.match(
-  getBotById('bot_seed_meeting_reader')?.description ?? '',
-  /hand off by the size rule in the split skill/,
-);
-assert.match(
-  getBotById('bot_seed_meeting_reader')?.description ?? '',
-  /@Translator \(id=bot_seed_minutes_translator kind=bot\)/,
-);
-assert.doesNotMatch(getBotById('bot_seed_meeting_reader')?.description ?? '', /bot_seed_chinese/);
 assert.equal(
   getBotById('bot_seed_interpreter')?.description,
   'saved interpreter duty that must stay',
@@ -1120,11 +1183,7 @@ getDb()
 seedLocalDev();
 assert.equal(
   getBotById('bot_seed_meeting_reader')?.description,
-  SEED_BOTS.meetingReader.description,
-);
-assert.match(
-  getBotById('bot_seed_meeting_reader')?.description ?? '',
-  /@Translator \(id=bot_seed_minutes_translator kind=bot\)/,
+  'folder walk still names @Chinese (id=bot_seed_chinese kind=bot)',
 );
 assert.equal(getBotById('bot_seed_chinese')?.description, chineseBeforeReaderRewrite.description);
 getDb()
@@ -1154,8 +1213,12 @@ getDb()
   )
   .run(SEED_PUBLIC_ROOMS.minutes.id, retiredAt);
 seedLocalDev();
-assert.equal(botMembers(SEED_PUBLIC_ROOMS.minutes.id).includes('bot_seed_chinese'), false);
+// Seed does not remove memberships either; stored membership survives.
+assert.equal(botMembers(SEED_PUBLIC_ROOMS.minutes.id).includes('bot_seed_chinese'), true);
 assert.ok(botMembers(SEED_PUBLIC_ROOMS.minutes.id).includes('bot_seed_minutes_translator'));
+getDb()
+  .prepare(`DELETE FROM room_members WHERE room_id = ? AND actor_id = 'bot_seed_chinese'`)
+  .run(SEED_PUBLIC_ROOMS.minutes.id);
 assert.ok(botMembers(SEED_PUBLIC_ROOMS.glass.id).includes('bot_seed_chinese'));
 assert.equal(getBotById('bot_seed_chinese')?.description, chineseBeforeReaderRewrite.description);
 getDb()
@@ -1171,22 +1234,23 @@ getDb()
   .prepare(`UPDATE bots SET role = '', description = '' WHERE id = ?`)
   .run('bot_seed_meeting_reader');
 seedLocalDev();
-assert.equal(getBotById('bot_seed_meeting_reader')?.name, 'Reader');
-assert.match(getBotById('bot_seed_meeting_reader')?.description ?? '', /Own the meeting text/);
-assert.match(getBotById('bot_seed_meeting_reader')?.description ?? '', /folder/);
-assert.match(
-  getBotById('bot_seed_meeting_reader')?.description ?? '',
-  /filename order/,
-);
-assert.match(
-  getBotById('bot_seed_meeting_reader')?.description ?? '',
-  /@Translator \(id=bot_seed_minutes_translator kind=bot\)/,
-);
+// Blank profile is not refilled; restore by hand for later checks.
+assert.equal(getBotById('bot_seed_meeting_reader')?.name, 'Saved reader');
+assert.equal(getBotById('bot_seed_meeting_reader')?.description, '');
+getDb()
+  .prepare(`UPDATE bots SET name = ?, role = ?, description = ? WHERE id = ?`)
+  .run(
+    SEED_BOTS.meetingReader.name,
+    SEED_BOTS.meetingReader.role,
+    SEED_BOTS.meetingReader.description,
+    'bot_seed_meeting_reader',
+  );
 assert.equal(getBotById('bot_seed_chinese')?.description, chineseBeforeReaderRewrite.description);
 assert.equal(botMembers(SEED_PUBLIC_ROOMS.minutes.id).includes('bot_seed_chinese'), false);
 getDb().prepare(`UPDATE rooms SET name = 'Docs' WHERE id = ?`).run(SEED_PUBLIC_ROOMS.minutes.id);
 seedLocalDev();
-assert.equal(getRoomById(SEED_PUBLIC_ROOMS.minutes.id)?.name, 'Minutes');
+assert.equal(getRoomById(SEED_PUBLIC_ROOMS.minutes.id)?.name, 'Docs');
+getDb().prepare(`UPDATE rooms SET name = 'Minutes' WHERE id = ?`).run(SEED_PUBLIC_ROOMS.minutes.id);
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.minutes.id)?.flowId, null);
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.minutes.id)?.autoActPolicy, 'mention');
 getDb().prepare(`UPDATE rooms SET auto_act_policy = 'always' WHERE id = ?`).run(collectRoom.id);
@@ -1199,6 +1263,8 @@ assert.equal(getRoomById(chain.id)?.autoActPolicy, 'mention');
 assert.equal(getRoomById(collectRoom.id)?.autoActPolicy, 'mention');
 // A room with no flow keeps stored always. A flow room stays mention.
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.glass.id)?.autoActPolicy, 'always');
+// Stored policy survives seeding; restore Glass default by hand.
+getDb().prepare(`UPDATE rooms SET auto_act_policy = 'decide' WHERE id = ?`).run(SEED_PUBLIC_ROOMS.glass.id);
 const chainPolicyRow = getDb()
   .prepare(`SELECT auto_act_policy FROM rooms WHERE id = ?`)
   .get(chain.id) as { auto_act_policy: string };
@@ -1282,14 +1348,17 @@ getDb()
   )
   .run(retiredAt);
 seedLocalDev();
-assert.equal(getRoomById('room_seed_agentao'), undefined);
-assert.equal(getBotById('bot_seed_agentao'), undefined);
-assert.equal(
+// Retired-id room/bot/memberships survive seeding (DB-owned).
+assert.ok(getRoomById('room_seed_agentao'));
+assert.ok(getBotById('bot_seed_agentao'));
+assert.ok(
   getDb()
     .prepare(`SELECT 1 AS ok FROM room_members WHERE room_id = ? OR actor_id = ?`)
     .get('room_seed_agentao', 'bot_seed_agentao'),
-  undefined,
 );
+getDb().prepare(`DELETE FROM room_members WHERE room_id = ? OR actor_id = ?`).run('room_seed_agentao', 'bot_seed_agentao');
+getDb().prepare(`DELETE FROM bots WHERE id = 'bot_seed_agentao'`).run();
+getDb().prepare(`DELETE FROM rooms WHERE id = 'room_seed_agentao'`).run();
 assert.equal(getRoomById('room_seed_robotao')?.name, 'Robotao');
 assert.equal(getBotById('bot_seed_baotao')?.name, 'Baotao');
 assert.equal(
@@ -1705,10 +1774,15 @@ updateRoom(chain.id, { name: 'Chain renamed', flowId: null });
 updateRoom(english.id, { flowId: savedFlow.id });
 seedLocalDev();
 assert.equal(getRoomById(english.id)?.flowId, savedFlow.id);
-assert.equal(getRoomById(chain.id)?.flowId, SEED_CHAIN_FLOW.id);
-assert.equal(getRoomById(chain.id)?.name, 'Chain');
-assert.equal(getRoomById(collectRoom.id)?.flowId, SEED_COLLECT_FLOW.id);
+// Missing flow rows are recreated (initial data), but existing rooms keep
+// their stored name and flow assignment — seed does not reassign.
+assert.equal(getRoomById(chain.id)?.flowId, null);
+assert.equal(getRoomById(chain.id)?.name, 'Chain renamed');
+assert.equal(getRoomById(collectRoom.id)?.flowId, null);
 assert.equal(getRoomById(collectRoom.id)?.name, 'Collect');
+// Restore assignments by hand for the checks below.
+updateRoom(chain.id, { name: 'Chain', flowId: SEED_CHAIN_FLOW.id });
+updateRoom(collectRoom.id, { flowId: SEED_COLLECT_FLOW.id });
 const restored = getFlowById(SEED_CHAIN_FLOW.id);
 assert.equal(restored?.name, 'Chain');
 assert.equal(restored?.created_by, SEED_USERS.admin.id);
@@ -1725,9 +1799,13 @@ getDb()
   .prepare(`UPDATE flows SET created_by = ? WHERE id = ?`)
   .run(SEED_USERS.guest.id, SEED_COLLECT_FLOW.id);
 seedLocalDev();
-assert.equal(getRoomById(chain.id)?.created_by, SEED_USERS.admin.id);
-assert.equal(getBotById('bot_seed_dispatcher')?.created_by, SEED_USERS.admin.id);
-assert.equal(getFlowById(SEED_COLLECT_FLOW.id)?.created_by, SEED_USERS.admin.id);
+// created_by is DB-owned too.
+assert.equal(getRoomById(chain.id)?.created_by, SEED_USERS.guest.id);
+assert.equal(getBotById('bot_seed_dispatcher')?.created_by, SEED_USERS.guest.id);
+assert.equal(getFlowById(SEED_COLLECT_FLOW.id)?.created_by, SEED_USERS.guest.id);
+getDb().prepare(`UPDATE rooms SET created_by = ? WHERE id = ?`).run(SEED_USERS.admin.id, chain.id);
+getDb().prepare(`UPDATE bots SET created_by = ? WHERE id = ?`).run(SEED_USERS.admin.id, 'bot_seed_dispatcher');
+getDb().prepare(`UPDATE flows SET created_by = ? WHERE id = ?`).run(SEED_USERS.admin.id, SEED_COLLECT_FLOW.id);
 
 deleteFlow(savedFlow.id);
 assert.equal(getFlowById(savedFlow.id), undefined);
@@ -2009,7 +2087,7 @@ const migratedEnglishRaw = getDb()
   .get('room_seed_glass') as { auto_act_policy: string };
 assert.equal(migratedEnglishRaw.auto_act_policy, 'mention');
 assert.equal(getFlowById(migratedEnglish.flowId)?.graph.edges.length, 1);
-assert.equal(getRoomById('room_seed_hub'), undefined);
+assert.ok(getRoomById('room_seed_hub')); // retired room survives: DB-owned
 assert.equal(getRoomById('room_custom_always')?.autoActPolicy, 'always');
 assert.equal(getRoomById('room_custom_open')?.autoActPolicy, 'decide');
 const customAlwaysRaw = getDb()
@@ -2020,8 +2098,9 @@ const customOpenRaw = getDb()
   .get('room_custom_open') as { auto_act_policy: string };
 assert.equal(customAlwaysRaw.auto_act_policy, 'always');
 assert.equal(customOpenRaw.auto_act_policy, 'decide');
-assert.equal(getRoomById('room_seed_glass')?.name, 'Glass');
-assert.equal(getRoomById('room_seed_devs')?.name, 'Devs');
+// Ids renamed in place; stored display names are not force-renamed.
+assert.equal(getRoomById('room_seed_glass')?.name, 'English');
+assert.equal(getRoomById('room_seed_devs')?.name, 'Dev Team');
 const roomCols = getDb()
   .prepare(`PRAGMA table_info(rooms)`)
   .all() as Array<{ name: string }>;
@@ -2037,9 +2116,10 @@ const seededEnglishRaw = getDb()
   .prepare(`SELECT auto_act_policy FROM rooms WHERE id = ?`)
   .get('room_seed_glass') as { auto_act_policy: string };
 assert.equal(seededEnglishRaw.auto_act_policy, 'mention');
-assert.equal(getRoomById('room_seed_hub'), undefined);
-assert.equal(getRoomById('room_seed_glass')?.name, 'Glass');
-assert.equal(getRoomById('room_seed_devs')?.name, 'Devs');
+assert.ok(getRoomById('room_seed_hub')); // retired room survives: DB-owned
+// Ids renamed in place; stored display names are not force-renamed.
+assert.equal(getRoomById('room_seed_glass')?.name, 'English');
+assert.equal(getRoomById('room_seed_devs')?.name, 'Dev Team');
 assert.equal(getRoomById('room_seed_chain')?.autoActPolicy, 'mention');
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.collect.id)?.flowId, SEED_COLLECT_FLOW.id);
 assert.deepEqual(getFlowById(SEED_COLLECT_FLOW.id)?.graph, COLLECT_FLOW_GRAPH);
