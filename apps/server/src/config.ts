@@ -1,3 +1,4 @@
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -43,4 +44,6 @@ export const config = {
    * Unset → reflect request Origin (`origin: true`).
    */
   corsOrigins: parseCorsOrigins(process.env.CHATAO_CORS_ORIGINS),
+  /** Root folder for timeline Markdown exports. Folder inside = topic. */
+  exportDir: process.env.CHATAO_EXPORT_DIR ?? path.join(os.homedir(), 'chatao-export'),
 } as const;

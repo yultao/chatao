@@ -341,6 +341,21 @@ export const api = {
     );
   },
 
+  listExportFolders(): Promise<{ root: string; folders: string[] }> {
+    return request('/api/export/folders');
+  },
+
+  exportTimeline(input: {
+    folder: string;
+    filename: string;
+    content: string;
+  }): Promise<{ ok: boolean; path: string; folder: string; filename: string }> {
+    return request('/api/export/timeline', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
   inviteBotToRoom(
     roomId: string,
     botId: string,

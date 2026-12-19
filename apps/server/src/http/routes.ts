@@ -93,6 +93,7 @@ import { makeEnvelope } from '../ws/envelopes.js';
 import { detachActorFromRoom, joinConnectedActorToRoom } from '../ws/handler.js';
 import { hub } from '../ws/hub.js';
 import { localImageHandler } from './local-image.js';
+import { exportTimelineHandler, listExportFolders } from './export-timeline.js';
 import {
   clearSessionCookie,
   readSessionToken,
@@ -111,6 +112,10 @@ export function buildApiRouter(): Router {
 
   // Picture bytes for a local path already stored as message text. Auth required.
   api.get('/local-images', requireUser, localImageHandler);
+
+  // Timeline export: one collaboration segment -> Markdown file, folder = topic.
+  api.get('/export/folders', requireUser, listExportFolders);
+  api.post('/export/timeline', requireUser, exportTimelineHandler);
 
   // --- Auth ------------------------------------------------------------------
 

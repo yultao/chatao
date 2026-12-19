@@ -10,13 +10,17 @@ import {
   ListItemButton,
   ListItemText,
   Stack,
+  TextField,
   Typography,
 } from '@mui/material';
 import type { RoomMessage } from '@chatao/protocol';
 import { ink } from '../theme';
+import { api } from '../api/http';
 import {
   handoffArrowPath,
   listCollaborationWindows,
+  suggestedExportFilename,
+  timelineExportMarkdown,
   timelineForWindow,
   type CollabEdge,
   type CollabRow,
@@ -489,6 +493,48 @@ export function CollaborationTimelineDialog({
 
   const hasRows = (timeline?.rows.length ?? 0) > 0;
 
+  // Export: one segment -> Markdown file; folder picked here = topic.
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportRoot, setExportRoot] = useState('');
+  const [folders, setFolders] = useState<string[]>([]);
+  const [folder, setFolder] = useState('');
+  const [filename, setFilename] = useState('');
+  const [exportBusy, setExportBusy] = useState(false);
+  const [exportResult, setExportResult] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
+
+  const openExport = () => {
+    if (!active) return;
+    setFilename(suggestedExportFilename(roomName, active));
+    setExportResult(null);
+    setExportError(null);
+    setExportOpen(true);
+    void api
+      .listExportFolders()
+      .then((r) => {
+        setExportRoot(r.root);
+        setFolders(r.folders);
+      })
+      .catch(() => undefined);
+  };
+
+  const doExport = () => {
+    if (!active || exportBusy) return;
+    setExportBusy(true);
+    setExportError(null);
+    void api
+      .exportTimeline({
+        folder: folder.trim(),
+        filename: filename.trim(),
+        content: timelineExportMarkdown(roomName, active),
+      })
+      .then((r) => setExportResult(r.path))
+      .catch((err: unknown) =>
+        setExportError(err instanceof Error ? err.message : 'Export failed'),
+      )
+      .finally(() => setExportBusy(false));
+  };
+
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="lg" scroll="paper">
       <DialogTitle sx={{ fontFamily: '"Syne", sans-serif', pr: 2 }}>
@@ -616,8 +662,62 @@ export function CollaborationTimelineDialog({
         )}
       </DialogContent>
       <DialogActions sx={{ px: 3, py: 1.5 }}>
+        <Button onClick={openExport} disabled={!active}>
+          Export segment
+        </Button>
         <Button onClick={onClose}>Close</Button>
       </DialogActions>
+
+      <Dialog open={exportOpen} onClose={() => setExportOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>Export this segment</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ pt: 1 }}>
+            <Typography variant="body2" color="text.secondary">
+              {active
+                ? `${active.messages.length} messages · graph + original text, no summary.`
+                : ''}
+              {exportRoot ? ` Saved under ${exportRoot}` : ''}
+            </Typography>
+            <TextField
+              label="Folder (topic)"
+              value={folder}
+              onChange={(e) => setFolder(e.target.value)}
+              helperText={
+                folders.length
+                  ? `Existing: ${folders.join(' · ')} — type one, or a new name to create it. Empty = export root.`
+                  : 'Type a folder name to create it. Empty = export root.'
+              }
+              fullWidth
+            />
+            <TextField
+              label="Filename"
+              value={filename}
+              onChange={(e) => setFilename(e.target.value)}
+              fullWidth
+            />
+            {exportResult ? (
+              <Typography variant="body2" color="success.main">
+                Exported to {exportResult}
+              </Typography>
+            ) : null}
+            {exportError ? (
+              <Typography variant="body2" color="error">
+                {exportError}
+              </Typography>
+            ) : null}
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setExportOpen(false)}>Cancel</Button>
+          <Button
+            variant="contained"
+            onClick={doExport}
+            disabled={exportBusy || !filename.trim()}
+          >
+            Export
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Dialog>
   );
 }
