@@ -51,7 +51,6 @@ export interface AuthResponse {
 export interface BotListItem extends ActorRef {
   kind: 'bot';
   capabilities?: string[];
-  role?: string;
   createdAt?: string;
   createdBy?: string | null;
   /** Live socket connected (bot process running). */

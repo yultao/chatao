@@ -193,7 +193,6 @@ async function main(): Promise<void> {
     token: user.sessionToken,
     body: {
       name: `ClaudeSmoke_${tag}`,
-      role: 'smoke',
       description: 'Smoke claude-code duty',
       capabilities: ['claude-code', 'cli'],
     },

@@ -221,7 +221,6 @@ async function main() {
     token: ownerToken,
     body: {
       name: `Bot ${suffix}`,
-      role: 'echo',
       description: 'Rename smoke duty',
       capabilities: ['echo'],
       tokenLabel: 'primary',

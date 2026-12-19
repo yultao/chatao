@@ -167,7 +167,6 @@ async function main(): Promise<void> {
     token: user.sessionToken,
     body: {
       name: `OpenAiSmoke_${tag}`,
-      role: 'smoke',
       description: 'Smoke openai-stream duty',
       capabilities: ['openai', 'stream'],
     },

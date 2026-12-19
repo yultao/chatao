@@ -63,7 +63,7 @@ function ensureUser(spec: {
 
 /**
  * Create a local-dev bot row + token if missing. An existing bot row is
- * DB-owned: name, role, duty, capabilities, and reply policy are never
+ * DB-owned: name, duty, capabilities, and reply policy are never
  * overwritten (no fill-if-blank, no duty replacement). Only the token
  * credential is refreshed so start-all bots keep authenticating.
  */
@@ -72,7 +72,6 @@ function ensureBot(spec: {
   tokenId: string;
   token: string;
   name: string;
-  role: string;
   description: string;
   capabilities: readonly string[];
   autoAct: 'always' | 'mention';
@@ -88,15 +87,14 @@ function ensureBot(spec: {
   if (!existing) {
     db.prepare(
       `INSERT INTO bots (
-         id, name, token_hash, token_prefix, avatar_url, role, description,
+         id, name, token_hash, token_prefix, avatar_url, description,
          capabilities_json, auto_act, created_by, created_at, updated_at
-       ) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)`,
+       ) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)`,
     ).run(
       spec.id,
       spec.name,
       tokenHash,
       tokenPrefix,
-      spec.role,
       spec.description,
       capabilitiesJson,
       spec.autoAct,
@@ -231,7 +229,7 @@ export function seedLocalDev(): void {
   console.log(
     `[chatao-server] local-dev seed ready: users admin+guest (pw ${SEED_USERS.admin.password}), ` +
       `rooms ${rooms.map((r) => `${r.name}=${r.id}`).join(', ')}, ` +
-      `bots ${bots.map((b) => b.id).join(', ')} (role/duty/capabilities/reply policy on the server), ` +
+      `bots ${bots.map((b) => b.id).join(', ')} (duty/capabilities/reply policy on the server), ` +
       `flows ${SEED_CHAIN_FLOW.name}=${SEED_CHAIN_FLOW.id} on Chain, ` +
       `${SEED_COLLECT_FLOW.name}=${SEED_COLLECT_FLOW.id} on Collect, ` +
       `${SEED_CHECK_FLOW.name}=${SEED_CHECK_FLOW.id} on Check — tokens in README (not for production)`,

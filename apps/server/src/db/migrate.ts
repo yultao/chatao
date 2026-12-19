@@ -27,6 +27,7 @@ export function migrateSchema(): void {
   migrateRetiredBotAutoActNever();
   migrateActiveInterlocutorsTable();
   migrateUserRoleColumn();
+  migrateDropBotRoleColumn();
 }
 
 /**
@@ -227,15 +228,6 @@ function migrateSeedIdRenames(): void {
     for (const [from, to] of tokenRenames) {
       updateIdColumn('bot_tokens', 'id', from, to);
     }
-    // Role slugs follow the id for the two Devs seats whose slug changed.
-    if (tableExists('bots')) {
-      db.prepare(
-        `UPDATE bots SET role = 'tester' WHERE id = 'bot_seed_tester' AND role = 'quality'`,
-      ).run();
-      db.prepare(
-        `UPDATE bots SET role = 'designer' WHERE id = 'bot_seed_designer' AND role IN ('interface', 'interface_designer')`,
-      ).run();
-    }
     const violations = rows<Record<string, unknown>>(
       db.prepare(`PRAGMA foreign_key_check`).all(),
     );
@@ -264,7 +256,7 @@ function migrateSeedIdRenames(): void {
 /**
  * Interface designer seat renamed to Designer (2026-12-18). The id rename
  * above moves bot_seed_interface_designer -> bot_seed_designer; this updates
- * the stored display name/role (seed is insert-only and will not rename an
+ * the stored display name (seed is insert-only and will not rename an
  * existing row) and the exact seat phrase in saved duties. Only exact old
  * values are touched, so a hand-renamed bot is left alone. Idempotent.
  */
@@ -277,15 +269,6 @@ function migrateDesignerSeat(): void {
       .prepare(
         `UPDATE bots SET name = 'Designer'
          WHERE id = 'bot_seed_designer' AND name = 'Interface designer'`,
-      )
-      .run().changes ?? 0,
-  );
-  changed += Number(
-    db
-      .prepare(
-        `UPDATE bots SET role = 'designer'
-         WHERE id = 'bot_seed_designer'
-           AND role IN ('interface', 'interface_designer', 'Interface designer')`,
       )
       .run().changes ?? 0,
   );
@@ -842,3 +825,36 @@ CREATE INDEX IF NOT EXISTS idx_room_active_interlocutors_bot
 `);
 }
 
+
+/**
+ * Bot role removed (2026-12-18): name + capabilities in the roster are
+ * sufficient; role was a redundant slug duplicating the name. Drop the
+ * column from existing databases. Idempotent; fresh schema has no role.
+ * ALTER TABLE DROP COLUMN is supported by the bundled SQLite; no table
+ * rebuild needed and foreign keys referencing bots(id) are unaffected.
+ */
+function migrateDropBotRoleColumn(): void {
+  if (!tableExists('bots')) return;
+  const cols = rows<{ name: string }>(
+    getDb().prepare(`PRAGMA table_info(bots)`).all(),
+  );
+  if (!cols.some((col) => col.name === 'role')) return;
+  const db = getDb();
+  db.exec('BEGIN');
+  try {
+    db.exec(`ALTER TABLE bots DROP COLUMN role`);
+    const violations = rows<Record<string, unknown>>(
+      db.prepare(`PRAGMA foreign_key_check`).all(),
+    );
+    if (violations.length) {
+      throw new Error(
+        `foreign_key_check failed after dropping bots.role: ${JSON.stringify(violations)}`,
+      );
+    }
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+  console.log('[chatao-server] dropped bots.role column');
+}

@@ -1,14 +1,10 @@
 /** Short label for bot list/card rows — never the full duty text. */
 export function summarizeBotDuty(input: {
-  role?: string | null;
   description?: string | null;
   maxLen?: number;
 }): string | null {
   const maxLen = input.maxLen ?? 48;
-  const role = input.role?.trim();
   const description = input.description?.trim();
-
-  if (role) return role;
 
   if (!description) return null;
 

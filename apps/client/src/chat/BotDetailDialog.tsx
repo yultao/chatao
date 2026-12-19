@@ -23,7 +23,6 @@ type Props = {
 export function BotDetailDialog({ open, bot, onClose }: Props) {
   const name = bot?.displayName ?? bot?.id ?? 'Bot';
   const duty = bot?.description?.trim() || null;
-  const role = bot?.role?.trim() || null;
   const caps = bot?.capabilities?.filter(Boolean) ?? [];
   const autoAct = botAutoActCopy(bot?.autoAct);
   const runtime = bot?.runtime;
@@ -63,21 +62,6 @@ export function BotDetailDialog({ open, bot, onClose }: Props) {
             >
               id: {bot.id}
             </Typography>
-
-            {role ? (
-              <Box>
-                <Typography
-                  variant="overline"
-                  color="text.secondary"
-                  sx={{ letterSpacing: '0.08em' }}
-                >
-                  Role
-                </Typography>
-                <Typography variant="body2" sx={{ mt: 0.5 }}>
-                  {role}
-                </Typography>
-              </Box>
-            ) : null}
 
             <Box>
               <Typography

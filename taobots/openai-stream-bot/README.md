@@ -6,7 +6,7 @@ Third-party bot that streams an OpenAI-compatible Chat Completions response into
 2. `event.publish` `thinking`, then incremental `status` frames with `data.stream` / `data.text` (Runtime Event stream — not chat history)
 3. One durable `message.send` with the full reply
 
-Name, role, duty, capabilities, and reply policy are managed in the server database. After connect, the standing system prompt is that duty (or a short fallback when the row is blank). Model, base URL, and API key stay in `OPENAI_*`. The process does not read `NOTES.md` / `CLAUDE.md`. Empty / `[SILENT]` model output stays silent (no durable chat message).
+Name, duty, capabilities, and reply policy are managed in the server database. After connect, the standing system prompt is that duty (or a short fallback when the row is blank). Model, base URL, and API key stay in `OPENAI_*`. The process does not read `NOTES.md` / `CLAUDE.md`. Empty / `[SILENT]` model output stays silent (no durable chat message).
 
 Uses `@chatao/sdk` only — no server changes required.
 

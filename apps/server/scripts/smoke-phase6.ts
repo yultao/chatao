@@ -103,7 +103,6 @@ async function main() {
     token: session,
     body: {
       name: `Bot${suffix}`,
-      role: 'echo',
       description: 'Phase 6 smoke duty',
       capabilities: ['echo'],
       tokenLabel: 'primary',

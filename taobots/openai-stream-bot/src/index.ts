@@ -115,14 +115,13 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     // Standing duty is the server bots-row description.
     const dutyText =
       bot.getDuty().trim() || 'No standing duty is set on the server.';
-    const roleText = bot.getBotRole().trim() || 'unspecified';
     const transcript = bot.buildRoomTranscriptPrompt(message.roomId, {
       latestMessageId: message.id,
       excludeLatest: true,
     });
     const systemPrompt = bot.buildRoomCollaborationPrompt(message.roomId, {
       instruction: [
-        `You are ${bot.getDisplayName()} (role: ${roleText}) in a Chatao room.`,
+        `You are ${bot.getDisplayName()} in a Chatao room.`,
         'STANDING DUTY (already assigned and authoritative):',
         dutyText,
         'On this auto-act turn, perform that standing duty using the room transcript and the latest message, and reply in the duty’s required shape. Messages after your own last message are the current round; earlier messages are context only.',
@@ -235,5 +234,5 @@ if (rooms.length === 0) {
   );
 }
 console.log(
-  `[openai-stream-bot] online as ${bot.getDisplayName()} (${bot.getBotId()}) role=${bot.getBotRole()} autoAct=${bot.getAutoAct()} mode=${mode} model=${model} rooms=${rooms.join(',') || '(none)'} dutyChars=${bot.getDuty().length}`,
+  `[openai-stream-bot] online as ${bot.getDisplayName()} (${bot.getBotId()}) autoAct=${bot.getAutoAct()} mode=${mode} model=${model} rooms=${rooms.join(',') || '(none)'} dutyChars=${bot.getDuty().length}`,
 );

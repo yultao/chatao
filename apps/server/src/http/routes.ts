@@ -843,14 +843,11 @@ export function buildApiRouter(): Router {
   });
 
   api.post('/bots', requireUser, (req: AuthedRequest, res) => {
-    const { name, avatarUrl, role, description, capabilities, autoAct, tokenLabel } =
+    // `role` in the body is accepted and ignored (removed 2026-12-18).
+    const { name, avatarUrl, description, capabilities, autoAct, tokenLabel } =
       req.body ?? {};
     if (typeof name !== 'string' || !name.trim()) {
       res.status(400).json({ error: 'invalid_payload', message: 'name required' });
-      return;
-    }
-    if (typeof role !== 'string' || !role.trim()) {
-      res.status(400).json({ error: 'invalid_payload', message: 'role required' });
       return;
     }
     if (typeof description !== 'string' || !description.trim()) {
@@ -879,7 +876,6 @@ export function buildApiRouter(): Router {
     const { bot, token, tokenMeta } = createBot({
       name,
       createdBy: req.user!.id,
-      role,
       description,
       capabilities: caps,
       autoAct: replyPolicy,
@@ -888,7 +884,6 @@ export function buildApiRouter(): Router {
     });
     res.status(201).json({
       bot: botToActor(bot),
-      role: bot.role,
       description: bot.description,
       capabilities: botCapabilities(bot),
       token,
@@ -937,15 +932,11 @@ export function buildApiRouter(): Router {
       });
       return;
     }
-    const role = typeof req.body?.role === 'string' ? req.body.role : undefined;
+    // `role` in the body is accepted and ignored (removed 2026-12-18).
     const description =
       typeof req.body?.description === 'string' ? req.body.description : undefined;
     const avatarUrl =
       typeof req.body?.avatarUrl === 'string' ? req.body.avatarUrl : undefined;
-    if (role !== undefined && !role.trim()) {
-      res.status(400).json({ error: 'invalid_payload', message: 'role required' });
-      return;
-    }
     if (description !== undefined && !description.trim()) {
       res.status(400).json({ error: 'invalid_payload', message: 'duty required' });
       return;
@@ -975,7 +966,6 @@ export function buildApiRouter(): Router {
     }
     const updated = updateBotProfile(bot.id, {
       name: rawName,
-      ...(role !== undefined ? { role } : {}),
       ...(description !== undefined ? { description } : {}),
       ...(capabilities ? { capabilities } : {}),
       ...(autoAct ? { autoAct } : {}),
@@ -988,7 +978,6 @@ export function buildApiRouter(): Router {
     }
     res.json({
       bot: { ...actor, createdBy: updated.created_by, createdAt: updated.created_at },
-      role: updated.role,
       capabilities: botCapabilities(updated),
       description: updated.description,
       autoAct: actor.autoAct,

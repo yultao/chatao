@@ -259,7 +259,6 @@ function handleBotRegister(state: ConnectionState, envelope: ProtocolMessage): v
   state.actor = actor;
   const registeredPayload: {
     bot: ActorRef & { kind: 'bot' };
-    role?: string;
     description?: string;
     capabilities?: string[];
     autoAct?: ActorAutoAct;
@@ -267,7 +266,6 @@ function handleBotRegister(state: ConnectionState, envelope: ProtocolMessage): v
   } = {
     bot: actor,
   };
-  if (updated.role) registeredPayload.role = updated.role;
   if (updated.description) registeredPayload.description = updated.description;
   const caps = botCapabilities(updated);
   if (caps.length) registeredPayload.capabilities = caps;

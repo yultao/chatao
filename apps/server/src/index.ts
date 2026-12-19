@@ -4,7 +4,6 @@ import { closeDb, initDb } from './db/index.js';
 import { migrateSchema } from './db/migrate.js';
 import { createApp } from './http/app.js';
 import {
-  migrateBotDiscoveryColumns,
   migrateBotRuntimeColumn,
   migrateLegacyBotTokens,
 } from './repos/bots.js';
@@ -14,7 +13,6 @@ import { attachWebSocketServer } from './ws/server.js';
 
 initDb();
 migrateSchema();
-migrateBotDiscoveryColumns();
 migrateBotRuntimeColumn();
 migrateLegacyBotTokens();
 seedLocalDev();

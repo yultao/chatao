@@ -45,13 +45,11 @@ export function useBotPanel(enabled: boolean) {
 
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
-  const [role, setRole] = useState('');
   const [description, setDescription] = useState('');
   const [capabilitiesText, setCapabilitiesText] = useState('');
   const [autoAct, setAutoAct] = useState<ActorAutoAct>('mention');
   const [busy, setBusy] = useState(false);
 
-  const [profileRole, setProfileRole] = useState('');
   const [profileDuty, setProfileDuty] = useState('');
   const [profileCaps, setProfileCaps] = useState('');
   const [profilePolicy, setProfilePolicy] = useState<ActorAutoAct>('mention');
@@ -106,7 +104,6 @@ export function useBotPanel(enabled: boolean) {
     setRenaming(false);
     setConfirmDelete(false);
     if (!selected) return;
-    setProfileRole(selected.role ?? '');
     setProfileDuty(selected.description ?? '');
     setProfileCaps((selected.capabilities ?? []).join(', '));
     setProfilePolicy(selected.autoAct === 'always' ? 'always' : 'mention');
@@ -141,13 +138,12 @@ export function useBotPanel(enabled: boolean) {
   async function handleCreate(e: FormEvent) {
     e.preventDefault();
     const caps = parseCaps(capabilitiesText);
-    if (!name.trim() || !role.trim() || !description.trim() || caps.length === 0) return;
+    if (!name.trim() || !description.trim() || caps.length === 0) return;
     setBusy(true);
     setError(null);
     try {
       const res = await api.createBot({
         name: name.trim(),
-        role: role.trim(),
         description: description.trim(),
         capabilities: caps,
         autoAct,
@@ -156,7 +152,6 @@ export function useBotPanel(enabled: boolean) {
       setRevealedToken(res.token);
       setTokenWarning(res.warning);
       setName('');
-      setRole('');
       setDescription('');
       setCapabilitiesText('');
       setAutoAct('mention');
@@ -168,7 +163,6 @@ export function useBotPanel(enabled: boolean) {
           {
             ...res.bot,
             capabilities: res.capabilities,
-            role: role.trim(),
             description: description.trim(),
             autoAct,
           },
@@ -253,8 +247,8 @@ export function useBotPanel(enabled: boolean) {
     e.preventDefault();
     if (!selectedId || !selected) return;
     const caps = parseCaps(profileCaps);
-    if (!profileRole.trim() || !profileDuty.trim() || caps.length === 0) {
-      setError('Role, duty, and at least one capability are required.');
+    if (!profileDuty.trim() || caps.length === 0) {
+      setError('Duty and at least one capability are required.');
       return;
     }
     setBusy(true);
@@ -262,7 +256,6 @@ export function useBotPanel(enabled: boolean) {
     try {
       const res = await api.renameBot(selectedId, {
         name: selected.displayName ?? selected.id,
-        role: profileRole.trim(),
         description: profileDuty.trim(),
         capabilities: caps,
         autoAct: profilePolicy,
@@ -273,7 +266,6 @@ export function useBotPanel(enabled: boolean) {
             ? {
                 ...b,
                 ...res.bot,
-                role: res.role ?? res.bot.role ?? profileRole.trim(),
                 description: res.description ?? profileDuty.trim(),
                 capabilities: res.capabilities,
                 autoAct: res.autoAct ?? res.bot.autoAct ?? profilePolicy,
@@ -329,16 +321,12 @@ export function useBotPanel(enabled: boolean) {
     setCreating,
     name,
     setName,
-    role,
-    setRole,
     description,
     setDescription,
     capabilitiesText,
     setCapabilitiesText,
     autoAct,
     setAutoAct,
-    profileRole,
-    setProfileRole,
     profileDuty,
     setProfileDuty,
     profileCaps,
@@ -392,8 +380,6 @@ export function BotList({
     setCreating,
     name,
     setName,
-    role,
-    setRole,
     description,
     setDescription,
     capabilitiesText,
@@ -405,7 +391,6 @@ export function BotList({
   } = state;
   const createReady =
     Boolean(name.trim()) &&
-    Boolean(role.trim()) &&
     Boolean(description.trim()) &&
     capabilitiesText.split(',').some((part) => part.trim());
   return (
@@ -428,15 +413,6 @@ export function BotList({
             value={name}
             onChange={(e) => setName(e.target.value)}
             autoFocus
-            required
-            sx={sidebarFieldSx}
-          />
-          <TextField
-            size="small"
-            fullWidth
-            placeholder="Role"
-            value={role}
-            onChange={(e) => setRole(e.target.value)}
             required
             sx={sidebarFieldSx}
           />
@@ -503,7 +479,7 @@ export function BotList({
           ) : (
             bots.map((bot) => {
               const blurb =
-                summarizeBotDuty({ role: bot.role, description: bot.description }) ??
+                summarizeBotDuty({ description: bot.description }) ??
                 bot.id;
               return (
                 <ListItemButton
@@ -558,8 +534,6 @@ export function BotPanel({
     setRenameValue,
     confirmDelete,
     setConfirmDelete,
-    profileRole,
-    setProfileRole,
     profileDuty,
     setProfileDuty,
     profileCaps,
@@ -686,11 +660,6 @@ export function BotPanel({
                   }
                   subheader={
                     <>
-                      {selected.role ? (
-                        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                          Role · {selected.role}
-                        </Typography>
-                      ) : null}
                       <Stack
                         direction="row"
                         spacing={0.75}
@@ -743,14 +712,6 @@ export function BotPanel({
 
                 <Box component="form" onSubmit={(e) => void handleSaveProfile(e)}>
                   <Stack spacing={1.5}>
-                    <TextField
-                      size="small"
-                      fullWidth
-                      label="Role"
-                      value={profileRole}
-                      onChange={(e) => setProfileRole(e.target.value)}
-                      required
-                    />
                     <FormControl size="small" fullWidth>
                       <InputLabel id="bot-reply-policy">Reply policy</InputLabel>
                       <Select
@@ -792,7 +753,6 @@ export function BotPanel({
                       size="small"
                       disabled={
                         busy ||
-                        !profileRole.trim() ||
                         !profileDuty.trim() ||
                         !profileCaps.split(',').some((part) => part.trim())
                       }

@@ -183,7 +183,7 @@ export type SeedRoomKey = keyof typeof SEED_PUBLIC_ROOMS;
 
 /**
  * Local connect identity plus the server-owned profile
- * (name, role, duty, capabilities, reply policy).
+ * (name, duty, capabilities, reply policy).
  */
 export type SeedBotStub = SeedBotProfile & {
   id: string;
@@ -203,7 +203,7 @@ export type SeedBotStub = SeedBotProfile & {
 
 /**
  * Seeded bots invited into public rooms.
- * Profile (name, role, duty, capabilities, reply policy) is the initial
+ * Profile (name, duty, capabilities, reply policy) is the initial
  * value written when the bot row is first created; after that the
  * database owns it.
  */

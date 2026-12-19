@@ -41,7 +41,7 @@ export interface BotConnectedPayload {
 
 export interface BotRegisterPayload {
   /**
-   * Deprecated and ignored. Bot profile (name, avatar, role, duty,
+   * Deprecated and ignored. Bot profile (name, avatar, duty,
    * capabilities, reply policy) is managed in the server database once the
    * bot exists there; register never overwrites it. Accepted only so older
    * bot processes can still connect.
@@ -59,7 +59,6 @@ export interface BotRegisterPayload {
 
 export interface BotRegisteredPayload {
   bot: ActorRef & { kind: 'bot' };
-  role?: string;
   description?: string;
   capabilities?: string[];
   /** Server reply policy (`mention` | `always`) from the bots row. */
@@ -97,8 +96,8 @@ export interface RoomJoinedPayload {
   roomId: string;
   /**
    * Durable members. Bot entries include server profile fields
-   * (`role`, `description`, `capabilities`, `autoAct`). Roster prompts show
-   * other bots' role and capabilities only, not their duty.
+   * (`description`, `capabilities`, `autoAct`). Roster prompts show
+   * other bots' name and capabilities only, not their duty.
    */
   members?: ActorRef[];
   history?: RoomMessage[];
@@ -212,7 +211,7 @@ export interface PresenceUpdatePayload {
 /**
  * Presence fan-out. Also the MVP vehicle for participant profile refresh:
  * after `bot.register`, the server re-broadcasts `presence.changed` to rooms
- * the bot belongs to so peers can refresh `role` / `description` / `capabilities`
+ * the bot belongs to so peers can refresh `description` / `capabilities`
  * on the local room roster (no separate `participant.updated` in v1).
  */
 export interface PresenceChangedPayload {

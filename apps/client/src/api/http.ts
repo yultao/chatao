@@ -258,7 +258,6 @@ export const api = {
 
   createBot(input: {
     name: string;
-    role: string;
     description: string;
     capabilities: string[];
     autoAct?: 'mention' | 'always';
@@ -276,14 +275,12 @@ export const api = {
     input: {
       name?: string;
       displayName?: string;
-      role?: string;
       description?: string;
       capabilities?: string[];
       autoAct?: 'mention' | 'always';
     },
   ): Promise<{
     bot: ActorRef & { kind: 'bot' };
-    role?: string | null;
     capabilities: string[];
     description: string | null;
     autoAct?: 'mention' | 'always';

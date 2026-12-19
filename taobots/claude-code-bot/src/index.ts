@@ -15,7 +15,7 @@
  *   CLAUDE_MOCK=1, CHATAO_CLAUDE_PROVIDER=anthropic|ollama,
  *   CHATAO_CLAUDE_MODEL / CHATAO_CLAUDE_OLLAMA_BASE_URL (ollama), ANTHROPIC_* — see ./cli.ts
  *
- * Standing duty, role, capabilities, and reply policy are the server bots row,
+ * Standing duty, capabilities, and reply policy are the server bots row,
  * read after connect. CHATAO_BOT_ROLE / CHATAO_BOT_DESCRIPTION /
  * CHATAO_BOT_CAPABILITIES / CHATAO_BOT_AUTO_ACT are not writers.
  */
@@ -169,16 +169,15 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
 
     const dutyText =
       bot.getDuty().trim() || 'No standing duty is set on the server.';
-    const roleText = bot.getBotRole().trim() || 'unspecified';
     const collab = bot.buildRoomCollaborationPrompt(message.roomId, {
       instruction: [
-        `You are ${bot.getDisplayName()} (role: ${roleText}) in a Chatao room.`,
+        `You are ${bot.getDisplayName()} in a Chatao room.`,
         'STANDING DUTY (already assigned and authoritative):',
         dutyText,
         'On this auto-act turn, follow that standing duty.',
         'If the duty says stay silent / nothing to add, reply with exactly: [SILENT] (no other text).',
         'Otherwise produce the duty output now — never ask what your job is, ask for role clarification, or wait for a reminder.',
-        'Other bots in this room have roles and descriptions listed in the room roster.',
+        'Other bots in this room have capabilities listed in the room roster.',
         'COLLABORATION PROTOCOL: Do not @ a peer bot unless your duty explicitly calls for a handoff; a room flow may route your reply for you. When your duty does call for one, @mention that bot using the full structured roster token `@Name (id=… kind=bot)` (id + kind required). Peer wake uses structured mentions[], not bare `@Name`. Do not invent collaborators.',
       ].join('\n\n'),
     });
@@ -453,5 +452,5 @@ if (rooms.length === 0) {
   );
 }
 console.log(
-  `[claude-code-bot] online as ${bot.getDisplayName()} (${bot.getBotId()}) role=${bot.getBotRole()} mode=${runner.mode} provider=${runner.provider}${runner.model ? ` model=${runner.model}` : ''} stream=${runner.stream} bin=${runner.bin} workdir=${runner.workdir} rooms=${rooms.join(',') || '(none)'} autoAct=${bot.getAutoAct()} dutyChars=${bot.getDuty().length}`,
+  `[claude-code-bot] online as ${bot.getDisplayName()} (${bot.getBotId()}) mode=${runner.mode} provider=${runner.provider}${runner.model ? ` model=${runner.model}` : ''} stream=${runner.stream} bin=${runner.bin} workdir=${runner.workdir} rooms=${rooms.join(',') || '(none)'} autoAct=${bot.getAutoAct()} dutyChars=${bot.getDuty().length}`,
 );

@@ -154,7 +154,6 @@ export class ChataoBot {
   private bootstrapComplete = false;
   private readonly desiredRooms = new Set<string>();
   /** Server bots-row profile, filled from `bot.registered` (and later self presence). */
-  private serverRole = '';
   private serverDuty = '';
   private serverCapabilities: string[] = [];
   private serverAutoAct: AutoActMode = 'mention';
@@ -236,11 +235,6 @@ export class ChataoBot {
     return this.displayName;
   }
 
-  /** Role from the server bots row. Empty until `bot.registered`. */
-  getBotRole(): string {
-    return this.serverRole;
-  }
-
   /** Standing duty (`description`) from the server bots row. */
   getDuty(): string {
     return this.serverDuty;
@@ -260,7 +254,6 @@ export class ChataoBot {
     if (!actor) return;
     if (this.botId && actor.id !== this.botId) return;
     if (actor.displayName) this.displayName = actor.displayName;
-    if (actor.role !== undefined) this.serverRole = actor.role;
     if (actor.description !== undefined) this.serverDuty = actor.description;
     if (actor.capabilities) this.serverCapabilities = [...actor.capabilities];
     if (actor.autoAct === 'always' || actor.autoAct === 'mention') {

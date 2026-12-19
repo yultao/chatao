@@ -65,7 +65,6 @@ CREATE TABLE IF NOT EXISTS bots (
   token_hash TEXT NOT NULL,
   token_prefix TEXT NOT NULL,
   avatar_url TEXT,
-  role TEXT,
   description TEXT,
   capabilities_json TEXT NOT NULL DEFAULT '[]',
   -- Bot reply policy: mention|always. Stored on this row; register does not write it.

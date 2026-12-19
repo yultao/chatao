@@ -32,7 +32,7 @@ type Props = {
   onDelete: () => void;
   deleteTitle: string;
   deleteBody: ReactNode;
-  /** Extra lines under the id (role, runtime, …), hidden while renaming. */
+  /** Extra lines under the id (runtime, …), hidden while renaming. */
   subheader?: ReactNode;
 };
 

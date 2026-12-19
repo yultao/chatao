@@ -359,7 +359,7 @@ function MemberRow({
   const showBadge = runtime && (active || runtime.kind === 'completed' || runtime.kind === 'failed');
   const discoveryLine =
     member.kind === 'bot'
-      ? summarizeBotDuty({ role: member.role, description: member.description })
+      ? summarizeBotDuty({ description: member.description })
       : null;
 
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);

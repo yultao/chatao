@@ -19,7 +19,6 @@ export function mergeActorRef(prev: ActorRef | undefined, next: ActorRef): Actor
   };
   const displayName = next.displayName ?? prev.displayName;
   const avatarUrl = next.avatarUrl ?? prev.avatarUrl;
-  const role = next.role ?? prev.role;
   const description = next.description ?? prev.description;
   const capabilities =
     next.capabilities && next.capabilities.length > 0
@@ -29,7 +28,6 @@ export function mergeActorRef(prev: ActorRef | undefined, next: ActorRef): Actor
   const runtime = next.runtime ?? prev.runtime;
   if (displayName !== undefined) merged.displayName = displayName;
   if (avatarUrl !== undefined) merged.avatarUrl = avatarUrl;
-  if (role !== undefined) merged.role = role;
   if (description !== undefined) merged.description = description;
   if (capabilities !== undefined) merged.capabilities = capabilities;
   if (autoAct !== undefined) merged.autoAct = autoAct;

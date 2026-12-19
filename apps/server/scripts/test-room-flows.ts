@@ -135,15 +135,15 @@ getDb()
 seedLocalDev();
 assert.equal(getBotById('bot_seed_chinese')?.name, 'Saved name');
 assert.equal(getBotById('bot_seed_chinese')?.description, 'saved duty that must stay');
-getDb().prepare(`UPDATE bots SET role = '', description = '' WHERE id = ?`).run('bot_seed_chinese');
+getDb().prepare(`UPDATE bots SET description = '' WHERE id = ?`).run('bot_seed_chinese');
 seedLocalDev();
 // Even a blank profile is not refilled — the row exists, the DB owns it.
 assert.equal(getBotById('bot_seed_chinese')?.name, 'Saved name');
 assert.equal(getBotById('bot_seed_chinese')?.description, '');
 // Restore the seeded profile by hand for the checks below.
 getDb()
-  .prepare(`UPDATE bots SET name = ?, role = ?, description = ? WHERE id = ?`)
-  .run(SEED_BOTS.chinese.name, SEED_BOTS.chinese.role, SEED_BOTS.chinese.description, 'bot_seed_chinese');
+  .prepare(`UPDATE bots SET name = ?, description = ? WHERE id = ?`)
+  .run(SEED_BOTS.chinese.name, SEED_BOTS.chinese.description, 'bot_seed_chinese');
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.devs.id)?.name, 'Devs');
 assert.equal(getRoomById('room_seed_hub'), undefined);
 for (const hubBotId of ['bot_seed_lead', 'bot_seed_hub_scout', 'bot_seed_crafter', 'bot_seed_critic']) {
@@ -157,35 +157,30 @@ const devRoster = [
   {
     id: 'bot_seed_product',
     name: 'Product',
-    role: 'product',
     capabilities: ['problem framing and scope', 'outcome and success', 'product implementation'],
     asksHuman: true,
   },
   {
     id: 'bot_seed_designer',
     name: 'Designer',
-    role: 'designer',
     capabilities: ['interaction and screens', 'interface implementation', 'states and copy'],
     asksHuman: false,
   },
   {
     id: 'bot_seed_architect',
     name: 'Architect',
-    role: 'architect',
     capabilities: ['system boundaries', 'data and contracts', 'structural implementation'],
     asksHuman: false,
   },
   {
     id: 'bot_seed_engineer',
     name: 'Engineer',
-    role: 'engineer',
     capabilities: ['end-to-end implementation', 'running product', 'operational self-checks'],
     asksHuman: false,
   },
   {
     id: 'bot_seed_tester',
     name: 'Tester',
-    role: 'tester',
     capabilities: ['risk and checks', 'evidence and repro', 'acceptance verdict'],
     asksHuman: false,
   },
@@ -194,7 +189,6 @@ for (const spec of devRoster) {
   const bot = getBotById(spec.id);
   assert.ok(bot, spec.id);
   assert.equal(bot.name, spec.name);
-  assert.equal(bot.role, spec.role);
   assert.equal(bot.auto_act, 'mention');
   assert.deepEqual(JSON.parse(bot.capabilities_json), [...spec.capabilities]);
   const duty = bot.description ?? '';
@@ -225,9 +219,9 @@ for (const retiredId of ['bot_seed_developer']) {
   getDb()
     .prepare(
       `INSERT INTO bots (
-         id, name, token_hash, token_prefix, role, description, capabilities_json,
+         id, name, token_hash, token_prefix, description, capabilities_json,
          auto_act, created_by, created_at, updated_at
-       ) VALUES (?, ?, 'hash', 'chtb_local_', 'old', 'old duty', '[]', 'mention', ?, ?, ?)`,
+       ) VALUES (?, ?, 'hash', 'chtb_local_', 'old duty', '[]', 'mention', ?, ?, ?)`,
     )
     .run(retiredId, retiredId, SEED_USERS.admin.id, retiredAt, retiredAt);
   getDb()
@@ -253,7 +247,6 @@ assert.equal(getRoomById(SEED_PUBLIC_ROOMS.devs.id)?.flowId, null);
 assert.equal(getRoomById(SEED_PUBLIC_ROOMS.devs.id)?.autoActPolicy, 'mention');
 assert.equal(getBotById('bot_seed_product')?.name, 'Product');
 assert.equal(getBotById('bot_seed_tester')?.name, 'Tester');
-assert.equal(getBotById('bot_seed_tester')?.role, 'tester');
 
 const meetingsRoom = getRoomById(SEED_PUBLIC_ROOMS.minutes.id);
 assert.ok(meetingsRoom);
@@ -287,7 +280,6 @@ const meetingsRoster = [
   {
     id: 'bot_seed_meeting_reader',
     name: 'Reader',
-    role: 'meeting-reader',
     capabilities: ['meeting text', 'caption and transcript intake'],
     asksHuman: true,
     sizeHandoff: false,
@@ -296,7 +288,6 @@ const meetingsRoster = [
   {
     id: 'bot_seed_interpreter',
     name: 'Interpreter',
-    role: 'interpreter',
     capabilities: ['what the meeting means'],
     asksHuman: false,
     sizeHandoff: false,
@@ -305,7 +296,6 @@ const meetingsRoster = [
   {
     id: 'bot_seed_registrar',
     name: 'Registrar',
-    role: 'registrar',
     capabilities: ['decisions from the meeting'],
     asksHuman: false,
     sizeHandoff: false,
@@ -314,7 +304,6 @@ const meetingsRoster = [
   {
     id: 'bot_seed_tracker',
     name: 'Tracker',
-    role: 'tracker',
     capabilities: ['commitments and owners'],
     asksHuman: false,
     sizeHandoff: false,
@@ -323,7 +312,6 @@ const meetingsRoster = [
   {
     id: 'bot_seed_inquirer',
     name: 'Inquirer',
-    role: 'inquirer',
     capabilities: ['questions to ask now'],
     asksHuman: false,
     sizeHandoff: false,
@@ -332,7 +320,6 @@ const meetingsRoster = [
   {
     id: 'bot_seed_minutes_translator',
     name: 'Translator',
-    role: 'minutes-translator',
     capabilities: ['Chinese wording of the meeting text'],
     asksHuman: false,
     sizeHandoff: true,
@@ -343,7 +330,6 @@ const reviewRoster = [
   {
     id: 'bot_seed_review_reader',
     name: 'Reader',
-    role: 'review-reader',
     capabilities: ['writeup text'],
     asksHuman: true,
     owns: /Own the writeup text/,
@@ -351,7 +337,6 @@ const reviewRoster = [
   {
     id: 'bot_seed_gaps',
     name: 'Gaps',
-    role: 'gaps',
     capabilities: ['missing and unclear'],
     asksHuman: false,
     owns: /Own what is missing or unclear/,
@@ -359,7 +344,6 @@ const reviewRoster = [
   {
     id: 'bot_seed_conflict',
     name: 'Conflict',
-    role: 'conflict',
     capabilities: ['clash with the product being built'],
     asksHuman: false,
     owns: /product already being built/,
@@ -369,7 +353,6 @@ const designRoster = [
   {
     id: 'bot_seed_design_reader',
     name: 'Reader',
-    role: 'design-reader',
     capabilities: ['design text'],
     asksHuman: true,
     owns: /Own the design text/,
@@ -377,7 +360,6 @@ const designRoster = [
   {
     id: 'bot_seed_design_questioner',
     name: 'Questioner',
-    role: 'design-questioner',
     capabilities: ['questions about whether the design holds'],
     asksHuman: false,
     draftsComments: false,
@@ -386,7 +368,6 @@ const designRoster = [
   {
     id: 'bot_seed_design_commenter',
     name: 'Commenter',
-    role: 'design-commenter',
     capabilities: ['comments to paste on the doc'],
     asksHuman: false,
     draftsComments: true,
@@ -397,7 +378,6 @@ const pullsRoster = [
   {
     id: 'bot_seed_pulls_reader',
     name: 'Reader',
-    role: 'pulls-reader',
     capabilities: ['diff text'],
     asksHuman: true,
     owns: /Own the diff text/,
@@ -405,7 +385,6 @@ const pullsRoster = [
   {
     id: 'bot_seed_pulls_questioner',
     name: 'Questioner',
-    role: 'pulls-questioner',
     capabilities: ['what fails the review judgments'],
     asksHuman: false,
     draftsComments: false,
@@ -414,7 +393,6 @@ const pullsRoster = [
   {
     id: 'bot_seed_pulls_commenter',
     name: 'Commenter',
-    role: 'pulls-commenter',
     capabilities: ['comments to paste on the pull request'],
     asksHuman: false,
     draftsComments: true,
@@ -432,7 +410,6 @@ for (const spec of meetingsRoster) {
   const bot = getBotById(spec.id);
   assert.ok(bot, spec.id);
   assert.equal(bot.name, spec.name);
-  assert.equal(bot.role, spec.role);
   assert.equal(bot.auto_act, 'mention');
   assert.deepEqual(JSON.parse(bot.capabilities_json), [...spec.capabilities]);
   const duty = bot.description ?? '';
@@ -491,7 +468,6 @@ for (const spec of reviewRoster) {
   const bot = getBotById(spec.id);
   assert.ok(bot, spec.id);
   assert.equal(bot.name, spec.name);
-  assert.equal(bot.role, spec.role);
   assert.equal(bot.auto_act, 'mention');
   assert.deepEqual(JSON.parse(bot.capabilities_json), [...spec.capabilities]);
   const duty = bot.description ?? '';
@@ -522,7 +498,6 @@ for (const spec of designRoster) {
   const bot = getBotById(spec.id);
   assert.ok(bot, spec.id);
   assert.equal(bot.name, spec.name);
-  assert.equal(bot.role, spec.role);
   assert.equal(bot.auto_act, 'mention');
   assert.deepEqual(JSON.parse(bot.capabilities_json), [...spec.capabilities]);
   const duty = bot.description ?? '';
@@ -589,7 +564,6 @@ for (const spec of pullsRoster) {
   const bot = getBotById(spec.id);
   assert.ok(bot, spec.id);
   assert.equal(bot.name, spec.name);
-  assert.equal(bot.role, spec.role);
   assert.equal(bot.auto_act, 'mention');
   assert.deepEqual(JSON.parse(bot.capabilities_json), [...spec.capabilities]);
   const duty = bot.description ?? '';
@@ -673,9 +647,9 @@ for (const retiredId of ['bot_seed_reader', 'bot_seed_questioner']) {
   getDb()
     .prepare(
       `INSERT INTO bots (
-         id, name, token_hash, token_prefix, role, description, capabilities_json,
+         id, name, token_hash, token_prefix, description, capabilities_json,
          auto_act, created_by, created_at, updated_at
-       ) VALUES (?, ?, 'hash', 'chtb_local_', 'old', 'old duty', '[]', 'mention', ?, ?, ?)`,
+       ) VALUES (?, ?, 'hash', 'chtb_local_', 'old duty', '[]', 'mention', ?, ?, ?)`,
     )
     .run(retiredId, retiredId, SEED_USERS.admin.id, retiredAt, retiredAt);
   getDb()
@@ -1119,17 +1093,15 @@ getDb()
   .prepare(`UPDATE bots SET description = ? WHERE id = ?`)
   .run('saved specs gaps duty that must stay', 'bot_seed_gaps');
 getDb()
-  .prepare(`UPDATE bots SET name = ?, role = ?, description = ?, auto_act = ? WHERE id = ?`)
+  .prepare(`UPDATE bots SET name = ?, description = ?, auto_act = ? WHERE id = ?`)
   .run(
     'Saved reader',
-    'custom-reader',
     'hand edit already mentions a folder',
     'mention',
     'bot_seed_meeting_reader',
   );
 seedLocalDev();
 assert.equal(getBotById('bot_seed_meeting_reader')?.name, 'Saved reader');
-assert.equal(getBotById('bot_seed_meeting_reader')?.role, 'custom-reader');
 assert.equal(
   getBotById('bot_seed_meeting_reader')?.description,
   'hand edit already mentions a folder',
@@ -1150,17 +1122,15 @@ assert.equal(
 );
 assert.equal(getBotById('bot_seed_gaps')?.description, 'saved specs gaps duty that must stay');
 getDb()
-  .prepare(`UPDATE bots SET name = ?, role = ?, description = ?, auto_act = ? WHERE id = ?`)
+  .prepare(`UPDATE bots SET name = ?, description = ?, auto_act = ? WHERE id = ?`)
   .run(
     'Saved reader',
-    'custom-reader',
     'hand edit already names @Chinese (id=bot_seed_chinese kind=bot)',
     'mention',
     'bot_seed_meeting_reader',
   );
 seedLocalDev();
 assert.equal(getBotById('bot_seed_meeting_reader')?.name, 'Saved reader');
-assert.equal(getBotById('bot_seed_meeting_reader')?.role, 'custom-reader');
 assert.equal(getBotById('bot_seed_meeting_reader')?.auto_act, 'mention');
 // No Reader duty replacement: a saved duty naming Chinese stays as stored.
 assert.equal(
@@ -1172,10 +1142,9 @@ assert.equal(
   'saved interpreter duty that must stay',
 );
 getDb()
-  .prepare(`UPDATE bots SET name = ?, role = ?, description = ?, auto_act = ? WHERE id = ?`)
+  .prepare(`UPDATE bots SET name = ?, description = ?, auto_act = ? WHERE id = ?`)
   .run(
     'Saved reader',
-    'custom-reader',
     'folder walk still names @Chinese (id=bot_seed_chinese kind=bot)',
     'mention',
     'bot_seed_meeting_reader',
@@ -1187,17 +1156,15 @@ assert.equal(
 );
 assert.equal(getBotById('bot_seed_chinese')?.description, chineseBeforeReaderRewrite.description);
 getDb()
-  .prepare(`UPDATE bots SET name = ?, role = ?, description = ?, auto_act = ? WHERE id = ?`)
+  .prepare(`UPDATE bots SET name = ?, description = ?, auto_act = ? WHERE id = ?`)
   .run(
     'Saved reader',
-    'custom-reader',
     'hand edit already names @Translator (id=bot_seed_minutes_translator kind=bot)',
     'mention',
     'bot_seed_meeting_reader',
   );
 seedLocalDev();
 assert.equal(getBotById('bot_seed_meeting_reader')?.name, 'Saved reader');
-assert.equal(getBotById('bot_seed_meeting_reader')?.role, 'custom-reader');
 assert.equal(getBotById('bot_seed_meeting_reader')?.auto_act, 'mention');
 assert.equal(
   getBotById('bot_seed_meeting_reader')?.description,
@@ -1231,17 +1198,16 @@ assert.ok(botMembers(SEED_PUBLIC_ROOMS.glass.id).includes('bot_seed_chinese'));
 assert.equal(botMembers(SEED_PUBLIC_ROOMS.minutes.id).includes('bot_seed_chinese'), false);
 assert.ok(botMembers(SEED_PUBLIC_ROOMS.minutes.id).includes('bot_seed_minutes_translator'));
 getDb()
-  .prepare(`UPDATE bots SET role = '', description = '' WHERE id = ?`)
+  .prepare(`UPDATE bots SET description = '' WHERE id = ?`)
   .run('bot_seed_meeting_reader');
 seedLocalDev();
 // Blank profile is not refilled; restore by hand for later checks.
 assert.equal(getBotById('bot_seed_meeting_reader')?.name, 'Saved reader');
 assert.equal(getBotById('bot_seed_meeting_reader')?.description, '');
 getDb()
-  .prepare(`UPDATE bots SET name = ?, role = ?, description = ? WHERE id = ?`)
+  .prepare(`UPDATE bots SET name = ?, description = ? WHERE id = ?`)
   .run(
     SEED_BOTS.meetingReader.name,
-    SEED_BOTS.meetingReader.role,
     SEED_BOTS.meetingReader.description,
     'bot_seed_meeting_reader',
   );
@@ -1309,7 +1275,6 @@ assert.equal(robotaoRoom.created_by, SEED_USERS.admin.id);
 const baotao = getBotById('bot_seed_baotao');
 assert.ok(baotao);
 assert.equal(baotao.name, 'Baotao');
-assert.equal(baotao.role, 'chat');
 assert.equal(baotao.description, 'A chat bot with no shell and no browser.');
 assert.equal(baotao.auto_act, 'mention');
 assert.deepEqual(JSON.parse(baotao.capabilities_json), ['chat']);
@@ -1330,9 +1295,9 @@ getDb()
 getDb()
   .prepare(
     `INSERT INTO bots (
-       id, name, token_hash, token_prefix, role, description, capabilities_json,
+       id, name, token_hash, token_prefix, description, capabilities_json,
        auto_act, created_by, created_at, updated_at
-     ) VALUES ('bot_seed_agentao', 'bot_seed_agentao', 'hash', 'chtb_local_', 'chat', 'old duty', '["chat"]', 'mention', ?, ?, ?)`,
+     ) VALUES ('bot_seed_agentao', 'bot_seed_agentao', 'hash', 'chtb_local_', 'old duty', '["chat"]', 'mention', ?, ?, ?)`,
   )
   .run(SEED_USERS.admin.id, retiredAt, retiredAt);
 getDb()
@@ -2362,6 +2327,8 @@ initDb(renamePath);
   insertRoom.run('room_seed_dev_team', 'Devs', at);
   insertRoom.run('room_seed_doc_analysis', 'Minutes', at);
   insertRoom.run('room_seed_review', 'Specs', at);
+  // Pre-role-removal database: legacy bots.role column with data.
+  db.exec(`ALTER TABLE bots ADD COLUMN role TEXT`);
   const insertBot = db.prepare(
     `INSERT INTO bots (id, name, token_hash, token_prefix, role, description,
        capabilities_json, auto_act, created_by, created_at, updated_at)
@@ -2478,8 +2445,9 @@ migrateSchema();
     .get() as { bot_id: string; token_hash: string };
   assert.equal(testerToken.bot_id, 'bot_seed_tester');
   assert.equal(testerToken.token_hash, 'hash-bot_seed_quality');
-  assert.equal(getBotById('bot_seed_tester')?.role, 'tester');
-  assert.equal(getBotById('bot_seed_designer')?.role, 'designer');
+  // Role column dropped by migration; bots and history intact.
+  const botCols = db.prepare(`PRAGMA table_info(bots)`).all() as Array<{ name: string }>;
+  assert.equal(botCols.some((col) => col.name === 'role'), false);
   assert.equal(getBotById('bot_seed_designer')?.name, 'Designer');
   assert.match(
     getBotById('bot_seed_designer')?.description ?? '',
@@ -2643,7 +2611,6 @@ assert.equal(getBotById('bot_seed_tester')?.description, devsDuty);
     runtime: { implementation: 'claude-code', model: 'test-model' },
   });
   assert.equal(registered.name, before.name);
-  assert.equal(registered.role, before.role);
   assert.equal(registered.description, before.description);
   assert.equal(registered.capabilities_json, before.capabilities_json);
   assert.equal(registered.auto_act, before.auto_act);
@@ -2660,13 +2627,11 @@ assert.equal(getBotById('bot_seed_tester')?.description, devsDuty);
   // Brand-new bot: created with the reported profile (HTTP API / seed path).
   const { bot: created } = createBot({
     name: 'Newcomer',
-    role: 'helper',
     description: 'Help out.',
     capabilities: ['help'],
     autoAct: 'always',
   });
   assert.equal(created.name, 'Newcomer');
-  assert.equal(created.role, 'helper');
   assert.equal(created.description, 'Help out.');
   assert.equal(created.auto_act, 'always');
 }

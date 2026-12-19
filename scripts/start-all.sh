@@ -4,7 +4,7 @@
 # build, then starts server + client +
 # Glass / Chain / Collect / Check / Robotao openai-stream bots + Devs + Minutes + Specs + Design + Pulls claude-code bots.
 # The server creates apps/server/data/chatao.sqlite and seeds it on boot.
-# Duty, role, capabilities, and reply policy are seeded on the server.
+# Duty, capabilities, and reply policy are seeded on the server.
 # Bot processes read duty after connect. They do not write those fields.
 # Ctrl-C stops the whole process group.
 #
@@ -35,7 +35,7 @@
 #   SKIP_INSTALL=1  skip npm install
 #   SKIP_BUILD=1    skip npm run build
 #
-# Bot information (name, role, duty, capabilities, reply policy) is managed
+# Bot information (name, duty, capabilities, reply policy) is managed
 # in the server database (seeded from apps/server/src/seed/bot-profiles.ts,
 # editable in the client). Bot processes report only runtime identity.
 # Reset seed DB (required after catalog changes / to drop guest + old rooms):
@@ -534,7 +534,7 @@ assert_seed_rooms
 start_bg client npm run dev:client
 
 # Glass / Chain / Collect / Check: openai-stream.
-# Name, role, duty, capabilities, and reply policy are the server row.
+# Name, duty, capabilities, and reply policy are the server row.
 # Drop any inherited profile env so it cannot be treated as a writer.
 start_openai() {
   local bot_id="$1" token="$2" room_id="$3"
@@ -584,18 +584,18 @@ start_baotao() {
 write_claude_mcp() {
   local bot_id="$1"
   local workdir="$2"
-  local role="${bot_id#bot_seed_}"
-  if [[ "$role" == "minutes_translator" ]]; then
-    role="minutes-translator"
+  local slug="${bot_id#bot_seed_}"
+  if [[ "$slug" == "minutes_translator" ]]; then
+    slug="minutes-translator"
   fi
   local summary
-  summary="$(npx --no-install tsx "$ROOT/taobots/claude-code-bot/scripts/write-mcp-config.ts" "$role" "$workdir")"
+  summary="$(npx --no-install tsx "$ROOT/taobots/claude-code-bot/scripts/write-mcp-config.ts" "$slug" "$workdir")"
   if [[ "$summary" == *npx* ]] && ! command -v npx >/dev/null 2>&1; then
-    printf '[bootstrap] %s MCP uses npx, which is not on PATH. npx ships with Node.js 22 or newer.\n' "$role" >&2
+    printf '[bootstrap] %s MCP uses npx, which is not on PATH. npx ships with Node.js 22 or newer.\n' "$slug" >&2
     exit 1
   fi
-  log "MCP ${role} → ${summary}"
-  MCP_NOTES+="  ${role} → ${summary}"$'\n'
+  log "MCP ${slug} → ${summary}"
+  MCP_NOTES+="  ${slug} → ${summary}"$'\n'
 }
 
 start_claude() {
@@ -888,7 +888,7 @@ cat <<EOF
   UI:       http://127.0.0.1:5173  (login admin|guest / 1234)
   API:      $CHATAO_URL
   Rooms:    ${ready_rooms}
-  Bots:     ${ready_bots}name, role, duty, capabilities, and reply policy in the server database
+  Bots:     ${ready_bots}name, duty, capabilities, and reply policy in the server database
   Select:   BOOTSTRAP_ROOMS=all|glass|chain|collect|check|baotao|devs|minutes|specs|design|pulls (current: $BOOTSTRAP_ROOMS)
   Logs:     $LOG_DIR/<taobot_<slug>|server|client>.log
   Machine:  Node.js 22+ and npx (this run: $(node -v)). Claude CLI is not in the clone.

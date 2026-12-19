@@ -29,8 +29,8 @@ export interface BotRuntimeIdentity {
 
 /**
  * Public identity for room members, message senders, and presence fan-out.
- * Role, duty (`description`), and capabilities are server profile fields.
- * Peers build a roster from role and capabilities; duty stays the bot's own
+ * Duty (`description`) and capabilities are server profile fields.
+ * Peers build a roster from name and capabilities; duty stays the bot's own
  * standing prompt.
  */
 export interface ActorRef {
@@ -38,8 +38,6 @@ export interface ActorRef {
   kind: ActorKind;
   displayName?: string;
   avatarUrl?: string;
-  /** Short duty label for agent discovery (e.g. "echo", "code-review"). */
-  role?: string;
   /** What this participant can do — primary discovery text for LLM rosters. */
   description?: string;
   /** Free-form capability tags (e.g. "echo", "openai", "claude-code"). */

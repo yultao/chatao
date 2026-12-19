@@ -1,7 +1,7 @@
 /**
  * Canonical local-dev bot profiles.
  *
- * Role, duty (`description`), capabilities, and reply policy (`autoAct`) are
+ * Duty (`description`), capabilities, and reply policy (`autoAct`) are
  * server columns. Seed writes these so a fresh bot is not blank. The text is
  * the standing duty bot processes used to own.
  * Bot processes read duty back after connect; they do not write these fields.
@@ -12,7 +12,6 @@
 
 export interface SeedBotProfile {
   name: string;
-  role: string;
   description: string;
   capabilities: readonly string[];
   autoAct: 'always' | 'mention';
@@ -129,7 +128,6 @@ const CHECK_ROOM_INTERACTION = `Room interaction (both Check bots)
 export const SEED_BOT_PROFILES = {
   grammar: {
     name: 'Grammar',
-    role: 'corrector',
     capabilities: ['grammar correction', 'explain errors'],
     autoAct: 'always',
     description: [
@@ -144,7 +142,6 @@ export const SEED_BOT_PROFILES = {
   },
   concise: {
     name: 'Concise',
-    role: 'condense',
     capabilities: ['shorten text', 'remove redundancy'],
     autoAct: 'always',
     description: [
@@ -159,7 +156,6 @@ export const SEED_BOT_PROFILES = {
   },
   enrich: {
     name: 'Enrich',
-    role: 'enrich',
     capabilities: ['richer vocabulary', 'more expressive phrasing'],
     autoAct: 'always',
     description: [
@@ -174,7 +170,6 @@ export const SEED_BOT_PROFILES = {
   },
   rephrase: {
     name: 'Rephrase',
-    role: 'rephrase',
     capabilities: ['alternative phrasings', 'different tones'],
     autoAct: 'always',
     description: [
@@ -188,7 +183,6 @@ export const SEED_BOT_PROFILES = {
   },
   chinese: {
     name: 'Chinese',
-    role: 'translate-zh',
     capabilities: ['translate to Chinese'],
     autoAct: 'always',
     description: [
@@ -204,7 +198,6 @@ export const SEED_BOT_PROFILES = {
   },
   english: {
     name: 'English',
-    role: 'translate-en',
     capabilities: ['translate to English'],
     autoAct: 'mention',
     description: [
@@ -220,7 +213,6 @@ export const SEED_BOT_PROFILES = {
   },
   teacher: {
     name: 'Teacher',
-    role: 'teacher',
     capabilities: ['correct English', 'explain English-speaking culture'],
     autoAct: 'mention',
     description: [
@@ -232,7 +224,6 @@ export const SEED_BOT_PROFILES = {
   },
   product: {
     name: 'Product',
-    role: 'product',
     capabilities: ['problem framing and scope', 'outcome and success', 'product implementation'],
     autoAct: 'mention',
     description: `Role: Product
@@ -257,7 +248,6 @@ ${DEVS_ROOM_INTERACTION}`,
   },
   designer: {
     name: 'Designer',
-    role: 'designer',
     capabilities: ['interaction and screens', 'interface implementation', 'states and copy'],
     autoAct: 'mention',
     description: `Role: Designer
@@ -282,7 +272,6 @@ ${DEVS_ROOM_INTERACTION}`,
   },
   architect: {
     name: 'Architect',
-    role: 'architect',
     capabilities: ['system boundaries', 'data and contracts', 'structural implementation'],
     autoAct: 'mention',
     description: `Role: Architect
@@ -307,7 +296,6 @@ ${DEVS_ROOM_INTERACTION}`,
   },
   engineer: {
     name: 'Engineer',
-    role: 'engineer',
     capabilities: ['end-to-end implementation', 'running product', 'operational self-checks'],
     autoAct: 'mention',
     description: `Role: Engineer
@@ -332,7 +320,6 @@ ${DEVS_ROOM_INTERACTION}`,
   },
   tester: {
     name: 'Tester',
-    role: 'tester',
     capabilities: ['risk and checks', 'evidence and repro', 'acceptance verdict'],
     autoAct: 'mention',
     description: `Role: Tester
@@ -357,7 +344,6 @@ ${DEVS_ROOM_INTERACTION}`,
   },
   meetingReader: {
     name: 'Reader',
-    role: 'meeting-reader',
     capabilities: ['meeting text', 'caption and transcript intake'],
     autoAct: 'mention',
     description: `Role: Reader
@@ -378,7 +364,6 @@ ${MEETINGS_ROOM_INTERACTION}`,
   },
   interpreter: {
     name: 'Interpreter',
-    role: 'interpreter',
     capabilities: ['what the meeting means'],
     autoAct: 'mention',
     description: `Role: Interpreter
@@ -399,7 +384,6 @@ ${MEETINGS_ROOM_INTERACTION}`,
   },
   registrar: {
     name: 'Registrar',
-    role: 'registrar',
     capabilities: ['decisions from the meeting'],
     autoAct: 'mention',
     description: `Role: Registrar
@@ -420,7 +404,6 @@ ${MEETINGS_ROOM_INTERACTION}`,
   },
   tracker: {
     name: 'Tracker',
-    role: 'tracker',
     capabilities: ['commitments and owners'],
     autoAct: 'mention',
     description: `Role: Tracker
@@ -441,7 +424,6 @@ ${MEETINGS_ROOM_INTERACTION}`,
   },
   inquirer: {
     name: 'Inquirer',
-    role: 'inquirer',
     capabilities: ['questions to ask now'],
     autoAct: 'mention',
     description: `Role: Inquirer
@@ -462,7 +444,6 @@ ${MEETINGS_ROOM_INTERACTION}`,
   },
   minutesTranslator: {
     name: 'Translator',
-    role: 'minutes-translator',
     capabilities: ['Chinese wording of the meeting text'],
     autoAct: 'mention',
     description: `Role: Translator
@@ -483,7 +464,6 @@ ${MEETINGS_ROOM_INTERACTION}`,
   },
   reviewReader: {
     name: 'Reader',
-    role: 'review-reader',
     capabilities: ['writeup text'],
     autoAct: 'mention',
     description: `Role: Reader
@@ -504,7 +484,6 @@ ${REVIEW_ROOM_INTERACTION}`,
   },
   gaps: {
     name: 'Gaps',
-    role: 'gaps',
     capabilities: ['missing and unclear'],
     autoAct: 'mention',
     description: `Role: Gaps
@@ -525,7 +504,6 @@ ${REVIEW_ROOM_INTERACTION}`,
   },
   conflict: {
     name: 'Conflict',
-    role: 'conflict',
     capabilities: ['clash with the product being built'],
     autoAct: 'mention',
     description: `Role: Conflict
@@ -546,7 +524,6 @@ ${REVIEW_ROOM_INTERACTION}`,
   },
   designReader: {
     name: 'Reader',
-    role: 'design-reader',
     capabilities: ['design text'],
     autoAct: 'mention',
     description: `Role: Reader
@@ -567,7 +544,6 @@ ${DESIGN_ROOM_INTERACTION}`,
   },
   designQuestioner: {
     name: 'Questioner',
-    role: 'design-questioner',
     capabilities: ['questions about whether the design holds'],
     autoAct: 'mention',
     description: `Role: Questioner
@@ -588,7 +564,6 @@ ${DESIGN_ROOM_INTERACTION}`,
   },
   designCommenter: {
     name: 'Commenter',
-    role: 'design-commenter',
     capabilities: ['comments to paste on the doc'],
     autoAct: 'mention',
     description: `Role: Commenter
@@ -609,7 +584,6 @@ ${DESIGN_ROOM_INTERACTION}`,
   },
   pullsReader: {
     name: 'Reader',
-    role: 'pulls-reader',
     capabilities: ['diff text'],
     autoAct: 'mention',
     description: `Role: Reader
@@ -630,7 +604,6 @@ ${PULLS_ROOM_INTERACTION}`,
   },
   pullsQuestioner: {
     name: 'Questioner',
-    role: 'pulls-questioner',
     capabilities: ['what fails the review judgments'],
     autoAct: 'mention',
     description: `Role: Questioner
@@ -651,7 +624,6 @@ ${PULLS_ROOM_INTERACTION}`,
   },
   pullsCommenter: {
     name: 'Commenter',
-    role: 'pulls-commenter',
     capabilities: ['comments to paste on the pull request'],
     autoAct: 'mention',
     description: `Role: Commenter
@@ -672,7 +644,6 @@ ${PULLS_ROOM_INTERACTION}`,
   },
   brief: {
     name: 'Brief',
-    role: 'intake',
     capabilities: ['restate the ask', 'scope and constraints'],
     autoAct: 'mention',
     description: `Role: Brief (intake)
@@ -693,7 +664,6 @@ Hard no
   },
   outline: {
     name: 'Outline',
-    role: 'planner',
     capabilities: ['structure and outline', 'section plan'],
     autoAct: 'mention',
     description: `Role: Outline (planner)
@@ -714,7 +684,6 @@ Hard no
   },
   compose: {
     name: 'Compose',
-    role: 'writer',
     capabilities: ['draft the full text'],
     autoAct: 'mention',
     description: `Role: Compose (writer)
@@ -735,7 +704,6 @@ Hard no
   },
   polish: {
     name: 'Polish',
-    role: 'finisher',
     capabilities: ['final polish', 'tone and clarity'],
     autoAct: 'mention',
     description: `Role: Polish (finisher)
@@ -756,7 +724,6 @@ Hard no
   },
   dispatcher: {
     name: 'Dispatcher',
-    role: 'dispatcher',
     capabilities: ['restate and assign sub-questions'],
     autoAct: 'mention',
     description: `Role: Dispatcher
@@ -776,7 +743,6 @@ Hard no
   },
   survey: {
     name: 'Survey',
-    role: 'survey',
     capabilities: ['scope and definitions', 'boundaries and constraints'],
     autoAct: 'mention',
     description: `Role: Survey
@@ -797,7 +763,6 @@ Hard no
   },
   researcher: {
     name: 'Researcher',
-    role: 'researcher',
     capabilities: ['evidence and numbers', 'sources and dates'],
     autoAct: 'mention',
     description: `Role: Researcher
@@ -818,7 +783,6 @@ Hard no
   },
   reviewer: {
     name: 'Reviewer',
-    role: 'reviewer',
     capabilities: ['risks and gaps', 'final summary'],
     autoAct: 'mention',
     description: `Role: Reviewer
@@ -839,7 +803,6 @@ Hard no
   },
   worker: {
     name: 'Worker',
-    role: 'worker',
     capabilities: ['produce the deliverable', 'revise from feedback'],
     autoAct: 'mention',
     description: `Role: Worker
@@ -860,7 +823,6 @@ Hard no
   },
   checker: {
     name: 'Checker',
-    role: 'checker',
     capabilities: ['verify against requirements', 'PASS or FAIL verdict'],
     autoAct: 'mention',
     description: `Role: Checker
@@ -887,7 +849,6 @@ Hard no
   },
   baotao: {
     name: 'Baotao',
-    role: 'chat',
     capabilities: ['chat'],
     autoAct: 'mention',
     description: 'A chat bot with no shell and no browser.',

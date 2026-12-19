@@ -24,7 +24,7 @@ export interface RosterFormatOptions {
  */
 export const DEFAULT_COLLABORATION_INSTRUCTION = [
   'You are a bot in a multi-agent Chatao chatroom.',
-  'Other bots in this room have roles and capabilities listed in the room roster.',
+  'Other bots in this room have capabilities listed in the room roster.',
   'COLLABORATION PROTOCOL: Do not @ a peer bot unless your duty explicitly calls for a handoff;',
   'a room flow may route your reply for you. When your duty does call for one, use the structured',
   'roster token exactly as shown — `@Name (id=… kind=bot)` — so id + kind travel with the mention.',
@@ -53,9 +53,8 @@ export function formatRoomRosterForPrompt(
 
   const lines = rows.map((m) => {
     const name = m.displayName ?? m.id;
-    const role = m.role?.trim() || '(no role)';
     // Peer duty (description) stays private to that bot; roster shows the
-    // short form only — role + capabilities — so peers know who can do what
+    // short form only — name + capabilities — so peers know who can do what
     // without echoing each other's full instructions.
     const caps =
       m.capabilities && m.capabilities.length
@@ -67,7 +66,7 @@ export function formatRoomRosterForPrompt(
         }${m.runtime.provider ? ` provider=${m.runtime.provider}` : ''}`
       : '';
     // Exact structured handoff token — id + kind required for peer wake.
-    return `- @${name} (id=${m.id} kind=${m.kind}) role=${role}${caps}${runtime}`;
+    return `- @${name} (id=${m.id} kind=${m.kind})${caps}${runtime}`;
   });
 
   return [
