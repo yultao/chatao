@@ -61,7 +61,7 @@ export function LoginPage() {
           p: { xs: 3, sm: 4 },
           border: '1px solid',
           borderColor: 'divider',
-          background: 'rgba(247, 250, 252, 0.92)',
+          background: ink.panelBg,
           backdropFilter: 'blur(8px)',
         }}
       >
