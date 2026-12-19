@@ -45,5 +45,5 @@ export const config = {
    */
   corsOrigins: parseCorsOrigins(process.env.CHATAO_CORS_ORIGINS),
   /** Root folder for timeline Markdown exports. Folder inside = topic. */
-  exportDir: process.env.CHATAO_EXPORT_DIR ?? path.join(os.homedir(), 'chatao-export'),
+  exportDir: process.env.CHATAO_EXPORT_DIR ?? path.join(os.homedir(), '.chatao', 'exports'),
 } as const;
