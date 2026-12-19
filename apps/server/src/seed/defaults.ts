@@ -268,10 +268,10 @@ export const SEED_BOTS = {
     token: 'chtb_local_dev_product_do_not_use_in_prod',
     rooms: ['devs'] as const,
   },
-  interfaceDesigner: {
-    ...SEED_BOT_PROFILES.interfaceDesigner,
-    id: 'bot_seed_interface_designer',
-    tokenId: 'tok_seed_interface_designer',
+  designer: {
+    ...SEED_BOT_PROFILES.designer,
+    id: 'bot_seed_designer',
+    tokenId: 'tok_seed_designer',
     token: 'chtb_local_dev_interface_do_not_use_in_prod',
     rooms: ['devs'] as const,
   },

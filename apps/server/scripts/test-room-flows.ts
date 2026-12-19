@@ -162,9 +162,9 @@ const devRoster = [
     asksHuman: true,
   },
   {
-    id: 'bot_seed_interface_designer',
-    name: 'Interface designer',
-    role: 'interface_designer',
+    id: 'bot_seed_designer',
+    name: 'Designer',
+    role: 'designer',
     capabilities: ['interaction and screens', 'interface implementation', 'states and copy'],
     asksHuman: false,
   },
@@ -217,11 +217,11 @@ assert.deepEqual(
     .sort(),
   devRoster.map((spec) => spec.id).sort(),
 );
-for (const retiredId of ['bot_seed_designer', 'bot_seed_developer']) {
+for (const retiredId of ['bot_seed_developer']) {
   assert.equal(getBotById(retiredId), undefined, retiredId);
 }
 const retiredAt = '2020-01-01T00:00:00.000Z';
-for (const retiredId of ['bot_seed_designer', 'bot_seed_developer']) {
+for (const retiredId of ['bot_seed_developer']) {
   getDb()
     .prepare(
       `INSERT INTO bots (
@@ -239,7 +239,7 @@ for (const retiredId of ['bot_seed_designer', 'bot_seed_developer']) {
 }
 seedLocalDev();
 // Seed never deletes DB data: retired-id rows survive re-seeding.
-for (const retiredId of ['bot_seed_designer', 'bot_seed_developer']) {
+for (const retiredId of ['bot_seed_developer']) {
   assert.ok(getBotById(retiredId), retiredId);
   assert.equal(
     listRoomMembers(SEED_PUBLIC_ROOMS.devs.id).some((member) => member.actor_id === retiredId),
@@ -709,7 +709,7 @@ const retiredBotIds = new Set<string>([
   'bot_seed_needle', 'bot_seed_interrogator', 'bot_seed_verifier',
   'bot_seed_alias', 'bot_seed_starch', 'bot_seed_soft', 'bot_seed_prism',
   'bot_seed_analyst', 'bot_seed_lead', 'bot_seed_hub_scout', 'bot_seed_crafter',
-  'bot_seed_critic', 'bot_seed_designer', 'bot_seed_developer',
+  'bot_seed_critic', 'bot_seed_developer',
   'bot_seed_agentao', 'bot_seed_reader', 'bot_seed_questioner',
 ]);
 const liveBotIds = new Set(Object.values(SEED_BOTS).map((bot) => bot.id));
@@ -1463,14 +1463,14 @@ const fanout = parseFlowGraphInput({
   nodes: [
     { id: HUMAN_NODE_ID, kind: 'human' },
     { id: 'bot_seed_product', kind: 'bot' },
-    { id: 'bot_seed_interface_designer', kind: 'bot' },
+    { id: 'bot_seed_designer', kind: 'bot' },
     { id: 'bot_seed_architect', kind: 'bot' },
   ],
   edges: [
     { from: HUMAN_NODE_ID, to: 'bot_seed_product' },
-    { from: 'bot_seed_product', to: 'bot_seed_interface_designer' },
+    { from: 'bot_seed_product', to: 'bot_seed_designer' },
     { from: 'bot_seed_product', to: 'bot_seed_architect' },
-    { from: 'bot_seed_interface_designer', to: 'bot_seed_product' },
+    { from: 'bot_seed_designer', to: 'bot_seed_product' },
     { from: 'bot_seed_architect', to: 'bot_seed_product' },
     { from: 'bot_seed_product', to: HUMAN_NODE_ID },
   ],
@@ -1520,19 +1520,19 @@ const dispatched = prepareDurableMessage({
   text: 'Plan @Architect (id=bot_seed_architect kind=bot) only',
 });
 assert.deepEqual(mentionedBotIds(dispatched.mentions), [
-  'bot_seed_interface_designer',
+  'bot_seed_designer',
   'bot_seed_architect',
 ]);
 assert.equal(
   dispatched.mentions.some((mention) => mention.kind === 'user' && mention.id === 'user_seed_admin'),
   true,
 );
-assert.match(dispatched.text, /id=bot_seed_interface_designer kind=bot/);
+assert.match(dispatched.text, /id=bot_seed_designer kind=bot/);
 assert.match(dispatched.text, /id=bot_seed_architect kind=bot/);
 
 const back = prepareDurableMessage({
   roomId: english.id,
-  sender: { id: 'bot_seed_interface_designer', kind: 'bot', displayName: 'Interface designer' },
+  sender: { id: 'bot_seed_designer', kind: 'bot', displayName: 'Designer' },
   text: 'Done @Architect (id=bot_seed_architect kind=bot)',
 });
 assert.deepEqual(mentionedBotIds(back.mentions), ['bot_seed_product']);
@@ -2376,7 +2376,7 @@ initDb(renamePath);
     ['bot_seed_quality', 'Tester', 'quality', 'duty'],
     ['bot_seed_dispatch', 'Dispatcher', 'dispatcher', 'duty'],
     ['bot_seed_review', 'Reviewer', 'reviewer', 'duty'],
-    ['bot_seed_interface', 'Interface designer', 'interface', 'ask @Tester (id=bot_seed_quality kind=bot)'],
+    ['bot_seed_interface_designer', 'Interface designer', 'interface_designer', 'Role: Interface designer. ask @Tester (id=bot_seed_quality kind=bot)'],
   ];
   for (const [id, name, role, description] of oldBots) {
     insertBot.run(id, name, `hash-${id}`, role, description, at, at);
@@ -2391,6 +2391,7 @@ initDb(renamePath);
   );
   insertMember.run('room_seed_english', 'bot_seed_proof', 'Grammar', at);
   insertMember.run('room_seed_dev_team', 'bot_seed_quality', 'Tester', at);
+  insertMember.run('room_seed_dev_team', 'bot_seed_interface_designer', 'Interface designer', at);
   insertMember.run('room_seed_doc_analysis', 'bot_seed_han', 'Chinese', at);
   insertMember.run('room_seed_review', 'bot_seed_review', 'Reviewer', at);
   db.prepare(
@@ -2452,22 +2453,22 @@ migrateSchema();
   assert.deepEqual(ids(`SELECT id FROM bots`), [
     'bot_seed_chinese',
     'bot_seed_concise',
+    'bot_seed_designer',
     'bot_seed_dispatcher',
     'bot_seed_english',
     'bot_seed_enrich',
     'bot_seed_grammar',
-    'bot_seed_interface_designer',
     'bot_seed_reviewer',
     'bot_seed_tester',
   ]);
   assert.deepEqual(ids(`SELECT id FROM bot_tokens`), [
     'tok_seed_chinese',
     'tok_seed_concise',
+    'tok_seed_designer',
     'tok_seed_dispatcher',
     'tok_seed_english',
     'tok_seed_enrich',
     'tok_seed_grammar',
-    'tok_seed_interface_designer',
     'tok_seed_reviewer',
     'tok_seed_tester',
   ]);
@@ -2478,10 +2479,17 @@ migrateSchema();
   assert.equal(testerToken.bot_id, 'bot_seed_tester');
   assert.equal(testerToken.token_hash, 'hash-bot_seed_quality');
   assert.equal(getBotById('bot_seed_tester')?.role, 'tester');
-  assert.equal(getBotById('bot_seed_interface_designer')?.role, 'interface_designer');
+  assert.equal(getBotById('bot_seed_designer')?.role, 'designer');
+  assert.equal(getBotById('bot_seed_designer')?.name, 'Designer');
   assert.match(
-    getBotById('bot_seed_interface_designer')?.description ?? '',
-    /id=bot_seed_tester kind=bot/,
+    getBotById('bot_seed_designer')?.description ?? '',
+    /Role: Designer\. ask @Tester \(id=bot_seed_tester kind=bot\)/,
+  );
+  assert.equal(
+    listRoomMembers('room_seed_devs').find(
+      (member) => member.actor_id === 'bot_seed_designer',
+    )?.display_name,
+    'Designer',
   );
   assert.deepEqual(
     listRoomMembers('room_seed_glass').map((member) => member.actor_id),

@@ -148,7 +148,7 @@ BAOTAO_OPENAI_MOCK="${BAOTAO_OPENAI_MOCK:-}"
 # Devs slugs (skills land in that bot's workdir, never ~/.claude or ~/skills):
 #   product   → npx -y mcp-fetch-server@2.0.1
 #               skill fetch-a-page
-#   interface_designer → npx -y @playwright/mcp@latest --config ./playwright-mcp.config.json --caps=devtools,testing
+#   designer → npx -y @playwright/mcp@latest --config ./playwright-mcp.config.json --caps=devtools,testing
 #               skill browser-testing
 #   architect → npx -y mcp-fetch-server@2.0.1
 #               npx -y @upstash/context7-mcp
@@ -158,7 +158,7 @@ BAOTAO_OPENAI_MOCK="${BAOTAO_OPENAI_MOCK:-}"
 #               skills browser-testing, current-library-docs
 #   tester    → npx -y @playwright/mcp@latest --config ./playwright-mcp.config.json --caps=devtools,testing
 #               skill browser-testing (also records video)
-# Interface, Engineer, and Tester also get playwright-mcp.config.json beside
+# Designer, Engineer, and Tester also get playwright-mcp.config.json beside
 # .mcp.json (webkit, isolated, viewport 1280x800, video in ./playwright-recordings).
 # Engineer keeps context7 in that same .mcp.json. Other Claude bots do not.
 # Minutes, Specs, Design, and Pulls: no MCP servers. Screenshot and text files are Claude
@@ -658,7 +658,7 @@ if (( start_devs_bots )); then
     chtb_local_dev_product_do_not_use_in_prod \
     "$ROOM_DEVS"
 
-  start_claude bot_seed_interface_designer \
+  start_claude bot_seed_designer \
     chtb_local_dev_interface_do_not_use_in_prod \
     "$ROOM_DEVS"
 
@@ -822,7 +822,7 @@ if (( start_baotao_bots )); then
 fi
 if (( start_devs_bots )); then
   ready_rooms+="Devs ($ROOM_DEVS) — room mention, bots autoAct=mention"$'\n'"  "
-  ready_bots+="Product / Interface designer / Architect / Engineer / Tester — claude-code"$'\n'"  "
+  ready_bots+="Product / Designer / Architect / Engineer / Tester — claude-code"$'\n'"  "
 fi
 if (( start_minutes_bots )); then
   ready_rooms+="Minutes ($ROOM_MINUTES) — room mention, no flow, bots autoAct=mention"$'\n'"  "
@@ -857,7 +857,7 @@ fi
 claude_line=""
 claude_workdirs=""
 if (( start_devs_bots )); then
-  claude_workdirs+="product,interface_designer,architect,engineer,tester"
+  claude_workdirs+="product,designer,architect,engineer,tester"
 fi
 if (( start_minutes_bots )); then
   [[ -n "$claude_workdirs" ]] && claude_workdirs+=","

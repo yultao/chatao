@@ -53,7 +53,7 @@ npm run bootstrap:local
 - Logs: `~/Taobots/logs/`
 - Glass / Chain / Collect / Check bots use `taobots/openai-stream-bot` (defaults: Ollama `http://127.0.0.1:11434/v1` + `qwen3`; `OPENAI_MOCK=1` offline)
 - Baotao is another process of that same package. Its endpoint is `BAOTAO_OPENAI_MODEL`, `BAOTAO_OPENAI_BASE_URL`, and `BAOTAO_OPENAI_API_KEY`, not the shared `OPENAI_*` block
-- Devs + Minutes + Specs + Design + Pulls bots use `taobots/claude-code-bot` (`CHATAO_CLAUDE_PROVIDER` defaults to `ollama` in `start-all.sh`; mock when `claude` missing; workdirs under `~/Taobots/taobot_{product,interface_designer,architect,engineer,tester,meeting_reader,interpreter,registrar,tracker,inquirer,minutes-translator,review_reader,gaps,conflict,design_reader,design_questioner,design_commenter,pulls_reader,pulls_questioner,pulls_commenter}/`)
+- Devs + Minutes + Specs + Design + Pulls bots use `taobots/claude-code-bot` (`CHATAO_CLAUDE_PROVIDER` defaults to `ollama` in `start-all.sh`; mock when `claude` missing; workdirs under `~/Taobots/taobot_{product,designer,architect,engineer,tester,meeting_reader,interpreter,registrar,tracker,inquirer,minutes-translator,review_reader,gaps,conflict,design_reader,design_questioner,design_commenter,pulls_reader,pulls_questioner,pulls_commenter}/`)
 - Seeded reply policy lives on each bot row: Glass bots are `always` except English and Teacher (`mention`); every other seeded bot is `mention`. Seeded Glass room policy is `decide` (its `always` bots all reply when nobody is @-mentioned; @ one bot and only it replies); Chain, Collect, Check, Devs, Minutes, Specs, Design, Pulls, and Robotao rooms are `mention`. A room set to `always` wakes every member bot on a human message, including a bot whose own policy is `mention`.
 - Ctrl-C stops everything
 
@@ -107,7 +107,7 @@ On first boot the server seeds local-dev data (idempotent):
 | Room | `room_seed_check` (`Check`) | `visibility=public`, `autoActPolicy=mention`, flow id `flow_seed_check` (Check graph, Decisioner branches pass/revise/else, maxRounds 3); seeded `autoAct=mention`. Shows in the sidebar. |
 | Bot stub | `bot_seed_worker` / `checker` (Worker / Checker) | Check invites; profile on the bots row; openai-stream process |
 | Room | `room_seed_devs` (`Devs`) | `visibility=public`, `autoActPolicy=mention`, no flow; seeded `autoAct=mention` |
-| Bot stub | `bot_seed_product` / `interface_designer` / `architect` / `engineer` / `tester` (Product / Interface designer / Architect / Engineer / Tester) | Devs invites; profile on the bots row; claude-code process |
+| Bot stub | `bot_seed_product` / `designer` / `architect` / `engineer` / `tester` (Product / Designer / Architect / Engineer / Tester) | Devs invites; profile on the bots row; claude-code process |
 | Room | `room_seed_minutes` (`Minutes`) | `visibility=public`, `autoActPolicy=mention`, no flow; seeded `autoAct=mention` |
 | Bot stub | `bot_seed_meeting_reader` / `interpreter` / `registrar` / `tracker` / `inquirer` / `minutes_translator` (Reader / Interpreter / Registrar / Tracker / Inquirer / Translator) | Minutes invites the six claude-code seats. Translator id is `bot_seed_minutes_translator`, slug `minutes-translator`. Chinese (`bot_seed_chinese`) is not a member. |
 | Room | `room_seed_specs` (`Specs`) | `visibility=public`, `autoActPolicy=mention`, no flow; seeded `autoAct=mention` |
@@ -132,7 +132,7 @@ rm -f apps/server/data/chatao.sqlite
 # or: CHATAO_DB=/tmp/chatao-fresh.sqlite npm run dev:server
 ```
 
-Boot renames older seed ids to match display names in place (rooms Glass/Devs/Minutes/Specs; bots Grammar/Concise/Enrich/Chinese/English/Tester/Dispatcher/Reviewer/Interface designer), preserving history, memberships, and sessions; token values are unchanged. If both an old and new id exist, that rename is skipped and logged. Seed creates initial data only (insert-only): admin + guest + Glass / Chain / Collect / Check / Devs / Minutes / Specs / Design / Pulls / Robotao rooms + thirty-eight bots + flows + memberships are created when missing, and once a row exists the database owns it — re-seeding never renames, overwrites, or deletes existing users, rooms, bots, flows, or memberships (bot token credentials are the one refresh). Chinese (`bot_seed_chinese`) is seeded into Glass only; Chinese wording in Minutes is Translator (`bot_seed_minutes_translator`). Design is `room_seed_design`. Pulls is `room_seed_pulls`, with its own Reader, Questioner, and Commenter. A clean wipe remains the nuclear reset path.
+Boot renames older seed ids to match display names in place (rooms Glass/Devs/Minutes/Specs; bots Grammar/Concise/Enrich/Chinese/English/Tester/Dispatcher/Reviewer/Designer), preserving history, memberships, and sessions; token values are unchanged. If both an old and new id exist, that rename is skipped and logged. Seed creates initial data only (insert-only): admin + guest + Glass / Chain / Collect / Check / Devs / Minutes / Specs / Design / Pulls / Robotao rooms + thirty-eight bots + flows + memberships are created when missing, and once a row exists the database owns it — re-seeding never renames, overwrites, or deletes existing users, rooms, bots, flows, or memberships (bot token credentials are the one refresh). Chinese (`bot_seed_chinese`) is seeded into Glass only; Chinese wording in Minutes is Translator (`bot_seed_minutes_translator`). Design is `room_seed_design`. Pulls is `room_seed_pulls`, with its own Reader, Questioner, and Commenter. A clean wipe remains the nuclear reset path.
 
 #### Terminal 2 — client
 
@@ -270,7 +270,7 @@ npm start -w @chatao/openai-stream-bot-example
 
 #### Devs (`room_seed_devs`) — claude-code
 
-Public room, `autoActPolicy=mention`, no flow. Five seats: Product, Interface designer, Architect, Engineer, Tester. Reply policy is `mention`. Only Product asks the human. `scripts/start-all.sh` writes each bot's MCP config and skills into that bot's workdir.
+Public room, `autoActPolicy=mention`, no flow. Five seats: Product, Designer, Architect, Engineer, Tester. Reply policy is `mention`. Only Product asks the human. `scripts/start-all.sh` writes each bot's MCP config and skills into that bot's workdir.
 
 **Product** (`bot_seed_product`):
 
@@ -283,7 +283,7 @@ CLAUDE_STREAM=1 \
 npm start -w @chatao/claude-code-bot-example
 ```
 
-**Interface designer** / **Architect** / **Engineer** / **Tester** — same pattern with `chtb_local_dev_{interface,architect,engineer,quality}_do_not_use_in_prod` and `$INTERFACE_NAME` / `$ARCHITECT_NAME` / `$ENGINEER_NAME` / `$QUALITY_NAME`.
+**Designer** / **Architect** / **Engineer** / **Tester** — same pattern with `chtb_local_dev_{interface,architect,engineer,quality}_do_not_use_in_prod` and `$INTERFACE_NAME` / `$ARCHITECT_NAME` / `$ENGINEER_NAME` / `$QUALITY_NAME`.
 
 
 #### Minutes (`room_seed_minutes`) — claude-code

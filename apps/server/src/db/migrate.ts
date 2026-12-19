@@ -15,6 +15,7 @@ import { rows } from './sql.js';
  */
 export function migrateSchema(): void {
   migrateSeedIdRenames();
+  migrateDesignerSeat();
   migrateGlassSilentDuty();
   migrateRoomVisibilityColumn();
   migrateRoomAutoActPolicy();
@@ -31,7 +32,7 @@ export function migrateSchema(): void {
 /**
  * Seed ids were renamed to match display names (2026-12-18): Glass/Devs/
  * Minutes/Specs rooms and Grammar/Concise/Enrich/Chinese/English/Tester/
- * Dispatcher/Reviewer/Interface designer bots. Existing databases rename
+ * Dispatcher/Reviewer/Designer bots (Interface designer renamed to Designer 2026-12-18). Existing databases rename
  * ids in place so history, memberships, sessions, and flow graphs survive.
  * Token values are unchanged; only token row ids move. Runs on every boot
  * (including CHATAO_SEED=0) and is a no-op once the old ids are gone. If
@@ -55,7 +56,8 @@ const SEED_BOT_ID_RENAMES: ReadonlyArray<readonly [string, string]> = [
   ['bot_seed_quality', 'bot_seed_tester'],
   ['bot_seed_dispatch', 'bot_seed_dispatcher'],
   ['bot_seed_review', 'bot_seed_reviewer'],
-  ['bot_seed_interface', 'bot_seed_interface_designer'],
+  ['bot_seed_interface', 'bot_seed_designer'],
+  ['bot_seed_interface_designer', 'bot_seed_designer'],
 ];
 
 const SEED_TOKEN_ID_RENAMES: ReadonlyArray<readonly [string, string]> = [
@@ -67,7 +69,8 @@ const SEED_TOKEN_ID_RENAMES: ReadonlyArray<readonly [string, string]> = [
   ['tok_seed_quality', 'tok_seed_tester'],
   ['tok_seed_dispatch', 'tok_seed_dispatcher'],
   ['tok_seed_review', 'tok_seed_reviewer'],
-  ['tok_seed_interface', 'tok_seed_interface_designer'],
+  ['tok_seed_interface', 'tok_seed_designer'],
+  ['tok_seed_interface_designer', 'tok_seed_designer'],
 ];
 
 function tableExists(name: string): boolean {
@@ -133,6 +136,29 @@ function rewriteIdInTextColumn(
   }
 }
 
+
+/**
+ * Two old ids can target the same new id (bot_seed_interface and
+ * bot_seed_interface_designer both -> bot_seed_designer). If both rows
+ * exist, keep only the later (newer) rename and leave the older row alone.
+ */
+function dedupeRenamesByTarget(
+  renames: Array<readonly [string, string]>,
+  kind: string,
+): Array<readonly [string, string]> {
+  const byTarget = new Map<string, readonly [string, string]>();
+  for (const rename of renames) {
+    const prior = byTarget.get(rename[1]);
+    if (prior) {
+      console.warn(
+        `[chatao-server] seed ${kind} id rename skipped: both ${prior[0]} and ${rename[0]} target ${rename[1]}; keeping ${rename[0]}`,
+      );
+    }
+    byTarget.set(rename[1], rename);
+  }
+  return [...byTarget.values()];
+}
+
 function migrateSeedIdRenames(): void {
   const db = getDb();
   // Decide up front which renames are safe: old row present, new absent.
@@ -146,7 +172,7 @@ function migrateSeedIdRenames(): void {
     }
     return true;
   });
-  const botRenames = SEED_BOT_ID_RENAMES.filter(([from, to]) => {
+  const botRenames = dedupeRenamesByTarget(SEED_BOT_ID_RENAMES.filter(([from, to]) => {
     if (!rowExists('bots', 'id', from)) return false;
     if (rowExists('bots', 'id', to)) {
       console.warn(
@@ -155,8 +181,8 @@ function migrateSeedIdRenames(): void {
       return false;
     }
     return true;
-  });
-  const tokenRenames = SEED_TOKEN_ID_RENAMES.filter(([from, to]) => {
+  }), 'bot');
+  const tokenRenames = dedupeRenamesByTarget(SEED_TOKEN_ID_RENAMES.filter(([from, to]) => {
     if (!rowExists('bot_tokens', 'id', from)) return false;
     if (rowExists('bot_tokens', 'id', to)) {
       console.warn(
@@ -165,7 +191,7 @@ function migrateSeedIdRenames(): void {
       return false;
     }
     return true;
-  });
+  }), 'token');
   if (!roomRenames.length && !botRenames.length && !tokenRenames.length) {
     return;
   }
@@ -207,7 +233,7 @@ function migrateSeedIdRenames(): void {
         `UPDATE bots SET role = 'tester' WHERE id = 'bot_seed_tester' AND role = 'quality'`,
       ).run();
       db.prepare(
-        `UPDATE bots SET role = 'interface_designer' WHERE id = 'bot_seed_interface_designer' AND role = 'interface'`,
+        `UPDATE bots SET role = 'designer' WHERE id = 'bot_seed_designer' AND role IN ('interface', 'interface_designer')`,
       ).run();
     }
     const violations = rows<Record<string, unknown>>(
@@ -233,6 +259,66 @@ function migrateSeedIdRenames(): void {
     .map(([from, to]) => `${from} -> ${to}`)
     .join(', ');
   console.log(`[chatao-server] renamed seed ids in place: ${renamed}`);
+}
+
+/**
+ * Interface designer seat renamed to Designer (2026-12-18). The id rename
+ * above moves bot_seed_interface_designer -> bot_seed_designer; this updates
+ * the stored display name/role (seed is insert-only and will not rename an
+ * existing row) and the exact seat phrase in saved duties. Only exact old
+ * values are touched, so a hand-renamed bot is left alone. Idempotent.
+ */
+function migrateDesignerSeat(): void {
+  if (!tableExists('bots')) return;
+  const db = getDb();
+  let changed = 0;
+  changed += Number(
+    db
+      .prepare(
+        `UPDATE bots SET name = 'Designer'
+         WHERE id = 'bot_seed_designer' AND name = 'Interface designer'`,
+      )
+      .run().changes ?? 0,
+  );
+  changed += Number(
+    db
+      .prepare(
+        `UPDATE bots SET role = 'designer'
+         WHERE id = 'bot_seed_designer'
+           AND role IN ('interface', 'interface_designer', 'Interface designer')`,
+      )
+      .run().changes ?? 0,
+  );
+  changed += Number(
+    db
+      .prepare(
+        `UPDATE bots SET description = replace(description, 'Interface designer', 'Designer')
+         WHERE description LIKE '%Interface designer%'`,
+      )
+      .run().changes ?? 0,
+  );
+  changed += Number(
+    db
+      .prepare(
+        `UPDATE bots SET description = replace(description, 'The interface designer.', 'The designer.')
+         WHERE id = 'bot_seed_designer' AND description LIKE '%The interface designer.%'`,
+      )
+      .run().changes ?? 0,
+  );
+  if (tableExists('room_members')) {
+    changed += Number(
+      db
+        .prepare(
+          `UPDATE room_members SET display_name = 'Designer'
+           WHERE actor_id = 'bot_seed_designer' AND actor_kind = 'bot'
+             AND display_name = 'Interface designer'`,
+        )
+        .run().changes ?? 0,
+    );
+  }
+  if (changed) {
+    console.log('[chatao-server] renamed Interface designer seat to Designer');
+  }
 }
 
 /**
