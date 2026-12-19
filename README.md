@@ -98,7 +98,7 @@ On first boot the server seeds local-dev data (idempotent):
 plain data, one file per entity — `rooms/<slug>.json` (id, name, policy,
 flowId, member bot ids), `bots/<slug>.md` (frontmatter: id, name, autoAct,
 capabilities, local-dev token; body = duty text), `flows/<slug>.json`
-(graph nodes/edges), `users.json`. Edit these to change what a fresh
+(graph nodes/edges), `users/<slug>.json` (username, displayName, role). Edit these to change what a fresh
 database seeds; the loader validates them at boot and names the file +
 field on error. Seed is **insert-only**: editing seed files does not
 change an existing database (the DB owns existing rows) — delete

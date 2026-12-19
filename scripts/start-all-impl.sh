@@ -36,7 +36,7 @@
 #   SKIP_BUILD=1    skip npm run build
 #
 # Bot information (name, duty, capabilities, reply policy) is managed
-# in the server database (seeded from apps/server/src/seed/bot-profiles.ts,
+# in the server database (seeded from apps/server/src/seed/data/bots/*.md,
 # editable in the client). Bot processes report only runtime identity.
 # Reset seed DB (required after catalog changes / to drop guest + old rooms):
 #   rm -f apps/server/data/chatao.sqlite

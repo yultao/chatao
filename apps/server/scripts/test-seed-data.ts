@@ -17,6 +17,7 @@ import { loadSeedData } from '../src/seed/load-seed-data.js';
 
 const data = loadSeedData();
 assert.equal(data.users.length, 2);
+assert.deepEqual(data.users.map((u) => u.key), ['admin', 'guest']);
 assert.equal(data.rooms.length, 10);
 assert.equal(data.bots.length, 38);
 assert.equal(data.flows.length, 3);

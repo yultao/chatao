@@ -1,0 +1,9 @@
+{
+  "order": 1,
+  "key": "admin",
+  "id": "user_seed_admin",
+  "username": "admin",
+  "displayName": "Admin",
+  "password": "1234",
+  "role": "admin"
+}

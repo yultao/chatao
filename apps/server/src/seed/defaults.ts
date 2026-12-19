@@ -1,6 +1,6 @@
 /**
  * Local-dev seed catalog — data lives in editable files under `seed/data/`
- * (rooms/*.json, bots/*.md, flows/*.json, users.json), loaded and validated
+ * (users/*.json, rooms/*.json, bots/*.md, flows/*.json), loaded and validated
  * by `load-seed-data.ts`. This module only re-exports the loaded catalog in
  * the keyed shape existing code/tests use.
  *

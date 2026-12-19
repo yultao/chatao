@@ -1,6 +1,6 @@
 /**
  * Seed data loader: the initial catalog lives in editable data files under
- * `seed/data/` (rooms/*.json, bots/*.md, flows/*.json, users.json), not in
+ * `seed/data/` (users/*.json, rooms/*.json, bots/*.md, flows/*.json), not in
  * TypeScript. Edit those files to change what a fresh database seeds.
  * Seed is insert-only — editing seed data does NOT change an existing DB;
  * delete the DB (or point CHATAO_DB at a fresh file) to reseed from files.
@@ -16,6 +16,7 @@ import type { UserRole } from '../repos/users.js';
 
 export interface SeedUserData {
   key: string;
+  order: number;
   id: string;
   username: string;
   displayName: string;
@@ -196,20 +197,25 @@ function checkDuplicates(kind: string, items: { id: string }[], fileOf: (id: str
 }
 
 export function loadSeedData(dir: string = seedDataDir()): SeedData {
-  const usersFile = path.join(dir, 'users.json');
-  const usersRaw = readJson(usersFile);
-  if (!Array.isArray(usersRaw)) throw new Error(`seed data ${usersFile}: must be a list`);
-  const users: SeedUserData[] = usersRaw.map((entry) => {
-    const o = asObject(usersFile, entry);
-    return {
-      key: reqString(usersFile, o, 'key'),
-      id: reqString(usersFile, o, 'id'),
-      username: reqString(usersFile, o, 'username'),
-      displayName: reqString(usersFile, o, 'displayName'),
-      password: reqString(usersFile, o, 'password'),
-      role: reqEnum(usersFile, o, 'role', ['admin', 'user'] as const),
-    };
-  });
+  const usersDir = path.join(dir, 'users');
+  const users: SeedUserData[] = readdirSync(usersDir)
+    .filter((f) => f.endsWith('.json'))
+    .sort()
+    .map((f) => {
+      const file = path.join(usersDir, f);
+      const o = asObject(file, readJson(file));
+      return {
+        key: reqString(file, o, 'key'),
+        order: reqOrder(file, o),
+        id: reqString(file, o, 'id'),
+        username: reqString(file, o, 'username'),
+        displayName: reqString(file, o, 'displayName'),
+        password: reqString(file, o, 'password'),
+        role: reqEnum(file, o, 'role', ['admin', 'user'] as const),
+      };
+    });
+  users.sort((a, b) => a.order - b.order);
+  checkDuplicates('user', users, (id) => `users/ (${id})`);
 
   const botsDir = path.join(dir, 'bots');
   const botFiles = readdirSync(botsDir).filter((f) => f.endsWith('.md')).sort();

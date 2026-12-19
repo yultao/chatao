@@ -169,7 +169,7 @@ export function seedLocalDev(): void {
   const adminSpec = SEED_DATA.users.find((u) => u.key === 'admin');
   const guestSpec = SEED_DATA.users.find((u) => u.key === 'guest');
   if (!adminSpec || !guestSpec) {
-    throw new Error('local-dev seed: users.json must define admin and guest');
+    throw new Error('local-dev seed: users/*.json must define admin and guest');
   }
   for (const user of SEED_DATA.users) ensureUser(user);
 
