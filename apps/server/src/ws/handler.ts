@@ -244,20 +244,14 @@ async function handleAuthenticatedMessage(
 }
 
 function handleBotRegister(state: ConnectionState, envelope: ProtocolMessage): void {
-  const payload = envelope.payload as BotRegisterPayload;
-  if (!payload?.name || typeof payload.name !== 'string') {
-    hub.sendError(state.id, 'invalid_payload', 'bot.register requires name', {
-      failedMessageId: envelope.id,
-    });
-    return;
-  }
+  const payload = (envelope.payload ?? {}) as BotRegisterPayload;
 
-  // Role, duty, capabilities, and reply policy live on the bots row.
-  // Register may still carry them from an older process; ignore them so
-  // they cannot clobber the server record. Name and runtime stay process-owned.
+  // Bot information is managed in the database once the bot exists there
+  // (seed, client rename/edit). Register writes only runtime identity;
+  // a name/avatar/profile reported by the process is ignored so it cannot
+  // clobber the server record. The bot row always exists here: connect
+  // authenticated by token. New bots are created via the HTTP API / seed.
   const updated = updateBotProfile(state.actor.id, {
-    name: payload.name,
-    ...(payload.avatarUrl !== undefined ? { avatarUrl: payload.avatarUrl } : {}),
     ...(payload.runtime !== undefined ? { runtime: payload.runtime } : {}),
   });
 

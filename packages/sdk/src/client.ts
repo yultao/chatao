@@ -73,8 +73,11 @@ export interface ChataoBotConfig {
   httpUrl?: string;
   /** Bot token (`chtb_…`). */
   botToken: string;
-  /** Display name sent on bot.register. */
-  botName: string;
+  /**
+   * Deprecated and ignored: the server database owns the bot name.
+   * Kept optional so older callers still compile; never sent on register.
+   */
+  botName?: string;
   /**
    * Safe runtime identity announced on `bot.register` (implementation / model /
    * provider / params). Bot-side report only — omit secrets and local paths.
@@ -122,7 +125,6 @@ export class ChataoBot {
       | 'wsUrl'
       | 'httpUrl'
       | 'botToken'
-      | 'botName'
       | 'autoJoinMemberships'
       | 'reconnectDelayMs'
       | 'maxReconnectDelayMs'
@@ -182,7 +184,6 @@ export class ChataoBot {
       wsUrl: config.wsUrl,
       httpUrl: config.httpUrl ?? httpUrlFromWsUrl(config.wsUrl),
       botToken: config.botToken,
-      botName: config.botName,
       roomIds: config.roomIds ?? [],
       autoJoinMemberships: config.autoJoinMemberships !== false,
       reconnectDelayMs: config.reconnectDelayMs ?? 1_000,
@@ -191,7 +192,7 @@ export class ChataoBot {
       ...(config.runtime ? { runtime: config.runtime } : {}),
     };
     this.roomContext = new RoomContext(config.roomHistoryLimit);
-    this.displayName = config.botName;
+    this.displayName = '';
     for (const roomId of this.config.roomIds) {
       this.desiredRooms.add(roomId);
     }
@@ -730,7 +731,6 @@ export class ChataoBot {
     const registered = this.waitForRegistered();
     this.send(
       makeEnvelope(MessageTypes.BotRegister, {
-        name: this.config.botName,
         ...(this.config.runtime ? { runtime: this.config.runtime } : {}),
       }),
     );

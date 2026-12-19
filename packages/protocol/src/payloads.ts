@@ -40,13 +40,19 @@ export interface BotConnectedPayload {
 }
 
 export interface BotRegisterPayload {
-  name: string;
+  /**
+   * Deprecated and ignored. Bot profile (name, avatar, role, duty,
+   * capabilities, reply policy) is managed in the server database once the
+   * bot exists there; register never overwrites it. Accepted only so older
+   * bot processes can still connect.
+   */
+  name?: string;
+  /** Deprecated and ignored, like `name`. */
   avatarUrl?: string;
   /**
    * Safe runtime identity (implementation / model / provider / params).
    * Bot-side report only — omit secrets, API keys, and local paths.
-   * Role, duty, capabilities, and reply policy are server columns and are
-   * not accepted here.
+   * This is the only field register writes.
    */
   runtime?: BotRuntimeIdentity;
 }

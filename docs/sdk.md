@@ -88,31 +88,23 @@ Local-dev seed (default on server boot) provisions `admin` (role admin) + `guest
 npm run build -w @chatao/protocol -w @chatao/sdk
 npm run dev:server
 
-eval "$(npx tsx scripts/emit-glass-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_rephrase_do_not_use_in_prod \
-CHATAO_BOT_NAME="$REPHRASE_NAME" \
 CHATAO_ROOM_ID=room_seed_glass \
 npm start -w @chatao/openai-stream-bot-example
 
-eval "$(npx tsx scripts/emit-devs-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_product_do_not_use_in_prod \
-CHATAO_BOT_NAME="$PRODUCT_NAME" \
 CHATAO_ROOM_ID=room_seed_devs \
 CLAUDE_STREAM=1 npm start -w @chatao/claude-code-bot-example
 
 
 # Minutes Claude Code bots (seeded tokens; room id kept from Docs):
-eval "$(npx tsx scripts/emit-minutes-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_meeting_reader_do_not_use_in_prod \
-CHATAO_BOT_NAME="$MEETING_READER_NAME" \
 CHATAO_ROOM_ID=room_seed_minutes \
 CLAUDE_STREAM=1 \
 npm start -w @chatao/claude-code-bot-example
 
 # Baotao (seeded token; its own OpenAI endpoint):
-eval "$(npx tsx scripts/emit-baotao-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_baotao_do_not_use_in_prod \
-CHATAO_BOT_NAME="$BAOTAO_NAME" \
 CHATAO_ROOM_ID=room_seed_robotao \
 BAOTAO_OPENAI_BASE_URL=http://127.0.0.1:11434/v1 \
 BAOTAO_OPENAI_MODEL=qwen3 \

@@ -16,7 +16,6 @@
  *   CHATAO_ROOM_ID    (optional — durable invite memberships are auto-joined)
  *   CHATAO_WS_URL     (optional, default ws://127.0.0.1:8787/ws)
  *   CHATAO_URL        (optional — HTTP origin; derived from WS URL if unset)
- *   CHATAO_BOT_NAME   (optional, default OpenAiStream)
  *   OPENAI_API_KEY    (optional; default Ollama uses placeholder `ollama`)
  *   OPENAI_BASE_URL   (optional, default http://127.0.0.1:11434/v1)
  *   OPENAI_MODEL      (optional, default qwen3)
@@ -37,7 +36,6 @@ const wsUrl =
 const httpUrl = process.env.CHATAO_URL?.replace(/\/$/, '');
 const botToken = requireEnv('CHATAO_BOT_TOKEN');
 const roomId = process.env.CHATAO_ROOM_ID?.trim() || undefined;
-const botName = process.env.CHATAO_BOT_NAME?.trim() || 'OpenAiStream';
 
 const { stream: completionStream, mode, model } = createOpenAiStreamer();
 const openAiCfg = resolveOpenAiConfig();
@@ -48,7 +46,6 @@ const bot = new ChataoBot({
   wsUrl,
   ...(httpUrl ? { httpUrl } : {}),
   botToken,
-  botName,
   runtime: {
     implementation: 'openai',
     model,

@@ -278,7 +278,8 @@ export function authenticateBotToken(token: string): BotRow | undefined {
 export function updateBotProfile(
   botId: string,
   input: {
-    name: string;
+    /** Omit to keep the stored name (e.g. bot.register). */
+    name?: string;
     avatarUrl?: string;
     role?: string;
     description?: string;
@@ -296,7 +297,7 @@ export function updateBotProfile(
   getDb()
     .prepare(
       `UPDATE bots
-       SET name = ?,
+       SET name = COALESCE(?, name),
            avatar_url = COALESCE(?, avatar_url),
            role = COALESCE(?, role),
            description = COALESCE(?, description),
@@ -307,7 +308,7 @@ export function updateBotProfile(
        WHERE id = ?`,
     )
     .run(
-      input.name.trim(),
+      input.name?.trim() || null,
       input.avatarUrl ?? null,
       input.role !== undefined ? input.role.trim() || null : null,
       input.description ?? null,
@@ -319,11 +320,13 @@ export function updateBotProfile(
     );
 
   // Keep durable membership display names in sync with the bot's public name.
-  getDb()
-    .prepare(
-      `UPDATE room_members SET display_name = ? WHERE actor_id = ? AND actor_kind = 'bot'`,
-    )
-    .run(input.name.trim(), botId);
+  if (input.name?.trim()) {
+    getDb()
+      .prepare(
+        `UPDATE room_members SET display_name = ? WHERE actor_id = ? AND actor_kind = 'bot'`,
+      )
+      .run(input.name.trim(), botId);
+  }
 
   return getBotById(botId)!;
 }

@@ -35,19 +35,9 @@
 #   SKIP_INSTALL=1  skip npm install
 #   SKIP_BUILD=1    skip npm run build
 #
-# Display names (process CHATAO_BOT_NAME only):
-#   Glass → scripts/emit-glass-bot-env.ts → openai-stream
-#   Chain → scripts/emit-chain-bot-env.ts → openai-stream
-#   Collect → scripts/emit-collect-bot-env.ts → openai-stream
-#   Check → scripts/emit-check-bot-env.ts → openai-stream
-#   Baotao → scripts/emit-baotao-bot-env.ts → openai-stream
-#   Devs → scripts/emit-devs-bot-env.ts → claude-code-bot
-#   Minutes → scripts/emit-minutes-bot-env.ts → claude-code-bot
-#   Specs → scripts/emit-specs-bot-env.ts → claude-code-bot
-#   Design → scripts/emit-design-bot-env.ts → claude-code-bot
-#   Pulls → scripts/emit-pulls-bot-env.ts → claude-code-bot
-# Role, duty, capabilities, and reply policy are server seed
-# (apps/server/src/seed/bot-profiles.ts), not process env.
+# Bot information (name, role, duty, capabilities, reply policy) is managed
+# in the server database (seeded from apps/server/src/seed/bot-profiles.ts,
+# editable in the client). Bot processes report only runtime identity.
 # Reset seed DB (required after catalog changes / to drop guest + old rooms):
 #   rm -f apps/server/data/chatao.sqlite
 set -euo pipefail
@@ -58,7 +48,7 @@ cd "$ROOT"
 log() { printf '[bootstrap] %s\n' "$*"; }
 
 # Node.js 22+ is not in the clone. The server uses node:sqlite.
-# npx ships with that Node and runs the emit scripts plus Playwright / context7 MCP.
+# npx ships with that Node and runs Playwright / context7 MCP.
 require_node() {
   if ! command -v node >/dev/null 2>&1; then
     printf '[bootstrap] node is not on PATH. Install Node.js 22 or newer on this machine. It cannot be cloned with the repo (node:sqlite).\n' >&2
@@ -280,71 +270,6 @@ case "$BOOTSTRAP_ROOMS" in
     start_baotao_bots=1
     ;;
 esac
-
-# Display names only. Profile fields are server seed.
-# Loaded after npm install so tsx is available.
-load_glass_bot_duties() {
-  # shellcheck disable=SC1090
-  eval "$(npx --no-install tsx "$ROOT/scripts/emit-glass-bot-env.ts")"
-  : "${GRAMMAR_NAME:?}" "${CONCISE_NAME:?}" "${ENRICH_NAME:?}"
-  : "${REPHRASE_NAME:?}" "${CHINESE_NAME:?}" "${ENGLISH_NAME:?}" "${TEACHER_NAME:?}"
-}
-
-load_devs_bot_duties() {
-  # shellcheck disable=SC1090
-  eval "$(npx --no-install tsx "$ROOT/scripts/emit-devs-bot-env.ts")"
-  : "${PRODUCT_NAME:?}" "${INTERFACE_DESIGNER_NAME:?}" "${ARCHITECT_NAME:?}"
-  : "${ENGINEER_NAME:?}" "${TESTER_NAME:?}"
-}
-
-load_minutes_bot_duties() {
-  # shellcheck disable=SC1090
-  eval "$(npx --no-install tsx "$ROOT/scripts/emit-minutes-bot-env.ts")"
-  : "${MEETING_READER_NAME:?}" "${INTERPRETER_NAME:?}" "${REGISTRAR_NAME:?}"
-  : "${TRACKER_NAME:?}" "${INQUIRER_NAME:?}" "${MINUTES_TRANSLATOR_NAME:?}"
-}
-
-load_specs_bot_duties() {
-  # shellcheck disable=SC1090
-  eval "$(npx --no-install tsx "$ROOT/scripts/emit-specs-bot-env.ts")"
-  : "${REVIEW_READER_NAME:?}" "${GAPS_NAME:?}" "${CONFLICT_NAME:?}"
-}
-
-load_design_bot_duties() {
-  # shellcheck disable=SC1090
-  eval "$(npx --no-install tsx "$ROOT/scripts/emit-design-bot-env.ts")"
-  : "${DESIGN_READER_NAME:?}" "${DESIGN_QUESTIONER_NAME:?}" "${DESIGN_COMMENTER_NAME:?}"
-}
-
-load_pulls_bot_duties() {
-  # shellcheck disable=SC1090
-  eval "$(npx --no-install tsx "$ROOT/scripts/emit-pulls-bot-env.ts")"
-  : "${PULLS_READER_NAME:?}" "${PULLS_QUESTIONER_NAME:?}" "${PULLS_COMMENTER_NAME:?}"
-}
-
-load_chain_bot_duties() {
-  # shellcheck disable=SC1090
-  eval "$(npx --no-install tsx "$ROOT/scripts/emit-chain-bot-env.ts")"
-  : "${BRIEF_NAME:?}" "${OUTLINE_NAME:?}" "${COMPOSE_NAME:?}" "${POLISH_NAME:?}"
-}
-
-load_check_bot_duties() {
-  # shellcheck disable=SC1090
-  eval "$(npx --no-install tsx "$ROOT/scripts/emit-check-bot-env.ts")"
-  : "${WORKER_NAME:?}" "${CHECKER_NAME:?}"
-}
-
-load_collect_bot_duties() {
-  # shellcheck disable=SC1090
-  eval "$(npx --no-install tsx "$ROOT/scripts/emit-collect-bot-env.ts")"
-  : "${DISPATCHER_NAME:?}" "${SURVEY_NAME:?}" "${RESEARCHER_NAME:?}" "${REVIEWER_NAME:?}"
-}
-
-load_baotao_bot_duties() {
-  # shellcheck disable=SC1090
-  eval "$(npx --no-install tsx "$ROOT/scripts/emit-baotao-bot-env.ts")"
-  : "${BAOTAO_NAME:?}"
-}
 
 # Health-check local Ollama when using the default base URL (or explicit :11434).
 # Unreachable → OPENAI_MOCK=1 so bots still demo. Never force mock for intentional
@@ -576,46 +501,6 @@ else
   log "skip npm install (SKIP_INSTALL=1)"
 fi
 
-if (( start_glass_bots )); then
-  load_glass_bot_duties
-  log "Glass bot config from scripts/emit-glass-bot-env.ts"
-fi
-if (( start_chain_bots )); then
-  load_chain_bot_duties
-  log "Chain bot config from scripts/emit-chain-bot-env.ts (openai-stream)"
-fi
-if (( start_collect_bots )); then
-  load_collect_bot_duties
-  log "Collect bot config from scripts/emit-collect-bot-env.ts (openai-stream)"
-fi
-if (( start_check_bots )); then
-  load_check_bot_duties
-  log "Check bot config from scripts/emit-check-bot-env.ts (openai-stream)"
-fi
-if (( start_baotao_bots )); then
-  load_baotao_bot_duties
-  log "Baotao bot config from scripts/emit-baotao-bot-env.ts (openai-stream)"
-fi
-if (( start_devs_bots )); then
-  load_devs_bot_duties
-  log "Devs bot config from scripts/emit-devs-bot-env.ts (claude-code)"
-fi
-if (( start_minutes_bots )); then
-  load_minutes_bot_duties
-  log "Minutes bot config from scripts/emit-minutes-bot-env.ts (claude-code)"
-fi
-if (( start_specs_bots )); then
-  load_specs_bot_duties
-  log "Specs bot config from scripts/emit-specs-bot-env.ts (claude-code)"
-fi
-if (( start_design_bots )); then
-  load_design_bot_duties
-  log "Design bot config from scripts/emit-design-bot-env.ts (claude-code)"
-fi
-if (( start_pulls_bots )); then
-  load_pulls_bot_duties
-  log "Pulls bot config from scripts/emit-pulls-bot-env.ts (claude-code)"
-fi
 if [[ "${SKIP_BUILD:-0}" != "1" ]]; then
   log "npm run build"
   npm run build
@@ -656,16 +541,15 @@ assert_seed_rooms
 start_bg client npm run dev:client
 
 # Glass / Chain / Collect / Check: openai-stream.
-# Name is process env. Role, duty, capabilities, and reply policy are the server row.
+# Name, role, duty, capabilities, and reply policy are the server row.
 # Drop any inherited profile env so it cannot be treated as a writer.
 start_openai() {
-  local bot_id="$1" token="$2" name="$3" room_id="$4"
+  local bot_id="$1" token="$2" room_id="$3"
   local slug
   slug="$(bot_log_slug "$bot_id")"
   start_bg "$slug" \
-    env -u CHATAO_BOT_ROLE -u CHATAO_BOT_DESCRIPTION -u CHATAO_BOT_CAPABILITIES -u CHATAO_BOT_AUTO_ACT \
+    env -u CHATAO_BOT_NAME -u CHATAO_BOT_ROLE -u CHATAO_BOT_DESCRIPTION -u CHATAO_BOT_CAPABILITIES -u CHATAO_BOT_AUTO_ACT \
     CHATAO_BOT_TOKEN="$token" \
-    CHATAO_BOT_NAME="$name" \
     CHATAO_ROOM_ID="$room_id" \
     CHATAO_URL="$CHATAO_URL" \
     CHATAO_WS_URL="$CHATAO_WS_URL" \
@@ -679,14 +563,13 @@ start_openai() {
 # Baotao: same openai-stream package, its own OpenAI endpoint.
 # Unset the shared OPENAI_* block so this process does not inherit it.
 start_baotao() {
-  local bot_id="$1" token="$2" name="$3" room_id="$4"
+  local bot_id="$1" token="$2" room_id="$3"
   local slug
   slug="$(bot_log_slug "$bot_id")"
   start_bg "$slug" \
-    env -u CHATAO_BOT_ROLE -u CHATAO_BOT_DESCRIPTION -u CHATAO_BOT_CAPABILITIES -u CHATAO_BOT_AUTO_ACT \
+    env -u CHATAO_BOT_NAME -u CHATAO_BOT_ROLE -u CHATAO_BOT_DESCRIPTION -u CHATAO_BOT_CAPABILITIES -u CHATAO_BOT_AUTO_ACT \
     -u OPENAI_BASE_URL -u OPENAI_MODEL -u OPENAI_API_KEY -u OPENAI_MOCK \
     CHATAO_BOT_TOKEN="$token" \
-    CHATAO_BOT_NAME="$name" \
     CHATAO_ROOM_ID="$room_id" \
     CHATAO_URL="$CHATAO_URL" \
     CHATAO_WS_URL="$CHATAO_WS_URL" \
@@ -727,7 +610,7 @@ write_claude_mcp() {
 }
 
 start_claude() {
-  local bot_id="$1" token="$2" name="$3" room_id="$4"
+  local bot_id="$1" token="$2" room_id="$3"
   local slug workdir skip_perms
   slug="$(bot_log_slug "$bot_id")"
   workdir="$(bot_workdir "$bot_id")"
@@ -735,9 +618,8 @@ start_claude() {
   write_claude_mcp "$bot_id" "$workdir"
   skip_perms="${CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS:-1}"
   start_bg "$slug" \
-    env -u CHATAO_BOT_ROLE -u CHATAO_BOT_DESCRIPTION -u CHATAO_BOT_CAPABILITIES -u CHATAO_BOT_AUTO_ACT \
+    env -u CHATAO_BOT_NAME -u CHATAO_BOT_ROLE -u CHATAO_BOT_DESCRIPTION -u CHATAO_BOT_CAPABILITIES -u CHATAO_BOT_AUTO_ACT \
     CHATAO_BOT_TOKEN="$token" \
-    CHATAO_BOT_NAME="$name" \
     CHATAO_ROOM_ID="$room_id" \
     CHATAO_URL="$CHATAO_URL" \
     CHATAO_WS_URL="$CHATAO_WS_URL" \
@@ -755,64 +637,52 @@ start_claude() {
 if (( start_glass_bots )); then
   start_openai bot_seed_grammar \
     chtb_local_dev_proof_do_not_use_in_prod \
-    "$GRAMMAR_NAME" \
     "$ROOM_GLASS"
 
   start_openai bot_seed_concise \
     chtb_local_dev_clip_do_not_use_in_prod \
-    "$CONCISE_NAME" \
     "$ROOM_GLASS"
 
   start_openai bot_seed_enrich \
     chtb_local_dev_bloom_do_not_use_in_prod \
-    "$ENRICH_NAME" \
     "$ROOM_GLASS"
 
   start_openai bot_seed_rephrase \
     chtb_local_dev_rephrase_do_not_use_in_prod \
-    "$REPHRASE_NAME" \
     "$ROOM_GLASS"
 
   start_openai bot_seed_chinese \
     chtb_local_dev_han_do_not_use_in_prod \
-    "$CHINESE_NAME" \
     "$ROOM_GLASS"
 
   start_openai bot_seed_english \
     chtb_local_dev_eng_do_not_use_in_prod \
-    "$ENGLISH_NAME" \
     "$ROOM_GLASS"
 
   start_openai bot_seed_teacher \
     chtb_local_dev_teacher_do_not_use_in_prod \
-    "$TEACHER_NAME" \
     "$ROOM_GLASS"
 fi
 
 if (( start_devs_bots )); then
   start_claude bot_seed_product \
     chtb_local_dev_product_do_not_use_in_prod \
-    "$PRODUCT_NAME" \
     "$ROOM_DEVS"
 
   start_claude bot_seed_interface_designer \
     chtb_local_dev_interface_do_not_use_in_prod \
-    "$INTERFACE_DESIGNER_NAME" \
     "$ROOM_DEVS"
 
   start_claude bot_seed_architect \
     chtb_local_dev_architect_do_not_use_in_prod \
-    "$ARCHITECT_NAME" \
     "$ROOM_DEVS"
 
   start_claude bot_seed_engineer \
     chtb_local_dev_engineer_do_not_use_in_prod \
-    "$ENGINEER_NAME" \
     "$ROOM_DEVS"
 
   start_claude bot_seed_tester \
     chtb_local_dev_quality_do_not_use_in_prod \
-    "$TESTER_NAME" \
     "$ROOM_DEVS"
 fi
 
@@ -821,83 +691,68 @@ if (( start_minutes_bots )); then
   # start-all starts him once, with Glass. Do not start him again.
   start_claude bot_seed_meeting_reader \
     chtb_local_dev_meeting_reader_do_not_use_in_prod \
-    "$MEETING_READER_NAME" \
     "$ROOM_MINUTES"
 
   start_claude bot_seed_interpreter \
     chtb_local_dev_interpreter_do_not_use_in_prod \
-    "$INTERPRETER_NAME" \
     "$ROOM_MINUTES"
 
   start_claude bot_seed_registrar \
     chtb_local_dev_registrar_do_not_use_in_prod \
-    "$REGISTRAR_NAME" \
     "$ROOM_MINUTES"
 
   start_claude bot_seed_tracker \
     chtb_local_dev_tracker_do_not_use_in_prod \
-    "$TRACKER_NAME" \
     "$ROOM_MINUTES"
 
   start_claude bot_seed_inquirer \
     chtb_local_dev_inquirer_do_not_use_in_prod \
-    "$INQUIRER_NAME" \
     "$ROOM_MINUTES"
 
   start_claude bot_seed_minutes_translator \
     chtb_local_dev_minutes_translator_do_not_use_in_prod \
-    "$MINUTES_TRANSLATOR_NAME" \
     "$ROOM_MINUTES"
 fi
 
 if (( start_specs_bots )); then
   start_claude bot_seed_review_reader \
     chtb_local_dev_review_reader_do_not_use_in_prod \
-    "$REVIEW_READER_NAME" \
     "$ROOM_SPECS"
 
   start_claude bot_seed_gaps \
     chtb_local_dev_gaps_do_not_use_in_prod \
-    "$GAPS_NAME" \
     "$ROOM_SPECS"
 
   start_claude bot_seed_conflict \
     chtb_local_dev_conflict_do_not_use_in_prod \
-    "$CONFLICT_NAME" \
     "$ROOM_SPECS"
 fi
 
 if (( start_design_bots )); then
   start_claude bot_seed_design_reader \
     chtb_local_dev_design_reader_do_not_use_in_prod \
-    "$DESIGN_READER_NAME" \
     "$ROOM_DESIGN"
 
   start_claude bot_seed_design_questioner \
     chtb_local_dev_design_questioner_do_not_use_in_prod \
-    "$DESIGN_QUESTIONER_NAME" \
     "$ROOM_DESIGN"
 
   start_claude bot_seed_design_commenter \
     chtb_local_dev_design_commenter_do_not_use_in_prod \
-    "$DESIGN_COMMENTER_NAME" \
     "$ROOM_DESIGN"
 fi
 
 if (( start_pulls_bots )); then
   start_claude bot_seed_pulls_reader \
     chtb_local_dev_pulls_reader_do_not_use_in_prod \
-    "$PULLS_READER_NAME" \
     "$ROOM_PULLS"
 
   start_claude bot_seed_pulls_questioner \
     chtb_local_dev_pulls_questioner_do_not_use_in_prod \
-    "$PULLS_QUESTIONER_NAME" \
     "$ROOM_PULLS"
 
   start_claude bot_seed_pulls_commenter \
     chtb_local_dev_pulls_commenter_do_not_use_in_prod \
-    "$PULLS_COMMENTER_NAME" \
     "$ROOM_PULLS"
 fi
 
@@ -905,63 +760,52 @@ fi
 if (( start_chain_bots )); then
   start_openai bot_seed_brief \
     chtb_local_dev_brief_do_not_use_in_prod \
-    "$BRIEF_NAME" \
     "$ROOM_CHAIN"
 
   start_openai bot_seed_outline \
     chtb_local_dev_outline_do_not_use_in_prod \
-    "$OUTLINE_NAME" \
     "$ROOM_CHAIN"
 
   start_openai bot_seed_compose \
     chtb_local_dev_compose_do_not_use_in_prod \
-    "$COMPOSE_NAME" \
     "$ROOM_CHAIN"
 
   start_openai bot_seed_polish \
     chtb_local_dev_polish_do_not_use_in_prod \
-    "$POLISH_NAME" \
     "$ROOM_CHAIN"
 fi
 
 if (( start_collect_bots )); then
   start_openai bot_seed_dispatcher \
     chtb_local_dev_dispatch_do_not_use_in_prod \
-    "$DISPATCHER_NAME" \
     "$ROOM_COLLECT"
 
   start_openai bot_seed_survey \
     chtb_local_dev_survey_do_not_use_in_prod \
-    "$SURVEY_NAME" \
     "$ROOM_COLLECT"
 
   start_openai bot_seed_researcher \
     chtb_local_dev_researcher_do_not_use_in_prod \
-    "$RESEARCHER_NAME" \
     "$ROOM_COLLECT"
 
   start_openai bot_seed_reviewer \
     chtb_local_dev_review_do_not_use_in_prod \
-    "$REVIEWER_NAME" \
     "$ROOM_COLLECT"
 fi
 
 if (( start_check_bots )); then
   start_openai bot_seed_worker \
     chtb_local_dev_worker_do_not_use_in_prod \
-    "$WORKER_NAME" \
     "$ROOM_CHECK"
 
   start_openai bot_seed_checker \
     chtb_local_dev_checker_do_not_use_in_prod \
-    "$CHECKER_NAME" \
     "$ROOM_CHECK"
 fi
 
 if (( start_baotao_bots )); then
   start_baotao bot_seed_baotao \
     chtb_local_dev_baotao_do_not_use_in_prod \
-    "$BAOTAO_NAME" \
     "$ROOM_ROBOTAO"
 fi
 
@@ -1055,8 +899,7 @@ cat <<EOF
   UI:       http://127.0.0.1:5173  (login admin|guest / 1234)
   API:      $CHATAO_URL
   Rooms:    ${ready_rooms}
-  Bots:     ${ready_bots}role, duty, capabilities, and reply policy on the server
-  Config:   CHATAO_BOT_NAME only (profile is the bots row)
+  Bots:     ${ready_bots}name, role, duty, capabilities, and reply policy in the server database
   Select:   BOOTSTRAP_ROOMS=all|glass|chain|collect|check|baotao|devs|minutes|specs|design|pulls (current: $BOOTSTRAP_ROOMS)
   Logs:     $LOG_DIR/<taobot_<slug>|server|client>.log
   Machine:  Node.js 22+ and npx (this run: $(node -v)). Claude CLI and uv are not in the clone.

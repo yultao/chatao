@@ -75,15 +75,13 @@ Human clients use a separate auth path (e.g. HTTP session / cookie then WS upgra
 
 | Type | Direction | Purpose |
 | --- | --- | --- |
-| `bot.register` | Bot → Server | Announce name, avatar, and runtime. Role, duty, capabilities, and reply policy stay on the server. |
+| `bot.register` | Bot → Server | Announce runtime identity. Name, avatar, role, duty, capabilities, and reply policy are managed in the server database. |
 | `bot.registered` | Server → Bot | Ack with canonical `ActorRef` (`kind: "bot"`) including discovery fields. |
 
 **`bot.register` payload**
 
 ```json
 {
-  "name": "Helper",
-  "avatarUrl": "optional",
   "runtime": {
     "implementation": "custom",
     "model": "optional",
@@ -93,7 +91,7 @@ Human clients use a separate auth path (e.g. HTTP session / cookie then WS upgra
 }
 ```
 
-`bot.register` accepts name, optional avatar, and optional runtime. Role, duty (`description`), capabilities, and reply policy (`autoAct`) are server columns, set by seed or the owner HTTP API, and ignored if an old client still sends them. `bot.registered` echoes the server profile. After a successful register, the server re-fans `presence.changed` into rooms the bot already belongs to so peers refresh their local roster. `runtime` is bot-reported identity only (implementation / model / provider / safe params) — omit secrets, API keys, and local paths; the UI shows it read-only. A bot reads its own duty from `bot.registered` and uses that as the standing prompt. Peer rosters show role and capabilities only, not duty.
+`bot.register` accepts only optional runtime. Name, avatar, role, duty (`description`), capabilities, and reply policy (`autoAct`) are managed in the server database once the bot exists there — set by seed or the owner HTTP API / client — and ignored if an old client still sends them. `bot.registered` echoes the server profile. After a successful register, the server re-fans `presence.changed` into rooms the bot already belongs to so peers refresh their local roster. `runtime` is bot-reported identity only (implementation / model / provider / safe params) — omit secrets, API keys, and local paths; the UI shows it read-only. A bot reads its own duty from `bot.registered` and uses that as the standing prompt. Peer rosters show role and capabilities only, not duty.
 
 ### 3.3 Rooms
 

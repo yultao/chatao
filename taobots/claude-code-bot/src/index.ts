@@ -10,7 +10,6 @@
  *   CHATAO_ROOM_ID    (optional — durable invite memberships are auto-joined)
  *   CHATAO_WS_URL     (optional, default ws://127.0.0.1:8787/ws)
  *   CHATAO_URL        (optional — HTTP origin; derived from WS URL if unset)
- *   CHATAO_BOT_NAME   (optional, default ClaudeCode)
  *   CLAUDE_BIN / CLAUDE_CODE_BIN, CLAUDE_WORKDIR / CHATAO_WORKDIR, CLAUDE_STREAM=1,
  *   CLAUDE_TIMEOUT_MS, CLAUDE_ALLOWED_TOOLS, CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS,
  *   CLAUDE_MOCK=1, CHATAO_CLAUDE_PROVIDER=anthropic|ollama,
@@ -45,7 +44,6 @@ const wsUrl =
 const httpUrl = process.env.CHATAO_URL?.replace(/\/$/, '');
 const botToken = requireEnv('CHATAO_BOT_TOKEN');
 const roomId = process.env.CHATAO_ROOM_ID?.trim() || undefined;
-const botName = process.env.CHATAO_BOT_NAME?.trim() || 'ClaudeCode';
 
 const runner = createClaudeRunner();
 
@@ -53,7 +51,6 @@ const bot = new ChataoBot({
   wsUrl,
   ...(httpUrl ? { httpUrl } : {}),
   botToken,
-  botName,
   runtime: {
     implementation: 'claude-code',
     provider: runner.provider,

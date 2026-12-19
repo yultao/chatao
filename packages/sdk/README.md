@@ -17,7 +17,6 @@ import { ChataoBot, shouldAutoAct } from '@chatao/sdk';
 const bot = new ChataoBot({
   wsUrl: 'ws://127.0.0.1:8787/ws',
   botToken: process.env.CHATAO_BOT_TOKEN!,
-  botName: 'Helper',
   // roomIds optional — durable invite memberships are auto-joined
   ...(process.env.CHATAO_ROOM_ID ? { roomIds: [process.env.CHATAO_ROOM_ID] } : {}),
 });

@@ -3,7 +3,7 @@
  *
  * Role, duty (`description`), capabilities, and reply policy (`autoAct`) are
  * server columns. Seed writes these so a fresh bot is not blank. The text is
- * the standing duty the emit-*-bot-env scripts and bot processes used to own.
+ * the standing duty bot processes used to own.
  * Bot processes read duty back after connect; they do not write these fields.
  *
  * Glass reply policy is `always` except English and Teacher (`mention`).

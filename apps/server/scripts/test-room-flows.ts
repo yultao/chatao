@@ -36,7 +36,7 @@ const {
   SEED_USERS,
 } = await import('../src/seed/defaults.ts');
 const { seedLocalDev } = await import('../src/seed/local-dev.ts');
-const { getBotById } = await import('../src/repos/bots.ts');
+const { createBot, getBotById, updateBotProfile } = await import('../src/repos/bots.ts');
 const { insertMessage, listRoomMessages } = await import('../src/repos/messages.ts');
 const { getRoomById, listRoomMembers, updateRoom } = await import('../src/repos/rooms.ts');
 const { createFlow, deleteFlow, getFlowById, parseFlowGraphInput, updateFlow } = await import(
@@ -2544,5 +2544,43 @@ assert.equal(
   'Role: Teacher. You do not translate.',
 );
 assert.equal(getBotById('bot_seed_tester')?.description, devsDuty);
+
+// Bot information is managed in the database once the bot exists there:
+// register (runtime-only update) must not overwrite the stored profile,
+// and a client rename survives re-register.
+{
+  const before = getBotById('bot_seed_tester');
+  assert.ok(before);
+  const registered = updateBotProfile('bot_seed_tester', {
+    runtime: { implementation: 'claude-code', model: 'test-model' },
+  });
+  assert.equal(registered.name, before.name);
+  assert.equal(registered.role, before.role);
+  assert.equal(registered.description, before.description);
+  assert.equal(registered.capabilities_json, before.capabilities_json);
+  assert.equal(registered.auto_act, before.auto_act);
+  assert.match(registered.runtime_json ?? '', /test-model/);
+
+  // Client rename, then re-register: rename sticks.
+  updateBotProfile('bot_seed_tester', { name: 'Mr. Lee' });
+  const afterReregister = updateBotProfile('bot_seed_tester', {
+    runtime: { implementation: 'claude-code', model: 'other-model' },
+  });
+  assert.equal(afterReregister.name, 'Mr. Lee');
+  assert.match(afterReregister.runtime_json ?? '', /other-model/);
+
+  // Brand-new bot: created with the reported profile (HTTP API / seed path).
+  const { bot: created } = createBot({
+    name: 'Newcomer',
+    role: 'helper',
+    description: 'Help out.',
+    capabilities: ['help'],
+    autoAct: 'always',
+  });
+  assert.equal(created.name, 'Newcomer');
+  assert.equal(created.role, 'helper');
+  assert.equal(created.description, 'Help out.');
+  assert.equal(created.auto_act, 'always');
+}
 closeDb();
 console.log('room flows ok');

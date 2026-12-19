@@ -38,7 +38,6 @@ Without the binary, the process still starts in **mock** mode (`CLAUDE_MOCK` imp
 | Variable | Required | Notes |
 | --- | --- | --- |
 | `CHATAO_BOT_TOKEN` | yes | Local seed: Devs, Minutes, Specs, Design, and Pulls tokens, or mint via UI / `POST /api/bots` |
-| `CHATAO_BOT_NAME` | no | Display name announced on `bot.register` |
 | `CHATAO_ROOM_ID` | no | Optional; durable invite memberships are auto-joined |
 | `CHATAO_WS_URL` | no | Default `ws://127.0.0.1:8787/ws` |
 | `CHATAO_URL` | no | HTTP origin (derived from WS URL if unset) |
@@ -64,9 +63,7 @@ Local bootstrap seeds **Product / Interface designer / Architect / Engineer / Te
 npm run dev:server
 
 # terminal 2
-eval "$(npx tsx scripts/emit-devs-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_product_do_not_use_in_prod \
-CHATAO_BOT_NAME="$PRODUCT_NAME" \
 CHATAO_ROOM_ID=room_seed_devs \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
@@ -77,9 +74,7 @@ npm start -w @chatao/claude-code-bot-example
 Manual Minutes (`Reader`):
 
 ```bash
-eval "$(npx tsx scripts/emit-minutes-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_meeting_reader_do_not_use_in_prod \
-CHATAO_BOT_NAME="$MEETING_READER_NAME" \
 CHATAO_ROOM_ID=room_seed_minutes \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
@@ -91,7 +86,6 @@ Streaming + resume workdir example:
 
 ```bash
 CHATAO_BOT_TOKEN=chtb_local_dev_engineer_do_not_use_in_prod \
-CHATAO_BOT_NAME=Engineer \
 CLAUDE_STREAM=1 \
 CLAUDE_WORKDIR=$HOME/Taobots/taobot_engineer \
 npm start -w @chatao/claude-code-bot-example

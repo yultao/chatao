@@ -17,16 +17,6 @@ chatao/
 │   └── claude-code-bot/       # Claude Code CLI via SDK
 ├── scripts/
 │   ├── start-all.sh                       # One-command local bootstrap
-│   ├── emit-glass-bot-env.ts         # Glass display names
-│   ├── emit-chain-bot-env.ts           # Chain display names
-│   ├── emit-collect-bot-env.ts         # Collect display names
-│   ├── emit-check-bot-env.ts           # Check display names
-│   ├── emit-baotao-bot-env.ts          # Baotao display name
-│   ├── emit-devs-bot-env.ts        # Devs display names
-│   ├── emit-minutes-bot-env.ts        # Minutes display names
-│   ├── emit-specs-bot-env.ts          # Specs display names
-│   ├── emit-design-bot-env.ts          # Design display names
-│   └── emit-pulls-bot-env.ts           # Pulls display names
 ├── docs/
 ├── docker-compose.yml
 └── package.json
@@ -154,7 +144,7 @@ Log in as `admin` / `1234` (or `guest` / `1234`), open **Glass**, **Chain**, **C
 
 ### Bot terminals (copy-paste)
 
-Tokens are fixed for local clone→run (no UI bot create required). Seed writes each bot's profile and invites it into its room; pin `CHATAO_ROOM_ID` when you want that room only. Prefer `npm run bootstrap:local`. Manual starts set `CHATAO_BOT_NAME` from the matching emit script. Role, duty, capabilities, and reply policy come from the server row.
+Tokens are fixed for local clone→run (no UI bot create required). Seed writes each bot's profile and invites it into its room; pin `CHATAO_ROOM_ID` when you want that room only. Prefer `npm run bootstrap:local`. Name, role, duty, capabilities, and reply policy are managed in the server database (seeded, editable in the client); bot processes report only runtime identity.
 
 #### Glass (`room_seed_glass`) — openai-stream
 
@@ -163,9 +153,7 @@ Grammar, Concise, Enrich, Rephrase, Chinese, and English share a reply shape: mo
 **Grammar** (`bot_seed_grammar`) — grammar polish, same language:
 
 ```bash
-eval "$(npx tsx scripts/emit-glass-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_proof_do_not_use_in_prod \
-CHATAO_BOT_NAME="$PROOF_NAME" \
 CHATAO_ROOM_ID=room_seed_glass \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
@@ -175,9 +163,7 @@ npm start -w @chatao/openai-stream-bot-example
 **Concise** (`bot_seed_concise`) — condense / shorten, same language:
 
 ```bash
-eval "$(npx tsx scripts/emit-glass-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_clip_do_not_use_in_prod \
-CHATAO_BOT_NAME="$CLIP_NAME" \
 CHATAO_ROOM_ID=room_seed_glass \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
@@ -187,9 +173,7 @@ npm start -w @chatao/openai-stream-bot-example
 **Enrich** (`bot_seed_enrich`) — enrich / expand, same language:
 
 ```bash
-eval "$(npx tsx scripts/emit-glass-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_bloom_do_not_use_in_prod \
-CHATAO_BOT_NAME="$BLOOM_NAME" \
 CHATAO_ROOM_ID=room_seed_glass \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
@@ -199,9 +183,7 @@ npm start -w @chatao/openai-stream-bot-example
 **Rephrase** (`bot_seed_rephrase`) — rewrite wording, same language:
 
 ```bash
-eval "$(npx tsx scripts/emit-glass-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_rephrase_do_not_use_in_prod \
-CHATAO_BOT_NAME="$REPHRASE_NAME" \
 CHATAO_ROOM_ID=room_seed_glass \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
@@ -211,9 +193,7 @@ npm start -w @chatao/openai-stream-bot-example
 **Chinese** (`bot_seed_chinese`) — given English, write the Chinese. Reply policy `always`. He stays in Glass only. `start-all` starts this process once, with Glass, and does not start a second process. A saved sqlite profile on that id is not overwritten:
 
 ```bash
-eval "$(npx tsx scripts/emit-glass-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_han_do_not_use_in_prod \
-CHATAO_BOT_NAME="$HAN_NAME" \
 CHATAO_ROOM_ID=room_seed_glass \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
@@ -223,9 +203,7 @@ npm start -w @chatao/openai-stream-bot-example
 **English** (`bot_seed_english`) — given Chinese, write the English. Reply policy `mention`:
 
 ```bash
-eval "$(npx tsx scripts/emit-glass-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_eng_do_not_use_in_prod \
-CHATAO_BOT_NAME="$ENG_NAME" \
 CHATAO_ROOM_ID=room_seed_glass \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
@@ -235,9 +213,7 @@ npm start -w @chatao/openai-stream-bot-example
 **Teacher** (`bot_seed_teacher`) — when mentioned, correct the English and explain what it means in English-speaking culture. Reply policy `mention`. Does not translate:
 
 ```bash
-eval "$(npx tsx scripts/emit-glass-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_teacher_do_not_use_in_prod \
-CHATAO_BOT_NAME="$TEACHER_NAME" \
 CHATAO_ROOM_ID=room_seed_glass \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
@@ -251,9 +227,7 @@ Human `@Brief`. The Chain graph hands off Brief → Outline → Compose → Poli
 **Brief** (`bot_seed_brief`) — intake:
 
 ```bash
-eval "$(npx tsx scripts/emit-chain-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_brief_do_not_use_in_prod \
-CHATAO_BOT_NAME="$BRIEF_NAME" \
 CHATAO_ROOM_ID=room_seed_chain \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
@@ -269,9 +243,7 @@ Public room on the sidebar. One phase per bot: human → Dispatcher → Survey /
 **Dispatcher** (`bot_seed_dispatcher`):
 
 ```bash
-eval "$(npx tsx scripts/emit-collect-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_dispatch_do_not_use_in_prod \
-CHATAO_BOT_NAME="$DISPATCHER_NAME" \
 CHATAO_ROOM_ID=room_seed_collect \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
@@ -287,9 +259,7 @@ Public room on the sidebar. Quality gate: human → Worker → Checker → Decis
 **Worker** (`bot_seed_worker`):
 
 ```bash
-eval "$(npx tsx scripts/emit-check-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_worker_do_not_use_in_prod \
-CHATAO_BOT_NAME="$WORKER_NAME" \
 CHATAO_ROOM_ID=room_seed_check \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
@@ -305,9 +275,7 @@ Public room, `autoActPolicy=mention`, no flow. Five seats: Product, Interface de
 **Product** (`bot_seed_product`):
 
 ```bash
-eval "$(npx tsx scripts/emit-devs-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_product_do_not_use_in_prod \
-CHATAO_BOT_NAME="$PRODUCT_NAME" \
 CHATAO_ROOM_ID=room_seed_devs \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
@@ -325,9 +293,7 @@ Public room, display name Minutes, `autoActPolicy=mention`, no flow. Seats: Read
 **Reader** (`bot_seed_meeting_reader`):
 
 ```bash
-eval "$(npx tsx scripts/emit-minutes-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_meeting_reader_do_not_use_in_prod \
-CHATAO_BOT_NAME="$MEETING_READER_NAME" \
 CHATAO_ROOM_ID=room_seed_minutes \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
@@ -344,9 +310,7 @@ Public room, display name Specs, `autoActPolicy=mention`, no flow. Incoming prod
 **Reader** (`bot_seed_review_reader`):
 
 ```bash
-eval "$(npx tsx scripts/emit-specs-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_review_reader_do_not_use_in_prod \
-CHATAO_BOT_NAME="$REVIEW_READER_NAME" \
 CHATAO_ROOM_ID=room_seed_specs \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
@@ -363,9 +327,7 @@ Public room, display name Design, `autoActPolicy=mention`, no flow. Technical de
 **Reader** (`bot_seed_design_reader`):
 
 ```bash
-eval "$(npx tsx scripts/emit-design-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_design_reader_do_not_use_in_prod \
-CHATAO_BOT_NAME="$DESIGN_READER_NAME" \
 CHATAO_ROOM_ID=room_seed_design \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
@@ -382,9 +344,7 @@ Public room, display name Pulls, `autoActPolicy=mention`, no flow. Pull-request 
 **Reader** (`bot_seed_pulls_reader`):
 
 ```bash
-eval "$(npx tsx scripts/emit-pulls-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_pulls_reader_do_not_use_in_prod \
-CHATAO_BOT_NAME="$PULLS_READER_NAME" \
 CHATAO_ROOM_ID=room_seed_pulls \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
@@ -401,9 +361,7 @@ Same package as Glass / Chain / Collect / Check. Its endpoint is separate: `BAOT
 **Baotao** (`bot_seed_baotao`):
 
 ```bash
-eval "$(npx tsx scripts/emit-baotao-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_baotao_do_not_use_in_prod \
-CHATAO_BOT_NAME="$BAOTAO_NAME" \
 CHATAO_ROOM_ID=room_seed_robotao \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \

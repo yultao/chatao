@@ -6,6 +6,7 @@
  *   npm run smoke:rename-delete -w @chatao/server
  */
 import { randomUUID } from 'node:crypto';
+import WebSocket from 'ws';
 
 const BASE = process.env.CHATAO_URL ?? 'http://127.0.0.1:8787';
 
@@ -26,6 +27,63 @@ async function api<T>(
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(msg);
+}
+
+/** Connect as the bot and bot.register with a bogus name; return registered payload. */
+async function botRegister(botToken: string): Promise<{
+  bot: { id: string; displayName?: string };
+  description?: string;
+  runtime?: { implementation?: string; model?: string };
+}> {
+  const wsBase = BASE.replace(/^http/, 'ws');
+  const ws = new WebSocket(`${wsBase}/ws`);
+  const waitFor = (type: string) =>
+    new Promise<{ payload: never }>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`timeout waiting ${type}`)), 5000);
+      ws.on('message', (data) => {
+        const msg = JSON.parse(String(data)) as { type: string; payload: never };
+        if (msg.type === type) {
+          clearTimeout(timer);
+          resolve(msg);
+        } else if (msg.type === 'error') {
+          clearTimeout(timer);
+          reject(new Error(`ws error: ${JSON.stringify(msg.payload)}`));
+        }
+      });
+    });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      ws.once('open', resolve);
+      ws.once('error', reject);
+    });
+    const connected = waitFor('bot.connected');
+    ws.send(
+      JSON.stringify({
+        id: randomUUID(),
+        type: 'bot.connect',
+        timestamp: new Date().toISOString(),
+        payload: { token: botToken },
+      }),
+    );
+    await connected;
+    const registered = waitFor('bot.registered');
+    ws.send(
+      JSON.stringify({
+        id: randomUUID(),
+        type: 'bot.register',
+        timestamp: new Date().toISOString(),
+        // Bogus profile from the process: server must ignore it.
+        payload: {
+          name: 'ProcessOwnedName',
+          avatarUrl: 'https://example.invalid/x.png',
+          runtime: { implementation: 'smoke', model: 'smoke-model' },
+        },
+      }),
+    );
+    return (await registered).payload;
+  } finally {
+    ws.close();
+  }
 }
 
 async function main() {
@@ -211,6 +269,19 @@ async function main() {
     botMember.displayName === `RenamedBot ${suffix}`,
     'room membership display name not synced',
   );
+
+  // Re-register as the bot process with a bogus name: the client rename
+  // and stored duty must survive; only runtime identity updates.
+  const registered = await botRegister(botToken);
+  assert(
+    registered.bot.displayName === `RenamedBot ${suffix}`,
+    `register overwrote bot name: ${registered.bot.displayName}`,
+  );
+  assert(
+    registered.description === 'Rename smoke duty',
+    'register overwrote bot duty',
+  );
+  assert(registered.runtime?.model === 'smoke-model', 'runtime not recorded');
 
   const { status: deleteBotStatus } = await api(`/api/bots/${botId}`, {
     method: 'DELETE',

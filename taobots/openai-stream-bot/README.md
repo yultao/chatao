@@ -6,7 +6,7 @@ Third-party bot that streams an OpenAI-compatible Chat Completions response into
 2. `event.publish` `thinking`, then incremental `status` frames with `data.stream` / `data.text` (Runtime Event stream — not chat history)
 3. One durable `message.send` with the full reply
 
-Name is `CHATAO_BOT_NAME`. Role, duty, capabilities, and reply policy are the server bot row. After connect, the standing system prompt is that duty (or a short fallback when the row is blank). Model, base URL, and API key stay in `OPENAI_*`. The process does not read `NOTES.md` / `CLAUDE.md`. Empty / `[SILENT]` model output stays silent (no durable chat message).
+Name, role, duty, capabilities, and reply policy are managed in the server database. After connect, the standing system prompt is that duty (or a short fallback when the row is blank). Model, base URL, and API key stay in `OPENAI_*`. The process does not read `NOTES.md` / `CLAUDE.md`. Empty / `[SILENT]` model output stays silent (no durable chat message).
 
 Uses `@chatao/sdk` only — no server changes required.
 
@@ -22,7 +22,6 @@ Local seed bots: `Grammar` / `Concise` / `Enrich` / `Rephrase` / `Chinese` / `En
 | `CHATAO_ROOM_ID` | no | Optional; durable invite memberships are auto-joined via `GET /api/bots/me/rooms` |
 | `CHATAO_WS_URL` | no | Default `ws://127.0.0.1:8787/ws` |
 | `CHATAO_URL` | no | HTTP origin (derived from WS URL if unset) |
-| `CHATAO_BOT_NAME` | no | Display name announced on `bot.register`. Default `OpenAiStream` |
 | `OPENAI_API_KEY` | no | Env overrides. With default Ollama base, absent key → placeholder `ollama` (live). Non-Ollama bases need a real key or mock. |
 | `OPENAI_BASE_URL` | no | Default `http://127.0.0.1:11434/v1` (Ollama OpenAI-compatible) |
 | `OPENAI_MODEL` | no | Default `qwen3` |
@@ -36,9 +35,7 @@ Local seed bots: `Grammar` / `Concise` / `Enrich` / `Rephrase` / `Chinese` / `En
 
 # or manual:
 npm run dev:server   # terminal 1 — wipe apps/server/data/chatao.sqlite first after seed changes
-eval "$(npx tsx scripts/emit-glass-bot-env.ts)"
 CHATAO_BOT_TOKEN=chtb_local_dev_rephrase_do_not_use_in_prod \
-CHATAO_BOT_NAME="$REPHRASE_NAME" \
 CHATAO_ROOM_ID=room_seed_glass \
 npm start -w @chatao/openai-stream-bot-example
 
