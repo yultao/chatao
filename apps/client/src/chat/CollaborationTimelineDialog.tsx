@@ -44,7 +44,7 @@ const AXIS_H = 44;
 const PAD_R = 16;
 const PAD_L = 8;
 /** Light connector, distinct from the span bars. */
-const ARROW_STROKE = 'rgba(74, 88, 104, 0.72)';
+const ARROW_STROKE = 'var(--chatao-arrow)';
 
 function formatClock(ms: number): string {
   try {
@@ -81,10 +81,10 @@ function formatDuration(ms: number): string {
 
 function barFill(seg: CollabSegment, actorKind: CollabRow['actor']['kind']): string {
   if (seg.kind === 'root') {
-    return actorKind === 'bot' ? ink.botAmber : ink.sidebar;
+    return actorKind === 'bot' ? ink.botAmber : 'var(--mui-palette-text-primary)';
   }
   if (seg.kind === 'pending') return 'rgba(15,118,110,0.28)';
-  return '#0f766e';
+  return 'var(--mui-palette-primary-main)';
 }
 
 function niceTicks(tMin: number, tMax: number, target = 5): number[] {
@@ -201,7 +201,7 @@ function WaterfallSvg({ timeline }: { timeline: CollabTimeline }) {
           orient="auto"
           markerUnits="userSpaceOnUse"
         >
-          <path d="M0,0.35 L3.5,2 L0,3.65 Z" fill={ARROW_STROKE} />
+          <path d="M0,0.35 L3.5,2 L0,3.65 Z" style={{ fill: ARROW_STROKE }} />
         </marker>
         <pattern
           id="collab-pending"
@@ -227,7 +227,7 @@ function WaterfallSvg({ timeline }: { timeline: CollabTimeline }) {
         y1={AXIS_H - 6}
         x2={trackX + trackW}
         y2={AXIS_H - 6}
-        stroke="rgba(15,23,32,0.12)"
+        style={{ stroke: 'var(--mui-palette-divider)' }}
         strokeWidth={1}
       />
       {ticks.map((t) => {
@@ -240,14 +240,14 @@ function WaterfallSvg({ timeline }: { timeline: CollabTimeline }) {
               y1={AXIS_H - 6}
               x2={x}
               y2={height - 4}
-              stroke="rgba(15,23,32,0.06)"
+              style={{ stroke: 'var(--chatao-code-bg)' }}
               strokeWidth={1}
             />
             <text
               x={x}
               y={12}
               textAnchor="middle"
-              fill="#4a5868"
+              style={{ fill: 'var(--mui-palette-text-secondary)' }}
               fontSize={10}
             >
               {rel}
@@ -256,7 +256,7 @@ function WaterfallSvg({ timeline }: { timeline: CollabTimeline }) {
               x={x}
               y={28}
               textAnchor="middle"
-              fill="#4a5868"
+              style={{ fill: 'var(--mui-palette-text-secondary)' }}
               fontSize={9}
               opacity={0.85}
             >
@@ -282,12 +282,12 @@ function WaterfallSvg({ timeline }: { timeline: CollabTimeline }) {
               y={AXIS_H + i * ROW_H}
               width={width}
               height={ROW_H}
-              fill={i % 2 === 0 ? 'rgba(15,23,32,0.02)' : 'transparent'}
+              style={{ fill: i % 2 === 0 ? 'var(--chatao-row-alt)' : 'transparent' }}
             />
             <text
               x={4}
               y={y - 2}
-              fill="#0c1219"
+              style={{ fill: 'var(--mui-palette-text-primary)' }}
               fontSize={12}
               fontWeight={700}
             >
@@ -297,7 +297,7 @@ function WaterfallSvg({ timeline }: { timeline: CollabTimeline }) {
               <text
                 x={4}
                 y={y + 11}
-                fill={ink.botAmber}
+                style={{ fill: ink.botAmber }}
                 fontSize={9}
                 fontWeight={700}
                 letterSpacing="0.04em"
@@ -306,11 +306,11 @@ function WaterfallSvg({ timeline }: { timeline: CollabTimeline }) {
                 {showDur ? ` · ${formatDuration(totalMs)}` : ''}
               </text>
             ) : showDur ? (
-              <text x={4} y={y + 11} fill="#4a5868" fontSize={9}>
+              <text x={4} y={y + 11} style={{ fill: 'var(--mui-palette-text-secondary)' }} fontSize={9}>
                 {formatDuration(totalMs)}
               </text>
             ) : (
-              <text x={4} y={y + 11} fill="#4a5868" fontSize={9}>
+              <text x={4} y={y + 11} style={{ fill: 'var(--mui-palette-text-secondary)' }} fontSize={9}>
                 start
               </text>
             )}
@@ -378,7 +378,7 @@ function SegmentShape({
         width={6}
         height={BAR_H}
         rx={1.5}
-        fill={barFill(seg, actorKind)}
+        style={{ fill: barFill(seg, actorKind) }}
       >
         <title>{tip}</title>
       </rect>
@@ -395,7 +395,7 @@ function SegmentShape({
         width={w}
         height={BAR_H}
         rx={3}
-        fill={barFill(seg, actorKind)}
+        style={{ fill: barFill(seg, actorKind) }}
         opacity={seg.kind === 'pending' ? 0.95 : 1}
       >
         <title>{tip}</title>
@@ -451,7 +451,7 @@ function EdgePath({
     <path
       d={path}
       fill="none"
-      stroke={ARROW_STROKE}
+      style={{ stroke: ARROW_STROKE }}
       strokeWidth={1}
       strokeLinejoin="round"
       strokeLinecap="round"
@@ -594,7 +594,7 @@ export function CollaborationTimelineDialog({
                         borderLeft: '3px solid transparent',
                         '&.Mui-selected': {
                           bgcolor: 'rgba(15,118,110,0.08)',
-                          borderLeftColor: '#0f766e',
+                          borderLeftColor: 'primary.main',
                         },
                       }}
                     >

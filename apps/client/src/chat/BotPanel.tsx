@@ -610,7 +610,7 @@ export function BotPanel({
                 display: 'block',
                 p: 1,
                 mb: 1,
-                bgcolor: 'rgba(15,23,32,0.06)',
+                bgcolor: 'var(--chatao-code-bg)',
                 borderRadius: 1,
                 fontSize: 12,
                 wordBreak: 'break-all',

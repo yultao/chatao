@@ -281,7 +281,7 @@ function mermaidFenceSource(children: ReactNode): string | null {
 function mentionChipSx(kind: string) {
   const isBot = kind === 'bot';
   return {
-    color: isBot ? '#b45309' : 'primary.dark',
+    color: isBot ? 'var(--chatao-mention-bot)' : 'var(--chatao-mention-human)',
     fontWeight: 600,
     bgcolor: isBot ? 'rgba(245,158,11,0.15)' : 'rgba(15,118,110,0.12)',
     px: 0.4,
@@ -528,7 +528,7 @@ const markdownSx = {
     p: 1.25,
     overflow: 'auto',
     borderRadius: 1,
-    bgcolor: 'rgba(15,23,32,0.06)',
+    bgcolor: 'var(--chatao-code-bg)',
     fontSize: '0.85rem',
     lineHeight: 1.45,
     '&:last-child': { mb: 0 },
@@ -557,7 +557,7 @@ const markdownSx = {
     px: 0.5,
     py: 0.15,
     borderRadius: 0.5,
-    bgcolor: 'rgba(15,23,32,0.06)',
+    bgcolor: 'var(--chatao-code-bg)',
   },
   '& a': {
     color: 'primary.main',
@@ -592,7 +592,7 @@ const markdownSx = {
     lineHeight: 1.4,
   },
   '& thead th': {
-    bgcolor: 'rgba(15,23,32,0.06)',
+    bgcolor: 'var(--chatao-code-bg)',
     fontWeight: 700,
     textAlign: 'left',
   },
@@ -604,7 +604,7 @@ const markdownSx = {
     verticalAlign: 'top',
   },
   '& tbody tr:nth-of-type(even)': {
-    bgcolor: 'rgba(15,23,32,0.03)',
+    bgcolor: 'var(--chatao-row-alt)',
   },
 } as const;
 

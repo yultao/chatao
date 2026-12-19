@@ -1,28 +1,26 @@
 import { useEffect, useState } from 'react';
+import { useColorScheme } from '@mui/material/styles';
 
 let nextId = 0;
-let configured = false;
 
 /**
  * Mermaid's own render queue is global. Configure once, and never let a
  * diagram directive loosen `securityLevel` (it is in Mermaid's secure list).
  */
-async function loadMermaid() {
+async function loadMermaid(colorScheme: 'light' | 'dark') {
   const mermaid = (await import('mermaid')).default;
-  if (!configured) {
-    mermaid.startOnLoad = false;
-    mermaid.initialize({
-      startOnLoad: false,
-      securityLevel: 'strict',
-      suppressErrorRendering: true,
-      theme: 'neutral',
-      look: 'classic',
-      layout: 'dagre',
-      fontFamily: 'Figtree, system-ui, sans-serif',
-      logLevel: 'fatal',
-    });
-    configured = true;
-  }
+  mermaid.startOnLoad = false;
+  // Re-initialize per render so diagrams follow light/dark.
+  mermaid.initialize({
+    startOnLoad: false,
+    securityLevel: 'strict',
+    suppressErrorRendering: true,
+    theme: colorScheme === 'dark' ? 'dark' : 'neutral',
+    look: 'classic',
+    layout: 'dagre',
+    fontFamily: 'Figtree, system-ui, sans-serif',
+    logLevel: 'fatal',
+  });
   return mermaid;
 }
 
@@ -46,6 +44,7 @@ function CodeFallback({ source }: { source: string }) {
  * rejected SVG — shows the original source as a code block.
  */
 export function MermaidBlock({ source }: { source: string }) {
+  const { colorScheme } = useColorScheme();
   const [svg, setSvg] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -62,7 +61,7 @@ export function MermaidBlock({ source }: { source: string }) {
 
     void (async () => {
       try {
-        const mermaid = await loadMermaid();
+        const mermaid = await loadMermaid(colorScheme === 'dark' ? 'dark' : 'light');
         const parsed = await mermaid.parse(source, { suppressErrors: true });
         if (cancelled) return;
         if (parsed === false) {
@@ -88,7 +87,7 @@ export function MermaidBlock({ source }: { source: string }) {
     return () => {
       cancelled = true;
     };
-  }, [source]);
+  }, [source, colorScheme]);
 
   if (failed || svg == null) {
     return <CodeFallback source={source} />;

@@ -1,33 +1,74 @@
 import { createTheme } from '@mui/material/styles';
 
-/** Ink + seafoam — clean messenger, not purple-AI chrome. */
+/**
+ * Ink + seafoam — clean messenger, not purple-AI chrome.
+ *
+ * Light/dark/system via MUI color schemes. The user's choice (default
+ * system) persists in localStorage (`mui-mode`, MUI's own key) and
+ * InitColorSchemeScript applies it before first paint.
+ *
+ * Sidebar/ink tokens are CSS variables (`--chatao-*`) defined per scheme in
+ * CssBaseline below, so components keep using `ink.*` unchanged. In light
+ * mode the sidebar stays dark as before; in dark mode it sits darker than
+ * the content area.
+ */
 export const theme = createTheme({
   cssVariables: true,
-  palette: {
-    mode: 'light',
-    primary: {
-      main: '#0f766e',
-      light: '#2dd4bf',
-      dark: '#115e59',
-      contrastText: '#f5fbfa',
+  colorSchemes: {
+    light: {
+      palette: {
+        primary: {
+          main: '#0f766e',
+          light: '#2dd4bf',
+          dark: '#115e59',
+          contrastText: '#f5fbfa',
+        },
+        secondary: {
+          main: '#c2410c',
+          contrastText: '#fff7ed',
+        },
+        background: {
+          default: '#dfe7ee',
+          paper: '#f7fafc',
+        },
+        text: {
+          primary: '#0c1219',
+          secondary: '#4a5868',
+        },
+        divider: 'rgba(15, 23, 32, 0.08)',
+        success: { main: '#0d9488' },
+        warning: { main: '#d97706' },
+        error: { main: '#dc2626' },
+        info: { main: '#0369a1' },
+      },
     },
-    secondary: {
-      main: '#c2410c',
-      contrastText: '#fff7ed',
+    dark: {
+      palette: {
+        primary: {
+          main: '#2dd4bf',
+          light: '#5eead4',
+          dark: '#0f766e',
+          contrastText: '#06231f',
+        },
+        secondary: {
+          main: '#f97316',
+          contrastText: '#fff7ed',
+        },
+        background: {
+          default: '#0e151d',
+          paper: '#16202b',
+        },
+        text: {
+          primary: '#e8eef3',
+          secondary: '#9fb0c0',
+        },
+        divider: 'rgba(232, 238, 243, 0.12)',
+        success: { main: '#2dd4bf' },
+        warning: { main: '#fbbf24' },
+        error: { main: '#f87171' },
+        info: { main: '#38bdf8' },
+      },
     },
-    background: {
-      default: '#dfe7ee',
-      paper: '#f7fafc',
-    },
-    text: {
-      primary: '#0c1219',
-      secondary: '#4a5868',
-    },
-    divider: 'rgba(15, 23, 32, 0.08)',
-    success: { main: '#0d9488' },
-    warning: { main: '#d97706' },
-    error: { main: '#dc2626' },
-    info: { main: '#0369a1' },
   },
   typography: {
     fontFamily: '"Figtree", system-ui, sans-serif',
@@ -49,6 +90,42 @@ export const theme = createTheme({
     },
     MuiCssBaseline: {
       styleOverrides: {
+        ':root': {
+          '--chatao-sidebar': '#0c1219',
+          '--chatao-sidebar-muted': '#1a2430',
+          '--chatao-sidebar-text': '#c5d0db',
+          '--chatao-sidebar-bright': '#f0f4f8',
+          '--chatao-body-bg': '#dfe7ee',
+          '--chatao-body-image': `
+            radial-gradient(ellipse 80% 50% at 10% -10%, rgba(45, 212, 191, 0.18), transparent),
+            radial-gradient(ellipse 60% 40% at 100% 0%, rgba(14, 116, 144, 0.12), transparent),
+            linear-gradient(180deg, #e8eef3 0%, #d5dee8 100%)
+          `,
+          '--chatao-code-bg': 'rgba(15, 23, 32, 0.06)',
+          '--chatao-row-alt': 'rgba(15, 23, 32, 0.03)',
+          '--chatao-dot-grid': 'rgba(15, 23, 32, 0.05)',
+          '--chatao-mention-bot': '#b45309',
+          '--chatao-mention-human': '#115e59',
+          '--chatao-arrow': 'rgba(74, 88, 104, 0.72)',
+        },
+        '[data-mui-color-scheme="dark"]': {
+          '--chatao-sidebar': '#080d13',
+          '--chatao-sidebar-muted': '#131c26',
+          '--chatao-sidebar-text': '#aebfce',
+          '--chatao-sidebar-bright': '#f0f4f8',
+          '--chatao-body-bg': '#0e151d',
+          '--chatao-body-image': `
+            radial-gradient(ellipse 80% 50% at 10% -10%, rgba(45, 212, 191, 0.10), transparent),
+            radial-gradient(ellipse 60% 40% at 100% 0%, rgba(14, 116, 144, 0.10), transparent),
+            linear-gradient(180deg, #111a24 0%, #0b1119 100%)
+          `,
+          '--chatao-code-bg': 'rgba(232, 238, 243, 0.08)',
+          '--chatao-row-alt': 'rgba(232, 238, 243, 0.04)',
+          '--chatao-dot-grid': 'rgba(232, 238, 243, 0.06)',
+          '--chatao-mention-bot': '#fbbf24',
+          '--chatao-mention-human': '#2dd4bf',
+          '--chatao-arrow': 'rgba(159, 176, 192, 0.72)',
+        },
         html: {
           width: '100%',
           height: '100dvh',
@@ -62,12 +139,8 @@ export const theme = createTheme({
           margin: 0,
           padding: 0,
           overflow: 'hidden',
-          backgroundColor: '#dfe7ee',
-          backgroundImage: `
-            radial-gradient(ellipse 80% 50% at 10% -10%, rgba(45, 212, 191, 0.18), transparent),
-            radial-gradient(ellipse 60% 40% at 100% 0%, rgba(14, 116, 144, 0.12), transparent),
-            linear-gradient(180deg, #e8eef3 0%, #d5dee8 100%)
-          `,
+          backgroundColor: 'var(--chatao-body-bg)',
+          backgroundImage: 'var(--chatao-body-image)',
         },
         '#root': {
           width: '100%',
@@ -83,11 +156,23 @@ export const theme = createTheme({
   },
 });
 
+/**
+ * Sidebar/ink tokens. Scheme-aware via CSS variables defined above;
+ * accent/botAmber read well on both schemes and stay constant.
+ * Note: sidebar tokens are `var()` strings — use them in CSS/sx, not as SVG
+ * presentation attributes (fill=/stroke=), which don't resolve var().
+ */
 export const ink = {
-  sidebar: '#0c1219',
-  sidebarMuted: '#1a2430',
-  sidebarText: '#c5d0db',
-  sidebarBright: '#f0f4f8',
+  sidebar: 'var(--chatao-sidebar)',
+  sidebarMuted: 'var(--chatao-sidebar-muted)',
+  sidebarText: 'var(--chatao-sidebar-text)',
+  sidebarBright: 'var(--chatao-sidebar-bright)',
   accent: '#2dd4bf',
   botAmber: '#f59e0b',
 };
+
+/** theme-color meta per scheme: match the sidebar/title-bar surface. */
+export const THEME_COLOR_META = {
+  light: '#0c1219',
+  dark: '#080d13',
+} as const;

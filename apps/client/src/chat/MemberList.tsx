@@ -261,7 +261,8 @@ function MemberAvatar({
           height: 10,
           borderRadius: '50%',
           bgcolor: presenceDot(presence),
-          border: '2px solid #f7fafc',
+          border: '2px solid',
+          borderColor: 'background.paper',
         }}
       />
     </Box>

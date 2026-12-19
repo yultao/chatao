@@ -568,7 +568,7 @@ export function MessageTimeline({
           px: { xs: 1.5, sm: 2.5 },
           py: 2,
           backgroundImage: `
-            radial-gradient(circle at 1px 1px, rgba(15,23,32,0.05) 1px, transparent 0)
+            radial-gradient(circle at 1px 1px, var(--chatao-dot-grid) 1px, transparent 0)
           `,
           backgroundSize: '18px 18px',
         }}

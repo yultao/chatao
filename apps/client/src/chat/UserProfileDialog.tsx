@@ -10,8 +10,11 @@ import {
   DialogTitle,
   Stack,
   TextField,
+  ToggleButton,
+  ToggleButtonGroup,
   Typography,
 } from '@mui/material';
+import { useColorScheme } from '@mui/material/styles';
 import { api } from '../api/http';
 import type { PublicUser } from '../api/types';
 import { ink } from '../theme';
@@ -32,6 +35,7 @@ function initials(name: string): string {
 }
 
 export function UserProfileDialog({ open, user, onClose, onUpdated, onLogout }: Props) {
+  const { mode, setMode } = useColorScheme();
   const [avatarUrl, setAvatarUrl] = useState(user.avatarUrl ?? '');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -160,6 +164,25 @@ export function UserProfileDialog({ open, user, onClose, onUpdated, onLogout }: 
             disabled={busy}
             helperText="Paste an image URL, or clear to remove"
           />
+
+          <Stack spacing={1}>
+            <Typography variant="overline" color="text.secondary" sx={{ letterSpacing: '0.08em' }}>
+              Appearance
+            </Typography>
+            <ToggleButtonGroup
+              exclusive
+              size="small"
+              value={mode ?? 'system'}
+              onChange={(_, next: 'light' | 'dark' | 'system' | null) => {
+                if (next) setMode(next);
+              }}
+              aria-label="Color theme"
+            >
+              <ToggleButton value="light">Light</ToggleButton>
+              <ToggleButton value="dark">Dark</ToggleButton>
+              <ToggleButton value="system">System</ToggleButton>
+            </ToggleButtonGroup>
+          </Stack>
 
           <Stack spacing={1.5}>
             <Typography variant="overline" color="text.secondary" sx={{ letterSpacing: '0.08em' }}>
