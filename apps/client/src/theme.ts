@@ -112,6 +112,7 @@ export const theme = createTheme({
           '--chatao-mention-bot': '#b45309',
           '--chatao-mention-human': '#115e59',
           '--chatao-arrow': 'rgba(74, 88, 104, 0.72)',
+          '--chatao-avatar-bg': '#8fa3b5',
         },
         '[data-mui-color-scheme="dark"]': {
           '--chatao-sidebar': '#080d13',
@@ -131,6 +132,7 @@ export const theme = createTheme({
           '--chatao-mention-bot': '#fbbf24',
           '--chatao-mention-human': '#2dd4bf',
           '--chatao-arrow': 'rgba(159, 176, 192, 0.72)',
+          '--chatao-avatar-bg': '#3d4f61',
         },
         html: {
           width: '100%',
@@ -174,6 +176,7 @@ export const ink = {
   sidebarText: 'var(--chatao-sidebar-text)',
   sidebarBright: 'var(--chatao-sidebar-bright)',
   panelBg: 'var(--chatao-panel-bg)',
+  avatarBg: 'var(--chatao-avatar-bg)',
   accent: '#2dd4bf',
   botAmber: '#f59e0b',
 };

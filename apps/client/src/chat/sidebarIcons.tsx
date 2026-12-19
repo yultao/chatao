@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Box, Tooltip } from '@mui/material';
 import type { RoomAutoActPolicy } from '@chatao/protocol';
 import { roomIconStrategy, type SmartChoice } from './roomCollaboration';
+import { ink } from '../theme';
 
 /**
  * One gray for room strategy glyphs, bot marks, and flow glyphs.
@@ -12,9 +13,9 @@ export const iconTone = {
   paper: 'text.secondary',
 } as const;
 
-/** Bot avatar fill on a light surface. Same gray as the paper icon tone. */
+/** Bot avatar fill: mid slate, lighter in light mode, darker in dark mode. */
 export const botAvatarSx = {
-  bgcolor: iconTone.paper,
+  bgcolor: ink.avatarBg,
   color: '#fff',
 } as const;
 
