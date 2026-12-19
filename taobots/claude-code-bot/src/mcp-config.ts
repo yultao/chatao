@@ -125,8 +125,8 @@ const PLAYWRIGHT: ClaudeMcpServerSpec = {
 
 const FETCH_SERVER: ClaudeMcpServerSpec = {
   type: 'stdio',
-  command: 'uvx',
-  args: ['mcp-server-fetch'],
+  command: 'npx',
+  args: ['-y', 'mcp-fetch-server@2.0.1'],
 };
 
 const CONTEXT7: ClaudeMcpServerSpec = {
@@ -177,7 +177,7 @@ const FETCH_A_PAGE = skillFile(
   'Fetch a URL as text with the fetch MCP server. Use when you need the contents of a page.',
   `Use the fetch MCP server.
 
-1. Call the fetch tool with the page URL.
+1. Call fetch_markdown (or fetch_readable for article pages) with the page URL.
 2. Use the returned text. Do not describe a page you did not fetch.`,
 );
 

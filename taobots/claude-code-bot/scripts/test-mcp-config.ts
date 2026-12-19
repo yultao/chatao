@@ -53,8 +53,8 @@ const playwright: ClaudeMcpServerSpec = {
 };
 const fetchServer: ClaudeMcpServerSpec = {
   type: 'stdio',
-  command: 'uvx',
-  args: ['mcp-server-fetch'],
+  command: 'npx',
+  args: ['-y', 'mcp-fetch-server@2.0.1'],
 };
 const context7: ClaudeMcpServerSpec = {
   type: 'stdio',
@@ -258,7 +258,7 @@ assert.match(testerSkill.body, /browser_stop_video/);
 assert.match(testerSkill.body, /browser_verify_text_visible/);
 assert.match(testerSkill.body, /caps are already enabled/);
 assert.match(testerSkill.body, /\.webm/);
-assert.match(product.skills[0]?.body ?? '', /fetch tool/);
+assert.match(product.skills[0]?.body ?? '', /fetch_markdown/);
 assert.match(engineerDocs.body, /resolve-library-id/);
 assert.match(engineerDocs.body, /query-docs/);
 assert.equal(architect.skills[1]?.body, engineerDocs.body);
@@ -309,11 +309,11 @@ assert.equal(
 );
 assert.equal(
   formatClaudeMcpSummary(product),
-  'fetch=uvx mcp-server-fetch | skills: fetch-a-page',
+  'fetch=npx -y mcp-fetch-server@2.0.1 | skills: fetch-a-page',
 );
 assert.equal(
   formatClaudeMcpSummary(architect),
-  'fetch=uvx mcp-server-fetch; context7=npx -y @upstash/context7-mcp | skills: fetch-a-page, current-library-docs',
+  'fetch=npx -y mcp-fetch-server@2.0.1; context7=npx -y @upstash/context7-mcp | skills: fetch-a-page, current-library-docs',
 );
 
 const dir = mkdtempSync(path.join(tmpdir(), 'chatao-mcp-'));

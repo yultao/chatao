@@ -11,7 +11,7 @@
 # Already on the machine (not in the clone):
 #   Node.js 22+ — includes npm and npx; the server uses node:sqlite
 #   Claude Code CLI (`claude`) — live Devs + Minutes + Specs + Design + Pulls; if it is missing those bots mock
-#   uv (`uvx`) — MCP servers that launch with uvx (fetch). Current Devs MCP uses npx.
+#   All MCP servers launch with npx (Node). No Python needed.
 #
 # Usage (from repo root):
 #   npm run bootstrap:local
@@ -146,11 +146,11 @@ BAOTAO_OPENAI_MOCK="${BAOTAO_OPENAI_MOCK:-}"
 # No git MCP — the Claude Code shell already has git.
 #
 # Devs slugs (skills land in that bot's workdir, never ~/.claude or ~/skills):
-#   product   → uvx mcp-server-fetch
+#   product   → npx -y mcp-fetch-server@2.0.1
 #               skill fetch-a-page
 #   interface_designer → npx -y @playwright/mcp@latest --config ./playwright-mcp.config.json --caps=devtools,testing
 #               skill browser-testing
-#   architect → uvx mcp-server-fetch
+#   architect → npx -y mcp-fetch-server@2.0.1
 #               npx -y @upstash/context7-mcp
 #               skills fetch-a-page, current-library-docs
 #   engineer  → npx -y @playwright/mcp@latest --config ./playwright-mcp.config.json --caps=devtools,testing
@@ -469,7 +469,7 @@ assert_seed_rooms() {
   log "seed rooms ok (${expected[*]})"
 }
 
-# claude and uv are not in the clone. Report them when this run starts Claude
+# claude is not in the clone. Report it when this run starts Claude
 # bots. Do not try to install them. npx was already required with Node.
 note_external_tools() {
   local claude_bin
@@ -481,13 +481,6 @@ note_external_tools() {
       log "claude CLI not required (CLAUDE_MOCK is set)"
     else
       log "WARN: $claude_bin is not on PATH. Devs, Minutes, Specs, and Design will mock. Install the Claude Code CLI on this machine; it cannot be cloned."
-    fi
-  fi
-  if (( start_devs_bots )); then
-    if command -v uvx >/dev/null 2>&1 || command -v uv >/dev/null 2>&1; then
-      log "uv on PATH (uvx MCP)"
-    else
-      log "WARN: uv is not on PATH. uvx MCP (mcp-server-fetch) cannot start. Install uv on this machine; it cannot be cloned. Product and Architect use uvx. Interface designer, Engineer, and Tester use npx."
     fi
   fi
 }
@@ -597,10 +590,6 @@ write_claude_mcp() {
   fi
   local summary
   summary="$(npx --no-install tsx "$ROOT/taobots/claude-code-bot/scripts/write-mcp-config.ts" "$role" "$workdir")"
-  if [[ "$summary" == *uvx* ]] && ! command -v uvx >/dev/null 2>&1; then
-    printf '[bootstrap] %s MCP uses uvx, which is not on PATH. Install uv on this machine; it cannot be cloned.\n' "$role" >&2
-    exit 1
-  fi
   if [[ "$summary" == *npx* ]] && ! command -v npx >/dev/null 2>&1; then
     printf '[bootstrap] %s MCP uses npx, which is not on PATH. npx ships with Node.js 22 or newer.\n' "$role" >&2
     exit 1
@@ -902,7 +891,7 @@ cat <<EOF
   Bots:     ${ready_bots}name, role, duty, capabilities, and reply policy in the server database
   Select:   BOOTSTRAP_ROOMS=all|glass|chain|collect|check|baotao|devs|minutes|specs|design|pulls (current: $BOOTSTRAP_ROOMS)
   Logs:     $LOG_DIR/<taobot_<slug>|server|client>.log
-  Machine:  Node.js 22+ and npx (this run: $(node -v)). Claude CLI and uv are not in the clone.
+  Machine:  Node.js 22+ and npx (this run: $(node -v)). Claude CLI is not in the clone.
   Env:      $CHATAO_ENV_FILE
   ${claude_line}
   $openai_line
