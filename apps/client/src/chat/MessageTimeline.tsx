@@ -351,7 +351,7 @@ export function MessageTimeline({
           py: 1.75,
           borderBottom: '1px solid',
           borderColor: 'divider',
-          bgcolor: 'rgba(247,250,252,0.9)',
+          bgcolor: ink.panelBg,
         }}
       >
         <Box sx={{ minWidth: 0 }}>

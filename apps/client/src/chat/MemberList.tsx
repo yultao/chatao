@@ -225,7 +225,7 @@ const memberColumnSx = {
   overflow: 'hidden',
   borderLeft: '1px solid',
   borderColor: 'divider',
-  bgcolor: 'rgba(247,250,252,0.85)',
+  bgcolor: ink.panelBg,
 } as const;
 
 function MemberAvatar({

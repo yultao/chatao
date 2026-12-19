@@ -642,7 +642,7 @@ export function CollaborationTimelineDialog({
                   sx={{
                     overflowX: 'auto',
                     borderRadius: 1,
-                    bgcolor: 'rgba(247,250,252,0.9)',
+                    bgcolor: ink.panelBg,
                     border: '1px solid',
                     borderColor: 'divider',
                     px: 0.5,

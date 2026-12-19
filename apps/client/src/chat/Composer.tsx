@@ -1,3 +1,4 @@
+import { ink } from '../theme';
 import { useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import {
   Box,
@@ -219,7 +220,7 @@ export function Composer({ members, disabled, onSend }: Props) {
         py: 1.5,
         borderTop: '1px solid',
         borderColor: 'divider',
-        bgcolor: 'rgba(247,250,252,0.95)',
+        bgcolor: ink.panelBg,
       }}
     >
       {mentionQuery !== null && candidates.length > 0 ? (

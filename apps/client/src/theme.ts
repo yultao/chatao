@@ -13,7 +13,11 @@ import { createTheme } from '@mui/material/styles';
  * the content area.
  */
 export const theme = createTheme({
-  cssVariables: true,
+  // 'data-mui-color-scheme' (not MUI's default 'media' when both schemes
+  // exist): with 'media', palette vars follow prefers-color-scheme only and
+  // setMode() is a no-op, while --chatao-* vars below follow the attribute —
+  // surfaces and text end up in opposite schemes (white on light).
+  cssVariables: { colorSchemeSelector: 'data-mui-color-scheme' },
   colorSchemes: {
     light: {
       palette: {
@@ -102,6 +106,7 @@ export const theme = createTheme({
             linear-gradient(180deg, #e8eef3 0%, #d5dee8 100%)
           `,
           '--chatao-code-bg': 'rgba(15, 23, 32, 0.06)',
+          '--chatao-panel-bg': 'rgba(247, 250, 252, 0.9)',
           '--chatao-row-alt': 'rgba(15, 23, 32, 0.03)',
           '--chatao-dot-grid': 'rgba(15, 23, 32, 0.05)',
           '--chatao-mention-bot': '#b45309',
@@ -120,6 +125,7 @@ export const theme = createTheme({
             linear-gradient(180deg, #111a24 0%, #0b1119 100%)
           `,
           '--chatao-code-bg': 'rgba(232, 238, 243, 0.08)',
+          '--chatao-panel-bg': 'rgba(22, 32, 43, 0.9)',
           '--chatao-row-alt': 'rgba(232, 238, 243, 0.04)',
           '--chatao-dot-grid': 'rgba(232, 238, 243, 0.06)',
           '--chatao-mention-bot': '#fbbf24',
@@ -167,6 +173,7 @@ export const ink = {
   sidebarMuted: 'var(--chatao-sidebar-muted)',
   sidebarText: 'var(--chatao-sidebar-text)',
   sidebarBright: 'var(--chatao-sidebar-bright)',
+  panelBg: 'var(--chatao-panel-bg)',
   accent: '#2dd4bf',
   botAmber: '#f59e0b',
 };
