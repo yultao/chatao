@@ -5,7 +5,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 const serverTarget = process.env.CHATAO_SERVER_URL ?? 'http://127.0.0.1:8787';
 
 /** Theme tokens — keep in sync with `src/theme.ts` (primary + page background). */
-const THEME_COLOR = '#0f766e';
+const THEME_COLOR = '#0c1219';
 const BACKGROUND_COLOR = '#dfe7ee';
 
 // https://vite.dev/config/
