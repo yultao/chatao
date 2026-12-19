@@ -8,7 +8,6 @@
     "start": "tsx src/index.ts",
     "dev": "tsx watch src/index.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test:reply-text": "tsx scripts/test-reply-text.ts",
     "smoke": "tsx scripts/smoke.ts"
   },
   "dependencies": {
