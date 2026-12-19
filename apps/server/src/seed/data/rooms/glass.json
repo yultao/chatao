@@ -1,0 +1,17 @@
+{
+  "order": 1,
+  "key": "glass",
+  "id": "room_seed_glass",
+  "name": "Glass",
+  "visibility": "public",
+  "autoActPolicy": "decide",
+  "members": [
+    "bot_seed_grammar",
+    "bot_seed_concise",
+    "bot_seed_enrich",
+    "bot_seed_rephrase",
+    "bot_seed_chinese",
+    "bot_seed_english",
+    "bot_seed_teacher"
+  ]
+}

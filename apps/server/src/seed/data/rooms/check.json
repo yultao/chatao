@@ -1,0 +1,13 @@
+{
+  "order": 9,
+  "key": "check",
+  "id": "room_seed_check",
+  "name": "Check",
+  "visibility": "public",
+  "autoActPolicy": "mention",
+  "flowId": "flow_seed_check",
+  "members": [
+    "bot_seed_worker",
+    "bot_seed_checker"
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "order": 5,
+  "key": "design",
+  "id": "room_seed_design",
+  "name": "Design",
+  "visibility": "public",
+  "autoActPolicy": "mention",
+  "members": [
+    "bot_seed_design_reader",
+    "bot_seed_design_questioner",
+    "bot_seed_design_commenter"
+  ]
+}

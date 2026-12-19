@@ -71,7 +71,7 @@ One env file only: repo-root `.env` (gitignored; `scripts/start-all.sh` creates 
 
 | Knob | Single place |
 | --- | --- |
-| Seeded bot duty / capabilities / reply policy | `apps/server/src/seed/bot-profiles.ts` → bots table on seed. Emit scripts print display names only. `bot.register` does not write these. |
+| Seeded bot duty / capabilities / reply policy | `apps/server/src/seed/data/bots/*.md` → bots table on seed. Emit scripts print display names only. `bot.register` does not write these. |
 | Bot `autoAct` (`mention` \| `always`) | Bots row. Seed: Glass `always` except English and Teacher `mention`; every other seeded bot `mention`. Owner UI can edit. No bot-level `decide`. |
 | Room `autoActPolicy` (`always` \| `mention` \| `decide`) | Room row + settings UI. `always` forces every member bot to always reply; `mention` forces mention-only; `decide` leaves each bot's own setting. Stored `open` reads as `decide`. Stored `always` stays `always`. Smart mode (no flow) is always, mentions, or bots, and that choice clears the flow. The sidebar room icon is that smart mark, or the one selected flow's icon. Manual mode requires a flow and is `mention` only. Seed: Glass `decide` (no flow; bots `always` except English and Teacher `mention`), Chain / Collect / Check / Devs / Minutes / Specs / Design / Pulls / Robotao `mention` (Chain, Collect, and Check have their seeded flows). |
 | Room flow | A room stores only a flow id, or none. Every flow is a graph of nodes and edges, edited on the Flows page; mentions become the sender's outgoing targets. A system Joiner node (`kind: 'system'`, `systemOp: 'join'`) is non-AI: it waits for every bot with an edge into it to reply, then the server posts one `[Joiner complete]` system message (sender display name `Joiner`) bundling the ask and replies and mentioning its single outgoing target, which may be a Decisioner (a legacy bot node marked `join: 'all'` still works as an aggregator). A system Decisioner node (`systemOp: 'decision'`) is also non-AI: one inbound edge, conditional outgoing edges with exactly one `else`, and `rules` matching the non-`else` labels; it evaluates the rules on the upstream output's last ```json block plus its text (field comparisons, `text contains/startsWith/endsWith`, `lines/words/length(text)`, `and`/`or`/parens — no eval) and posts one `[Decisioner] <label> — <reason>` system message packaging the upstream output and mentioning the branch target; no match (incl. missing/unparseable json) takes `else`. Chain is the seeded Brief → Outline → Compose → Polish graph; Polish is last and clears peer mentions (`flow_seed_chain`, assigned to Chain). Collect is the seeded one-phase graph human → Dispatcher → Survey / Researcher → Joiner(system) → Reviewer → human (`flow_seed_collect`, assigned to Collect). Check is the seeded quality-gate graph human → Worker → Checker → Decisioner (`sys_decision_check`, `maxRounds: 3`, rules `pass: verdict == "PASS"` / `revise: verdict == "FAIL"`) with conditional edges Decisioner --[pass]--> human, Decisioner --[revise]--> Worker, Decisioner --[else]--> human (`flow_seed_check`, assigned to Check): Checker ends its message with a ```json verdict block and does not present the final result, the Decisioner mentions only the selected branch, a missing/unparseable block takes `else`, and a fourth revise since the last human message takes `else` with a `(revise limit reached)` note. A bot's or Decisioner's outgoing edges are all conditional or all unconditional (legacy bot branches still select via a final `ROUTE: <label>` line), labels are unique with exactly one `else`, and conditions/rules/maxRounds are edited in the Flows page canvas inspector or table editor (Condition field per edge, rule label+expression rows and Max rounds per Decisioner/bot node); node `position` is canvas layout only and ignored by the executor. An unedited seeded Collect or Check flow still holding an older seeded graph (legacy Dispatch-joiner, Reviewer `join: 'all'`, or ROUTE-branching Checker) is migrated in place on startup; edited flows are left alone. Admin owns every seeded room, bot, and flow and can rename, edit, or delete them; the local-dev seed creates Chain, Collect, and Check only when missing, so edits survive restarts. Other rooms start with none. |
@@ -93,6 +93,18 @@ npm run build
 #### Terminal 1 — server
 
 On first boot the server seeds local-dev data (idempotent):
+
+**Seed data files** (`apps/server/src/seed/data/`): the initial catalog is
+plain data, one file per entity — `rooms/<slug>.json` (id, name, policy,
+flowId, member bot ids), `bots/<slug>.md` (frontmatter: id, name, autoAct,
+capabilities, local-dev token; body = duty text), `flows/<slug>.json`
+(graph nodes/edges), `users.json`. Edit these to change what a fresh
+database seeds; the loader validates them at boot and names the file +
+field on error. Seed is **insert-only**: editing seed files does not
+change an existing database (the DB owns existing rows) — delete
+`apps/server/data/chatao.sqlite` or use a fresh `CHATAO_DB` to reseed
+from the files. `CHATAO_SEED_DIR` overrides the data directory;
+`CHATAO_SEED=0` disables seeding.
 
 | Kind | Id / name | Notes |
 | --- | --- | --- |

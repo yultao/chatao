@@ -708,11 +708,8 @@ function botMembers(roomId: string): string[] {
 }
 
 function assertSeededRoomsMatchLiveBots(): void {
-  for (const [roomKey, room] of Object.entries(SEED_PUBLIC_ROOMS)) {
-    const expected = Object.values(SEED_BOTS)
-      .filter((bot) => (bot.rooms as readonly string[]).includes(roomKey))
-      .map((bot) => bot.id)
-      .sort();
+  for (const room of Object.values(SEED_PUBLIC_ROOMS)) {
+    const expected = [...room.members].sort();
     const actual = botMembers(room.id);
     assert.deepEqual(actual, expected, room.id);
     for (const id of actual) {

@@ -4,7 +4,8 @@
  * database, the database owns it: re-seeding never renames, overwrites,
  * or deletes existing data. The one exception is bot token credentials,
  * refreshed so start-all bots keep authenticating with the seed tokens.
- * Disabled with CHATAO_SEED=0 (Render sets this). See seed/defaults.ts.
+ * Disabled with CHATAO_SEED=0 (Render sets this). Data files: seed/data/
+ * via load-seed-data.ts.
  */
 import { createHash } from 'node:crypto';
 import { getDb } from '../db/index.js';
@@ -14,14 +15,7 @@ import { addRoomMember, getRoomById, getRoomMember } from '../repos/rooms.js';
 import { getUserById, getUserByUsername, type UserRole } from '../repos/users.js';
 import { hashPassword } from '../util/passwords.js';
 import { nowIso } from '../util/ids.js';
-import {
-  SEED_BOTS,
-  SEED_CHAIN_FLOW,
-  SEED_CHECK_FLOW,
-  SEED_COLLECT_FLOW,
-  SEED_PUBLIC_ROOMS,
-  SEED_USERS,
-} from './defaults.js';
+import { SEED_DATA } from './defaults.js';
 
 function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
@@ -172,39 +166,28 @@ export function seedLocalDev(): void {
     return;
   }
 
-  ensureUser(SEED_USERS.admin);
-  ensureUser(SEED_USERS.guest);
+  const adminSpec = SEED_DATA.users.find((u) => u.key === 'admin');
+  const guestSpec = SEED_DATA.users.find((u) => u.key === 'guest');
+  if (!adminSpec || !guestSpec) {
+    throw new Error('local-dev seed: users.json must define admin and guest');
+  }
+  for (const user of SEED_DATA.users) ensureUser(user);
 
-  const admin = getUserById(SEED_USERS.admin.id) ?? getUserByUsername(SEED_USERS.admin.username);
+  const admin = getUserById(adminSpec.id) ?? getUserByUsername(adminSpec.username);
   if (!admin) {
     throw new Error('local-dev seed: admin user missing after ensure');
   }
-  const guest = getUserById(SEED_USERS.guest.id) ?? getUserByUsername(SEED_USERS.guest.username);
+  const guest = getUserById(guestSpec.id) ?? getUserByUsername(guestSpec.username);
   if (!guest) {
     throw new Error('local-dev seed: guest user missing after ensure');
   }
 
-  ensureFlow({
-    id: SEED_CHAIN_FLOW.id,
-    name: SEED_CHAIN_FLOW.name,
-    graph: SEED_CHAIN_FLOW.graph,
-    createdBy: admin.id,
-  });
-  ensureFlow({
-    id: SEED_COLLECT_FLOW.id,
-    name: SEED_COLLECT_FLOW.name,
-    graph: SEED_COLLECT_FLOW.graph,
-    createdBy: admin.id,
-  });
-  ensureFlow({
-    id: SEED_CHECK_FLOW.id,
-    name: SEED_CHECK_FLOW.name,
-    graph: SEED_CHECK_FLOW.graph,
-    createdBy: admin.id,
-  });
+  for (const flow of SEED_DATA.flows) {
+    ensureFlow({ id: flow.id, name: flow.name, graph: flow.graph, createdBy: admin.id });
+  }
 
-  const rooms = Object.values(SEED_PUBLIC_ROOMS);
-  const bots = Object.values(SEED_BOTS);
+  const rooms = SEED_DATA.rooms;
+  const bots = SEED_DATA.bots;
 
   for (const room of rooms) {
     ensurePublicRoom(room, admin.id);
@@ -218,20 +201,17 @@ export function seedLocalDev(): void {
     ensureMember(room.id, admin.id, 'user', admin.display_name);
   }
 
-  for (const bot of bots) {
-    for (const roomKey of bot.rooms) {
-      const room = SEED_PUBLIC_ROOMS[roomKey];
+  for (const room of rooms) {
+    for (const botId of room.members) {
       // No display name here — preserves prior register updates on re-seed.
-      ensureMember(room.id, bot.id, 'bot');
+      ensureMember(room.id, botId, 'bot');
     }
   }
 
   console.log(
-    `[chatao-server] local-dev seed ready: users admin+guest (pw ${SEED_USERS.admin.password}), ` +
+    `[chatao-server] local-dev seed ready: users admin+guest (pw ${adminSpec.password}), ` +
       `rooms ${rooms.map((r) => `${r.name}=${r.id}`).join(', ')}, ` +
       `bots ${bots.map((b) => b.id).join(', ')} (duty/capabilities/reply policy on the server), ` +
-      `flows ${SEED_CHAIN_FLOW.name}=${SEED_CHAIN_FLOW.id} on Chain, ` +
-      `${SEED_COLLECT_FLOW.name}=${SEED_COLLECT_FLOW.id} on Collect, ` +
-      `${SEED_CHECK_FLOW.name}=${SEED_CHECK_FLOW.id} on Check — tokens in README (not for production)`,
+      `flows ${SEED_DATA.flows.map((f) => `${f.name}=${f.id}`).join(', ')} — tokens in README (not for production)`,
   );
 }

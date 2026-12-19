@@ -1,0 +1,15 @@
+{
+  "order": 7,
+  "key": "chain",
+  "id": "room_seed_chain",
+  "name": "Chain",
+  "visibility": "public",
+  "autoActPolicy": "mention",
+  "flowId": "flow_seed_chain",
+  "members": [
+    "bot_seed_brief",
+    "bot_seed_outline",
+    "bot_seed_compose",
+    "bot_seed_polish"
+  ]
+}

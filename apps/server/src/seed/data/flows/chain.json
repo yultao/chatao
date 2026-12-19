@@ -1,0 +1,38 @@
+{
+  "id": "flow_seed_chain",
+  "name": "Chain",
+  "graph": {
+    "nodes": [
+      {
+        "id": "bot_seed_brief",
+        "kind": "bot"
+      },
+      {
+        "id": "bot_seed_outline",
+        "kind": "bot"
+      },
+      {
+        "id": "bot_seed_compose",
+        "kind": "bot"
+      },
+      {
+        "id": "bot_seed_polish",
+        "kind": "bot"
+      }
+    ],
+    "edges": [
+      {
+        "from": "bot_seed_brief",
+        "to": "bot_seed_outline"
+      },
+      {
+        "from": "bot_seed_outline",
+        "to": "bot_seed_compose"
+      },
+      {
+        "from": "bot_seed_compose",
+        "to": "bot_seed_polish"
+      }
+    ]
+  }
+}

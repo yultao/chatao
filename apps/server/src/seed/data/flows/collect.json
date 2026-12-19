@@ -1,0 +1,63 @@
+{
+  "id": "flow_seed_collect",
+  "name": "Collect",
+  "graph": {
+    "nodes": [
+      {
+        "id": "human",
+        "kind": "human"
+      },
+      {
+        "id": "bot_seed_dispatcher",
+        "kind": "bot"
+      },
+      {
+        "id": "bot_seed_survey",
+        "kind": "bot"
+      },
+      {
+        "id": "bot_seed_researcher",
+        "kind": "bot"
+      },
+      {
+        "id": "sys_join_collect",
+        "kind": "system",
+        "systemOp": "join"
+      },
+      {
+        "id": "bot_seed_reviewer",
+        "kind": "bot"
+      }
+    ],
+    "edges": [
+      {
+        "from": "human",
+        "to": "bot_seed_dispatcher"
+      },
+      {
+        "from": "bot_seed_dispatcher",
+        "to": "bot_seed_survey"
+      },
+      {
+        "from": "bot_seed_dispatcher",
+        "to": "bot_seed_researcher"
+      },
+      {
+        "from": "bot_seed_survey",
+        "to": "sys_join_collect"
+      },
+      {
+        "from": "bot_seed_researcher",
+        "to": "sys_join_collect"
+      },
+      {
+        "from": "sys_join_collect",
+        "to": "bot_seed_reviewer"
+      },
+      {
+        "from": "bot_seed_reviewer",
+        "to": "human"
+      }
+    ]
+  }
+}

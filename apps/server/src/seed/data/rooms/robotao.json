@@ -1,0 +1,11 @@
+{
+  "order": 10,
+  "key": "robotao",
+  "id": "room_seed_robotao",
+  "name": "Robotao",
+  "visibility": "public",
+  "autoActPolicy": "mention",
+  "members": [
+    "bot_seed_baotao"
+  ]
+}
