@@ -354,9 +354,7 @@ export function MessageTimeline({
           bgcolor: ink.panelBg,
         }}
       >
-        <Box sx={{ minWidth: 0, display: 'flex', alignItems: 'center', gap: 0.5 }}>
-          {sidebarFocus}
-          <Box sx={{ minWidth: 0 }}>
+        <Box sx={{ minWidth: 0 }}>
           <Typography variant="h6" sx={{ letterSpacing: '-0.02em' }} noWrap>
             {roomName}
           </Typography>
@@ -370,7 +368,6 @@ export function MessageTimeline({
               {roomId}
             </Typography>
           ) : null}
-          </Box>
         </Box>
         <Typography
           variant="subtitle1"
@@ -416,6 +413,7 @@ export function MessageTimeline({
               <circle cx="12" cy="19" r="1.75" fill="currentColor" />
             </svg>
           </IconButton>
+          {sidebarFocus}
           <Menu
             id="room-header-menu"
             anchorEl={menuAnchor}
