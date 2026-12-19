@@ -130,7 +130,7 @@ export function UserProfileDialog({ open, user, onClose, onUpdated, onLogout }: 
           <Stack direction="row" spacing={2} alignItems="center">
             <Avatar
               src={avatarUrl.trim() || undefined}
-              sx={{ width: 56, height: 56, bgcolor: ink.sidebar, fontSize: 18 }}
+              sx={{ width: 56, height: 56, bgcolor: ink.humanAvatarBg, fontSize: 18 }}
             >
               {initials(user.displayName || user.username)}
             </Avatar>

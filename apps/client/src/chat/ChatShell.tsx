@@ -917,7 +917,7 @@ export function ChatShell() {
                   py: 1.25,
                   border: 0,
                   bgcolor: activeTab === id ? 'rgba(15,118,110,0.1)' : 'transparent',
-                  color: activeTab === id ? 'primary.dark' : 'text.secondary',
+                  color: activeTab === id ? 'primary.main' : 'text.secondary',
                   fontWeight: 600,
                   fontFamily: 'inherit',
                   cursor: 'pointer',

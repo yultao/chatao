@@ -71,7 +71,7 @@ export function LoginPage() {
             sx={{
               fontSize: { xs: '2rem', sm: '2.35rem' },
               letterSpacing: '-0.03em',
-              color: ink.sidebar,
+              color: 'text.primary',
             }}
           >
             Chatao

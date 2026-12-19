@@ -247,7 +247,7 @@ function MemberAvatar({
           width: size,
           height: size,
           fontSize: size < 32 ? 11 : 13,
-          ...(member.kind === 'bot' ? botAvatarSx : { bgcolor: ink.sidebar, color: '#fff' }),
+          ...(member.kind === 'bot' ? botAvatarSx : { bgcolor: ink.humanAvatarBg, color: '#fff' }),
         }}
       >
         {initials(name)}

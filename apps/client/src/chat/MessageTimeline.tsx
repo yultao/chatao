@@ -592,7 +592,7 @@ export function MessageTimeline({
                       height: 36,
                       fontSize: 13,
                       mt: 0.25,
-                      ...(isBot ? botAvatarSx : { bgcolor: ink.sidebar, color: '#fff' }),
+                      ...(isBot ? botAvatarSx : { bgcolor: ink.humanAvatarBg, color: '#fff' }),
                     }}
                   >
                     {initials(name)}
@@ -756,7 +756,7 @@ export function MessageTimeline({
                         },
                       }}
                     />
-                    <Typography variant="caption" fontWeight={600} color="primary.dark">
+                    <Typography variant="caption" fontWeight={600} color="primary.main">
                       {ev.actor.displayName ?? ev.actor.id} · {label}
                       {!streamBody && ev.summary ? ` — ${ev.summary}` : ''}
                     </Typography>
