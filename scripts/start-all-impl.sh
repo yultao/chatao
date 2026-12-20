@@ -24,9 +24,11 @@
 #   CHATAO_WS_URL WS origin  (default: ws://127.0.0.1:8787/ws)
 #   OPENAI_*      openai-stream (Glass/Chain/Collect/Check) — repo-root .env or shell env
 #   BAOTAO_OPENAI_MODEL / BAOTAO_OPENAI_BASE_URL / BAOTAO_OPENAI_API_KEY
-#                 Baotao only. Not the shared OPENAI_* block.
-#   Room autoActPolicy is seeded (Glass decide; Chain/Collect/Check/Devs/Minutes/Specs/Design/Pulls/Robotao mention).
-#   Bot reply policy is seeded (Glass always except English and Teacher mention; every other bot mention).
+#                 Baotao only. Not the shared OPENAI_* block. Defaults:
+#                 agentao's contextao recall agent
+#                 (http://127.0.0.1:8325/v1, model contextao, no key).
+#   Room autoActPolicy is seeded (Glass/Robotao decide; Chain/Collect/Check/Devs/Minutes/Specs/Design/Pulls mention).
+#   Bot reply policy is seeded (Glass always except English and Teacher mention; Baotao always; every other bot mention).
 #   CHATAO_CLAUDE_PROVIDER / MODEL / OLLAMA_BASE_URL — Devs + Minutes + Specs + Design + Pulls (default ollama; .env or shell env)
 #   CHATAO_ENV_FILE — env file to load (default: $ROOT/.env; see .env.example)
 #   CLAUDE_* / ANTHROPIC_* — inherited by claude-code bots when provider=anthropic
@@ -131,8 +133,10 @@ export OPENAI_BASE_URL OPENAI_MODEL OPENAI_API_KEY
 # —— Baotao openai-stream process. Its own endpoint. Do not read OPENAI_* above. ——
 # Set in repo-root .env or the shell. Passed only to the Baotao process as
 # OPENAI_MODEL, OPENAI_BASE_URL, and OPENAI_API_KEY.
-BAOTAO_OPENAI_BASE_URL="${BAOTAO_OPENAI_BASE_URL:-$DEFAULT_OLLAMA_BASE_URL}"
-BAOTAO_OPENAI_MODEL="${BAOTAO_OPENAI_MODEL:-qwen3}"
+# Default: agentao's contextao recall agent on localhost (no API key;
+# the placeholder below only satisfies the OpenAI client).
+BAOTAO_OPENAI_BASE_URL="${BAOTAO_OPENAI_BASE_URL:-http://127.0.0.1:8325/v1}"
+BAOTAO_OPENAI_MODEL="${BAOTAO_OPENAI_MODEL:-contextao}"
 BAOTAO_OPENAI_API_KEY="${BAOTAO_OPENAI_API_KEY:-ollama}"
 BAOTAO_OPENAI_MOCK="${BAOTAO_OPENAI_MOCK:-}"
 
@@ -303,19 +307,28 @@ maybe_fallback_baotao_mock() {
   fi
   case "$BAOTAO_OPENAI_BASE_URL" in
     http://127.0.0.1:11434/*|http://localhost:11434/*|"$DEFAULT_OLLAMA_BASE_URL")
+      local health_url="${BAOTAO_OPENAI_BASE_URL%/v1}/api/tags"
+      if curl -fsS --connect-timeout 1 --max-time 2 "$health_url" >/dev/null 2>&1; then
+        log "Ollama reachable for Baotao at $BAOTAO_OPENAI_BASE_URL"
+        return 0
+      fi
+      BAOTAO_OPENAI_MOCK=1
+      log "WARN: Ollama not reachable at $BAOTAO_OPENAI_BASE_URL — Baotao falling back to OPENAI_MOCK=1"
+      log "      Set BAOTAO_OPENAI_BASE_URL / BAOTAO_OPENAI_API_KEY for Baotao's own endpoint."
+      ;;
+    http://127.0.0.1:*|http://localhost:*)
+      # Local agentao (the default): warn only, never mock — a recall
+      # bot must not fake answers from the archive.
+      if curl -fsS --connect-timeout 1 --max-time 2 "${BAOTAO_OPENAI_BASE_URL%/}/models" >/dev/null 2>&1; then
+        log "agentao reachable for Baotao at $BAOTAO_OPENAI_BASE_URL"
+      else
+        log "WARN: Baotao endpoint $BAOTAO_OPENAI_BASE_URL not reachable — start agentao (model $BAOTAO_OPENAI_MODEL) or Baotao replies will fail"
+      fi
       ;;
     *)
       return 0
       ;;
   esac
-  local health_url="${BAOTAO_OPENAI_BASE_URL%/v1}/api/tags"
-  if curl -fsS --connect-timeout 1 --max-time 2 "$health_url" >/dev/null 2>&1; then
-    log "Ollama reachable for Baotao at $BAOTAO_OPENAI_BASE_URL"
-    return 0
-  fi
-  BAOTAO_OPENAI_MOCK=1
-  log "WARN: Ollama not reachable at $BAOTAO_OPENAI_BASE_URL — Baotao falling back to OPENAI_MOCK=1"
-  log "      Set BAOTAO_OPENAI_BASE_URL / BAOTAO_OPENAI_API_KEY for Baotao's own endpoint."
 }
 
 # Same idea for Devs / Minutes / Specs / Design claude-code bots when provider=ollama.
@@ -851,7 +864,8 @@ baotao_line=""
 if (( start_baotao_bots )); then
   baotao_line="Baotao:  ${BAOTAO_OPENAI_BASE_URL} model ${BAOTAO_OPENAI_MODEL} mock=${BAOTAO_OPENAI_MOCK:-0}
             BAOTAO_OPENAI_MODEL / BAOTAO_OPENAI_BASE_URL / BAOTAO_OPENAI_API_KEY
-            (passed to that process as OPENAI_MODEL / OPENAI_BASE_URL / OPENAI_API_KEY)"
+            (passed to that process as OPENAI_MODEL / OPENAI_BASE_URL / OPENAI_API_KEY;
+            default is agentao's contextao recall agent, no key needed)"
 fi
 
 claude_line=""

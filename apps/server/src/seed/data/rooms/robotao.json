@@ -4,7 +4,7 @@
   "id": "room_seed_robotao",
   "name": "Robotao",
   "visibility": "public",
-  "autoActPolicy": "mention",
+  "autoActPolicy": "decide",
   "members": [
     "bot_seed_baotao"
   ]

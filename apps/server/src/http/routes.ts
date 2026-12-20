@@ -92,6 +92,7 @@ import { collaboration } from '../ws/collaboration.js';
 import { makeEnvelope } from '../ws/envelopes.js';
 import { detachActorFromRoom, joinConnectedActorToRoom } from '../ws/handler.js';
 import { hub } from '../ws/hub.js';
+import { notifyDurableMessage } from '../export/auto-export.js';
 import { localImageHandler } from './local-image.js';
 import { exportTimelineHandler, listExportFolders } from './export-timeline.js';
 import {
@@ -256,7 +257,14 @@ export function buildApiRouter(): Router {
   });
 
   api.post('/rooms', requireUser, (req: AuthedRequest, res) => {
-    const { name, visibility, autoActPolicy } = req.body ?? {};
+    const { name, visibility, autoActPolicy, autoExport } = req.body ?? {};
+    if (autoExport !== undefined && typeof autoExport !== 'boolean') {
+      res.status(400).json({
+        error: 'invalid_payload',
+        message: 'autoExport must be a boolean',
+      });
+      return;
+    }
     if (typeof name !== 'string' || !name.trim()) {
       res.status(400).json({ error: 'invalid_payload', message: 'name required' });
       return;
@@ -286,6 +294,7 @@ export function buildApiRouter(): Router {
       ...(parsePublicRoomPolicy(autoActPolicy)
         ? { autoActPolicy: parsePublicRoomPolicy(autoActPolicy)! }
         : {}),
+      ...(autoExport !== undefined ? { autoExport } : {}),
     });
     res.status(201).json({ room });
   });
@@ -326,6 +335,15 @@ export function buildApiRouter(): Router {
       body.visibility === 'public' || body.visibility === 'private';
     const policy = parsePublicRoomPolicy(body.autoActPolicy);
     const hasPolicy = body.autoActPolicy !== undefined;
+    const rawAutoExport = body.autoExport ?? body.auto_export;
+    const hasAutoExport = rawAutoExport !== undefined;
+    if (hasAutoExport && typeof rawAutoExport !== 'boolean') {
+      res.status(400).json({
+        error: 'invalid_payload',
+        message: 'autoExport must be a boolean',
+      });
+      return;
+    }
     if ('botSequence' in body) {
       res.status(400).json({
         error: 'invalid_payload',
@@ -390,10 +408,10 @@ export function buildApiRouter(): Router {
       return;
     }
 
-    if (!hasName && !hasVisibility && !policy && !hasFlow) {
+    if (!hasName && !hasVisibility && !policy && !hasFlow && !hasAutoExport) {
       res.status(400).json({
         error: 'invalid_payload',
-        message: 'Provide name, visibility, autoActPolicy, and/or flowId',
+        message: 'Provide name, visibility, autoActPolicy, autoExport, and/or flowId',
       });
       return;
     }
@@ -410,6 +428,7 @@ export function buildApiRouter(): Router {
           }
         : {}),
       ...(hasFlow ? { flowId: flowId ?? null } : {}),
+      ...(hasAutoExport ? { autoExport: rawAutoExport as boolean } : {}),
     });
     if (!updated) {
       res.status(400).json({
@@ -690,6 +709,7 @@ export function buildApiRouter(): Router {
           correlationId: chainId,
         }),
       );
+      notifyDurableMessage(message);
       if (prepared.systemMessage) {
         publishFlowSystemMessage({
           roomId,

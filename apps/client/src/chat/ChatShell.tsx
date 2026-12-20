@@ -436,6 +436,7 @@ export function ChatShell() {
       visibility?: RoomVisibility;
       autoActPolicy?: RoomAutoActPolicy;
       flowId?: string | null;
+      autoExport?: boolean;
     },
   ) {
     try {

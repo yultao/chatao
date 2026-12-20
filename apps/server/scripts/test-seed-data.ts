@@ -37,14 +37,17 @@ assert.deepEqual(glass.members, [
 assert.equal(data.bots.find((b) => b.key === 'grammar')!.autoAct, 'always');
 assert.equal(data.bots.find((b) => b.key === 'teacher')!.autoAct, 'mention');
 assert.equal(data.bots.find((b) => b.key === 'designer')!.id, 'bot_seed_designer');
+assert.equal(data.bots.find((b) => b.key === 'baotao')!.autoAct, 'always');
+assert.match(data.bots.find((b) => b.key === 'baotao')!.description, /recall bot/);
+assert.equal(data.rooms.find((r) => r.key === 'robotao')!.autoActPolicy, 'decide');
 
-// Duty bodies verbatim from the old bot-profiles.ts (hash snapshot).
+// Duty bodies verbatim snapshot (Baotao recall duty updated 2026-12-20).
 const dutyHash = createHash('sha256')
   .update(data.bots.map((b) => `${b.id}\n${b.description}`).join('\n---\n'))
   .digest('hex');
 assert.equal(
   dutyHash,
-  'b7713f9888967514b17eef419bbc5b93cfa49964ee359ca12102d38760836147',
+  '8d116d2eb1f1dbc9dfa34e238cdf0c0eb04ed45efed1f9a6100bbe5bcf06c8ef',
 );
 
 // Flow graphs verbatim from the protocol constants they replaced.

@@ -910,7 +910,7 @@ assert.equal(getRoomById(SEED_PUBLIC_ROOMS.pulls.id)?.flowId, null);
 
 const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
 const scannedSources = [
-  path.join(repoRoot, 'scripts/start-all.sh'),
+  path.join(repoRoot, 'scripts/start-all-impl.sh'),
   path.join(repoRoot, 'taobots/claude-code-bot/src/mcp-config.ts'),
   path.join(repoRoot, 'taobots/claude-code-bot/scripts/write-mcp-config.ts'),
 ];
@@ -925,7 +925,7 @@ for (const file of scannedSources) {
     assert.equal(source.includes(retiredId), false, `${file} names ${retiredId}`);
   }
 }
-const startAll = readFileSync(path.join(repoRoot, 'scripts/start-all.sh'), 'utf8');
+const startAll = readFileSync(path.join(repoRoot, 'scripts/start-all-impl.sh'), 'utf8');
 assert.equal((startAll.match(/start_openai bot_seed_chinese\b/g) ?? []).length, 1);
 assert.equal(/start_claude bot_seed_chinese\b/.test(startAll), false);
 assert.equal((startAll.match(/start_claude bot_seed_minutes_translator\b/g) ?? []).length, 1);
@@ -1266,14 +1266,38 @@ assert.ok(robotaoRoom);
 assert.equal(robotaoRoom.id, 'room_seed_robotao');
 assert.equal(robotaoRoom.name, 'Robotao');
 assert.equal(robotaoRoom.flowId, null);
-assert.equal(robotaoRoom.autoActPolicy, 'mention');
+assert.equal(robotaoRoom.autoActPolicy, 'decide');
 assert.equal(robotaoRoom.visibility, 'public');
 assert.equal(robotaoRoom.created_by, SEED_USERS.admin.id);
 const baotao = getBotById('bot_seed_baotao');
 assert.ok(baotao);
 assert.equal(baotao.name, 'Baotao');
-assert.equal(baotao.description, 'A chat bot with no shell and no browser.');
-assert.equal(baotao.auto_act, 'mention');
+assert.match(baotao.description ?? '', /recall bot/);
+assert.match(baotao.description ?? '', /cite the source file/);
+assert.equal(baotao.auto_act, 'always');
+// Existing-DB migration: untouched old seed values become recall duty/policy;
+// a duty George edited himself is preserved.
+getDb()
+  .prepare(
+    `UPDATE bots SET description = 'A chat bot with no shell and no browser.', auto_act = 'mention'
+     WHERE id = 'bot_seed_baotao'`,
+  )
+  .run();
+getDb()
+  .prepare(`UPDATE rooms SET auto_act_policy = 'mention' WHERE id = 'room_seed_robotao'`)
+  .run();
+migrateSchema();
+assert.match(getBotById('bot_seed_baotao')?.description ?? '', /recall bot/);
+assert.equal(getBotById('bot_seed_baotao')?.auto_act, 'always');
+assert.equal(getRoomById('room_seed_robotao')?.autoActPolicy, 'decide');
+getDb()
+  .prepare(`UPDATE bots SET description = 'My own duty' WHERE id = 'bot_seed_baotao'`)
+  .run();
+migrateSchema();
+assert.equal(getBotById('bot_seed_baotao')?.description, 'My own duty');
+getDb()
+  .prepare(`UPDATE bots SET description = ? WHERE id = 'bot_seed_baotao'`)
+  .run(baotao.description);
 assert.deepEqual(JSON.parse(baotao.capabilities_json), ['chat']);
 assert.equal(baotao.created_by, SEED_USERS.admin.id);
 const baotaoMember = getDb()

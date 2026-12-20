@@ -17,8 +17,10 @@ export function migrateSchema(): void {
   migrateSeedIdRenames();
   migrateDesignerSeat();
   migrateGlassSilentDuty();
+  migrateBaotaoRecallDuty();
   migrateRoomVisibilityColumn();
   migrateRoomAutoActPolicy();
+  migrateRoomAutoExportColumn();
   migrateRoomFlows();
   migrateFlowImplToGraph();
   migrateSeededCollectGraph();
@@ -375,6 +377,60 @@ function migrateGlassSilentDuty(): void {
     console.log(
       `[chatao-server] removed [SILENT] instruction from ${stripped} Glass bot dut${stripped === 1 ? 'y' : 'ies'}`,
     );
+  }
+}
+
+/**
+ * Baotao becomes the recall bot (2026-12-20): its model is agentao's
+ * contextao agent (start-all defaults), and Robotao is a single-bot room
+ * George just asks in, so Baotao replies always under a `decide` room.
+ * Seed is insert-only, so existing DBs are updated here — but only rows
+ * still holding the exact old seed values. A duty/policy George edited
+ * himself is left alone. Keep the duty text in sync with
+ * seed/data/bots/baotao.md.
+ */
+const BAOTAO_RECALL_DUTY =
+  "You are Baotao, George's recall bot （回忆）. You answer from George's own archive — past decisions, discussions, and projects across rooms and time — retrieved for you from his contextao knowledge base. Ground every claim about George's past in the retrieved archive material and cite the source file for each fact. If the archive does not contain the answer, say so plainly instead of guessing. Clearly distinguish archive facts from general knowledge, and never invent citations, dates, or decisions. Answer in the language George asked in.";
+
+function migrateBaotaoRecallDuty(): void {
+  if (!tableExists('bots')) return;
+  const db = getDb();
+  let changed = 0;
+  changed += Number(
+    db
+      .prepare(
+        `UPDATE bots SET description = ?
+         WHERE id = 'bot_seed_baotao'
+           AND description = 'A chat bot with no shell and no browser.'`,
+      )
+      .run(BAOTAO_RECALL_DUTY).changes ?? 0,
+  );
+  const botCols = rows<{ name: string }>(db.prepare(`PRAGMA table_info(bots)`).all());
+  if (botCols.some((col) => col.name === 'auto_act')) {
+    changed += Number(
+      db
+        .prepare(
+          `UPDATE bots SET auto_act = 'always'
+           WHERE id = 'bot_seed_baotao' AND auto_act = 'mention'`,
+        )
+        .run().changes ?? 0,
+    );
+  }
+  if (tableExists('rooms')) {
+    const roomCols = rows<{ name: string }>(db.prepare(`PRAGMA table_info(rooms)`).all());
+    if (roomCols.some((col) => col.name === 'auto_act_policy')) {
+      changed += Number(
+        db
+          .prepare(
+            `UPDATE rooms SET auto_act_policy = 'decide'
+             WHERE id = 'room_seed_robotao' AND auto_act_policy = 'mention'`,
+          )
+          .run().changes ?? 0,
+      );
+    }
+  }
+  if (changed) {
+    console.log('[chatao-server] Baotao recall duty/policy applied to existing seed rows');
   }
 }
 
@@ -789,6 +845,15 @@ function migrateRoomAutoActPolicy(): void {
           OR auto_act_policy NOT IN ('always', 'mention', 'decide')`,
     )
     .run();
+}
+
+/** Per-room auto-export opt-out (`auto_export`, default on). */
+function migrateRoomAutoExportColumn(): void {
+  const cols = rows<{ name: string }>(getDb().prepare(`PRAGMA table_info(rooms)`).all());
+  if (cols.some((c) => c.name === 'auto_export')) return;
+  getDb().exec(
+    `ALTER TABLE rooms ADD COLUMN auto_export INTEGER NOT NULL DEFAULT 1`,
+  );
 }
 
 function migrateBotAutoActColumn(): void {

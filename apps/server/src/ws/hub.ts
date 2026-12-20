@@ -221,6 +221,14 @@ class Hub {
     return this.byId.get(connectionId)?.inFlightByRoom.has(roomId) ?? false;
   }
 
+  /** True when any bot has an in-flight task in this room (auto-export quiescence). */
+  hasInFlightInRoom(roomId: string): boolean {
+    for (const state of this.byId.values()) {
+      if (state.kind === 'bot' && state.inFlightByRoom.has(roomId)) return true;
+    }
+    return false;
+  }
+
   startHeartbeatWatch(): void {
     if (this.heartbeatTimer) return;
     this.heartbeatTimer = setInterval(() => {

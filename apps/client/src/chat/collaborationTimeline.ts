@@ -23,7 +23,13 @@
  * window, not empty axis.
  */
 import type { ActorRef, RoomMessage } from '@chatao/protocol';
-import { mentionedBotIds } from '@chatao/protocol';
+import {
+  exportSlug,
+  mentionedBotIds,
+  renderTimelineExportMarkdown,
+} from '@chatao/protocol';
+
+export { exportSlug };
 
 export type CollabSegmentKind = 'root' | 'active' | 'pending';
 
@@ -610,18 +616,6 @@ export function handoffArrowPath(args: {
   return `M ${p(x1, yLeave)} L ${p(x1, yEdge)} L ${p(x2, yEdge)} L ${p(x2, yTip)}`;
 }
 
-/** Filesystem-safe slug, keeping CJK. Spaces and punctuation become '-'. */
-export function exportSlug(text: string, max = 40): string {
-  const slug = text
-    .trim()
-    .replace(/[\s/\\:*?"<>|#%&{}$!'@+=`~^]+/g, '-')
-    .replace(/-+/g, '-')
-    .replace(/^-|-$/g, '')
-    .slice(0, max)
-    .replace(/-$/, '');
-  return slug || 'timeline';
-}
-
 /**
  * Auto filename: date-time-room-topic, e.g.
  * 2026-12-18-1032-minutes-方案A评审.md
@@ -642,34 +636,13 @@ export function suggestedExportFilename(roomName: string, window: CollabWindow):
 export function timelineExportMarkdown(roomName: string, window: CollabWindow): string {
   const timeline = timelineForWindow(window);
   const nameById = new Map(timeline.rows.map((r) => [r.actorId, r.actor.displayName]));
-  const lines: string[] = [
-    '---',
-    `room: ${roomName}`,
-    `date: ${new Date(window.startMs).toISOString()}`,
-    `timeline: ${window.id}`,
-    `messages: ${window.messages.length}`,
-    '---',
-    '',
-    `# ${roomName} · ${window.label || 'Timeline'}`,
-    '',
-  ];
-  if (timeline.edges.length > 0) {
-    lines.push('```mermaid', 'graph LR');
-    const seen = new Set<string>();
-    for (const e of timeline.edges) {
-      const from = nameById.get(e.fromActorId) ?? e.fromActorId;
-      const to = nameById.get(e.toActorId) ?? e.toActorId;
-      const key = `${from}->${to}:${e.reason}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      const arrow = e.reason === 'always' ? '-->|always|' : '-->';
-      lines.push(`  ${exportSlug(from, 24)}["${from}"] ${arrow} ${exportSlug(to, 24)}["${to}"]`);
-    }
-    lines.push('```', '');
-  }
-  for (const m of window.messages) {
-    const who = (m.sender.displayName ?? '').trim() || m.sender.id;
-    lines.push(`## ${who} · ${m.createdAt} · ${m.id}`, '', m.text, '');
-  }
-  return lines.join('\n');
+  return renderTimelineExportMarkdown({
+    roomName,
+    label: window.label,
+    startMs: window.startMs,
+    timelineId: window.id,
+    messages: window.messages,
+    edges: timeline.edges,
+    nameById,
+  });
 }

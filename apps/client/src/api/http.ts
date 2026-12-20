@@ -139,6 +139,7 @@ export const api = {
       visibility?: RoomVisibility;
       autoActPolicy?: RoomAutoActPolicy;
       flowId?: string | null;
+      autoExport?: boolean;
     },
   ): Promise<{ room: Room }> {
     return request(`/api/rooms/${encodeURIComponent(roomId)}`, {

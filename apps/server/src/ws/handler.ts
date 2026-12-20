@@ -45,6 +45,7 @@ import { errorEnvelope, makeEnvelope, parseEnvelope } from './envelopes.js';
 import { hub, type ConnectionState } from './hub.js';
 import { finalizeMessageNewPayload } from './message-new-payload.js';
 import { publishFlowSystemMessage } from './system-message.js';
+import { notifyDurableMessage, notifyRoomEvent } from '../export/auto-export.js';
 
 type PendingBotSocket = {
   socket: WebSocket;
@@ -554,6 +555,7 @@ function handleMessageSend(state: ConnectionState, envelope: ProtocolMessage): v
       hub.clearActiveEventsForActor(roomId, state.actor.id);
     }
     hub.broadcastToRoomIncludingSender(roomId, out);
+    notifyDurableMessage(message);
     // A completed Joiner speaks after the worker reply that completed it.
     if (prepared.systemMessage) {
       publishFlowSystemMessage({
@@ -630,6 +632,9 @@ function handleEventPublish(state: ConnectionState, envelope: ProtocolMessage): 
     });
     return;
   }
+
+  // Bot activity resets the segment's auto-export quiescence debounce.
+  notifyRoomEvent(roomId, envelope.correlationId);
 
   // Wake ack: live fan-out only. Not history, not in-flight, not a new wake.
   if (payload.kind === 'wake') {

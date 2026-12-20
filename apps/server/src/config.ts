@@ -24,6 +24,19 @@ function parseSameSite(raw: string | undefined, cookieSecure: boolean): 'lax' | 
 
 const cookieSecure = process.env.COOKIE_SECURE === '1';
 
+function parseDebounceMs(raw: string | undefined): number {
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : 90_000;
+}
+
+function envFirst(...names: string[]): string | undefined {
+  for (const name of names) {
+    const v = process.env[name]?.trim();
+    if (v) return v;
+  }
+  return undefined;
+}
+
 /**
  * Non-secret machine settings: env > ~/.chatao/config.json > default.
  * See config-file.ts. Secrets/endpoints/models stay in .env.
@@ -62,4 +75,23 @@ export const config = {
   corsOrigins: parseCorsOrigins(process.env.CHATAO_CORS_ORIGINS),
   /** Root folder for timeline Markdown exports. Folder inside = topic. */
   exportDir: machine.exportDir,
+  /**
+   * Auto-export quiescence debounce: a segment exports this long after
+   * its last message/event, once no bot is in-flight in the room.
+   * Env CHATAO_AUTO_EXPORT_DEBOUNCE_MS, default 90000.
+   */
+  autoExportDebounceMs: parseDebounceMs(process.env.CHATAO_AUTO_EXPORT_DEBOUNCE_MS),
+  /**
+   * Segment classifier (OpenAI-compatible chat completions). Picks an
+   * existing project folder under exportDir, or the segment stays in
+   * _inbox. Env CHATAO_CLASSIFY_BASE_URL/MODEL/API_KEY, falling back to
+   * OPENAI_BASE_URL/MODEL/API_KEY, then local Ollama qwen3.
+   */
+  classify: {
+    baseUrl:
+      envFirst('CHATAO_CLASSIFY_BASE_URL', 'OPENAI_BASE_URL') ??
+      'http://127.0.0.1:11434/v1',
+    model: envFirst('CHATAO_CLASSIFY_MODEL', 'OPENAI_MODEL') ?? 'qwen3',
+    apiKey: envFirst('CHATAO_CLASSIFY_API_KEY', 'OPENAI_API_KEY'),
+  },
 } as const;

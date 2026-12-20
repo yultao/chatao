@@ -238,6 +238,28 @@ export function listRoomMessages(
 }
 
 /**
+ * All durable messages in one collaboration segment (human root + bot
+ * round), keyed by correlation id. The root itself may carry no
+ * correlation_id (HTTP send without one) while bots reply with
+ * correlation_id = root message id, so match `id = correlationId` too.
+ */
+export function listMessagesByCorrelation(
+  roomId: string,
+  correlationId: string,
+): RoomMessage[] {
+  const messageRows = rows<MessageRow>(
+    getDb()
+      .prepare(
+        `SELECT * FROM messages
+         WHERE room_id = ? AND (correlation_id = ? OR id = ?)
+         ORDER BY created_at ASC, id ASC`,
+      )
+      .all(roomId, correlationId, correlationId),
+  );
+  return messageRows.map(messageRowToRoomMessage);
+}
+
+/**
  * Permanently delete all durable messages in a room.
  * `message_mentions` cascade via FK. Clears `bot_sessions.last_seen_message_id`
  * for the room so those pointers are not left dangling (no FK on that column).

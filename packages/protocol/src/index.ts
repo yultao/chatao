@@ -88,6 +88,13 @@ export type {
 } from './messages.js';
 
 export {
+  exportSlug,
+  renderTimelineExportMarkdown,
+  type TimelineExportEdge,
+  type TimelineExportInput,
+} from './timeline-export.js';
+
+export {
   shouldAutoAct,
   parseAutoActMode,
   parseRoomAutoActPolicy,
