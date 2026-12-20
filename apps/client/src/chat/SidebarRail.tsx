@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode } from 'react';
-import { Avatar, Box, IconButton, Tooltip } from '@mui/material';
+import { Avatar, Box, IconButton, Tooltip, Typography } from '@mui/material';
 import type { Flow, Room, UserRole } from '../api/types';
+import { usePlainAppearance } from '../appearance';
 import { ink } from '../theme';
 import { privateRoomKind } from './roomVisibility';
 import { titleCaseRoomName } from './roomTitle';
@@ -90,6 +91,7 @@ export function SidebarRail({
   onOpenBots,
   onOpenProfile,
 }: Props) {
+  const plain = usePlainAppearance();
   const { primaryRooms, othersPrivateRooms } = useMemo(() => {
     if (viewerRole !== 'admin') {
       return { primaryRooms: rooms, othersPrivateRooms: [] as Room[] };
@@ -204,6 +206,11 @@ export function SidebarRail({
             onClick={onOpenProfile}
             sx={railButtonSx(false)}
           >
+            {plain ? (
+              <Typography variant="caption" fontWeight={600} sx={{ color: ink.sidebarText }}>
+                {initials(userLabel)}
+              </Typography>
+            ) : (
             <Avatar
               src={userAvatarUrl ?? undefined}
               alt=""
@@ -217,6 +224,7 @@ export function SidebarRail({
             >
               {initials(userLabel)}
             </Avatar>
+            )}
           </IconButton>
         </Tooltip>
       </Box>

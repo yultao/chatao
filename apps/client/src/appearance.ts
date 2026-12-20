@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+
 /**
  * Plain (text-editor) appearance flag.
  *
@@ -6,6 +8,7 @@
  * persists in localStorage; selecting Plain also pins MUI mode to light,
  * and selecting Light/Dark/System clears the flag.
  */
+
 export const PLAIN_STORAGE_KEY = 'chatao-plain';
 export const PLAIN_CHANGE_EVENT = 'chatao-plain-change';
 
@@ -25,4 +28,18 @@ export function writePlainAppearance(plain: boolean): void {
     // Storage unavailable (private mode): choice lasts this session only.
   }
   window.dispatchEvent(new CustomEvent<boolean>(PLAIN_CHANGE_EVENT, { detail: plain }));
+}
+
+/**
+ * Live Plain flag for components that render differently in Plain
+ * (e.g. avatars are hidden). Updates on PLAIN_CHANGE_EVENT, no reload.
+ */
+export function usePlainAppearance(): boolean {
+  const [plain, setPlain] = useState(readPlainAppearance);
+  useEffect(() => {
+    const onChange = (e: Event) => setPlain((e as CustomEvent<boolean>).detail);
+    window.addEventListener(PLAIN_CHANGE_EVENT, onChange);
+    return () => window.removeEventListener(PLAIN_CHANGE_EVENT, onChange);
+  }, []);
+  return plain;
 }

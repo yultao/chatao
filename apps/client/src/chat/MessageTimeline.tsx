@@ -16,6 +16,7 @@ import {
   Typography,
 } from '@mui/material';
 import type { ActorRef, EventNewPayload, RoomMessage } from '@chatao/protocol';
+import { usePlainAppearance } from '../appearance';
 import { ink } from '../theme';
 import { botAvatarSx } from './sidebarIcons';
 import { timelineAfterCollapse } from './timelineCollapse';
@@ -174,6 +175,7 @@ export function MessageTimeline({
   onClearHistory,
   sidebarFocus,
 }: Props) {
+  const plain = usePlainAppearance();
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const followStreamRef = useRef(true);
   const adjustingScrollRef = useRef(false);
@@ -585,6 +587,7 @@ export function MessageTimeline({
               const collapsedHere = collapsedBeforeId === m.id;
               return (
                 <Stack key={m.id} direction="row" spacing={1.25} alignItems="flex-start">
+                  {plain ? null : (
                   <Avatar
                     src={m.sender.avatarUrl}
                     sx={{
@@ -597,6 +600,7 @@ export function MessageTimeline({
                   >
                     {initials(name)}
                   </Avatar>
+                  )}
                   <Box sx={{ minWidth: 0, flex: 1 }}>
                     <Stack direction="row" spacing={1} alignItems="baseline">
                       <Typography variant="subtitle2" fontWeight={700}>
@@ -621,7 +625,7 @@ export function MessageTimeline({
                       </Typography>
                     </Stack>
                     <MessageMarkdown text={m.text} mentions={m.mentions} />
-                    {(wakeAcks?.[m.id]?.length ?? 0) > 0 ? (
+                    {!plain && (wakeAcks?.[m.id]?.length ?? 0) > 0 ? (
                       <Stack
                         direction="row"
                         spacing={0.5}

@@ -16,6 +16,7 @@ import {
   Typography,
 } from '@mui/material';
 import type { ActorRef, PresenceStatus } from '@chatao/protocol';
+import { usePlainAppearance } from '../appearance';
 import { ink } from '../theme';
 import { botAvatarSx, InviteGlyph, SidebarChevron } from './sidebarIcons';
 import {
@@ -278,8 +279,30 @@ function MemberRailAvatar({
   presence?: PresenceStatus;
   onClick?: () => void;
 }) {
+  const plain = usePlainAppearance();
   const name = member.displayName ?? member.id;
-  const avatar = <MemberAvatar member={member} presence={presence} />;
+  // Plain: no avatar circle. The rail is avatars-only, so keep bare
+  // initials text (plus presence dot) as the identifier.
+  const avatar = plain ? (
+    <Box sx={{ position: 'relative', display: 'grid', placeItems: 'center' }}>
+      <Typography variant="caption" fontWeight={600} color="text.secondary">
+        {initials(name)}
+      </Typography>
+      <Box
+        sx={{
+          position: 'absolute',
+          right: -7,
+          bottom: -2,
+          width: 7,
+          height: 7,
+          borderRadius: '50%',
+          bgcolor: presence === 'online' ? 'text.secondary' : 'grey.400',
+        }}
+      />
+    </Box>
+  ) : (
+    <MemberAvatar member={member} presence={presence} />
+  );
   if (!onClick) {
     return (
       <Tooltip title={name} placement="left">
@@ -354,6 +377,7 @@ function MemberRow({
   canRemove?: boolean;
   onRemove?: () => void;
 }) {
+  const plain = usePlainAppearance();
   const name = member.displayName ?? member.id;
   const active = runtime && isActiveKind(runtime.kind);
   const showBadge = runtime && (active || runtime.kind === 'completed' || runtime.kind === 'failed');
@@ -400,12 +424,26 @@ function MemberRow({
 
   const body = (
     <>
-      <ListItemAvatar sx={{ minWidth: 44 }}>
-        <MemberAvatar member={member} presence={presence} />
-      </ListItemAvatar>
+      {plain ? null : (
+        <ListItemAvatar sx={{ minWidth: 44 }}>
+          <MemberAvatar member={member} presence={presence} />
+        </ListItemAvatar>
+      )}
       <ListItemText
         primary={
           <Stack direction="row" spacing={0.75} alignItems="center">
+            {plain ? (
+              <Box
+                aria-hidden
+                sx={{
+                  width: 7,
+                  height: 7,
+                  borderRadius: '50%',
+                  flexShrink: 0,
+                  bgcolor: presence === 'online' ? 'text.secondary' : 'grey.400',
+                }}
+              />
+            ) : null}
             <Typography variant="body2" fontWeight={600} noWrap>
               {name}
             </Typography>

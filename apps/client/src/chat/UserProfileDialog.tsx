@@ -17,7 +17,7 @@ import {
 import { useColorScheme } from '@mui/material/styles';
 import { api } from '../api/http';
 import type { PublicUser } from '../api/types';
-import { readPlainAppearance, writePlainAppearance } from '../appearance';
+import { usePlainAppearance, writePlainAppearance } from '../appearance';
 import { ink } from '../theme';
 
 type Props = {
@@ -37,7 +37,7 @@ function initials(name: string): string {
 
 export function UserProfileDialog({ open, user, onClose, onUpdated, onLogout }: Props) {
   const { mode, setMode } = useColorScheme();
-  const [plain, setPlain] = useState(readPlainAppearance);
+  const plain = usePlainAppearance();
   const [avatarUrl, setAvatarUrl] = useState(user.avatarUrl ?? '');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -130,12 +130,14 @@ export function UserProfileDialog({ open, user, onClose, onUpdated, onLogout }: 
           {ok ? <Alert severity="success">{ok}</Alert> : null}
 
           <Stack direction="row" spacing={2} alignItems="center">
+            {plain ? null : (
             <Avatar
               src={avatarUrl.trim() || undefined}
               sx={{ width: 56, height: 56, bgcolor: ink.humanAvatarBg, fontSize: 18 }}
             >
               {initials(user.displayName || user.username)}
             </Avatar>
+            )}
             <Stack spacing={0.25} sx={{ minWidth: 0 }}>
               <Typography variant="h6" noWrap sx={{ letterSpacing: '-0.02em' }}>
                 {user.displayName}
@@ -178,11 +180,9 @@ export function UserProfileDialog({ open, user, onClose, onUpdated, onLogout }: 
               onChange={(_, next: 'light' | 'dark' | 'system' | 'plain' | null) => {
                 if (!next) return;
                 if (next === 'plain') {
-                  setPlain(true);
                   writePlainAppearance(true);
                   setMode('light');
                 } else {
-                  setPlain(false);
                   writePlainAppearance(false);
                   setMode(next);
                 }

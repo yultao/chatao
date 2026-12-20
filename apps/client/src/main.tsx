@@ -1,10 +1,10 @@
-import { StrictMode, useEffect, useState } from 'react';
+import { StrictMode, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { CssBaseline, InitColorSchemeScript, ThemeProvider } from '@mui/material';
 import { useColorScheme } from '@mui/material/styles';
 import App from './App';
 import './index.css';
-import { PLAIN_CHANGE_EVENT, readPlainAppearance } from './appearance';
+import { usePlainAppearance } from './appearance';
 import { THEME_COLOR_META, plainTheme, theme } from './theme';
 
 /** Keep the PWA/Dock title bar (theme-color meta) matched to the scheme. */
@@ -32,12 +32,7 @@ function ThemeColorMeta({ plain }: { plain: boolean }) {
  * PLAIN_CHANGE_EVENT so the swap happens without a reload.
  */
 function Root() {
-  const [plain, setPlain] = useState(readPlainAppearance);
-  useEffect(() => {
-    const onChange = (e: Event) => setPlain((e as CustomEvent<boolean>).detail);
-    window.addEventListener(PLAIN_CHANGE_EVENT, onChange);
-    return () => window.removeEventListener(PLAIN_CHANGE_EVENT, onChange);
-  }, []);
+  const plain = usePlainAppearance();
   return (
     <ThemeProvider theme={plain ? plainTheme : theme} defaultMode="system">
       <CssBaseline />
