@@ -6,6 +6,7 @@
   "visibility": "public",
   "autoActPolicy": "decide",
   "members": [
-    "bot_seed_baotao"
+    "bot_seed_baotao",
+    "bot_seed_curatao"
   ]
 }

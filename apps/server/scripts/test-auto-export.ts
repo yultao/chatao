@@ -1,14 +1,26 @@
 /**
- * Auto-export: quiescence debounce, capture-first _inbox, smart
- * classification into existing folders, per-room opt-out, idempotent
- * re-export on late replies, force-close on a new human root, in-flight
- * gate, and manual export still working over HTTP.
+ * Auto-export: quiescence debounce, capture to _inbox only with
+ * `classification: null` (the server is a pure chatroom — filing into
+ * project folders is the Curatao bot's job, tested in
+ * taobots/curatao-bot), per-room opt-out, idempotent re-export on
+ * late replies (removing any previously filed copy), force-close on a
+ * new human root, in-flight gate, and manual export still working
+ * over HTTP.
  * Run: npm run test:auto-export -w @chatao/server
  */
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer, type Server } from 'node:http';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -16,51 +28,11 @@ const dir = mkdtempSync(path.join(tmpdir(), 'chatao-auto-export-'));
 const exportDir = path.join(dir, 'exports');
 mkdirSync(path.join(exportDir, 'chatao'), { recursive: true });
 
-// Stub classifier (OpenAI-compatible) with switchable behaviour.
-type ClassifyMode = 'confident' | 'low' | 'invented' | 'down';
-let classifyMode: ClassifyMode = 'confident';
-const classifyRequests: Array<{ model?: string; user?: string }> = [];
-const classifier: Server = createServer((req, res) => {
-  if (classifyMode === 'down') {
-    req.socket.destroy();
-    return;
-  }
-  let body = '';
-  req.on('data', (chunk) => {
-    body += chunk;
-  });
-  req.on('end', () => {
-    const parsed = JSON.parse(body) as {
-      model?: string;
-      messages?: Array<{ role: string; content: string }>;
-    };
-    classifyRequests.push({
-      model: parsed.model,
-      user: parsed.messages?.find((m) => m.role === 'user')?.content,
-    });
-    const payload =
-      classifyMode === 'confident'
-        ? { folder: 'chatao', confidence: 0.92, topic: 'auto-export' }
-        : classifyMode === 'low'
-          ? { folder: 'chatao', confidence: 0.3, topic: 'maybe' }
-          : { folder: 'no-such-project', confidence: 0.99, topic: 'invented' };
-    // qwen3-style think block: the parser must tolerate it.
-    const content = `<think>filing…</think>\n${JSON.stringify(payload)}`;
-    res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ choices: [{ message: { content } }] }));
-  });
-});
-classifier.listen(0, '127.0.0.1');
-await once(classifier, 'listening');
-const classifierPort = (classifier.address() as { port: number }).port;
-
 process.env.CHATAO_DB = path.join(dir, 't.sqlite');
 process.env.CHATAO_EXPORT_DIR = exportDir;
 process.env.CHATAO_CONFIG = path.join(dir, 'no-config.json');
 process.env.CHATAO_SEED = '0';
 process.env.CHATAO_AUTO_EXPORT_DEBOUNCE_MS = '60';
-process.env.CHATAO_CLASSIFY_BASE_URL = `http://127.0.0.1:${classifierPort}/v1`;
-process.env.CHATAO_CLASSIFY_MODEL = 'stub-model';
 
 const { initDb, closeDb, getDb } = await import('../src/db/index.ts');
 const { migrateSchema } = await import('../src/db/migrate.ts');
@@ -154,98 +126,59 @@ async function waitFor(label: string, predicate: () => boolean, timeoutMs = 5_00
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// (1) Confident classification → filed into the existing project folder.
+// (1) Capture lands in _inbox only, unclassified. The server never
+// files into a project folder and never calls a model.
 const root1 = send(room.id, human, 'Implement auto-export for chatao segments', 'corr-1', [
   { id: 'bot_a', kind: 'bot', displayName: 'Coder' },
 ]);
 send(room.id, bot, 'Done: segments export after quiescence.', 'corr-1');
-// Capture lands in _inbox first; wait for the classified final location.
-await waitFor('corr-1 in chatao/', () => filesForSegment('corr-1')[0]?.startsWith('chatao/'));
+await waitFor('corr-1 in _inbox', () => filesForSegment('corr-1')[0]?.startsWith('_inbox/'));
 const [file1] = filesForSegment('corr-1');
-assert.ok(file1!.startsWith('chatao/'), `expected chatao/ filing, got ${file1}`);
-assert.match(file1!, /chatao\/\d{4}-\d{2}-\d{2}-\d{4}-Devs-[0-9a-f]{8}\.md$/);
+assert.ok(file1!.startsWith('_inbox/'), `expected _inbox capture, got ${file1}`);
+assert.match(file1!, /_inbox\/\d{4}-\d{2}-\d{2}-\d{4}-Devs-[0-9a-f]{8}\.md$/);
 const md1 = readFileSync(path.join(exportDir, file1!), 'utf8');
 assert.match(md1, /^---\nroom: Devs\ndate: .+\ntimeline: /m);
 assert.ok(md1.includes(`timeline: ${root1.id}`));
 assert.match(md1, /^messages: 2$/m);
 assert.match(md1, /^auto: true$/m);
 assert.match(md1, /^segment: corr-1$/m);
-assert.match(md1, /classification:\n {2}folder: chatao\n {2}confidence: 0\.92\n {2}model: stub-model/);
+assert.match(md1, /^classification: null$/m);
 assert.ok(md1.includes('Implement auto-export for chatao segments'), 'raw human text verbatim');
 assert.ok(md1.includes('Done: segments export after quiescence.'), 'raw bot text verbatim');
 assert.ok(md1.includes('```mermaid'), 'handoff graph present');
-assert.equal(
-  listExportFiles().filter((f) => f.startsWith('_inbox/')).length,
-  0,
-  'nothing left in _inbox after confident filing',
-);
-assert.equal(classifyRequests.at(-1)?.model, 'stub-model');
-assert.ok(
-  classifyRequests.at(-1)?.user?.includes('["chatao"]'),
-  'classifier sees only existing folders (no _inbox)',
+assert.deepEqual(
+  listExportFiles().filter((f) => f.startsWith('chatao/')),
+  [],
+  'server files nothing into project folders',
 );
 
-// (4) Late reply re-exports the same segment file; classification change
-// moves it and removes the old copy — never a duplicate.
-classifyMode = 'low';
+// (2) Simulate the Curatao filing corr-1 into chatao/, then a late
+// reply re-exports: same filename back in _inbox, classification reset
+// to null, filed copy removed — never a duplicate.
+const filedPath = path.join(exportDir, 'chatao', path.basename(file1!));
+renameSync(path.join(exportDir, file1!), filedPath);
+writeFileSync(
+  filedPath,
+  md1.replace(
+    'classification: null',
+    'classification:\n  folder: chatao\n  confidence: 0.92\n  model: qwen3\n  by: curatao',
+  ),
+);
 send(room.id, bot, 'Late follow-up: also handles restarts.', 'corr-1');
-await waitFor('corr-1 moved to _inbox', () => {
+await waitFor('corr-1 re-exported to _inbox', () => {
   const files = filesForSegment('corr-1');
   return (
     files.length === 1 &&
     files[0]!.startsWith('_inbox/') &&
-    readFileSync(path.join(exportDir, files[0]!), 'utf8').includes('confidence: 0.3')
+    readFileSync(path.join(exportDir, files[0]!), 'utf8').includes('messages: 3')
   );
 });
 const [file1b] = filesForSegment('corr-1');
 assert.equal(path.basename(file1b!), path.basename(file1!), 'same deterministic filename');
+assert.ok(!existsSync(filedPath), 'previously filed copy removed on re-export');
 const md1b = readFileSync(path.join(exportDir, file1b!), 'utf8');
-assert.match(md1b, /^messages: 3$/m);
 assert.ok(md1b.includes('Late follow-up: also handles restarts.'));
-assert.match(md1b, / {2}folder: _inbox\n {2}confidence: 0\.3/);
-assert.match(md1b, / {2}suggested: chatao/);
-
-classifyMode = 'confident';
-send(room.id, bot, 'One more late reply.', 'corr-1');
-await waitFor('corr-1 back in chatao/', () => {
-  const files = filesForSegment('corr-1');
-  return files.length === 1 && files[0]!.startsWith('chatao/');
-});
-
-// (2a) Low confidence → _inbox.
-classifyMode = 'low';
-send(room.id, human, 'What is the weather like?', 'corr-2');
-send(room.id, bot, 'Sunny.', 'corr-2');
-await waitFor('corr-2 in _inbox', () => {
-  const [f] = filesForSegment('corr-2');
-  return Boolean(
-    f?.startsWith('_inbox/') &&
-      readFileSync(path.join(exportDir, f), 'utf8').includes('confidence: 0.3'),
-  );
-});
-
-// (2b) Invented folder at high confidence → still _inbox.
-classifyMode = 'invented';
-send(room.id, human, 'File this somewhere new please', 'corr-3');
-send(room.id, bot, 'OK.', 'corr-3');
-await waitFor('corr-3 in _inbox', () => {
-  const [f] = filesForSegment('corr-3');
-  return Boolean(
-    f?.startsWith('_inbox/') &&
-      readFileSync(path.join(exportDir, f), 'utf8').includes('confidence: 0.99'),
-  );
-});
-
-// (2c) Classifier down → capture still lands in _inbox, classification null.
-classifyMode = 'down';
-send(room.id, human, 'Classifier is down, capture anyway', 'corr-4');
-send(room.id, bot, 'Captured.', 'corr-4');
-await waitFor('corr-4 in _inbox', () => filesForSegment('corr-4')[0]?.startsWith('_inbox/'));
-await sleep(300); // let the failed classifier attempt settle; file must stay put
-assert.equal(filesForSegment('corr-4').length, 1);
-const md4 = readFileSync(path.join(exportDir, filesForSegment('corr-4')[0]!), 'utf8');
-assert.match(md4, /^classification: null$/m);
-classifyMode = 'confident';
+assert.match(md1b, /^classification: null$/m, 're-export resets classification');
 
 // In-flight gate + force-close: a bot in-flight in the room holds the
 // debounce export; a new human root force-closes the previous segment.
@@ -338,7 +271,6 @@ try {
 } finally {
   await flushPendingAutoExports();
   httpServer.close();
-  classifier.close();
   closeDb();
   rmSync(dir, { recursive: true, force: true });
 }

@@ -2,7 +2,9 @@
 # Local bootstrap: one command from a fresh clone.
 # Creates repo-root .env from .env.example when it is missing, npm install,
 # build, then starts server + client +
-# Glass / Chain / Collect / Check / Robotao openai-stream bots + Devs + Minutes + Specs + Design + Pulls claude-code bots.
+# Glass / Chain / Collect / Check / Robotao openai-stream bots + Curatao
+# (Robotao archive classifier, taobots/curatao-bot) + Devs + Minutes +
+# Specs + Design + Pulls claude-code bots.
 # The server creates apps/server/data/chatao.sqlite and seeds it on boot.
 # Duty, capabilities, and reply policy are seeded on the server.
 # Bot processes read duty after connect. They do not write those fields.
@@ -27,8 +29,17 @@
 #                 Baotao only. Not the shared OPENAI_* block. Defaults:
 #                 agentao's contextao recall agent
 #                 (http://127.0.0.1:8325/v1, model contextao, no key).
+#   CURATAO_OPENAI_MODEL / CURATAO_OPENAI_BASE_URL / CURATAO_OPENAI_API_KEY
+#                 Curatao only. Not the shared OPENAI_* block (the
+#                 company gateway must never classify silently).
+#                 Defaults: local Ollama qwen3
+#                 (http://127.0.0.1:11434/v1, model qwen3, no key).
+#                 Curatao watches <exportDir>/_inbox (CHATAO_EXPORT_DIR
+#                 > ~/.chatao/config.json exportDir > ~/.chatao/exports,
+#                 resolved exactly like the server) and files segments
+#                 into existing project folders.
 #   Room autoActPolicy is seeded (Glass/Robotao decide; Chain/Collect/Check/Devs/Minutes/Specs/Design/Pulls mention).
-#   Bot reply policy is seeded (Glass always except English and Teacher mention; Baotao always; every other bot mention).
+#   Bot reply policy is seeded (Glass always except English and Teacher mention; Baotao always; Curatao and every other bot mention).
 #   CHATAO_CLAUDE_PROVIDER / MODEL / OLLAMA_BASE_URL — Devs + Minutes + Specs + Design + Pulls (default ollama; .env or shell env)
 #   CHATAO_ENV_FILE — env file to load (default: $ROOT/.env; see .env.example)
 #   CLAUDE_* / ANTHROPIC_* — inherited by claude-code bots when provider=anthropic
@@ -139,6 +150,14 @@ BAOTAO_OPENAI_BASE_URL="${BAOTAO_OPENAI_BASE_URL:-http://127.0.0.1:8325/v1}"
 BAOTAO_OPENAI_MODEL="${BAOTAO_OPENAI_MODEL:-contextao}"
 BAOTAO_OPENAI_API_KEY="${BAOTAO_OPENAI_API_KEY:-ollama}"
 BAOTAO_OPENAI_MOCK="${BAOTAO_OPENAI_MOCK:-}"
+
+# —— Curatao process (taobots/curatao-bot). Its own endpoint. ——
+# Set in repo-root .env or the shell. Defaults target local Ollama qwen3;
+# the shared OPENAI_* block is unset for this process so a company
+# gateway configured for Glass etc. never classifies silently.
+CURATAO_OPENAI_BASE_URL="${CURATAO_OPENAI_BASE_URL:-http://127.0.0.1:11434/v1}"
+CURATAO_OPENAI_MODEL="${CURATAO_OPENAI_MODEL:-qwen3}"
+CURATAO_OPENAI_API_KEY="${CURATAO_OPENAI_API_KEY:-}"
 
 # —— Claude / Devs + Minutes + Specs + Design + Pulls claude-code bots (edit these; exported to start_claude) ——
 # Before each Claude process, start_claude writes that bot's project MCP config
@@ -532,6 +551,7 @@ if (( start_glass_bots || start_chain_bots || start_collect_bots || start_check_
 fi
 if (( start_baotao_bots )); then
   log "Baotao → base=$BAOTAO_OPENAI_BASE_URL model=$BAOTAO_OPENAI_MODEL mock=${BAOTAO_OPENAI_MOCK:-0}"
+  log "Curatao → base=$CURATAO_OPENAI_BASE_URL model=$CURATAO_OPENAI_MODEL (watches export _inbox)"
 fi
 if (( start_devs_bots || start_minutes_bots || start_specs_bots || start_design_bots || start_pulls_bots )); then
   log "Claude → provider=$CHATAO_CLAUDE_PROVIDER model=$CHATAO_CLAUDE_MODEL base=$CHATAO_CLAUDE_OLLAMA_BASE_URL mock=${CLAUDE_MOCK:-0} skipPerms=${CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS:-1}"
@@ -584,6 +604,26 @@ start_baotao() {
     OPENAI_API_KEY="$BAOTAO_OPENAI_API_KEY" \
     ${BAOTAO_OPENAI_MOCK:+OPENAI_MOCK="$BAOTAO_OPENAI_MOCK"} \
     npm --prefix "$ROOT" start -w @chatao/openai-stream-bot-example
+}
+
+# Curatao: taobots/curatao-bot. Mention-only in Robotao; real work is
+# watching <exportDir>/_inbox. Unset the shared OPENAI_* block so this
+# process does not inherit it; its endpoint is CURATAO_OPENAI_* only.
+start_curatao() {
+  local bot_id="$1" token="$2" room_id="$3"
+  local slug
+  slug="$(bot_log_slug "$bot_id")"
+  start_bg "$slug" \
+    env -u CHATAO_BOT_NAME -u CHATAO_BOT_ROLE -u CHATAO_BOT_DESCRIPTION -u CHATAO_BOT_CAPABILITIES -u CHATAO_BOT_AUTO_ACT \
+    -u OPENAI_BASE_URL -u OPENAI_MODEL -u OPENAI_API_KEY -u OPENAI_MOCK \
+    CHATAO_BOT_TOKEN="$token" \
+    CHATAO_ROOM_ID="$room_id" \
+    CHATAO_URL="$CHATAO_URL" \
+    CHATAO_WS_URL="$CHATAO_WS_URL" \
+    CURATAO_OPENAI_BASE_URL="$CURATAO_OPENAI_BASE_URL" \
+    CURATAO_OPENAI_MODEL="$CURATAO_OPENAI_MODEL" \
+    CURATAO_OPENAI_API_KEY="$CURATAO_OPENAI_API_KEY" \
+    npm --prefix "$ROOT" start -w @chatao/curatao-bot
 }
 
 # Devs + Minutes + Specs + Design + Pulls: claude-code-bot. Duty is the server row; workdir is CLI cwd only.
@@ -809,6 +849,10 @@ if (( start_baotao_bots )); then
   start_baotao bot_seed_baotao \
     chtb_local_dev_baotao_do_not_use_in_prod \
     "$ROOM_ROBOTAO"
+
+  start_curatao bot_seed_curatao \
+    chtb_local_dev_curatao_do_not_use_in_prod \
+    "$ROOM_ROBOTAO"
 fi
 
 ready_rooms=""
@@ -831,7 +875,7 @@ if (( start_check_bots )); then
 fi
 if (( start_baotao_bots )); then
   ready_rooms+="Robotao ($ROOM_ROBOTAO) — room mention, bots autoAct=mention"$'\n'"  "
-  ready_bots+="Baotao — openai-stream"$'\n'"  "
+  ready_bots+="Baotao — openai-stream; Curatao — curatao-bot (mention-only, files _inbox)"$'\n'"  "
 fi
 if (( start_devs_bots )); then
   ready_rooms+="Devs ($ROOM_DEVS) — room mention, bots autoAct=mention"$'\n'"  "
@@ -865,7 +909,11 @@ if (( start_baotao_bots )); then
   baotao_line="Baotao:  ${BAOTAO_OPENAI_BASE_URL} model ${BAOTAO_OPENAI_MODEL} mock=${BAOTAO_OPENAI_MOCK:-0}
             BAOTAO_OPENAI_MODEL / BAOTAO_OPENAI_BASE_URL / BAOTAO_OPENAI_API_KEY
             (passed to that process as OPENAI_MODEL / OPENAI_BASE_URL / OPENAI_API_KEY;
-            default is agentao's contextao recall agent, no key needed)"
+            default is agentao's contextao recall agent, no key needed)
+Curatao: ${CURATAO_OPENAI_BASE_URL} model ${CURATAO_OPENAI_MODEL}
+            CURATAO_OPENAI_MODEL / CURATAO_OPENAI_BASE_URL / CURATAO_OPENAI_API_KEY
+            (local Ollama qwen3 by default; watches <exportDir>/_inbox and files
+            segments into existing project folders; mention @Curatao for status)"
 fi
 
 claude_line=""

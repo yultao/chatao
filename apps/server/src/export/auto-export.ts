@@ -12,7 +12,6 @@ import { config } from '../config.js';
 import { listMessagesByCorrelation } from '../repos/messages.js';
 import { getRoomById } from '../repos/rooms.js';
 import { hub } from '../ws/hub.js';
-import { classifySegment, type SegmentClassification } from './segment-classifier.js';
 
 /**
  * Auto-export: every completed timeline segment (human ask → bot round,
@@ -23,15 +22,19 @@ import { classifySegment, type SegmentClassification } from './segment-classifie
  * message/event AND no bot in-flight in the room. A new human root in
  * the room force-closes the previous segment immediately.
  *
- * Capture first: the file is written to <exportDir>/_inbox before the
- * classifier runs, so classification can never block or lose a segment.
- * A confident classification (>= 0.7) into an existing project folder
- * then moves it there; anything else stays in _inbox.
+ * The server is a pure chatroom: it has no LLM and never classifies.
+ * Every segment is captured to <exportDir>/_inbox with
+ * `classification: null`; filing it into an existing project folder is
+ * the Curatao bot's job (taobots/curatao-bot), a separate process
+ * watching _inbox. Classification can therefore never block or lose a
+ * segment, and a late reply re-exports the same filename to _inbox
+ * (removing any previously filed copy) for re-classification.
  *
  * The filename is deterministic per segment (date-time-room-<hash>), so
  * a late bot reply re-exports the same file, and stale copies in other
- * folders (classification changed, room renamed, server restarted) are
- * removed by hash-suffix scan. Raw messages verbatim, no summary.
+ * folders (previously filed by the classifier bot, room renamed, server
+ * restarted) are removed by hash-suffix scan. Raw messages verbatim, no
+ * summary.
  *
  * Pending debounce timers are in-memory: a server restart loses them,
  * but the next message in a segment re-arms export and the idempotent
@@ -39,7 +42,6 @@ import { classifySegment, type SegmentClassification } from './segment-classifie
  */
 
 export const AUTO_EXPORT_INBOX = '_inbox';
-const CONFIDENCE_THRESHOLD = 0.7;
 
 interface PendingSegment {
   roomId: string;
@@ -132,8 +134,8 @@ export function notifyRoomEvent(roomId: string, correlationId?: string): void {
 /** Export a segment now, regardless of debounce/in-flight (late replies re-export). */
 function forceCloseSegment(roomId: string, correlationId: string): void {
   const seg = pending.get(segmentKey(roomId, correlationId));
-  // Already exported with no activity since: do not re-export (and
-  // re-classify) an old segment just because a new question arrived.
+  // Already exported with no activity since: do not re-export an old
+  // segment just because a new question arrived.
   if (!seg || (!seg.needsExport && !seg.exporting)) return;
   if (seg.timer) {
     clearTimeout(seg.timer);
@@ -205,21 +207,6 @@ function segmentFilename(roomName: string, roomId: string, root: RoomMessage, co
 
 function segmentHash(filename: string): string {
   return filename.slice(-11, -3); // -<8 hex>.md
-}
-
-/** Existing project folders under exportDir (no _inbox, no dotfiles). */
-function listProjectFolders(): string[] {
-  try {
-    return fs
-      .readdirSync(config.exportDir, { withFileTypes: true })
-      .filter(
-        (e) => e.isDirectory() && !e.name.startsWith('.') && e.name !== AUTO_EXPORT_INBOX,
-      )
-      .map((e) => e.name)
-      .sort((a, b) => a.localeCompare(b));
-  } catch {
-    return [];
-  }
 }
 
 /**
@@ -300,26 +287,6 @@ function deriveEdges(messages: readonly RoomMessage[]): TimelineExportEdge[] {
   return edges;
 }
 
-function classificationFrontmatter(
-  filedFolder: string,
-  classification: SegmentClassification | null,
-): string[] {
-  if (!classification) return ['classification: null'];
-  const lines = [
-    'classification:',
-    `  folder: ${filedFolder}`,
-    `  confidence: ${classification.confidence}`,
-    `  model: ${classification.model}`,
-  ];
-  if (classification.folder && classification.folder !== filedFolder) {
-    lines.push(`  suggested: ${classification.folder}`);
-  }
-  if (classification.topic) {
-    lines.push(`  topic: ${JSON.stringify(classification.topic)}`);
-  }
-  return lines;
-}
-
 async function exportSegmentOnce(roomId: string, correlationId: string): Promise<void> {
   const room = getRoomById(roomId);
   if (!room || !room.autoExport) return;
@@ -339,52 +306,33 @@ async function exportSegmentOnce(roomId: string, correlationId: string): Promise
     }
   }
 
-  const render = (filedFolder: string, classification: SegmentClassification | null) =>
-    renderTimelineExportMarkdown({
-      roomName: room.name,
-      label: previewText(root.text),
-      startMs: new Date(root.createdAt).getTime(),
-      timelineId: root.id,
-      messages,
-      edges: deriveEdges(messages),
-      nameById,
-      extraFrontmatter: [
-        'auto: true',
-        `segment: ${correlationId}`,
-        ...classificationFrontmatter(filedFolder, classification),
-      ],
-    });
+  const markdown = renderTimelineExportMarkdown({
+    roomName: room.name,
+    label: previewText(root.text),
+    startMs: new Date(root.createdAt).getTime(),
+    timelineId: root.id,
+    messages,
+    edges: deriveEdges(messages),
+    nameById,
+    extraFrontmatter: [
+      'auto: true',
+      `segment: ${correlationId}`,
+      // The classifier bot replaces this when it files the segment.
+      'classification: null',
+    ],
+  });
 
-  // Capture first: _inbox write happens before any classifier call.
+  // Capture to _inbox only, atomically (temp + rename) so the classifier
+  // bot watching _inbox never reads a half-written file.
   const inboxDir = path.join(config.exportDir, AUTO_EXPORT_INBOX);
   fs.mkdirSync(inboxDir, { recursive: true });
   const inboxPath = path.join(inboxDir, filename);
-  fs.writeFileSync(inboxPath, render(AUTO_EXPORT_INBOX, null), 'utf8');
+  const tmpPath = path.join(inboxDir, `.tmp-${process.pid}-${segmentHash(filename)}`);
+  fs.writeFileSync(tmpPath, markdown, 'utf8');
+  fs.renameSync(tmpPath, inboxPath);
   removeStaleCopies(filename, inboxPath);
 
-  const folders = listProjectFolders();
-  const firstBotReply = messages.find((m) => m.sender.kind === 'bot');
-  const classification = await classifySegment({
-    humanAsk: root.text,
-    ...(firstBotReply ? { firstBotReply: firstBotReply.text } : {}),
-    folders,
-  });
-
-  const filedFolder =
-    classification?.folder && classification.confidence >= CONFIDENCE_THRESHOLD
-      ? classification.folder
-      : AUTO_EXPORT_INBOX;
-
-  const targetDir = path.join(config.exportDir, filedFolder);
-  fs.mkdirSync(targetDir, { recursive: true });
-  const targetPath = path.join(targetDir, filename);
-  fs.writeFileSync(targetPath, render(filedFolder, classification), 'utf8');
-  removeStaleCopies(filename, targetPath);
-
   console.log(
-    `[chatao-server] auto-export room=${room.name} segment=${correlationId} -> ${targetPath}` +
-      (classification
-        ? ` (confidence ${classification.confidence} via ${classification.model})`
-        : ' (unclassified)'),
+    `[chatao-server] auto-export room=${room.name} segment=${correlationId} -> ${inboxPath}`,
   );
 }

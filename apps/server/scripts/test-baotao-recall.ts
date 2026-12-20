@@ -25,7 +25,8 @@ const CANNED =
   'From your archive: auto-export was approved 2026-12-20 (source: projects/chatao/decisions.md).';
 
 // Mock agentao (OpenAI-compatible). Records chat requests; streams a
-// canned recall answer for Baotao, plain JSON for the classifier.
+// canned recall answer for Baotao. The server itself must never call a
+// model (pure chatroom; classification is the Curatao bot's job).
 interface ChatRequest {
   model?: string;
   stream?: boolean;
@@ -45,14 +46,6 @@ const agentao: Server = createServer((req, res) => {
   req.on('end', () => {
     const parsed = JSON.parse(body) as ChatRequest;
     chatRequests.push(parsed);
-    if (!parsed.stream) {
-      // Auto-export classifier call: unusable answer → segment stays _inbox.
-      res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(
-        JSON.stringify({ choices: [{ message: { content: 'not json' } }] }),
-      );
-      return;
-    }
     res.writeHead(200, { 'content-type': 'text/event-stream' });
     const chunk = (content: string, finish: string | null) =>
       `data: ${JSON.stringify({
@@ -110,8 +103,6 @@ try {
     CHATAO_EXPORT_DIR: exportDir,
     CHATAO_CONFIG: path.join(dir, 'no-config.json'),
     CHATAO_AUTO_EXPORT_DEBOUNCE_MS: '200',
-    CHATAO_CLASSIFY_BASE_URL: agentaoBase,
-    CHATAO_CLASSIFY_MODEL: 'contextao',
   });
   await waitFor('server health', async () => {
     try {
@@ -146,7 +137,8 @@ try {
   // Give the bot a moment to connect/join before asking.
   await new Promise((resolve) => setTimeout(resolve, 2_000));
 
-  // No @mention: Robotao is a single-bot recall room, Baotao always replies.
+  // No @mention: Baotao always replies (Curatao, the other Robotao
+  // member, is mention-only and not running here).
   const ask = await fetch(`${serverBase}/api/rooms/room_seed_robotao/messages`, {
     method: 'POST',
     headers: auth,
@@ -179,16 +171,22 @@ try {
   const user = baotaoRequest.messages?.find((m) => m.role === 'user')?.content ?? '';
   assert.match(user, /What did we decide about auto-export\?/);
 
-  // The Robotao segment auto-exports (classifier answer unusable → _inbox).
+  // The Robotao segment auto-exports to _inbox, unclassified: filing is
+  // the Curatao bot's job, and the server made no model call at all.
   await waitFor('Robotao segment auto-export', () => {
     try {
-      return readdirSync(path.join(exportDir, '_inbox')).some((f) =>
-        readFileSync(path.join(exportDir, '_inbox', f), 'utf8').includes(CANNED),
-      );
+      return readdirSync(path.join(exportDir, '_inbox')).some((f) => {
+        const md = readFileSync(path.join(exportDir, '_inbox', f), 'utf8');
+        return md.includes(CANNED) && /^classification: null$/m.test(md);
+      });
     } catch {
       return false;
     }
   });
+  assert.ok(
+    chatRequests.every((r) => r.stream),
+    'server made no non-streaming (classifier) model call',
+  );
 } finally {
   for (const child of children) child.kill('SIGTERM');
   agentao.close();

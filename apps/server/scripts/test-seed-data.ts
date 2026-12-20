@@ -19,7 +19,7 @@ const data = loadSeedData();
 assert.equal(data.users.length, 2);
 assert.deepEqual(data.users.map((u) => u.key), ['admin', 'guest']);
 assert.equal(data.rooms.length, 10);
-assert.equal(data.bots.length, 38);
+assert.equal(data.bots.length, 39);
 assert.equal(data.flows.length, 3);
 
 const glass = data.rooms.find((r) => r.key === 'glass')!;
@@ -40,14 +40,26 @@ assert.equal(data.bots.find((b) => b.key === 'designer')!.id, 'bot_seed_designer
 assert.equal(data.bots.find((b) => b.key === 'baotao')!.autoAct, 'always');
 assert.match(data.bots.find((b) => b.key === 'baotao')!.description, /recall bot/);
 assert.equal(data.rooms.find((r) => r.key === 'robotao')!.autoActPolicy, 'decide');
+// Robotao is the archive room: Baotao recalls (always), Curatao files
+// auto-exported segments (mention-only, never chatters).
+assert.deepEqual(data.rooms.find((r) => r.key === 'robotao')!.members, [
+  'bot_seed_baotao',
+  'bot_seed_curatao',
+]);
+assert.equal(data.bots.find((b) => b.key === 'curatao')!.id, 'bot_seed_curatao');
+assert.equal(data.bots.find((b) => b.key === 'curatao')!.autoAct, 'mention');
+assert.match(
+  data.bots.find((b) => b.key === 'curatao')!.description,
+  /archive curation bot/,
+);
 
-// Duty bodies verbatim snapshot (Baotao recall duty updated 2026-12-20).
+// Duty bodies verbatim snapshot (Curatao added 2026-12-20).
 const dutyHash = createHash('sha256')
   .update(data.bots.map((b) => `${b.id}\n${b.description}`).join('\n---\n'))
   .digest('hex');
 assert.equal(
   dutyHash,
-  '8d116d2eb1f1dbc9dfa34e238cdf0c0eb04ed45efed1f9a6100bbe5bcf06c8ef',
+  '46e9c74451ec043c2c584564c673acc02383f1e51541356297cf52ae134ba630',
 );
 
 // Flow graphs verbatim from the protocol constants they replaced.
