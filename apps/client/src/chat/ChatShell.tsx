@@ -69,6 +69,7 @@ import {
   cycleSidebarsHidden,
   persistSidebarFocus,
   readSidebarChrome,
+  shouldExitSidebarFocusOnEscape,
   sidebarColumnWidth,
   writeSidebarExpanded,
 } from './sidebarRails';
@@ -142,6 +143,32 @@ export function ChatShell() {
     setRightExpanded(next.rightExpanded);
     persistSidebarFocus(browserStorage(), next);
   }, [sidebarsHidden, leftExpanded, rightExpanded]);
+
+  // Escape exits room fullscreen (sidebars hidden). Dialogs/menus/popovers
+  // handle their own Escape first; the composer mention autocomplete stops
+  // propagation when it closes, so neither also exits fullscreen.
+  useEffect(() => {
+    if (!sidebarsHidden) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const hasOpenOverlay = Boolean(
+        document.querySelector(
+          '.MuiModal-root:not([aria-hidden="true"]), [role="menu"], [role="listbox"]',
+        ),
+      );
+      if (
+        shouldExitSidebarFocusOnEscape({
+          key: e.key,
+          hidden: sidebarsHidden,
+          defaultPrevented: e.defaultPrevented,
+          hasOpenOverlay,
+        })
+      ) {
+        toggleSidebarsHidden();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [sidebarsHidden, toggleSidebarsHidden]);
 
   const [rooms, setRooms] = useState<Room[]>([]);
   const [flows, setFlows] = useState<Flow[]>([]);

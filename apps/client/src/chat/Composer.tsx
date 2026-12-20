@@ -199,6 +199,9 @@ export function Composer({ members, disabled, onSend }: Props) {
         return;
       }
       if (e.key === 'Escape') {
+        // Close autocomplete only; don't also exit room fullscreen.
+        e.preventDefault();
+        e.stopPropagation();
         setMentionQuery(null);
         setMentionStart(null);
         return;

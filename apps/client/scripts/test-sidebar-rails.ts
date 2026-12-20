@@ -11,6 +11,7 @@ import {
   readSidebarChrome,
   readSidebarExpanded,
   readSidebarsHidden,
+  shouldExitSidebarFocusOnEscape,
   sidebarColumnWidth,
   writeSidebarExpanded,
   writeSidebarsHidden,
@@ -166,5 +167,13 @@ chrome = focus(saved, reopen(saved));
 assert.deepEqual(reopen(saved), { hidden: true, leftExpanded: false, rightExpanded: true });
 chrome = focus(saved, reopen(saved));
 assert.deepEqual(chrome, { hidden: false, leftExpanded: false, rightExpanded: true });
+
+// Escape exits fullscreen only when hidden and nothing else claimed the key.
+const esc = { key: 'Escape', hidden: true, defaultPrevented: false, hasOpenOverlay: false };
+assert.equal(shouldExitSidebarFocusOnEscape(esc), true);
+assert.equal(shouldExitSidebarFocusOnEscape({ ...esc, hidden: false }), false);
+assert.equal(shouldExitSidebarFocusOnEscape({ ...esc, key: 'Enter' }), false);
+assert.equal(shouldExitSidebarFocusOnEscape({ ...esc, defaultPrevented: true }), false);
+assert.equal(shouldExitSidebarFocusOnEscape({ ...esc, hasOpenOverlay: true }), false);
 
 console.log('sidebar rail tests ok');

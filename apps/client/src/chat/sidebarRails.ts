@@ -109,3 +109,22 @@ export function browserStorage(): SidebarStorage | null {
     return null;
   }
 }
+
+/**
+ * Escape exits full hide (room fullscreen), unless something closer already
+ * claimed the key: an open dialog/menu/popover handles its own Escape, and
+ * the composer mention autocomplete stops propagation when it closes.
+ */
+export function shouldExitSidebarFocusOnEscape(input: {
+  key: string;
+  hidden: boolean;
+  defaultPrevented: boolean;
+  hasOpenOverlay: boolean;
+}): boolean {
+  return (
+    input.key === 'Escape' &&
+    input.hidden &&
+    !input.defaultPrevented &&
+    !input.hasOpenOverlay
+  );
+}
