@@ -175,7 +175,6 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
         'STANDING DUTY (already assigned and authoritative):',
         dutyText,
         'On this auto-act turn, follow that standing duty.',
-        'If the duty says stay silent / nothing to add, reply with exactly: [SILENT] (no other text).',
         'Otherwise produce the duty output now — never ask what your job is, ask for role clarification, or wait for a reminder.',
         'Other bots in this room have capabilities listed in the room roster.',
         'COLLABORATION PROTOCOL: Do not @ a peer bot unless your duty explicitly calls for a handoff; a room flow may route your reply for you. When your duty does call for one, @mention that bot using the full structured roster token `@Name (id=… kind=bot)` (id + kind required). Peer wake uses structured mentions[], not bare `@Name`. Do not invent collaborators.',
@@ -332,10 +331,9 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     }
 
     const trimmed = finalText.trim();
-    // Duty may elect silence after protocol wake (e.g. nothing new to add).
-    // Also stay silent on empty / whitespace-only output — do not post a
+    // Stay silent on empty / whitespace-only output — do not post a
     // literal empty-line or “(empty …)” chat message.
-    if (!trimmed || /^\[SILENT\]$/i.test(trimmed)) {
+    if (!trimmed) {
       await persistTurn({
         roomId: message.roomId,
         messageId: message.id,
@@ -344,9 +342,7 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
       bot.publishEvent({
         roomId: message.roomId,
         kind: 'completed',
-        summary: trimmed
-          ? 'Stayed silent (duty: nothing to add)'
-          : 'Stayed silent (empty Claude Code response)',
+        summary: 'Stayed silent (empty Claude Code response)',
         taskId,
         correlationId,
         data: {

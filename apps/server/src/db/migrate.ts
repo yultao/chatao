@@ -16,7 +16,7 @@ import { rows } from './sql.js';
 export function migrateSchema(): void {
   migrateSeedIdRenames();
   migrateDesignerSeat();
-  migrateGlassSilentDuty();
+  migrateSilentDuty();
   migrateBaotaoRecallDuty();
   migrateRoomVisibilityColumn();
   migrateRoomAutoActPolicy();
@@ -307,33 +307,44 @@ function migrateDesignerSeat(): void {
 }
 
 /**
- * Glass bots no longer carry a [SILENT] instruction (2026-12-18): Teacher
- * and Enrich appended the token to real replies. Seed profiles dropped the
- * sentence, but saved duties are fill-if-blank, so strip the sentence from
- * the seven Glass bots' stored descriptions. Other rooms keep [SILENT].
- * Idempotent; only the exact seeded sentences are removed, the rest of the
- * duty text is preserved byte for byte.
+ * No bot duty carries a [SILENT] instruction (Glass 2026-12-18, all bots
+ * 2026-12-20): models appended the token to real replies. Seed duties
+ * dropped the sentence, but saved duties are DB-owned, so strip the exact
+ * seeded sentences from every bot's stored description. Idempotent; only
+ * exact seeded text is removed/replaced, hand-edited duties are untouched,
+ * the rest of the duty is preserved byte for byte.
  */
-const GLASS_BOT_IDS = [
-  'bot_seed_grammar',
-  'bot_seed_concise',
-  'bot_seed_enrich',
-  'bot_seed_rephrase',
-  'bot_seed_chinese',
-  'bot_seed_english',
-  'bot_seed_teacher',
-] as const;
-
-const GLASS_SILENT_SENTENCES = [
-  // REPLY_FORMAT long form (Grammar/Concise/Enrich/Rephrase/Chinese/English).
+const SILENT_SENTENCES = [
+  // Glass REPLY_FORMAT long form (Grammar/Concise/Enrich/Rephrase/Chinese/English).
   'If you have nothing useful to post after a wake, reply with exactly [SILENT] (runtime posts no chat message) — never post whitespace-only or instruction-about-empty-lines text.',
-  // Teacher short form.
+  // Glass Teacher short form.
   'If you have nothing useful to post after a wake, reply with exactly [SILENT] (runtime posts no chat message).',
+  // Non-Glass seeded form (inline, without bullet/trailing sentence).
+  'When you truly have nothing to add after a wake: reply with exactly [SILENT] and nothing else (runtime posts no chat message).',
 ] as const;
 
-function stripGlassSilentSentences(description: string): string {
+// Seeded bullet lines: keep the separable guidance, drop the token clause.
+const SILENT_LINE_REPLACEMENTS: ReadonlyArray<readonly [string, string]> = [
+  [
+    '* When you truly have nothing to add after a wake: reply with exactly [SILENT] and nothing else (runtime posts no chat message). Never post blank-only replies or text that only describes empty lines.',
+    '* Never post blank-only replies or text that only describes empty lines.',
+  ],
+  [
+    '* When you truly have nothing to add after a wake: reply with exactly [SILENT] and nothing else (runtime posts no chat message). Never use [SILENT] to skip a required stage output.',
+    '* Never skip a required stage output.',
+  ],
+  [
+    '* When you truly have nothing to add after a wake: reply with exactly [SILENT] and nothing else (runtime posts no chat message). Never use [SILENT] to skip a required output.',
+    '* Never skip a required output.',
+  ],
+];
+
+function stripSilentSentences(description: string): string {
   let next = description;
-  for (const sentence of GLASS_SILENT_SENTENCES) {
+  for (const [from, to] of SILENT_LINE_REPLACEMENTS) {
+    next = next.split(from).join(to);
+  }
+  for (const sentence of SILENT_SENTENCES) {
     // Mid/end of duty: the sentence follows a space separator.
     next = next.split(` ${sentence}`).join('');
     // Start of duty: sentence plus its trailing separator space.
@@ -342,24 +353,27 @@ function stripGlassSilentSentences(description: string): string {
     } else if (next === sentence) {
       next = '';
     }
+    // Bullet line holding only the sentence.
+    next = next.split(`* ${sentence}\n`).join('');
+    if (next.endsWith(`* ${sentence}`)) {
+      next = next.slice(0, -(`* ${sentence}`.length)).replace(/\n$/, '');
+    }
   }
   return next;
 }
 
-function migrateGlassSilentDuty(): void {
+function migrateSilentDuty(): void {
   if (!tableExists('bots')) return;
   const cols = rows<{ name: string }>(
     getDb().prepare(`PRAGMA table_info(bots)`).all(),
   );
   if (!cols.some((col) => col.name === 'description')) return;
-  const placeholders = GLASS_BOT_IDS.map(() => '?').join(', ');
   const found = rows<{ id: string; description: string | null }>(
     getDb()
       .prepare(
-        `SELECT id, description FROM bots
-         WHERE id IN (${placeholders}) AND description LIKE '%[SILENT]%'`,
+        `SELECT id, description FROM bots WHERE description LIKE '%[SILENT]%'`,
       )
-      .all(...GLASS_BOT_IDS),
+      .all(),
   );
   const update = getDb().prepare(
     `UPDATE bots SET description = ? WHERE id = ?`,
@@ -367,7 +381,7 @@ function migrateGlassSilentDuty(): void {
   let stripped = 0;
   for (const row of found) {
     if (typeof row.description !== 'string') continue;
-    const next = stripGlassSilentSentences(row.description);
+    const next = stripSilentSentences(row.description);
     if (next !== row.description) {
       update.run(next, row.id);
       stripped += 1;
@@ -375,7 +389,7 @@ function migrateGlassSilentDuty(): void {
   }
   if (stripped) {
     console.log(
-      `[chatao-server] removed [SILENT] instruction from ${stripped} Glass bot dut${stripped === 1 ? 'y' : 'ies'}`,
+      `[chatao-server] removed [SILENT] instruction from ${stripped} bot dut${stripped === 1 ? 'y' : 'ies'}`,
     );
   }
 }

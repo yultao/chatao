@@ -110,7 +110,7 @@ for (const spec of glassRoster) {
   assert.ok(bot, spec.id);
   assert.equal(bot.name, spec.name);
   assert.equal(bot.auto_act, spec.autoAct);
-  // Glass duties carry no [SILENT] instruction (other rooms keep it).
+  // No bot duty carries a [SILENT] instruction.
   assert.doesNotMatch(bot.description ?? '', /\[SILENT\]/, spec.id);
   if ('duty' in spec) assert.match(bot.description ?? '', spec.duty);
 }
@@ -194,7 +194,7 @@ for (const spec of devRoster) {
   const duty = bot.description ?? '';
   assert.match(duty, /When a role needs a judgment it does not own/);
   assert.match(duty, /Only Product asks the human/);
-  assert.match(duty, /\[SILENT\]/);
+  assert.doesNotMatch(duty, /\[SILENT\]/);
   assert.match(duty, /No turn order/);
   assert.doesNotMatch(duty, /@Developer|@Tester|@Designer|@Engineer|@Architect|@Quality|@Interface|@Product/);
   assert.doesNotMatch(duty, /hand off|in parallel/i);
@@ -418,7 +418,7 @@ for (const spec of meetingsRoster) {
   assert.match(duty, /Only Reader asks the human/);
   assert.match(duty, /No turn order/);
   assert.match(duty, /No Archivist/);
-  assert.match(duty, /\[SILENT\]/);
+  assert.doesNotMatch(duty, /\[SILENT\]/);
   assert.match(duty, /read the room text or the files/);
   assert.doesNotMatch(duty, toolish);
   assert.doesNotMatch(duty, /Questioner|@Archivist/);
@@ -481,7 +481,7 @@ for (const spec of reviewRoster) {
   assert.doesNotMatch(duty, /in Review/);
   assert.match(duty, /No turn order/);
   assert.match(duty, /read the room text or the files/);
-  assert.match(duty, /\[SILENT\]/);
+  assert.doesNotMatch(duty, /\[SILENT\]/);
   assert.doesNotMatch(duty, /Archivist/);
   assert.doesNotMatch(duty, toolish);
   if (spec.asksHuman) {
@@ -508,7 +508,7 @@ for (const spec of designRoster) {
   assert.match(duty, /Room interaction \(Design\)/);
   assert.match(duty, /read the room text or the files/);
   assert.match(duty, /No turn order/);
-  assert.match(duty, /\[SILENT\]/);
+  assert.doesNotMatch(duty, /\[SILENT\]/);
   assert.doesNotMatch(duty, toolish);
   assert.doesNotMatch(duty, /4000|24000|12000/);
   if (spec.asksHuman) {
@@ -575,7 +575,7 @@ for (const spec of pullsRoster) {
   assert.match(duty, /in Pulls/);
   assert.match(duty, /read the room text or the files/);
   assert.match(duty, /No turn order/);
-  assert.match(duty, /\[SILENT\]/);
+  assert.doesNotMatch(duty, /\[SILENT\]/);
   assert.doesNotMatch(duty, toolish);
   assert.doesNotMatch(duty, /4000|24000|12000/);
   assert.doesNotMatch(duty, /for example/i);
@@ -2573,10 +2573,10 @@ assert.ok(getBotById('bot_seed_chinese'));
 assert.equal(getBotById('bot_seed_han'), undefined);
 closeDb();
 
-// Glass [SILENT] duty strip: saved Glass duties lose the seeded sentence
-// (both variants), the rest of the duty is preserved exactly, and a
-// non-Glass bot's [SILENT] instruction is untouched.
-const silentPath = path.join(dir, 'glass-silent.sqlite');
+// [SILENT] duty strip (all bots): saved duties lose the exact seeded
+// sentence/line, separable guidance is kept, the rest of the duty is
+// preserved exactly, and a hand-edited variant is untouched.
+const silentPath = path.join(dir, 'silent-duty.sqlite');
 initDb(silentPath);
 const glassLongDuty =
   'Reply in this exact shape. If you have nothing useful to post after a wake, reply with exactly [SILENT] (runtime posts no chat message) — never post whitespace-only or instruction-about-empty-lines text. Job: correct grammar.';
@@ -2584,6 +2584,10 @@ const glassShortDuty =
   'Role: Teacher. You do not translate. If you have nothing useful to post after a wake, reply with exactly [SILENT] (runtime posts no chat message).';
 const devsDuty =
   'Role: Tester. When you truly have nothing to add after a wake: reply with exactly [SILENT] and nothing else (runtime posts no chat message).';
+const bulletDuty =
+  'Job: review.\n* When you truly have nothing to add after a wake: reply with exactly [SILENT] and nothing else (runtime posts no chat message). Never post blank-only replies or text that only describes empty lines.\n* Be specific.';
+const handEditedDuty =
+  'My own rule: if bored, say [SILENT] please. Do not touch this.';
 {
   const db = getDb();
   const at = '2020-01-01T00:00:00.000Z';
@@ -2599,6 +2603,8 @@ const devsDuty =
   insertBot.run('bot_seed_enrich', 'Enrich', 'hash-enrich', glassLongDuty, at, at);
   insertBot.run('bot_seed_teacher', 'Teacher', 'hash-teacher', glassShortDuty, at, at);
   insertBot.run('bot_seed_tester', 'Tester', 'hash-tester', devsDuty, at, at);
+  insertBot.run('bot_seed_product', 'Product', 'hash-product', bulletDuty, at, at);
+  insertBot.run('bot_custom', 'Custom', 'hash-custom', handEditedDuty, at, at);
 }
 migrateSchema();
 assert.equal(
@@ -2613,14 +2619,20 @@ assert.equal(
   getBotById('bot_seed_teacher')?.description,
   'Role: Teacher. You do not translate.',
 );
-assert.equal(getBotById('bot_seed_tester')?.description, devsDuty);
+assert.equal(getBotById('bot_seed_tester')?.description, 'Role: Tester.');
+assert.equal(
+  getBotById('bot_seed_product')?.description,
+  'Job: review.\n* Never post blank-only replies or text that only describes empty lines.\n* Be specific.',
+);
+assert.equal(getBotById('bot_custom')?.description, handEditedDuty);
 // Idempotent: a second boot changes nothing.
 migrateSchema();
 assert.equal(
   getBotById('bot_seed_teacher')?.description,
   'Role: Teacher. You do not translate.',
 );
-assert.equal(getBotById('bot_seed_tester')?.description, devsDuty);
+assert.equal(getBotById('bot_seed_tester')?.description, 'Role: Tester.');
+assert.equal(getBotById('bot_custom')?.description, handEditedDuty);
 
 // Bot information is managed in the database once the bot exists there:
 // register (runtime-only update) must not overwrite the stored profile,

@@ -53,13 +53,13 @@ assert.match(
   /archive curation bot/,
 );
 
-// Duty bodies verbatim snapshot (Curatao added 2026-12-20).
+// Duty bodies verbatim snapshot (Curatao added 2026-12-20; [SILENT] line removed from 30 bots 2026-12-20).
 const dutyHash = createHash('sha256')
   .update(data.bots.map((b) => `${b.id}\n${b.description}`).join('\n---\n'))
   .digest('hex');
 assert.equal(
   dutyHash,
-  'b0c24bb3d8fbaa9f5671a1f58bbdcf66ca773e7c08fa4aed3f80120223548850',
+  '09b220a818f639d10e8352a466a9c7ce06b28a9788d4831fc032e38fc0ef96e3',
 );
 
 // Flow graphs verbatim from the protocol constants they replaced.
