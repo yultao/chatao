@@ -242,7 +242,7 @@ export const THEME_COLOR_META = {
 
 /**
  * Plain — text-editor appearance. One off-white paper surface everywhere
- * (sidebar included), neutral gray chrome, monospace type, no seafoam or
+ * (sidebar included), neutral gray chrome, same fonts as light, no seafoam or
  * amber accents, no shadows. Meant to read as a notes/editor window at a
  * glance. Selected in Profile → Appearance; main.tsx swaps this theme in
  * (MUI schemes are light/dark only, so both schemes carry the same plain
@@ -288,10 +288,8 @@ const plainVars = {
   '--chatao-stream-border': 'rgba(0, 0, 0, 0.1)',
   '--chatao-mention-bot-bg': 'rgba(0, 0, 0, 0.06)',
   '--chatao-mention-human-bg': 'rgba(0, 0, 0, 0.06)',
-  '--chatao-heading-font': 'ui-monospace, SFMono-Regular, Menlo, monospace',
+  '--chatao-heading-font': '"Syne", sans-serif',
 };
-
-const plainMono = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 
 export const plainTheme = createTheme({
   cssVariables: { colorSchemeSelector: 'data-mui-color-scheme' },
@@ -300,14 +298,14 @@ export const plainTheme = createTheme({
     dark: { palette: plainPalette },
   },
   typography: {
-    fontFamily: plainMono,
+    fontFamily: '"Figtree", system-ui, sans-serif',
     fontSize: 13.5,
-    h1: { fontFamily: plainMono, fontWeight: 600 },
-    h2: { fontFamily: plainMono, fontWeight: 600 },
-    h3: { fontFamily: plainMono, fontWeight: 600 },
-    h4: { fontFamily: plainMono, fontWeight: 600 },
-    h5: { fontFamily: plainMono, fontWeight: 600 },
-    h6: { fontFamily: plainMono, fontWeight: 600 },
+    h1: { fontFamily: '\"Syne\", sans-serif', fontWeight: 600 },
+    h2: { fontFamily: '\"Syne\", sans-serif', fontWeight: 600 },
+    h3: { fontFamily: '\"Syne\", sans-serif', fontWeight: 600 },
+    h4: { fontFamily: '\"Syne\", sans-serif', fontWeight: 600 },
+    h5: { fontFamily: '\"Syne\", sans-serif', fontWeight: 600 },
+    h6: { fontFamily: '\"Syne\", sans-serif', fontWeight: 600 },
     button: { textTransform: 'none', fontWeight: 500 },
   },
   shape: { borderRadius: 4 },
