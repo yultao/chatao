@@ -736,9 +736,9 @@ export function MessageTimeline({
                     borderRadius: 1,
                     bgcolor:
                       thinkingKind || thinkingStream
-                        ? 'rgba(15,118,110,0.12)'
-                        : 'rgba(15,118,110,0.08)',
-                    border: '1px solid rgba(15,118,110,0.18)',
+                        ? 'var(--chatao-stream-bg-strong)'
+                        : 'var(--chatao-stream-bg)',
+                    border: '1px solid var(--chatao-stream-border)',
                     maxWidth: '100%',
                   }}
                 >

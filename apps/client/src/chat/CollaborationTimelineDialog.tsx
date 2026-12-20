@@ -83,7 +83,7 @@ function barFill(seg: CollabSegment, actorKind: CollabRow['actor']['kind']): str
   if (seg.kind === 'root') {
     return actorKind === 'bot' ? ink.botAmber : 'var(--mui-palette-text-primary)';
   }
-  if (seg.kind === 'pending') return 'rgba(15,118,110,0.28)';
+  if (seg.kind === 'pending') return 'var(--chatao-stream-border)';
   return 'var(--mui-palette-primary-main)';
 }
 
@@ -537,7 +537,7 @@ export function CollaborationTimelineDialog({
 
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="lg" scroll="paper">
-      <DialogTitle sx={{ fontFamily: '"Syne", sans-serif', pr: 2 }}>
+      <DialogTitle sx={{ fontFamily: 'var(--chatao-heading-font)', pr: 2 }}>
         <Stack spacing={0.25}>
           <Box component="span">Collaboration timeline</Box>
           <Typography variant="caption" color="text.secondary" fontWeight={500}>
@@ -593,7 +593,7 @@ export function CollaborationTimelineDialog({
                         borderRadius: 1,
                         borderLeft: '3px solid transparent',
                         '&.Mui-selected': {
-                          bgcolor: 'rgba(15,118,110,0.08)',
+                          bgcolor: 'var(--chatao-stream-bg)',
                           borderLeftColor: 'primary.main',
                         },
                       }}

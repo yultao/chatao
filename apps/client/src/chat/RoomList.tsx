@@ -129,7 +129,7 @@ export function RoomList({
           }}
           secondaryTypographyProps={{
             sx: {
-              color: 'rgba(245,158,11,0.8)',
+              color: 'var(--chatao-bot-amber)',
               fontSize: 10,
               letterSpacing: '0.04em',
             },

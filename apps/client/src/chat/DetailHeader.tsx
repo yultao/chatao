@@ -95,7 +95,7 @@ export function DetailHeader({
             spacing={1}
           >
             <Box sx={{ minWidth: 0 }}>
-              <Typography variant="h6" sx={{ fontFamily: '"Syne", sans-serif' }}>
+              <Typography variant="h6" sx={{ fontFamily: 'var(--chatao-heading-font)' }}>
                 {name}
               </Typography>
               <Typography

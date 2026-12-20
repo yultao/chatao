@@ -32,7 +32,7 @@ export function BotDetailDialog({ open, bot, onClose }: Props) {
 
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="md" scroll="paper">
-      <DialogTitle sx={{ fontFamily: '"Syne", sans-serif', pr: 2 }}>
+      <DialogTitle sx={{ fontFamily: 'var(--chatao-heading-font)', pr: 2 }}>
         <Stack direction="row" spacing={1} alignItems="center">
           <Box component="span">{name}</Box>
           <Typography

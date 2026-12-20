@@ -9,7 +9,7 @@ import { ink } from '../theme';
  * Strokes use currentColor. Sidebar is the dark rail; paper is the light pane.
  */
 export const iconTone = {
-  sidebar: 'rgba(197,208,219,0.75)',
+  sidebar: 'var(--chatao-sidebar-faint)',
   paper: 'text.secondary',
 } as const;
 

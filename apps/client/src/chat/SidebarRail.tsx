@@ -41,7 +41,7 @@ function railButtonSx(selected: boolean) {
     bgcolor: selected ? ink.sidebarMuted : 'transparent',
     boxShadow: selected ? `inset 3px 0 0 ${ink.accent}` : 'none',
     '&:hover': {
-      bgcolor: selected ? ink.sidebarMuted : 'rgba(45,212,191,0.08)',
+      bgcolor: selected ? ink.sidebarMuted : 'var(--chatao-accent-soft)',
     },
   };
 }
@@ -146,7 +146,7 @@ export function SidebarRail({
               width: 40,
               height: 40,
               color: ink.accent,
-              '&:hover': { bgcolor: 'rgba(45,212,191,0.08)' },
+              '&:hover': { bgcolor: 'var(--chatao-accent-soft)' },
             }}
           >
             <SidebarChevron direction="right" />
@@ -172,7 +172,7 @@ export function SidebarRail({
             aria-hidden
             sx={{
               width: 18,
-              borderTop: '1px solid rgba(245,158,11,0.55)',
+              borderTop: '1px solid var(--chatao-sidebar-border)',
               my: 0.5,
               flexShrink: 0,
             }}
@@ -189,7 +189,7 @@ export function SidebarRail({
           alignItems: 'center',
           gap: 0.5,
           py: 1,
-          borderTop: '1px solid rgba(197,208,219,0.12)',
+          borderTop: '1px solid var(--chatao-sidebar-border)',
         }}
       >
         <RailButton label="Flows" pressed={section === 'flows'} onClick={onOpenFlows}>

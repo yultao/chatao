@@ -873,7 +873,7 @@ export function BotPanel({
                   ) : null}
                 </List>
 
-                <Alert severity="info" sx={{ bgcolor: 'rgba(15,118,110,0.06)' }}>
+                <Alert severity="info" sx={{ bgcolor: 'var(--chatao-stream-bg)' }}>
                   Secrets are shown once. Invite the bot into a room from the Members pane, then start an SDK bot
                   with <code>CHATAO_BOT_TOKEN</code>. <code>CHATAO_ROOM_ID</code> is optional.
                 </Alert>

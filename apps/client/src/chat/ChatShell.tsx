@@ -942,7 +942,7 @@ export function ChatShell() {
                   flex: 1,
                   py: 1.25,
                   border: 0,
-                  bgcolor: activeTab === id ? 'rgba(15,118,110,0.1)' : 'transparent',
+                  bgcolor: activeTab === id ? 'var(--chatao-stream-bg)' : 'transparent',
                   color: activeTab === id ? 'primary.main' : 'text.secondary',
                   fontWeight: 600,
                   fontFamily: 'inherit',

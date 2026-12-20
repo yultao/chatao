@@ -283,7 +283,7 @@ function mentionChipSx(kind: string) {
   return {
     color: isBot ? 'var(--chatao-mention-bot)' : 'var(--chatao-mention-human)',
     fontWeight: 600,
-    bgcolor: isBot ? 'rgba(245,158,11,0.15)' : 'rgba(15,118,110,0.12)',
+    bgcolor: isBot ? 'var(--chatao-mention-bot-bg)' : 'var(--chatao-mention-human-bg)',
     px: 0.4,
     borderRadius: 0.75,
   } as const;
@@ -500,7 +500,7 @@ const markdownSx = {
   color: 'text.primary',
   '& p': { m: 0, mb: 1, '&:last-child': { mb: 0 } },
   '& h1, & h2, & h3, & h4, & h5, & h6': {
-    fontFamily: '"Syne", sans-serif',
+    fontFamily: 'var(--chatao-heading-font)',
     fontWeight: 700,
     lineHeight: 1.25,
     mt: 1,

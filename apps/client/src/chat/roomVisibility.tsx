@@ -27,7 +27,7 @@ export function OthersPrivateLabel() {
         px: 1.5,
         pt: 1.25,
         pb: 0.5,
-        color: 'rgba(245,158,11,0.85)',
+        color: 'var(--chatao-bot-amber)',
         letterSpacing: '0.06em',
         textTransform: 'uppercase',
         fontSize: 10,

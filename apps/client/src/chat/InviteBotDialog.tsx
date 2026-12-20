@@ -90,7 +90,7 @@ export function InviteBotDialog({
 
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
-      <DialogTitle sx={{ fontFamily: '"Syne", sans-serif' }}>Invite bot</DialogTitle>
+      <DialogTitle sx={{ fontFamily: 'var(--chatao-heading-font)' }}>Invite bot</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
           Add an existing bot to <strong>{roomName}</strong> as a durable member. A bot that is

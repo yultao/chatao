@@ -29,7 +29,7 @@ export function SidebarSection({
         flexDirection: 'column',
         minHeight: 0,
         flex: expanded ? 1 : '0 0 auto',
-        borderTop: '1px solid rgba(197,208,219,0.12)',
+        borderTop: '1px solid var(--chatao-sidebar-border)',
       }}
     >
       <Stack
@@ -44,7 +44,7 @@ export function SidebarSection({
           cursor: expanded ? 'default' : 'pointer',
           '&:hover': expanded
             ? undefined
-            : { bgcolor: 'rgba(45,212,191,0.06)' },
+            : { bgcolor: 'var(--chatao-accent-soft)' },
         }}
       >
         <Typography
@@ -109,10 +109,10 @@ export const sidebarItemSx = {
     bgcolor: ink.sidebarMuted,
     borderLeftColor: ink.accent,
   },
-  '&:hover': { bgcolor: 'rgba(45,212,191,0.08)' },
+  '&:hover': { bgcolor: 'var(--chatao-accent-soft)' },
 } as const;
 
 export const sidebarSecondarySx = {
-  color: 'rgba(197,208,219,0.65)',
+  color: 'var(--chatao-sidebar-faint)',
   fontSize: 11,
 } as const;

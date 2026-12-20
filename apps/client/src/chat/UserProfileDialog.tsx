@@ -17,6 +17,7 @@ import {
 import { useColorScheme } from '@mui/material/styles';
 import { api } from '../api/http';
 import type { PublicUser } from '../api/types';
+import { readPlainAppearance, writePlainAppearance } from '../appearance';
 import { ink } from '../theme';
 
 type Props = {
@@ -36,6 +37,7 @@ function initials(name: string): string {
 
 export function UserProfileDialog({ open, user, onClose, onUpdated, onLogout }: Props) {
   const { mode, setMode } = useColorScheme();
+  const [plain, setPlain] = useState(readPlainAppearance);
   const [avatarUrl, setAvatarUrl] = useState(user.avatarUrl ?? '');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -121,7 +123,7 @@ export function UserProfileDialog({ open, user, onClose, onUpdated, onLogout }: 
 
   return (
     <Dialog open={open} onClose={busy ? undefined : onClose} fullWidth maxWidth="sm">
-      <DialogTitle sx={{ fontFamily: '"Syne", sans-serif' }}>Profile</DialogTitle>
+      <DialogTitle sx={{ fontFamily: 'var(--chatao-heading-font)' }}>Profile</DialogTitle>
       <DialogContent dividers>
         <Stack spacing={2.5} component="form" id="user-profile-form" onSubmit={handleSave}>
           {error ? <Alert severity="error">{error}</Alert> : null}
@@ -172,15 +174,25 @@ export function UserProfileDialog({ open, user, onClose, onUpdated, onLogout }: 
             <ToggleButtonGroup
               exclusive
               size="small"
-              value={mode ?? 'system'}
-              onChange={(_, next: 'light' | 'dark' | 'system' | null) => {
-                if (next) setMode(next);
+              value={plain ? 'plain' : (mode ?? 'system')}
+              onChange={(_, next: 'light' | 'dark' | 'system' | 'plain' | null) => {
+                if (!next) return;
+                if (next === 'plain') {
+                  setPlain(true);
+                  writePlainAppearance(true);
+                  setMode('light');
+                } else {
+                  setPlain(false);
+                  writePlainAppearance(false);
+                  setMode(next);
+                }
               }}
               aria-label="Color theme"
             >
               <ToggleButton value="light">Light</ToggleButton>
               <ToggleButton value="dark">Dark</ToggleButton>
               <ToggleButton value="system">System</ToggleButton>
+              <ToggleButton value="plain">Plain</ToggleButton>
             </ToggleButtonGroup>
           </Stack>
 

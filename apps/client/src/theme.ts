@@ -116,6 +116,17 @@ export const theme = createTheme({
           '--chatao-human-avatar-bg': '#52677a',
           '--chatao-scrollbar-thumb': 'rgba(74, 88, 104, 0.35)',
           '--chatao-scrollbar-thumb-hover': 'rgba(74, 88, 104, 0.55)',
+          '--chatao-accent': '#2dd4bf',
+          '--chatao-bot-amber': '#f59e0b',
+          '--chatao-accent-soft': 'rgba(45, 212, 191, 0.08)',
+          '--chatao-sidebar-border': 'rgba(197, 208, 219, 0.12)',
+          '--chatao-sidebar-faint': 'rgba(197, 208, 219, 0.65)',
+          '--chatao-stream-bg': 'rgba(15, 118, 110, 0.08)',
+          '--chatao-stream-bg-strong': 'rgba(15, 118, 110, 0.12)',
+          '--chatao-stream-border': 'rgba(15, 118, 110, 0.18)',
+          '--chatao-mention-bot-bg': 'rgba(245, 158, 11, 0.15)',
+          '--chatao-mention-human-bg': 'rgba(15, 118, 110, 0.12)',
+          '--chatao-heading-font': '"Syne", sans-serif',
         },
         '[data-mui-color-scheme="dark"]': {
           '--chatao-sidebar': '#080d13',
@@ -139,6 +150,17 @@ export const theme = createTheme({
           '--chatao-human-avatar-bg': '#54687c',
           '--chatao-scrollbar-thumb': 'rgba(159, 176, 192, 0.30)',
           '--chatao-scrollbar-thumb-hover': 'rgba(159, 176, 192, 0.50)',
+          '--chatao-accent': '#2dd4bf',
+          '--chatao-bot-amber': '#f59e0b',
+          '--chatao-accent-soft': 'rgba(45, 212, 191, 0.08)',
+          '--chatao-sidebar-border': 'rgba(197, 208, 219, 0.12)',
+          '--chatao-sidebar-faint': 'rgba(197, 208, 219, 0.65)',
+          '--chatao-stream-bg': 'rgba(15, 118, 110, 0.08)',
+          '--chatao-stream-bg-strong': 'rgba(15, 118, 110, 0.12)',
+          '--chatao-stream-border': 'rgba(15, 118, 110, 0.18)',
+          '--chatao-mention-bot-bg': 'rgba(245, 158, 11, 0.15)',
+          '--chatao-mention-human-bg': 'rgba(15, 118, 110, 0.12)',
+          '--chatao-heading-font': '"Syne", sans-serif',
         },
         html: {
           width: '100%',
@@ -207,12 +229,134 @@ export const ink = {
   panelBg: 'var(--chatao-panel-bg)',
   avatarBg: 'var(--chatao-avatar-bg)',
   humanAvatarBg: 'var(--chatao-human-avatar-bg)',
-  accent: '#2dd4bf',
-  botAmber: '#f59e0b',
+  accent: 'var(--chatao-accent)',
+  botAmber: 'var(--chatao-bot-amber)',
 };
 
 /** theme-color meta per scheme: match the sidebar/title-bar surface. */
 export const THEME_COLOR_META = {
   light: '#0c1219',
   dark: '#080d13',
+  plain: '#fbfbfa',
 } as const;
+
+/**
+ * Plain — text-editor appearance. One off-white paper surface everywhere
+ * (sidebar included), neutral gray chrome, monospace type, no seafoam or
+ * amber accents, no shadows. Meant to read as a notes/editor window at a
+ * glance. Selected in Profile → Appearance; main.tsx swaps this theme in
+ * (MUI schemes are light/dark only, so both schemes carry the same plain
+ * palette and the choice cannot flip with the OS).
+ */
+const plainPalette = {
+  primary: { main: '#555555', light: '#777777', dark: '#333333', contrastText: '#ffffff' },
+  secondary: { main: '#777777', contrastText: '#ffffff' },
+  background: { default: '#fbfbfa', paper: '#fbfbfa' },
+  text: { primary: '#333333', secondary: '#777777' },
+  divider: 'rgba(0, 0, 0, 0.09)',
+  success: { main: '#5a7a5a' },
+  warning: { main: '#8a6d3b' },
+  error: { main: '#a94442' },
+  info: { main: '#5a6a7a' },
+};
+
+const plainVars = {
+  '--chatao-sidebar': '#fbfbfa',
+  '--chatao-sidebar-muted': '#efefec',
+  '--chatao-sidebar-text': '#555555',
+  '--chatao-sidebar-bright': '#222222',
+  '--chatao-body-bg': '#fbfbfa',
+  '--chatao-body-image': 'none',
+  '--chatao-code-bg': 'rgba(0, 0, 0, 0.05)',
+  '--chatao-panel-bg': '#fbfbfa',
+  '--chatao-row-alt': 'rgba(0, 0, 0, 0.03)',
+  '--chatao-dot-grid': 'rgba(0, 0, 0, 0.04)',
+  '--chatao-mention-bot': '#555555',
+  '--chatao-mention-human': '#333333',
+  '--chatao-arrow': 'rgba(85, 85, 85, 0.7)',
+  '--chatao-avatar-bg': '#9a9a94',
+  '--chatao-human-avatar-bg': '#7d7d78',
+  '--chatao-scrollbar-thumb': 'rgba(0, 0, 0, 0.22)',
+  '--chatao-scrollbar-thumb-hover': 'rgba(0, 0, 0, 0.38)',
+  '--chatao-accent': '#555555',
+  '--chatao-bot-amber': '#777777',
+  '--chatao-accent-soft': 'rgba(0, 0, 0, 0.05)',
+  '--chatao-sidebar-border': 'rgba(0, 0, 0, 0.09)',
+  '--chatao-sidebar-faint': 'rgba(0, 0, 0, 0.45)',
+  '--chatao-stream-bg': 'rgba(0, 0, 0, 0.03)',
+  '--chatao-stream-bg-strong': 'rgba(0, 0, 0, 0.05)',
+  '--chatao-stream-border': 'rgba(0, 0, 0, 0.1)',
+  '--chatao-mention-bot-bg': 'rgba(0, 0, 0, 0.06)',
+  '--chatao-mention-human-bg': 'rgba(0, 0, 0, 0.06)',
+  '--chatao-heading-font': 'ui-monospace, SFMono-Regular, Menlo, monospace',
+};
+
+const plainMono = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+
+export const plainTheme = createTheme({
+  cssVariables: { colorSchemeSelector: 'data-mui-color-scheme' },
+  colorSchemes: {
+    light: { palette: plainPalette },
+    dark: { palette: plainPalette },
+  },
+  typography: {
+    fontFamily: plainMono,
+    fontSize: 13.5,
+    h1: { fontFamily: plainMono, fontWeight: 600 },
+    h2: { fontFamily: plainMono, fontWeight: 600 },
+    h3: { fontFamily: plainMono, fontWeight: 600 },
+    h4: { fontFamily: plainMono, fontWeight: 600 },
+    h5: { fontFamily: plainMono, fontWeight: 600 },
+    h6: { fontFamily: plainMono, fontWeight: 600 },
+    button: { textTransform: 'none', fontWeight: 500 },
+  },
+  shape: { borderRadius: 4 },
+  shadows: Array(25).fill('none') as never,
+  components: {
+    MuiButton: {
+      defaultProps: { disableElevation: true },
+      styleOverrides: { root: { borderRadius: 4 } },
+    },
+    MuiCssBaseline: {
+      styleOverrides: {
+        ':root': plainVars,
+        '[data-mui-color-scheme="dark"]': plainVars,
+        html: { width: '100%', height: '100dvh', margin: 0, padding: 0, overflow: 'hidden' },
+        body: {
+          width: '100%',
+          height: '100dvh',
+          margin: 0,
+          padding: 0,
+          overflow: 'hidden',
+          backgroundColor: 'var(--chatao-body-bg)',
+          backgroundImage: 'var(--chatao-body-image)',
+        },
+        '*': {
+          scrollbarWidth: 'thin',
+          scrollbarColor: 'var(--chatao-scrollbar-thumb) transparent',
+        },
+        '*::-webkit-scrollbar': { width: 8, height: 8 },
+        '*::-webkit-scrollbar-track': { background: 'transparent' },
+        '*::-webkit-scrollbar-thumb': {
+          backgroundColor: 'var(--chatao-scrollbar-thumb)',
+          borderRadius: 8,
+          border: '2px solid transparent',
+          backgroundClip: 'padding-box',
+        },
+        '*::-webkit-scrollbar-thumb:hover': {
+          backgroundColor: 'var(--chatao-scrollbar-thumb-hover)',
+        },
+        '*::-webkit-scrollbar-corner': { background: 'transparent' },
+        '#root': {
+          width: '100%',
+          height: '100dvh',
+          margin: 0,
+          padding: 0,
+          overflow: 'hidden',
+          display: 'flex',
+          flexDirection: 'column',
+        },
+      },
+    },
+  },
+});
