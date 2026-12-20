@@ -27,8 +27,8 @@
 #   OPENAI_*      openai-stream (Glass/Chain/Collect/Check) — repo-root .env or shell env
 #   BAOTAO_OPENAI_MODEL / BAOTAO_OPENAI_BASE_URL / BAOTAO_OPENAI_API_KEY
 #                 Baotao only. Not the shared OPENAI_* block. Defaults:
-#                 agentao's contextao recall agent
-#                 (http://127.0.0.1:8325/v1, model contextao, no key).
+#                 agentao's projects recall agent
+#                 (http://127.0.0.1:8325/v1, model projects, no key).
 #   Curatao (Robotao archive curation) is a Claude Code bot like Devs
 #                 etc.: same CHATAO_CLAUDE_PROVIDER / MODEL /
 #                 OLLAMA_BASE_URL switch below (home: ollama qwen3;
@@ -143,10 +143,10 @@ export OPENAI_BASE_URL OPENAI_MODEL OPENAI_API_KEY
 # —— Baotao openai-stream process. Its own endpoint. Do not read OPENAI_* above. ——
 # Set in repo-root .env or the shell. Passed only to the Baotao process as
 # OPENAI_MODEL, OPENAI_BASE_URL, and OPENAI_API_KEY.
-# Default: agentao's contextao recall agent on localhost (no API key;
+# Default: agentao's projects recall agent on localhost (no API key;
 # the placeholder below only satisfies the OpenAI client).
 BAOTAO_OPENAI_BASE_URL="${BAOTAO_OPENAI_BASE_URL:-http://127.0.0.1:8325/v1}"
-BAOTAO_OPENAI_MODEL="${BAOTAO_OPENAI_MODEL:-contextao}"
+BAOTAO_OPENAI_MODEL="${BAOTAO_OPENAI_MODEL:-projects}"
 BAOTAO_OPENAI_API_KEY="${BAOTAO_OPENAI_API_KEY:-ollama}"
 BAOTAO_OPENAI_MOCK="${BAOTAO_OPENAI_MOCK:-}"
 
@@ -916,7 +916,7 @@ if (( start_baotao_bots )); then
   baotao_line="Baotao:  ${BAOTAO_OPENAI_BASE_URL} model ${BAOTAO_OPENAI_MODEL} mock=${BAOTAO_OPENAI_MOCK:-0}
             BAOTAO_OPENAI_MODEL / BAOTAO_OPENAI_BASE_URL / BAOTAO_OPENAI_API_KEY
             (passed to that process as OPENAI_MODEL / OPENAI_BASE_URL / OPENAI_API_KEY;
-            default is agentao's contextao recall agent, no key needed)
+            default is agentao's projects recall agent, no key needed)
 Curatao:  Claude Code provider=${CHATAO_CLAUDE_PROVIDER} model=${CHATAO_CLAUDE_MODEL} mock=${CLAUDE_MOCK:-0}
             (same CHATAO_CLAUDE_* switch as Devs etc.; watches <exportDir>/_inbox
             and files segments into existing project folders; @Curatao for status)"

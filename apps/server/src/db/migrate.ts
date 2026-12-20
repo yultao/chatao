@@ -382,7 +382,7 @@ function migrateGlassSilentDuty(): void {
 
 /**
  * Baotao becomes the recall bot (2026-12-20): its model is agentao's
- * contextao agent (start-all defaults), and Robotao is a single-bot room
+ * projects agent (start-all defaults), and Robotao is a single-bot room
  * George just asks in, so Baotao replies always under a `decide` room.
  * Seed is insert-only, so existing DBs are updated here — but only rows
  * still holding the exact old seed values. A duty/policy George edited

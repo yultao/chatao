@@ -1,7 +1,7 @@
 /**
  * Baotao recall wiring: real server (seeded Robotao) + real
  * openai-stream-bot process + mock agentao endpoint. Proves the bot
- * sends model "contextao" to the configured base URL with the recall
+ * sends model "projects" to the configured base URL with the recall
  * duty as system prompt, answers in Robotao without an @mention
  * (autoAct=always, room decide), and the segment auto-exports.
  * Real agentao on the Mac is not covered here.
@@ -36,7 +36,7 @@ const chatRequests: ChatRequest[] = [];
 const agentao: Server = createServer((req, res) => {
   if (req.url === '/v1/models') {
     res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ data: [{ id: 'contextao' }] }));
+    res.end(JSON.stringify({ data: [{ id: 'projects' }] }));
     return;
   }
   let body = '';
@@ -52,7 +52,7 @@ const agentao: Server = createServer((req, res) => {
         id: 'chatcmpl-stub',
         object: 'chat.completion.chunk',
         created: 0,
-        model: 'contextao',
+        model: 'projects',
         choices: [{ index: 0, delta: { content }, finish_reason: finish }],
       })}\n\n`;
     res.write(chunk(CANNED, null));
@@ -131,7 +131,7 @@ try {
     CHATAO_URL: serverBase,
     CHATAO_WS_URL: `ws://127.0.0.1:${serverPort}/ws`,
     OPENAI_BASE_URL: agentaoBase,
-    OPENAI_MODEL: 'contextao',
+    OPENAI_MODEL: 'projects',
     OPENAI_API_KEY: 'ollama',
   });
   // Give the bot a moment to connect/join before asking.
@@ -163,7 +163,7 @@ try {
 
   const baotaoRequest = chatRequests.find((r) => r.stream);
   assert.ok(baotaoRequest, 'mock agentao received a streaming chat request');
-  assert.equal(baotaoRequest.model, 'contextao');
+  assert.equal(baotaoRequest.model, 'projects');
   const system = baotaoRequest.messages?.find((m) => m.role === 'system')?.content ?? '';
   assert.match(system, /recall bot/);
   assert.match(system, /cite the source file/);
