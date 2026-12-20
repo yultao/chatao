@@ -59,7 +59,7 @@ const dutyHash = createHash('sha256')
   .digest('hex');
 assert.equal(
   dutyHash,
-  '46e9c74451ec043c2c584564c673acc02383f1e51541356297cf52ae134ba630',
+  'b0c24bb3d8fbaa9f5671a1f58bbdcf66ca773e7c08fa4aed3f80120223548850',
 );
 
 // Flow graphs verbatim from the protocol constants they replaced.

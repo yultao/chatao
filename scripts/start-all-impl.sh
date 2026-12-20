@@ -29,18 +29,17 @@
 #                 Baotao only. Not the shared OPENAI_* block. Defaults:
 #                 agentao's contextao recall agent
 #                 (http://127.0.0.1:8325/v1, model contextao, no key).
-#   CURATAO_OPENAI_MODEL / CURATAO_OPENAI_BASE_URL / CURATAO_OPENAI_API_KEY
-#                 Curatao only. Not the shared OPENAI_* block (the
-#                 company gateway must never classify silently).
-#                 Defaults: local Ollama qwen3
-#                 (http://127.0.0.1:11434/v1, model qwen3, no key).
-#                 Curatao watches <exportDir>/_inbox (CHATAO_EXPORT_DIR
-#                 > ~/.chatao/config.json exportDir > ~/.chatao/exports,
-#                 resolved exactly like the server) and files segments
-#                 into existing project folders.
+#   Curatao (Robotao archive curation) is a Claude Code bot like Devs
+#                 etc.: same CHATAO_CLAUDE_PROVIDER / MODEL /
+#                 OLLAMA_BASE_URL switch below (home: ollama qwen3;
+#                 company: anthropic via .env). No direct model API,
+#                 no agentao. It watches <exportDir>/_inbox
+#                 (CHATAO_EXPORT_DIR > ~/.chatao/config.json exportDir
+#                 > ~/.chatao/exports, resolved exactly like the
+#                 server) and files segments into existing folders.
 #   Room autoActPolicy is seeded (Glass/Robotao decide; Chain/Collect/Check/Devs/Minutes/Specs/Design/Pulls mention).
 #   Bot reply policy is seeded (Glass always except English and Teacher mention; Baotao always; Curatao and every other bot mention).
-#   CHATAO_CLAUDE_PROVIDER / MODEL / OLLAMA_BASE_URL — Devs + Minutes + Specs + Design + Pulls (default ollama; .env or shell env)
+#   CHATAO_CLAUDE_PROVIDER / MODEL / OLLAMA_BASE_URL — Devs + Minutes + Specs + Design + Pulls + Curatao (default ollama; .env or shell env)
 #   CHATAO_ENV_FILE — env file to load (default: $ROOT/.env; see .env.example)
 #   CLAUDE_* / ANTHROPIC_* — inherited by claude-code bots when provider=anthropic
 #   BOOTSTRAP_ROOMS — all|glass|devs|minutes|specs|design|pulls|chain|collect|check|baotao (default: all)
@@ -151,13 +150,8 @@ BAOTAO_OPENAI_MODEL="${BAOTAO_OPENAI_MODEL:-contextao}"
 BAOTAO_OPENAI_API_KEY="${BAOTAO_OPENAI_API_KEY:-ollama}"
 BAOTAO_OPENAI_MOCK="${BAOTAO_OPENAI_MOCK:-}"
 
-# —— Curatao process (taobots/curatao-bot). Its own endpoint. ——
-# Set in repo-root .env or the shell. Defaults target local Ollama qwen3;
-# the shared OPENAI_* block is unset for this process so a company
-# gateway configured for Glass etc. never classifies silently.
-CURATAO_OPENAI_BASE_URL="${CURATAO_OPENAI_BASE_URL:-http://127.0.0.1:11434/v1}"
-CURATAO_OPENAI_MODEL="${CURATAO_OPENAI_MODEL:-qwen3}"
-CURATAO_OPENAI_API_KEY="${CURATAO_OPENAI_API_KEY:-}"
+# Curatao has no endpoint block of its own: it is a Claude Code bot and
+# shares the CHATAO_CLAUDE_* switch below with Devs/Minutes/Specs/Design/Pulls.
 
 # —— Claude / Devs + Minutes + Specs + Design + Pulls claude-code bots (edit these; exported to start_claude) ——
 # Before each Claude process, start_claude writes that bot's project MCP config
@@ -541,7 +535,7 @@ fi
 if (( start_baotao_bots )); then
   maybe_fallback_baotao_mock
 fi
-if (( start_devs_bots || start_minutes_bots || start_specs_bots || start_design_bots || start_pulls_bots )); then
+if (( start_devs_bots || start_minutes_bots || start_specs_bots || start_design_bots || start_pulls_bots || start_baotao_bots )); then
   maybe_fallback_claude_mock
 fi
 
@@ -551,7 +545,7 @@ if (( start_glass_bots || start_chain_bots || start_collect_bots || start_check_
 fi
 if (( start_baotao_bots )); then
   log "Baotao → base=$BAOTAO_OPENAI_BASE_URL model=$BAOTAO_OPENAI_MODEL mock=${BAOTAO_OPENAI_MOCK:-0}"
-  log "Curatao → base=$CURATAO_OPENAI_BASE_URL model=$CURATAO_OPENAI_MODEL (watches export _inbox)"
+  log "Curatao → Claude Code provider=$CHATAO_CLAUDE_PROVIDER model=$CHATAO_CLAUDE_MODEL (watches export _inbox)"
 fi
 if (( start_devs_bots || start_minutes_bots || start_specs_bots || start_design_bots || start_pulls_bots )); then
   log "Claude → provider=$CHATAO_CLAUDE_PROVIDER model=$CHATAO_CLAUDE_MODEL base=$CHATAO_CLAUDE_OLLAMA_BASE_URL mock=${CLAUDE_MOCK:-0} skipPerms=${CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS:-1}"
@@ -606,13 +600,21 @@ start_baotao() {
     npm --prefix "$ROOT" start -w @chatao/openai-stream-bot-example
 }
 
-# Curatao: taobots/curatao-bot. Mention-only in Robotao; real work is
-# watching <exportDir>/_inbox. Unset the shared OPENAI_* block so this
-# process does not inherit it; its endpoint is CURATAO_OPENAI_* only.
+# Curatao: taobots/curatao-bot, a Claude Code bot launched exactly like
+# the other Claude bots (workdir $TAOBOT_HOME/taobot_curatao, MCP config
+# written there — empty server map, no skills; classification needs no
+# tools). Mention-only in Robotao; real work is watching
+# <exportDir>/_inbox. Same CHATAO_CLAUDE_* provider switch: home ollama
+# (qwen3), company anthropic. write_claude_mcp is defined below; bash
+# resolves it at call time.
 start_curatao() {
   local bot_id="$1" token="$2" room_id="$3"
-  local slug
+  local slug workdir skip_perms
   slug="$(bot_log_slug "$bot_id")"
+  workdir="$(bot_workdir "$bot_id")"
+  mkdir -p "$workdir"
+  write_claude_mcp "$bot_id" "$workdir"
+  skip_perms="${CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS:-1}"
   start_bg "$slug" \
     env -u CHATAO_BOT_NAME -u CHATAO_BOT_ROLE -u CHATAO_BOT_DESCRIPTION -u CHATAO_BOT_CAPABILITIES -u CHATAO_BOT_AUTO_ACT \
     -u OPENAI_BASE_URL -u OPENAI_MODEL -u OPENAI_API_KEY -u OPENAI_MOCK \
@@ -620,9 +622,14 @@ start_curatao() {
     CHATAO_ROOM_ID="$room_id" \
     CHATAO_URL="$CHATAO_URL" \
     CHATAO_WS_URL="$CHATAO_WS_URL" \
-    CURATAO_OPENAI_BASE_URL="$CURATAO_OPENAI_BASE_URL" \
-    CURATAO_OPENAI_MODEL="$CURATAO_OPENAI_MODEL" \
-    CURATAO_OPENAI_API_KEY="$CURATAO_OPENAI_API_KEY" \
+    CHATAO_WORKDIR="$workdir" \
+    CLAUDE_WORKDIR="$workdir" \
+    CLAUDE_STREAM=1 \
+    CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS="$skip_perms" \
+    CHATAO_CLAUDE_PROVIDER="$CHATAO_CLAUDE_PROVIDER" \
+    CHATAO_CLAUDE_MODEL="$CHATAO_CLAUDE_MODEL" \
+    CHATAO_CLAUDE_OLLAMA_BASE_URL="$CHATAO_CLAUDE_OLLAMA_BASE_URL" \
+    ${CLAUDE_MOCK:+CLAUDE_MOCK="$CLAUDE_MOCK"} \
     npm --prefix "$ROOT" start -w @chatao/curatao-bot
 }
 
@@ -910,10 +917,9 @@ if (( start_baotao_bots )); then
             BAOTAO_OPENAI_MODEL / BAOTAO_OPENAI_BASE_URL / BAOTAO_OPENAI_API_KEY
             (passed to that process as OPENAI_MODEL / OPENAI_BASE_URL / OPENAI_API_KEY;
             default is agentao's contextao recall agent, no key needed)
-Curatao: ${CURATAO_OPENAI_BASE_URL} model ${CURATAO_OPENAI_MODEL}
-            CURATAO_OPENAI_MODEL / CURATAO_OPENAI_BASE_URL / CURATAO_OPENAI_API_KEY
-            (local Ollama qwen3 by default; watches <exportDir>/_inbox and files
-            segments into existing project folders; mention @Curatao for status)"
+Curatao:  Claude Code provider=${CHATAO_CLAUDE_PROVIDER} model=${CHATAO_CLAUDE_MODEL} mock=${CLAUDE_MOCK:-0}
+            (same CHATAO_CLAUDE_* switch as Devs etc.; watches <exportDir>/_inbox
+            and files segments into existing project folders; @Curatao for status)"
 fi
 
 claude_line=""

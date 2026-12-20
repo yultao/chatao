@@ -4,16 +4,25 @@
  *
  * The chatao server is a pure chatroom — it captures every completed
  * segment to _inbox with `classification: null` and holds no LLM.
- * This bot is the intelligence: it watches _inbox, asks a local model
- * (Ollama qwen3 by default, OpenAI-compatible) which existing folder a
- * segment belongs to, and on confidence >= 0.7 moves the file there,
+ * This bot is the intelligence, and it is a Claude Code bot like
+ * George's other Claude bots: the deterministic harness here watches
+ * _inbox and does all mechanical work (settle, atomic move,
+ * frontmatter, no-overwrite, retry/backoff, attempt recording); the
+ * only judgment call — which existing folder, with what confidence —
+ * goes to Claude Code via the shared claude-code-bot runtime
+ * (createClaudeRunner: CHATAO_CLAUDE_PROVIDER=ollama launches Claude
+ * Code on local Ollama qwen3 at home; anthropic at the company, same
+ * per-machine .env pattern as Devs/Minutes/etc.). No direct model API
+ * calls in this bot, and never agentao. On confidence >= 0.7 the
+ * harness moves the file there,
  * recording the classification in frontmatter. Anything else stays in
  * _inbox with the attempt recorded in frontmatter, keyed by a hash of
  * the segment content, so the same content is never re-classified in a
  * loop — while a late-reply re-export (server rewrites the file with
  * `classification: null` and new content) becomes classifiable again.
  *
- * Model down / bad JSON / no project folders yet: the file stays in
+ * Claude unavailable (mock mode / CLI missing / provider down), bad
+ * JSON, or no project folders yet: the file stays in
  * _inbox with an error attempt + `retryAfter` (exponential backoff,
  * persisted in frontmatter so restarts do not hammer a dead model).
  *
@@ -26,12 +35,15 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+  createClaudeRunner,
+  type ClaudeRunner,
+} from '@chatao/claude-code-bot-example/src/cli.js';
 
 export const INBOX = '_inbox';
 export const CONFIDENCE_THRESHOLD = 0.7;
-export const CURATAO_BY = 'curatao-bot';
+export const CURATAO_BY = 'curatao';
 
-const MODEL_TIMEOUT_MS = 30_000;
 const MAX_SEGMENT_CHARS = 3_000;
 const DEFAULT_SETTLE_MS = 2_000;
 const DEFAULT_SCAN_MS = 30_000;
@@ -40,17 +52,23 @@ const RETRY_MAX_MS = 30 * 60_000;
 
 export interface CurataoOptions {
   exportDir: string;
-  /** OpenAI-compatible base URL, e.g. http://127.0.0.1:11434/v1 */
-  baseUrl: string;
-  model: string;
-  apiKey?: string;
+  /**
+   * Env for the Claude Code runner (CHATAO_CLAUDE_PROVIDER / MODEL /
+   * OLLAMA_BASE_URL, CLAUDE_BIN / WORKDIR / MOCK / TIMEOUT_MS, …).
+   * Defaults to process.env. A fresh runner is created per attempt so
+   * a Claude CLI that appears later is picked up without a restart.
+   */
+  env?: NodeJS.ProcessEnv;
+  /** Injectable runner factory (tests stub the claude invocation). */
+  createRunner?: (env: NodeJS.ProcessEnv) => ClaudeRunner;
+  /** Standing duty from the server bots row, included in the prompt. */
+  getDuty?: () => string;
   /** A file must be untouched this long before it is classified. */
   settleMs?: number;
   /** Periodic rescan interval while running (watch is the fast path). */
   scanMs?: number;
   /** First retry delay after a model failure; doubles per attempt. */
   retryBaseMs?: number;
-  fetchFn?: typeof fetch;
   now?: () => number;
   log?: (msg: string) => void;
 }
@@ -185,37 +203,56 @@ function renderWithAttempt(seg: SegmentFile, lines: string[]): string {
   return `---\n${withClassification(split.head, lines).join('\n')}\n---\n${split.body}`;
 }
 
-/** Parse strict-JSON model output, tolerating fences and qwen3 <think> blocks. */
+/** Parse strict-JSON verdict, tolerating fences, <think> blocks, and a Claude result envelope wrapping the verdict text. */
 function parseModelJson(raw: string): Record<string, unknown> | null {
   const withoutThink = raw.replace(/<think>[\s\S]*?<\/think>/gi, '');
   const start = withoutThink.indexOf('{');
   const end = withoutThink.lastIndexOf('}');
   if (start < 0 || end <= start) return null;
+  let parsed: unknown;
   try {
-    const parsed: unknown = JSON.parse(withoutThink.slice(start, end + 1));
-    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return null;
-    }
-    return parsed as Record<string, unknown>;
+    parsed = JSON.parse(withoutThink.slice(start, end + 1));
   } catch {
     return null;
   }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return null;
+  }
+  const obj = parsed as Record<string, unknown>;
+  // Envelope ({"type":"result","result":"{\"folder\":…}"}): unwrap once.
+  if (obj['folder'] === undefined && typeof obj['result'] === 'string') {
+    return parseModelJson(obj['result']);
+  }
+  return obj;
 }
 
 type ModelVerdict =
-  | { kind: 'ok'; folder: string | null; confidence: number; topic?: string }
-  | { kind: 'error'; error: 'model-unavailable' | 'bad-response' };
+  | {
+      kind: 'ok';
+      folder: string | null;
+      confidence: number;
+      topic?: string;
+      /** e.g. claude-code/ollama/qwen3 or claude-code/anthropic */
+      modelLabel: string;
+    }
+  | { kind: 'error'; error: 'claude-unavailable' | 'bad-response'; modelLabel: string };
+
+/** Frontmatter `model:` value for a runner: runtime/provider/model. */
+export function claudeModelLabel(runner: ClaudeRunner): string {
+  return runner.model
+    ? `claude-code/${runner.provider}/${runner.model}`
+    : `claude-code/${runner.provider}`;
+}
 
 export class Curatao {
   readonly exportDir: string;
   readonly inboxDir: string;
-  readonly model: string;
-  private readonly baseUrl: string;
-  private readonly apiKey: string | undefined;
+  private readonly env: NodeJS.ProcessEnv;
+  private readonly createRunner: (env: NodeJS.ProcessEnv) => ClaudeRunner;
+  private readonly getDuty: (() => string) | undefined;
   private readonly settleMs: number;
   private readonly scanMs: number;
   private readonly retryBaseMs: number;
-  private readonly fetchFn: typeof fetch;
   private readonly now: () => number;
   private readonly log: (msg: string) => void;
 
@@ -233,13 +270,12 @@ export class Curatao {
   constructor(opts: CurataoOptions) {
     this.exportDir = opts.exportDir;
     this.inboxDir = path.join(opts.exportDir, INBOX);
-    this.baseUrl = opts.baseUrl.replace(/\/+$/, '');
-    this.model = opts.model;
-    this.apiKey = opts.apiKey;
+    this.env = opts.env ?? process.env;
+    this.createRunner = opts.createRunner ?? createClaudeRunner;
+    this.getDuty = opts.getDuty;
     this.settleMs = opts.settleMs ?? DEFAULT_SETTLE_MS;
     this.scanMs = opts.scanMs ?? DEFAULT_SCAN_MS;
     this.retryBaseMs = opts.retryBaseMs ?? DEFAULT_RETRY_BASE_MS;
-    this.fetchFn = opts.fetchFn ?? fetch;
     this.now = opts.now ?? Date.now;
     this.log = opts.log ?? ((msg) => console.log(`[curatao] ${msg}`));
   }
@@ -384,56 +420,56 @@ export class Curatao {
     }
   }
 
-  private async askModel(seg: SegmentFile, folders: string[]): Promise<ModelVerdict> {
-    const system = [
-      'You file chat segments into existing project folders.',
-      'Reply with strict JSON only, no markdown, no explanation:',
+  /**
+   * The one judgment call, delegated to Claude Code. The harness
+   * prompt is deliberately narrow so a weak home model (qwen3 via
+   * Ollama-launched Claude Code) only picks folder + confidence;
+   * everything mechanical stays deterministic code here. Mock mode
+   * (CLAUDE_MOCK or claude CLI missing) never files: it is an
+   * unavailable error with backoff, not a verdict.
+   */
+  private async askClaude(
+    seg: SegmentFile,
+    folders: string[],
+  ): Promise<ModelVerdict> {
+    const runner = this.createRunner(this.env);
+    const modelLabel = claudeModelLabel(runner);
+    if (runner.mode === 'mock') {
+      return { kind: 'error', error: 'claude-unavailable', modelLabel };
+    }
+    const duty = this.getDuty?.().trim();
+    const prompt = [
+      ...(duty ? ['STANDING DUTY (from the server bots row):', duty, ''] : []),
+      'You file one auto-exported chat segment into an existing project folder.',
+      'Do not use any tools. Do not read or write files. Reply with strict JSON only, no markdown, no explanation:',
       '{"folder": <one folder name from the list, or null>, "confidence": <number 0..1>, "topic": <short topic phrase>}',
       'Pick a folder only when the segment clearly belongs to that project.',
       'If none clearly fits, use folder null and a low confidence.',
       'Never invent a folder name that is not in the list.',
-    ].join('\n');
-    const excerpt = seg.body.trim().slice(0, MAX_SEGMENT_CHARS);
-    const user = [
+      '',
       `Existing project folders: ${JSON.stringify(folders)}`,
       '',
       'Segment (title, then messages verbatim, excerpt):',
-      excerpt,
+      seg.body.trim().slice(0, MAX_SEGMENT_CHARS),
     ].join('\n');
 
-    let content: unknown;
+    let text = '';
     try {
-      const res = await this.fetchFn(`${this.baseUrl}/chat/completions`, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          ...(this.apiKey ? { authorization: `Bearer ${this.apiKey}` } : {}),
-        },
-        body: JSON.stringify({
-          model: this.model,
-          temperature: 0,
-          messages: [
-            { role: 'system', content: system },
-            { role: 'user', content: user },
-          ],
-        }),
-        signal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
-      });
-      if (!res.ok) return { kind: 'error', error: 'model-unavailable' };
-      const body = (await res.json()) as {
-        choices?: Array<{ message?: { content?: unknown } }>;
-      };
-      content = body.choices?.[0]?.message?.content;
+      for await (const delta of runner.run({ prompt })) {
+        if (delta.text) text = delta.text;
+        if (delta.done) break;
+      }
     } catch {
-      return { kind: 'error', error: 'model-unavailable' };
+      return { kind: 'error', error: 'claude-unavailable', modelLabel };
     }
-    if (typeof content !== 'string') return { kind: 'error', error: 'bad-response' };
-
-    const parsed = parseModelJson(content);
-    if (!parsed) return { kind: 'error', error: 'bad-response' };
+    if (!text.trim()) {
+      return { kind: 'error', error: 'bad-response', modelLabel };
+    }
+    const parsed = parseModelJson(text);
+    if (!parsed) return { kind: 'error', error: 'bad-response', modelLabel };
     const rawConfidence = parsed.confidence;
     if (typeof rawConfidence !== 'number' || !Number.isFinite(rawConfidence)) {
-      return { kind: 'error', error: 'bad-response' };
+      return { kind: 'error', error: 'bad-response', modelLabel };
     }
     const confidence = Math.min(1, Math.max(0, rawConfidence));
     // A folder that does not exist is never invented: it counts as no fit.
@@ -445,7 +481,13 @@ export class Curatao {
       typeof parsed.topic === 'string' && parsed.topic.trim()
         ? parsed.topic.trim().slice(0, 120)
         : undefined;
-    return { kind: 'ok', folder, confidence, ...(topic ? { topic } : {}) };
+    return {
+      kind: 'ok',
+      folder,
+      confidence,
+      ...(topic ? { topic } : {}),
+      modelLabel,
+    };
   }
 
   /** Atomically replace a file's content (temp in same dir + rename). */
@@ -471,6 +513,7 @@ export class Curatao {
     filePath: string,
     seg: SegmentFile,
     error: string,
+    modelLabel?: string,
   ): ScanResult {
     const prior =
       seg.attempt?.contentHash === seg.contentHash ? (seg.attempt.attempts ?? 0) : 0;
@@ -480,7 +523,7 @@ export class Curatao {
     this.recordAttempt(filePath, seg, [
       'classification:',
       `  folder: ${INBOX}`,
-      `  model: ${this.model}`,
+      ...(modelLabel ? [`  model: ${modelLabel}`] : []),
       `  by: ${CURATAO_BY}`,
       `  error: ${error}`,
       `  attempts: ${attempts}`,
@@ -531,7 +574,7 @@ export class Curatao {
       return this.errorAttempt(file, filePath, seg, 'no-project-folders');
     }
 
-    const verdict = await this.askModel(seg, folders);
+    const verdict = await this.askClaude(seg, folders);
 
     // The segment may have been re-exported while the model thought.
     // If the file changed under us, leave the fresh copy for the next scan.
@@ -545,7 +588,7 @@ export class Curatao {
     }
 
     if (verdict.kind === 'error') {
-      return this.errorAttempt(file, filePath, seg, verdict.error);
+      return this.errorAttempt(file, filePath, seg, verdict.error, verdict.modelLabel);
     }
 
     if (!verdict.folder || verdict.confidence < CONFIDENCE_THRESHOLD) {
@@ -553,7 +596,7 @@ export class Curatao {
         'classification:',
         `  folder: ${INBOX}`,
         `  confidence: ${verdict.confidence}`,
-        `  model: ${this.model}`,
+        `  model: ${verdict.modelLabel}`,
         `  by: ${CURATAO_BY}`,
         ...(verdict.folder ? [`  suggested: ${verdict.folder}`] : []),
         ...(verdict.topic ? [`  topic: ${JSON.stringify(verdict.topic)}`] : []),
@@ -572,7 +615,7 @@ export class Curatao {
       'classification:',
       `  folder: ${verdict.folder}`,
       `  confidence: ${verdict.confidence}`,
-      `  model: ${this.model}`,
+      `  model: ${verdict.modelLabel}`,
       `  by: ${CURATAO_BY}`,
       ...(verdict.topic ? [`  topic: ${JSON.stringify(verdict.topic)}`] : []),
       `  contentHash: ${seg.contentHash}`,
@@ -596,13 +639,13 @@ export class Curatao {
         // Never overwrite a different file. Restore the attempt record
         // as a kept-in-inbox error so this is visible, not a loop.
         const kept = parseSegment(annotated)!;
-        return this.errorAttempt(file, filePath, kept, 'target-exists');
+        return this.errorAttempt(file, filePath, kept, 'target-exists', verdict.modelLabel);
       }
       // Identical copy already filed: just drop the inbox duplicate.
     }
     fs.unlinkSync(filePath);
     this.filedThisRun++;
-    this.lastAction = `${file} -> ${verdict.folder}/ (confidence ${verdict.confidence} via ${this.model})`;
+    this.lastAction = `${file} -> ${verdict.folder}/ (confidence ${verdict.confidence} via ${verdict.modelLabel})`;
     this.log(this.lastAction);
     return { file, outcome: 'filed', detail: verdict.folder };
   }

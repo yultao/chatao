@@ -3,30 +3,35 @@
  * <exportDir>/_inbox into existing project folders.
  *
  * The chatao server is a pure chatroom (no LLM): it captures segments
- * to _inbox with `classification: null`. This independent process is
- * the intelligence. It watches _inbox, classifies each segment with a
- * local model, and moves confident filings into existing folders —
- * never inventing one. See curatao.ts for the filing rules.
+ * to _inbox with `classification: null`. Curatao is a Claude Code bot
+ * like George's other Claude bots: a deterministic harness watches
+ * _inbox and does all mechanical work; the folder/confidence judgment
+ * goes to Claude Code through the shared claude-code-bot runtime.
+ * Home: CHATAO_CLAUDE_PROVIDER=ollama (Claude Code launched on local
+ * Ollama, qwen3 default). Company: anthropic via .env. Same
+ * per-machine pattern as Devs/Minutes/etc. — no direct model API
+ * calls here, and never agentao (the company machine has none).
+ * See curatao.ts for the filing rules.
  *
  * Room membership (Robotao, mention-only) is identity/visibility: the
  * real work is the _inbox watcher, not chat. Mentioned, Curatao
- * replies with a filing status report (no model call). Without
- * CHATAO_BOT_TOKEN it still watches and files, just offline in roster.
+ * replies with a filing status report (no Claude call). Without
+ * CHATAO_BOT_TOKEN it still watches and files, just offline in roster
+ * (and without the server-row duty in its classification prompt).
  *
  * Env:
  *   CHATAO_BOT_TOKEN   (optional — roster presence + mention replies)
  *   CHATAO_ROOM_ID     (optional — durable invite memberships auto-join)
  *   CHATAO_WS_URL      (optional, default ws://127.0.0.1:8787/ws)
  *   CHATAO_URL         (optional — HTTP origin; derived from WS URL)
- *   CURATAO_OPENAI_BASE_URL / CURATAO_OPENAI_MODEL /
- *   CURATAO_OPENAI_API_KEY
- *                      (optional; win over OPENAI_*; default local
- *                      Ollama http://127.0.0.1:11434/v1, model qwen3)
- *   OPENAI_BASE_URL / OPENAI_MODEL / OPENAI_API_KEY
- *                      (fallback, following the other taobots;
- *                      start-all unsets the shared block for this
- *                      process so the company gateway is never used
- *                      silently — set CURATAO_* to point elsewhere)
+ *   CHATAO_CLAUDE_PROVIDER=ollama|anthropic, CHATAO_CLAUDE_MODEL /
+ *   CHATAO_CLAUDE_OLLAMA_BASE_URL (ollama), ANTHROPIC_* (anthropic),
+ *   CLAUDE_BIN / CLAUDE_WORKDIR / CHATAO_WORKDIR / CLAUDE_STREAM /
+ *   CLAUDE_TIMEOUT_MS / CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS /
+ *   CLAUDE_MOCK — exactly the claude-code-bot env (see its cli.ts).
+ *   start-all launches Curatao like the other Claude bots: workdir
+ *   $TAOBOT_HOME/taobot_curatao with MCP config written there (empty
+ *   server map, no skills — classification needs no tools).
  *   CHATAO_EXPORT_DIR / CHATAO_CONFIG
  *                      (export dir, resolved exactly like the server:
  *                      env > ~/.chatao/config.json exportDir >
@@ -35,16 +40,9 @@
  */
 import type { MessageNewPayload } from '@chatao/protocol';
 import { ChataoBot, shouldAutoAct } from '@chatao/sdk';
-import { Curatao, INBOX } from './curatao.js';
+import { createClaudeRunner } from '@chatao/claude-code-bot-example/src/cli.js';
+import { Curatao, INBOX, claudeModelLabel } from './curatao.js';
 import { resolveExportDir } from './export-dir.js';
-
-function envFirst(...names: string[]): string | undefined {
-  for (const name of names) {
-    const v = process.env[name]?.trim();
-    if (v) return v;
-  }
-  return undefined;
-}
 
 function envMs(name: string): number | undefined {
   const raw = process.env[name]?.trim();
@@ -54,19 +52,26 @@ function envMs(name: string): number | undefined {
 }
 
 const exportDir = resolveExportDir();
-const baseUrl =
-  envFirst('CURATAO_OPENAI_BASE_URL', 'OPENAI_BASE_URL') ??
-  'http://127.0.0.1:11434/v1';
-const model = envFirst('CURATAO_OPENAI_MODEL', 'OPENAI_MODEL') ?? 'qwen3';
-const apiKey = envFirst('CURATAO_OPENAI_API_KEY', 'OPENAI_API_KEY');
 const settleMs = envMs('CURATAO_SETTLE_MS');
 const scanMs = envMs('CURATAO_SCAN_MS');
 
+// Classification turns are short; do not inherit the 10-minute Claude
+// default unless the operator set CLAUDE_TIMEOUT_MS explicitly.
+const runnerEnv: NodeJS.ProcessEnv = {
+  ...process.env,
+  CLAUDE_TIMEOUT_MS: process.env.CLAUDE_TIMEOUT_MS?.trim() || '180000',
+};
+const probe = createClaudeRunner(runnerEnv);
+
+// Standing duty comes from the server bots row after connect; the
+// harness prompt includes it when available (data ownership: a rename
+// or duty edit in the client is DB-owned and never forced back).
+let dutyText = '';
+
 const curatao = new Curatao({
   exportDir,
-  baseUrl,
-  model,
-  ...(apiKey ? { apiKey } : {}),
+  env: runnerEnv,
+  getDuty: () => dutyText,
   ...(settleMs !== undefined ? { settleMs } : {}),
   ...(scanMs !== undefined ? { scanMs } : {}),
 });
@@ -78,15 +83,22 @@ try {
   process.exit(1);
 }
 console.log(
-  `[curatao] watching ${exportDir}/${INBOX} model=${model} base=${baseUrl} ` +
+  `[curatao] watching ${exportDir}/${INBOX} runtime=${claudeModelLabel(probe)} ` +
+    `mode=${probe.mode} workdir=${probe.workdir} ` +
     `folders=${curatao.listProjectFolders().join(',') || '(none yet)'} ` +
     `pending=${curatao.pendingCount()}`,
 );
+if (probe.mode === 'mock') {
+  console.warn(
+    '[curatao] Claude Code unavailable (mock mode: CLAUDE_MOCK set or claude CLI missing) — segments stay in _inbox with backoff until a live runner appears',
+  );
+}
 
 function statusText(): string {
+  const runner = createClaudeRunner(runnerEnv);
   const folders = curatao.listProjectFolders();
   return [
-    `Curatao status: watching \`${exportDir}/${INBOX}\` with ${model} (${baseUrl}).`,
+    `Curatao status: watching \`${exportDir}/${INBOX}\` via ${claudeModelLabel(runner)} (${runner.mode}).`,
     `Project folders: ${folders.length ? folders.join(', ') : '(none yet — segments stay in _inbox)'}.`,
     `Pending in _inbox: ${curatao.pendingCount()}. Filed this run: ${curatao.filedThisRun}.`,
     `Last action: ${curatao.lastAction}.`,
@@ -110,10 +122,10 @@ if (!botToken) {
     ...(httpUrl ? { httpUrl } : {}),
     botToken,
     runtime: {
-      implementation: 'curatao',
-      model,
-      provider: baseUrl.includes(':11434') ? 'ollama' : 'openai',
-      params: { exportDir },
+      implementation: 'claude-code',
+      provider: probe.provider,
+      ...(probe.model ? { model: probe.model } : {}),
+      params: { mode: probe.mode, exportDir },
     },
     ...(roomId ? { roomIds: [roomId] } : {}),
   });
@@ -156,8 +168,9 @@ if (!botToken) {
   bot.start();
   try {
     await bot.waitUntilConnected();
+    dutyText = bot.getDuty();
     console.log(
-      `[curatao] online as ${bot.getDisplayName()} (${bot.getBotId()}) autoAct=${bot.getAutoAct()} rooms=${bot.getDesiredRooms().join(',') || '(none)'}`,
+      `[curatao] online as ${bot.getDisplayName()} (${bot.getBotId()}) autoAct=${bot.getAutoAct()} rooms=${bot.getDesiredRooms().join(',') || '(none)'} dutyChars=${dutyText.length}`,
     );
   } catch (err) {
     // Filing must not depend on the chatroom being up.
