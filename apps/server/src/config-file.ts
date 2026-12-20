@@ -38,7 +38,9 @@ export interface MachineConfigDefaults {
   host: string;
 }
 
-const KNOWN_KEYS = new Set(['exportDir', 'dbPath', 'port', 'host']);
+// screenshotDir is read by watcher-bot itself; known here so the server
+// validates its type instead of warning it as unknown.
+const KNOWN_KEYS = new Set(['exportDir', 'dbPath', 'port', 'host', 'screenshotDir']);
 
 /** Expand a leading `~/` (or bare `~`) against home; resolve the rest as-is. */
 export function expandPath(raw: string, homeDir: string): string {
@@ -105,7 +107,9 @@ function readConfigFile(configFile: string, warn: (msg: string) => void): FileCo
           `config file ${configFile}: field "${key}" must be a non-empty string, got ${JSON.stringify(value)}`,
         );
       }
-      out[key as 'exportDir' | 'dbPath' | 'host'] = value.trim();
+      if (key !== 'screenshotDir') {
+        out[key as 'exportDir' | 'dbPath' | 'host'] = value.trim();
+      }
     }
   }
   return out;

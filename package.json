@@ -10,7 +10,7 @@
   ],
   "scripts": {
     "build": "npm run build -w @chatao/protocol && npm run build -w @chatao/sdk && npm run build -w @chatao/server && npm run build -w @chatao/client",
-    "typecheck": "npm run typecheck -w @chatao/protocol && npm run typecheck -w @chatao/sdk && npm run typecheck -w @chatao/server && npm run typecheck -w @chatao/client && npm run typecheck -w @chatao/openai-stream-bot-example && npm run typecheck -w @chatao/claude-code-bot-example && npm run typecheck -w @chatao/curatao-bot",
+    "typecheck": "npm run typecheck -w @chatao/protocol && npm run typecheck -w @chatao/sdk && npm run typecheck -w @chatao/server && npm run typecheck -w @chatao/client && npm run typecheck -w @chatao/openai-stream-bot-example && npm run typecheck -w @chatao/claude-code-bot-example && npm run typecheck -w @chatao/curatao-bot && npm run typecheck -w @chatao/watcher-bot",
     "bootstrap:local": "bash scripts/start-all.sh",
     "dev:server": "npm run dev -w @chatao/server",
     "dev:client": "npm run dev -w @chatao/client",

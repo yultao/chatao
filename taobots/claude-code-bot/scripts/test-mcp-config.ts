@@ -478,7 +478,7 @@ await assert.rejects(
 assert.equal(existsSync(path.join(homedir(), '.claude', 'skills', 'browser-testing', 'SKILL.md')), false);
 assert.equal(existsSync(path.join(homedir(), 'skills', 'browser-testing', 'SKILL.md')), false);
 
-const startAllPath = fileURLToPath(new URL('../../../scripts/start-all.sh', import.meta.url));
+const startAllPath = fileURLToPath(new URL('../../../scripts/start-all-impl.sh', import.meta.url));
 const startAll = readFileSync(startAllPath, 'utf8');
 assert.match(startAll, /write_claude_mcp "\$bot_id" "\$workdir"/);
 assert.match(

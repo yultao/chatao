@@ -181,6 +181,7 @@ BAOTAO_OPENAI_MOCK="${BAOTAO_OPENAI_MOCK:-}"
 # Minutes, Specs, Design, and Pulls: no MCP servers. Screenshot and text files are Claude
 # Read. Splitting a long text is the shell. Skills land in that bot's workdir.
 #   meeting_reader → skills read-caption, split-long-text
+#   watcher → skill read-caption (taobots/watcher-bot, screenshot folder intake)
 #   minutes-translator → skills read-text, split-long-text
 #   interpreter, registrar, tracker, inquirer, gaps → skill read-text
 #   review_reader → skills read-text, split-long-text
@@ -633,6 +634,40 @@ start_curatao() {
     npm --prefix "$ROOT" start -w @chatao/curatao-bot
 }
 
+# Watcher: taobots/watcher-bot, Minutes screenshot intake. Claude Code
+# bot launched like Curatao (workdir $TAOBOT_HOME/taobot_watcher, MCP
+# config + read-caption skill written there). Watches the screenshot
+# folder (CHATAO_SCREENSHOT_DIR > ~/.chatao/config.json screenshotDir >
+# $workdir/screenshots), batches after a 30s quiet period, converts to
+# transcript text, posts to Minutes with Reader's handoff mentions.
+start_watcher() {
+  local bot_id="$1" token="$2" room_id="$3"
+  local slug workdir skip_perms
+  slug="$(bot_log_slug "$bot_id")"
+  workdir="$(bot_workdir "$bot_id")"
+  mkdir -p "$workdir"
+  write_claude_mcp "$bot_id" "$workdir"
+  skip_perms="${CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS:-1}"
+  start_bg "$slug" \
+    env -u CHATAO_BOT_NAME -u CHATAO_BOT_ROLE -u CHATAO_BOT_DESCRIPTION -u CHATAO_BOT_CAPABILITIES -u CHATAO_BOT_AUTO_ACT \
+    -u OPENAI_BASE_URL -u OPENAI_MODEL -u OPENAI_API_KEY -u OPENAI_MOCK \
+    CHATAO_BOT_TOKEN="$token" \
+    CHATAO_ROOM_ID="$room_id" \
+    CHATAO_URL="$CHATAO_URL" \
+    CHATAO_WS_URL="$CHATAO_WS_URL" \
+    CHATAO_WORKDIR="$workdir" \
+    CLAUDE_WORKDIR="$workdir" \
+    CLAUDE_STREAM=1 \
+    CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS="$skip_perms" \
+    CHATAO_CLAUDE_PROVIDER="$CHATAO_CLAUDE_PROVIDER" \
+    CHATAO_CLAUDE_MODEL="$CHATAO_CLAUDE_MODEL" \
+    CHATAO_CLAUDE_OLLAMA_BASE_URL="$CHATAO_CLAUDE_OLLAMA_BASE_URL" \
+    ${CHATAO_SCREENSHOT_DIR:+CHATAO_SCREENSHOT_DIR="$CHATAO_SCREENSHOT_DIR"} \
+    ${WATCHER_PROCESS_EXISTING:+WATCHER_PROCESS_EXISTING="$WATCHER_PROCESS_EXISTING"} \
+    ${CLAUDE_MOCK:+CLAUDE_MOCK="$CLAUDE_MOCK"} \
+    npm --prefix "$ROOT" start -w @chatao/watcher-bot
+}
+
 # Devs + Minutes + Specs + Design + Pulls: claude-code-bot. Duty is the server row; workdir is CLI cwd only.
 # Same CHATAO_CLAUDE_* for Devs, Minutes, Specs, Design, and Pulls (provider from block above).
 # Sandbox workdirs under $TAOBOT_HOME → default skip-permissions so non-interactive -p
@@ -760,6 +795,10 @@ if (( start_minutes_bots )); then
 
   start_claude bot_seed_minutes_translator \
     chtb_local_dev_minutes_translator_do_not_use_in_prod \
+    "$ROOM_MINUTES"
+
+  start_watcher bot_seed_watcher \
+    chtb_local_dev_watcher_do_not_use_in_prod \
     "$ROOM_MINUTES"
 fi
 
@@ -890,7 +929,7 @@ if (( start_devs_bots )); then
 fi
 if (( start_minutes_bots )); then
   ready_rooms+="Minutes ($ROOM_MINUTES) — room mention, no flow, bots autoAct=mention"$'\n'"  "
-  ready_bots+="Reader / Interpreter / Registrar / Tracker / Inquirer / Translator — claude-code"$'\n'"  "
+  ready_bots+="Reader / Interpreter / Registrar / Tracker / Inquirer / Translator — claude-code; Watcher — watcher-bot (screenshot folder → transcript)"$'\n'"  "
 fi
 if (( start_specs_bots )); then
   ready_rooms+="Specs ($ROOM_SPECS) — room mention, no flow, bots autoAct=mention"$'\n'"  "
@@ -929,7 +968,7 @@ if (( start_devs_bots )); then
 fi
 if (( start_minutes_bots )); then
   [[ -n "$claude_workdirs" ]] && claude_workdirs+=","
-  claude_workdirs+="meeting_reader,interpreter,registrar,tracker,inquirer,minutes-translator"
+  claude_workdirs+="meeting_reader,interpreter,registrar,tracker,inquirer,minutes-translator,watcher"
 fi
 if (( start_specs_bots )); then
   [[ -n "$claude_workdirs" ]] && claude_workdirs+=","

@@ -11,6 +11,7 @@
     "bot_seed_registrar",
     "bot_seed_tracker",
     "bot_seed_inquirer",
-    "bot_seed_minutes_translator"
+    "bot_seed_minutes_translator",
+    "bot_seed_watcher"
   ]
 }

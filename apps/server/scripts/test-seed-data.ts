@@ -19,7 +19,7 @@ const data = loadSeedData();
 assert.equal(data.users.length, 2);
 assert.deepEqual(data.users.map((u) => u.key), ['admin', 'guest']);
 assert.equal(data.rooms.length, 10);
-assert.equal(data.bots.length, 39);
+assert.equal(data.bots.length, 40);
 assert.equal(data.flows.length, 3);
 
 const glass = data.rooms.find((r) => r.key === 'glass')!;
@@ -53,13 +53,26 @@ assert.match(
   /archive curation bot/,
 );
 
-// Duty bodies verbatim snapshot (Curatao added 2026-12-20; [SILENT] line removed from 30 bots 2026-12-20).
+assert.deepEqual(data.rooms.find((r) => r.key === 'minutes')!.members, [
+  'bot_seed_meeting_reader',
+  'bot_seed_interpreter',
+  'bot_seed_registrar',
+  'bot_seed_tracker',
+  'bot_seed_inquirer',
+  'bot_seed_minutes_translator',
+  'bot_seed_watcher',
+]);
+assert.equal(data.bots.find((b) => b.key === 'watcher')!.id, 'bot_seed_watcher');
+assert.equal(data.bots.find((b) => b.key === 'watcher')!.autoAct, 'mention');
+assert.match(data.bots.find((b) => b.key === 'watcher')!.description, /screenshot folder/);
+
+// Duty bodies verbatim snapshot (Watcher added 2026-12-20; Curatao added 2026-12-20; [SILENT] line removed from 30 bots 2026-12-20).
 const dutyHash = createHash('sha256')
   .update(data.bots.map((b) => `${b.id}\n${b.description}`).join('\n---\n'))
   .digest('hex');
 assert.equal(
   dutyHash,
-  '09b220a818f639d10e8352a466a9c7ce06b28a9788d4831fc032e38fc0ef96e3',
+  'c629053448abcea02cff250ab3d535169fc4d7a94b8aad5f8e365fad912135fb',
 );
 
 // Flow graphs verbatim from the protocol constants they replaced.

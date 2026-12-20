@@ -617,7 +617,7 @@ assert.deepEqual(
     .filter((member) => member.actor_kind === 'bot')
     .map((member) => member.actor_id)
     .sort(),
-  meetingsRoster.map((spec) => spec.id).sort(),
+  [...meetingsRoster.map((spec) => spec.id), 'bot_seed_watcher'].sort(),
 );
 assert.deepEqual(
   listRoomMembers(SEED_PUBLIC_ROOMS.specs.id)
@@ -748,6 +748,7 @@ assert.deepEqual(botMembers(SEED_PUBLIC_ROOMS.minutes.id), [
   'bot_seed_minutes_translator',
   'bot_seed_registrar',
   'bot_seed_tracker',
+  'bot_seed_watcher',
 ]);
 assert.equal(botMembers(SEED_PUBLIC_ROOMS.minutes.id).includes('bot_seed_chinese'), false);
 assert.ok(botMembers(SEED_PUBLIC_ROOMS.glass.id).includes('bot_seed_chinese'));
@@ -929,6 +930,7 @@ const startAll = readFileSync(path.join(repoRoot, 'scripts/start-all-impl.sh'), 
 assert.equal((startAll.match(/start_openai bot_seed_chinese\b/g) ?? []).length, 1);
 assert.equal(/start_claude bot_seed_chinese\b/.test(startAll), false);
 assert.equal((startAll.match(/start_claude bot_seed_minutes_translator\b/g) ?? []).length, 1);
+assert.equal((startAll.match(/start_watcher bot_seed_watcher\b/g) ?? []).length, 1);
 assert.equal((startAll.match(/start_claude bot_seed_review_reader\b/g) ?? []).length, 1);
 assert.match(startAll, /minutes-translator/);
 for (const id of [
