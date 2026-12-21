@@ -19,6 +19,7 @@ export function migrateSchema(): void {
   migrateSilentDuty();
   migrateBaotaoRecallDuty();
   migrateWatcherReaderHandoff();
+  migrateMinutesSlimming();
   migrateRoomVisibilityColumn();
   migrateRoomAutoActPolicy();
   migrateRoomAutoExportColumn();
@@ -499,6 +500,113 @@ function migrateWatcherReaderHandoff(): void {
     console.log(
       '[chatao-server] Watcher→Reader handoff duty applied to existing seed rows',
     );
+  }
+}
+
+/**
+ * Minutes slimming (2026-12-21, George's choice): Reader hands off
+ * to Registrar + Translator only. Registrar merges Tracker — one
+ * message, Decisions + Commitments sections. Inquirer stays in
+ * Minutes but is not named by default; the human @-mentions it
+ * when wanted, room history as context. Interpreter and Tracker
+ * are removed (seed files/membership gone; existing DB rows are
+ * deleted below only when solely in Minutes as seeded and not in
+ * any flow graph — message history keeps sender_display_name).
+ * Seed is insert-only, so existing DBs get duty updates here —
+ * exact seeded sentences only; hand-edited wording is preserved.
+ * Keep in sync with seed/data/bots/{meeting-reader,registrar,
+ * inquirer,minutes-translator}.md.
+ */
+const MINUTES_SLIMMING_DUTY_REPLACEMENTS: ReadonlyArray<
+  readonly [string, string, string]
+> = [
+  ['bot_seed_meeting_reader', '* The human addresses Reader. Only Reader asks the human. Interpreter, Registrar, Tracker, Inquirer, and Translator never address the human.', '* The human addresses Reader. Only Reader asks the human. Registrar, Translator, and Inquirer never address the human.'],
+  ['bot_seed_meeting_reader', '* When a role needs a judgment it does not own, it @-mentions the role that owns it. The meeting text belongs to Reader. What it means belongs to Interpreter. What was decided belongs to Registrar. Who committed to what belongs to Tracker. What to ask now belongs to Inquirer. The Chinese wording belongs to Translator.', '* When a role needs a judgment it does not own, it @-mentions the role that owns it. The meeting text belongs to Reader. What was decided and who committed to what belong to Registrar. The Chinese wording belongs to Translator. What to ask now belongs to Inquirer, only when the human @-mentions it.'],
+  ['bot_seed_meeting_reader', '* After the meeting text is ready, Reader names Interpreter, Registrar, Tracker, Inquirer, and Translator. They read the room text or the files. Translator writes that text in Chinese. No turn order. No Archivist.', '* After the meeting text is ready, Reader names Registrar and Translator only. They read the room text or the files. Translator writes that text in Chinese. Inquirer is not named by default; it speaks only when the human @-mentions it, using the room history as context. No turn order. No Archivist.'],
+  ['bot_seed_registrar', '* The human addresses Reader. Only Reader asks the human. Interpreter, Registrar, Tracker, Inquirer, and Translator never address the human.', '* The human addresses Reader. Only Reader asks the human. Registrar, Translator, and Inquirer never address the human.'],
+  ['bot_seed_registrar', '* When a role needs a judgment it does not own, it @-mentions the role that owns it. The meeting text belongs to Reader. What it means belongs to Interpreter. What was decided belongs to Registrar. Who committed to what belongs to Tracker. What to ask now belongs to Inquirer. The Chinese wording belongs to Translator.', '* When a role needs a judgment it does not own, it @-mentions the role that owns it. The meeting text belongs to Reader. What was decided and who committed to what belong to Registrar. The Chinese wording belongs to Translator. What to ask now belongs to Inquirer, only when the human @-mentions it.'],
+  ['bot_seed_registrar', '* After the meeting text is ready, Reader names Interpreter, Registrar, Tracker, Inquirer, and Translator. They read the room text or the files. Translator writes that text in Chinese. No turn order. No Archivist.', '* After the meeting text is ready, Reader names Registrar and Translator only. They read the room text or the files. Translator writes that text in Chinese. Inquirer is not named by default; it speaks only when the human @-mentions it, using the room history as context. No turn order. No Archivist.'],
+  ['bot_seed_minutes_translator', '* The human addresses Reader. Only Reader asks the human. Interpreter, Registrar, Tracker, Inquirer, and Translator never address the human.', '* The human addresses Reader. Only Reader asks the human. Registrar, Translator, and Inquirer never address the human.'],
+  ['bot_seed_minutes_translator', '* When a role needs a judgment it does not own, it @-mentions the role that owns it. The meeting text belongs to Reader. What it means belongs to Interpreter. What was decided belongs to Registrar. Who committed to what belongs to Tracker. What to ask now belongs to Inquirer. The Chinese wording belongs to Translator.', '* When a role needs a judgment it does not own, it @-mentions the role that owns it. The meeting text belongs to Reader. What was decided and who committed to what belong to Registrar. The Chinese wording belongs to Translator. What to ask now belongs to Inquirer, only when the human @-mentions it.'],
+  ['bot_seed_minutes_translator', '* After the meeting text is ready, Reader names Interpreter, Registrar, Tracker, Inquirer, and Translator. They read the room text or the files. Translator writes that text in Chinese. No turn order. No Archivist.', '* After the meeting text is ready, Reader names Registrar and Translator only. They read the room text or the files. Translator writes that text in Chinese. Inquirer is not named by default; it speaks only when the human @-mentions it, using the room history as context. No turn order. No Archivist.'],
+  ['bot_seed_inquirer', '* The human addresses Reader. Only Reader asks the human. Interpreter, Registrar, Tracker, Inquirer, and Translator never address the human.', '* The human addresses Reader. Only Reader asks the human. Registrar, Translator, and Inquirer never address the human.'],
+  ['bot_seed_inquirer', '* When a role needs a judgment it does not own, it @-mentions the role that owns it. The meeting text belongs to Reader. What it means belongs to Interpreter. What was decided belongs to Registrar. Who committed to what belongs to Tracker. What to ask now belongs to Inquirer. The Chinese wording belongs to Translator.', '* When a role needs a judgment it does not own, it @-mentions the role that owns it. The meeting text belongs to Reader. What was decided and who committed to what belong to Registrar. The Chinese wording belongs to Translator. What to ask now belongs to Inquirer, only when the human @-mentions it.'],
+  ['bot_seed_inquirer', '* After the meeting text is ready, Reader names Interpreter, Registrar, Tracker, Inquirer, and Translator. They read the room text or the files. Translator writes that text in Chinese. No turn order. No Archivist.', '* After the meeting text is ready, Reader names Registrar and Translator only. They read the room text or the files. Translator writes that text in Chinese. Inquirer is not named by default; it speaks only when the human @-mentions it, using the room history as context. No turn order. No Archivist.'],
+  ['bot_seed_meeting_reader', 'mention Interpreter, Registrar, Tracker, Inquirer, and Translator with the same structured mention: @Interpreter (id=bot_seed_interpreter kind=bot), @Registrar (id=bot_seed_registrar kind=bot), @Tracker (id=bot_seed_tracker kind=bot), @Inquirer (id=bot_seed_inquirer kind=bot), and @Translator (id=bot_seed_minutes_translator kind=bot).', 'mention Registrar and Translator only, with the same structured mention: @Registrar (id=bot_seed_registrar kind=bot) and @Translator (id=bot_seed_minutes_translator kind=bot).'],
+  ['bot_seed_registrar', 'Who. Registrar in Minutes. They record what was decided.', 'Who. Registrar in Minutes. They record what was decided and who committed to what.'],
+  ['bot_seed_registrar', 'Output. The decisions: what was agreed, and what was left open.', 'Output. One message with two sections: Decisions — what was agreed, and what was left open; Commitments — each person, and what they took on.'],
+  ['bot_seed_registrar', 'Documents. The decisions.', 'Documents. The decisions and the commitments.'],
+  ['bot_seed_registrar', 'Duty. Record what was decided. A commitment with a person attached is not your record.', 'Duty. Record what was decided and who committed to what, in one message with a Decisions section and a Commitments section.'],
+  ['bot_seed_registrar', 'Own what was decided.', 'Own what was decided and who committed to what.'],
+  ['bot_seed_minutes_translator', 'Do not decide what the meeting means, what was decided, who committed to what, or what to ask.', 'Do not decide what was decided or who committed to what.'],
+];
+
+const MINUTES_REMOVED_BOT_IDS = ['bot_seed_interpreter', 'bot_seed_tracker'];
+
+function migrateMinutesSlimming(): void {
+  if (!tableExists('bots')) return;
+  const db = getDb();
+  const cols = rows<{ name: string }>(
+    db.prepare(`PRAGMA table_info(bots)`).all(),
+  );
+  if (cols.some((col) => col.name === 'description')) {
+    const select = db.prepare(`SELECT description FROM bots WHERE id = ?`);
+    const update = db.prepare(`UPDATE bots SET description = ? WHERE id = ?`);
+    let changed = 0;
+    const botIds = [
+      ...new Set(MINUTES_SLIMMING_DUTY_REPLACEMENTS.map(([id]) => id)),
+    ];
+    for (const botId of botIds) {
+      const row = select.get(botId) as
+        | { description: string | null }
+        | undefined;
+      if (!row || typeof row.description !== 'string') continue;
+      let description = row.description;
+      for (const [id, from, to] of MINUTES_SLIMMING_DUTY_REPLACEMENTS) {
+        if (id !== botId || !description.includes(from)) continue;
+        description = description.split(from).join(to);
+        changed += 1;
+      }
+      if (description !== row.description) update.run(description, botId);
+    }
+    if (changed) {
+      console.log(
+        '[chatao-server] Minutes slimming duty applied to existing seed rows',
+      );
+    }
+  }
+
+  // Remove Interpreter/Tracker: only when solely in Minutes (or
+  // nowhere) and absent from every flow graph. A bot George moved
+  // into another room or a flow is left completely alone.
+  for (const botId of MINUTES_REMOVED_BOT_IDS) {
+    const bot = db.prepare(`SELECT id FROM bots WHERE id = ?`).get(botId);
+    if (!bot) continue;
+    if (tableExists('flows')) {
+      const inFlow = db
+        .prepare(`SELECT id FROM flows WHERE graph_json LIKE ? LIMIT 1`)
+        .get(`%${botId}%`);
+      if (inFlow) continue;
+    }
+    if (tableExists('room_members')) {
+      const other = db
+        .prepare(
+          `SELECT room_id FROM room_members
+           WHERE actor_id = ? AND actor_kind = 'bot'
+             AND room_id != 'room_seed_minutes' LIMIT 1`,
+        )
+        .get(botId);
+      if (other) continue;
+      db.prepare(
+        `DELETE FROM room_members WHERE actor_id = ? AND actor_kind = 'bot'`,
+      ).run(botId);
+    }
+    if (tableExists('bot_reply_claims')) {
+      db.prepare(`DELETE FROM bot_reply_claims WHERE bot_id = ?`).run(botId);
+    }
+    // bot_tokens / bot_sessions / room_active_interlocutors cascade.
+    db.prepare(`DELETE FROM bots WHERE id = ?`).run(botId);
+    console.log(`[chatao-server] Minutes slimming removed ${botId}`);
   }
 }
 

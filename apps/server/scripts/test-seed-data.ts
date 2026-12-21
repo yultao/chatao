@@ -19,7 +19,7 @@ const data = loadSeedData();
 assert.equal(data.users.length, 2);
 assert.deepEqual(data.users.map((u) => u.key), ['admin', 'guest']);
 assert.equal(data.rooms.length, 10);
-assert.equal(data.bots.length, 40);
+assert.equal(data.bots.length, 38);
 assert.equal(data.flows.length, 3);
 
 const glass = data.rooms.find((r) => r.key === 'glass')!;
@@ -55,9 +55,7 @@ assert.match(
 
 assert.deepEqual(data.rooms.find((r) => r.key === 'minutes')!.members, [
   'bot_seed_meeting_reader',
-  'bot_seed_interpreter',
   'bot_seed_registrar',
-  'bot_seed_tracker',
   'bot_seed_inquirer',
   'bot_seed_minutes_translator',
   'bot_seed_watcher',
@@ -66,13 +64,13 @@ assert.equal(data.bots.find((b) => b.key === 'watcher')!.id, 'bot_seed_watcher')
 assert.equal(data.bots.find((b) => b.key === 'watcher')!.autoAct, 'mention');
 assert.match(data.bots.find((b) => b.key === 'watcher')!.description, /screenshot folder/);
 
-// Duty bodies verbatim snapshot (Watcher added 2026-12-20; Curatao added 2026-12-20; [SILENT] line removed from 30 bots 2026-12-20; Watcher→Reader handoff duties 2026-12-21).
+// Duty bodies verbatim snapshot (Watcher added 2026-12-20; Curatao added 2026-12-20; [SILENT] line removed from 30 bots 2026-12-20; Watcher→Reader handoff + Minutes slimming duties 2026-12-21).
 const dutyHash = createHash('sha256')
   .update(data.bots.map((b) => `${b.id}\n${b.description}`).join('\n---\n'))
   .digest('hex');
 assert.equal(
   dutyHash,
-  '9bf672608a9b9ff1ca3f5aaec1d62bc06e7bb862c1652cbcb8e19c898acb3ac4',
+  'f4eb0027fa33f8bf29e3e329c77c6b7163e41daeb96df11149cf5ae64af2cbb7',
 );
 
 // Flow graphs verbatim from the protocol constants they replaced.

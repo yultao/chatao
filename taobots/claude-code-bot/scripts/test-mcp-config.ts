@@ -137,7 +137,7 @@ assert.equal(designCommenter.slug, 'design_commenter');
 assert.equal(pullsReader.slug, 'pulls_reader');
 assert.equal(pullsQuestioner.slug, 'pulls_questioner');
 assert.equal(pullsCommenter.slug, 'pulls_commenter');
-const interpreter = resolveClaudeMcp('interpreter');
+const registrar = resolveClaudeMcp('registrar');
 const conflict = resolveClaudeMcp('taobot_conflict');
 assert.equal(meetingReader.role, null);
 assert.equal(reviewReader.role, null);
@@ -155,7 +155,7 @@ assert.deepEqual(designCommenter.config.mcpServers, {});
 assert.deepEqual(pullsReader.config.mcpServers, {});
 assert.deepEqual(pullsQuestioner.config.mcpServers, {});
 assert.deepEqual(pullsCommenter.config.mcpServers, {});
-assert.deepEqual(interpreter.config.mcpServers, {});
+assert.deepEqual(registrar.config.mcpServers, {});
 assert.deepEqual(conflict.config.mcpServers, {});
 assert.deepEqual(skillNames(meetingReader), ['read-caption', 'split-long-text']);
 assert.deepEqual(skillNames(reviewReader), ['read-text', 'split-long-text']);
@@ -173,9 +173,8 @@ assert.equal(designQuestioner.skills[0]?.body, resolveClaudeMcp('gaps').skills[0
 assert.equal(designCommenter.skills[0]?.body, designQuestioner.skills[0]?.body);
 assert.equal(pullsQuestioner.skills[0]?.body, designQuestioner.skills[0]?.body);
 assert.equal(pullsCommenter.skills[0]?.body, designCommenter.skills[0]?.body);
-assert.deepEqual(skillNames(interpreter), ['read-text']);
+assert.deepEqual(skillNames(registrar), ['read-text']);
 assert.deepEqual(skillNames(resolveClaudeMcp('registrar')), ['read-text']);
-assert.deepEqual(skillNames(resolveClaudeMcp('tracker')), ['read-text']);
 assert.deepEqual(skillNames(resolveClaudeMcp('inquirer')), ['read-text']);
 const translator = resolveClaudeMcp('bot_seed_minutes_translator');
 const translatorSlug = resolveClaudeMcp('minutes-translator');
@@ -186,14 +185,14 @@ assert.deepEqual(translator.config.mcpServers, {});
 assert.deepEqual(skillNames(translator), ['read-text', 'split-long-text']);
 assert.deepEqual(skillNames(translatorSlug), ['read-text', 'split-long-text']);
 assert.equal(translator.skills[1]?.body, meetingReader.skills[1]?.body);
-assert.equal(translator.skills[0]?.body, resolveClaudeMcp('interpreter').skills[0]?.body);
+assert.equal(translator.skills[0]?.body, resolveClaudeMcp('registrar').skills[0]?.body);
 assert.deepEqual(skillNames(resolveClaudeMcp('gaps')), ['read-text']);
 assert.deepEqual(skillNames(conflict), ['read-text', 'read-the-product']);
 assert.equal(
   formatClaudeMcpSummary(meetingReader),
   '(none) | skills: read-caption, split-long-text',
 );
-assert.equal(interpreter.skills[0]?.body, reviewReader.skills[0]?.body);
+assert.equal(registrar.skills[0]?.body, reviewReader.skills[0]?.body);
 assert.equal(meetingReader.skills[1]?.body, reviewReader.skills[1]?.body);
 const captionSkill = meetingReader.skills[0];
 const splitSkill = meetingReader.skills[1];
@@ -213,7 +212,7 @@ assert.match(productSkill.body, /shell/);
 for (const resolved of [
   meetingReader,
   reviewReader,
-  interpreter,
+  registrar,
   conflict,
   translator,
   designReader,
@@ -271,7 +270,7 @@ for (const resolved of [
   designerRole,
   meetingReader,
   reviewReader,
-  interpreter,
+  registrar,
   conflict,
   designReader,
   designQuestioner,

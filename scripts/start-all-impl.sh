@@ -183,7 +183,7 @@ BAOTAO_OPENAI_MOCK="${BAOTAO_OPENAI_MOCK:-}"
 #   meeting_reader → skills read-caption, split-long-text
 #   watcher → skill read-caption (taobots/watcher-bot, screenshot folder intake)
 #   minutes-translator → skills read-text, split-long-text
-#   interpreter, registrar, tracker, inquirer, gaps → skill read-text
+#   registrar, inquirer, gaps → skill read-text
 #   review_reader → skills read-text, split-long-text
 #   conflict → skills read-text, read-the-product
 #   design_reader → skills read-text, split-long-text
@@ -777,17 +777,11 @@ if (( start_minutes_bots )); then
     chtb_local_dev_meeting_reader_do_not_use_in_prod \
     "$ROOM_MINUTES"
 
-  start_claude bot_seed_interpreter \
-    chtb_local_dev_interpreter_do_not_use_in_prod \
-    "$ROOM_MINUTES"
 
   start_claude bot_seed_registrar \
     chtb_local_dev_registrar_do_not_use_in_prod \
     "$ROOM_MINUTES"
 
-  start_claude bot_seed_tracker \
-    chtb_local_dev_tracker_do_not_use_in_prod \
-    "$ROOM_MINUTES"
 
   start_claude bot_seed_inquirer \
     chtb_local_dev_inquirer_do_not_use_in_prod \
@@ -968,7 +962,7 @@ if (( start_devs_bots )); then
 fi
 if (( start_minutes_bots )); then
   [[ -n "$claude_workdirs" ]] && claude_workdirs+=","
-  claude_workdirs+="meeting_reader,interpreter,registrar,tracker,inquirer,minutes-translator,watcher"
+  claude_workdirs+="meeting_reader,registrar,inquirer,minutes-translator,watcher"
 fi
 if (( start_specs_bots )); then
   [[ -n "$claude_workdirs" ]] && claude_workdirs+=","
