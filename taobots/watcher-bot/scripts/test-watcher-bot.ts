@@ -57,12 +57,12 @@ assert.equal(await watcher.scanOnce(), 'baselined');
 assert.equal(posted.length, 0);
 assert.equal(watcher.pendingCount(), 0);
 
-// New screenshots: wait out the 30s quiet period, then one batch
+// New screenshots: wait out the 10s quiet period, then one batch
 // in filename order with handoff mentions on the posted message.
 shot('c.jpg', 'CCC');
 shot('b.png', 'BBB');
 assert.equal(await watcher.scanOnce(), 'waiting');
-now += 29_000;
+now += 9_000;
 assert.equal(await watcher.scanOnce(), 'waiting');
 now += 2_000;
 assert.equal(await watcher.scanOnce(), 'posted');
