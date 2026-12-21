@@ -258,11 +258,38 @@ function matchLocal(
   );
 }
 
+/**
+ * A whole line that is one local image path. Screenshot filenames
+ * contain spaces ("Screenshot 2026-12-21 at 10.00.00 AM.png"), which
+ * token scanning stops at; a bare-path message renders via
+ * bareMessageImage, but the same path on its own line inside a
+ * longer message (Watcher transcript header) must render too.
+ */
+function matchLocalLine(
+  text: string,
+  index: number,
+): { end: number; image: TimelineImage } | null {
+  if (index > 0 && text[index - 1] !== '\n') return null;
+  const lineEnd = text.indexOf('\n', index);
+  const end = lineEnd === -1 ? text.length : lineEnd;
+  const line = text.slice(index, end).trim();
+  if (!isLocalImagePath(line)) return null;
+  return {
+    end,
+    image: { kind: 'local', src: localImageRoute(line), media: mediaOfPath(line) },
+  };
+}
+
 function matchImageAt(
   text: string,
   index: number,
 ): { end: number; image: TimelineImage } | null {
-  return matchWrapped(text, index) ?? matchRemote(text, index) ?? matchLocal(text, index);
+  return (
+    matchLocalLine(text, index) ??
+    matchWrapped(text, index) ??
+    matchRemote(text, index) ??
+    matchLocal(text, index)
+  );
 }
 
 /**

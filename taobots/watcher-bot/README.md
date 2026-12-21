@@ -1,6 +1,6 @@
 # Watcher bot (`@chatao/watcher-bot`)
 
-Screenshot intake for Minutes. Watcher watches a folder; new meeting-caption screenshots are batched after a **30s quiet period**, announced in Minutes with a short start notice naming the files, converted to transcript text in filename order via Claude Code (same runtime/provider switch as Curatao and the Minutes bots — home Ollama `qwen3`, company Anthropic, never agentao), and posted to Minutes with Reader's structured-mention handoff to Interpreter/Registrar/Tracker/Inquirer/Translator. Reader is unchanged (manual sends, folder paths, questions).
+Screenshot intake for Minutes. Watcher watches a folder; new meeting-caption screenshots are batched after a **10s quiet period**, announced in Minutes with a short start notice naming the files, converted to transcript text in filename order via Claude Code (same runtime/provider switch as Curatao and the Minutes bots — home Ollama `qwen3`, company Anthropic, never agentao), and posted to Minutes with Reader's structured-mention handoff to Interpreter/Registrar/Tracker/Inquirer/Translator. Reader is unchanged (manual sends, folder paths, questions).
 
 ## Configure the screenshot folder
 
@@ -21,7 +21,7 @@ First run baselines screenshots already in the folder (recorded in the ledger, *
 | `CHATAO_SCREENSHOT_DIR` / `CHATAO_CONFIG` | no | Folder override / config file location. Invalid config fails startup naming file + field. |
 | `CHATAO_WORKDIR` / `CLAUDE_WORKDIR` | no | Default `~/Taobots/taobot_watcher` (ledger, lock, default screenshots/). |
 | `CHATAO_CLAUDE_PROVIDER` etc. | no | Exactly the other Claude bots' switch (see `taobots/claude-code-bot/src/cli.ts`). Conversion sets `CLAUDE_ALLOWED_TOOLS=Read` unless already set. |
-| `WATCHER_QUIET_MS` / `WATCHER_SCAN_MS` | no | Defaults 30000 / 5000. |
+| `WATCHER_QUIET_MS` / `WATCHER_SCAN_MS` | no | Defaults 10000 / 5000. |
 | `WATCHER_PROCESS_EXISTING` | no | `1` = convert pre-existing screenshots on first run instead of baselining. |
 
 ## Run

@@ -3,7 +3,7 @@
  * transcripts to Minutes.
  *
  * Like Curatao, a Claude Code bot: deterministic harness watches the
- * folder (30s quiet-period batching, filename order, processed
+ * folder (10s quiet-period batching, filename order, processed
  * ledger); conversion judgment goes to Claude Code through the
  * shared claude-code-bot runtime. Home: CHATAO_CLAUDE_PROVIDER=ollama
  * (local qwen3). Company: anthropic via .env. Never agentao.
@@ -25,7 +25,7 @@
  *   CHATAO_CLAUDE_OLLAMA_BASE_URL, ANTHROPIC_*, CLAUDE_BIN /
  *   CLAUDE_STREAM / CLAUDE_TIMEOUT_MS /
  *   CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS / CLAUDE_MOCK
- *   WATCHER_QUIET_MS (default 30000) / WATCHER_SCAN_MS (5000) /
+ *   WATCHER_QUIET_MS (default 10000) / WATCHER_SCAN_MS (5000) /
  *   WATCHER_PROCESS_EXISTING=1
  */
 import type { MessageNewPayload } from '@chatao/protocol';
@@ -73,7 +73,7 @@ function statusText(): string {
   const runner = createClaudeRunner(process.env);
   return [
     `Watcher status: watching \`${screenshotDir}\` via ${claudeModelLabel(runner)} (${runner.mode}), ` +
-      `30s quiet-period batching, posting to Minutes.`,
+      `10s quiet-period batching, posting to Minutes.`,
     `Pending screenshots: ${watcher.pendingCount()}. Batches posted this run: ${watcher.postedThisRun}.`,
     `Last action: ${watcher.lastAction}.`,
     'Configure the folder with `screenshotDir` in ~/.chatao/config.json or CHATAO_SCREENSHOT_DIR; ' +

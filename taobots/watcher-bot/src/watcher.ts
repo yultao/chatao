@@ -28,7 +28,7 @@ import {
   type ClaudeRunner,
 } from '@chatao/claude-code-bot-example/src/cli.js';
 
-export const DEFAULT_QUIET_MS = 30_000;
+export const DEFAULT_QUIET_MS = 10_000;
 export const DEFAULT_SCAN_MS = 5_000;
 const DEFAULT_SETTLE_MS = 2_000;
 const MAX_CHUNK_CHARS = 3_500;
