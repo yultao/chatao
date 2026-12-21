@@ -1,6 +1,6 @@
 /**
  * Watcher core: a thin sensor. Watch a screenshot folder, batch new
- * meeting-caption screenshots after a 10s quiet period, and post ONE
+ * meeting-caption screenshots after a 1s quiet period, and post ONE
  * hint to Minutes: count + filenames + each full path on its own
  * bare line + a structured @Reader mention. The bare paths render
  * the screenshots inline — once, in Watcher's message. Reader
@@ -24,9 +24,9 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-export const DEFAULT_QUIET_MS = 10_000;
-export const DEFAULT_SCAN_MS = 5_000;
-const DEFAULT_SETTLE_MS = 2_000;
+export const DEFAULT_QUIET_MS = 1_000;
+export const DEFAULT_SCAN_MS = 1_000;
+const DEFAULT_SETTLE_MS = 500;
 const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp']);
 
 /** Structured mention token; the server parses it into mentions[]. */

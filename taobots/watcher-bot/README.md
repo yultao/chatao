@@ -1,6 +1,6 @@
 # Watcher bot (`@chatao/watcher-bot`)
 
-Thin sensor for Minutes. Watcher watches a folder; new meeting-caption screenshots are batched after a **10s quiet period** and handed to **Reader** with one hint message — count, filenames, each full path on its own bare line, and a structured `@Reader` mention. The bare paths render the screenshots inline, once, in Watcher's message. Reader reads those paths, converts them to transcript text, posts the transcript text only (no paths — no second rendering), and hands off to Interpreter/Registrar/Tracker/Inquirer/Translator. Watcher runs no model and posts no transcript.
+Thin sensor for Minutes. Watcher watches a folder; new meeting-caption screenshots are batched after a **1s quiet period** and handed to **Reader** with one hint message — count, filenames, each full path on its own bare line, and a structured `@Reader` mention. The bare paths render the screenshots inline, once, in Watcher's message. Reader reads those paths, converts them to transcript text, posts the transcript text only (no paths — no second rendering), and hands off to Registrar and Translator. Watcher runs no model and posts no transcript.
 
 Hint format:
 
@@ -29,7 +29,7 @@ First run baselines screenshots already in the folder (recorded in the ledger, *
 | `CHATAO_ROOM_ID` | no | Default `room_seed_minutes`. |
 | `CHATAO_SCREENSHOT_DIR` / `CHATAO_CONFIG` | no | Folder override / config file location. Invalid config fails startup naming file + field. |
 | `CHATAO_WORKDIR` / `CLAUDE_WORKDIR` | no | Default `~/Taobots/taobot_watcher` (ledger, lock, default screenshots/). |
-| `WATCHER_QUIET_MS` / `WATCHER_SCAN_MS` | no | Defaults 10000 / 5000. |
+| `WATCHER_QUIET_MS` / `WATCHER_SCAN_MS` | no | Defaults 1000 / 1000. |
 | `WATCHER_PROCESS_EXISTING` | no | `1` = hand pre-existing screenshots to Reader on first run instead of baselining. |
 
 ## Run

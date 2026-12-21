@@ -1,5 +1,5 @@
 /**
- * Watcher bot tests: baseline on first run, 10s quiet-period
+ * Watcher bot tests: baseline on first run, 1s quiet-period
  * batching in filename order, one hint post per batch (count +
  * filenames + bare full paths + structured @Reader; images render
  * once, in the hint), ledger dedupe across restart, post failure
@@ -52,15 +52,15 @@ assert.equal(await watcher.scanOnce(), 'baselined');
 assert.equal(posted.length, 0);
 assert.equal(watcher.pendingCount(), 0);
 
-// New screenshots: wait out the 10s quiet period, then ONE hint
+// New screenshots: wait out the 1s quiet period, then ONE hint
 // in filename order: filenames + bare full paths (images render
 // once, here) + @Reader. No transcript, no handoff to the five.
 shot('c.jpg', 'CCC');
 shot('b.png', 'BBB');
 assert.equal(await watcher.scanOnce(), 'waiting');
-now += 9_000;
+now += 500;
 assert.equal(await watcher.scanOnce(), 'waiting');
-now += 2_000;
+now += 1_000;
 assert.equal(await watcher.scanOnce(), 'posted');
 assert.equal(posted.length, 1);
 assert.match(posted[0]!, /Watcher: 2 new screenshot\(s\): `b\.png`, `c\.jpg`/);

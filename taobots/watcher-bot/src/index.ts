@@ -19,7 +19,7 @@
  *   CHATAO_WS_URL / CHATAO_URL
  *   CHATAO_SCREENSHOT_DIR / CHATAO_CONFIG
  *   CHATAO_WORKDIR / CLAUDE_WORKDIR (default ~/Taobots/taobot_watcher)
- *   WATCHER_QUIET_MS (default 10000) / WATCHER_SCAN_MS (5000) /
+ *   WATCHER_QUIET_MS (default 1000) / WATCHER_SCAN_MS (1000) /
  *   WATCHER_PROCESS_EXISTING=1
  */
 import type { MessageNewPayload } from '@chatao/protocol';
@@ -59,7 +59,7 @@ const watcher = new Watcher({
 function statusText(): string {
   return [
     `Watcher status: watching \`${screenshotDir}\`, ` +
-      `10s quiet-period batching, handing new screenshots to Reader in Minutes.`,
+      `1s quiet-period batching, handing new screenshots to Reader in Minutes.`,
     `Pending screenshots: ${watcher.pendingCount()}. Batches handed off this run: ${watcher.postedThisRun}.`,
     `Last action: ${watcher.lastAction}.`,
     'Configure the folder with `screenshotDir` in ~/.chatao/config.json or CHATAO_SCREENSHOT_DIR; ' +
