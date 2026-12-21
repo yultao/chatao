@@ -6,7 +6,7 @@
  * the screenshots inline — once, in Watcher's message. Reader
  * owns conversion: it reads those paths, posts the transcript
  * text only (no paths, no second rendering), and hands off to
- * Interpreter/Registrar/Tracker/Inquirer/Translator. Watcher
+ * Translator/Inquirer. Watcher
  * itself runs no model and posts no transcript.
  *
  * Deterministic harness: fs.watch + poll, size-stability check,

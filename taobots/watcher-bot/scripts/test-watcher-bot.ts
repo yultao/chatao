@@ -69,7 +69,7 @@ assert.ok(
   'bare full paths, one per line, filename order',
 );
 assert.match(posted[0]!, /@Reader \(id=bot_seed_meeting_reader kind=bot\)/);
-assert.doesNotMatch(posted[0]!, /@Interpreter|@Registrar|@Tracker|@Inquirer|@Translator/);
+assert.doesNotMatch(posted[0]!, /@Interpreter|@Tracker|@Inquirer|@Translator/);
 assert.equal(watcher.pendingCount(), 0);
 
 // Restart: ledger dedupes, nothing reposted.

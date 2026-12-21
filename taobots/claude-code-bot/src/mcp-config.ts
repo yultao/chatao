@@ -244,7 +244,6 @@ const READ_THE_PRODUCT = skillFile(
 const FILE_SHELL_SKILLS: Record<string, ClaudeSkillFile[]> = {
   meeting_reader: [READ_CAPTION, SPLIT_LONG_TEXT],
   watcher: [READ_CAPTION],
-  registrar: [READ_TEXT],
   inquirer: [READ_TEXT],
   'minutes-translator': [READ_TEXT, SPLIT_LONG_TEXT],
   review_reader: [READ_TEXT, SPLIT_LONG_TEXT],

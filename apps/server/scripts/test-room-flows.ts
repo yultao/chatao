@@ -286,14 +286,6 @@ const meetingsRoster = [
     owns: /Own the meeting text/,
   },
   {
-    id: 'bot_seed_registrar',
-    name: 'Registrar',
-    capabilities: ['decisions from the meeting', 'commitments and owners'],
-    asksHuman: false,
-    sizeHandoff: false,
-    owns: /Own what was decided and who committed to what/,
-  },
-  {
     id: 'bot_seed_inquirer',
     name: 'Inquirer',
     capabilities: ['questions to ask now'],
@@ -419,10 +411,10 @@ for (const spec of meetingsRoster) {
     assert.match(duty, /Post the converted text in that same filename order/);
     assert.match(duty, /hand off by the size rule in the split skill/);
     assert.doesNotMatch(duty, /4000|24000|12000/);
-    assert.match(duty, /mention Registrar, Translator, and Inquirer/);
+    assert.match(duty, /mention Translator and Inquirer/);
     assert.match(duty, /caption converted to text, a transcript that skipped conversion, or a folder walked in filename order/);
     assert.doesNotMatch(duty, /@Interpreter \(id=bot_seed_interpreter kind=bot\)/);
-    assert.match(duty, /@Registrar \(id=bot_seed_registrar kind=bot\)/);
+    assert.doesNotMatch(duty, /@Registrar \(id=bot_seed_registrar kind=bot\)/);
     assert.doesNotMatch(duty, /@Tracker \(id=bot_seed_tracker kind=bot\)/);
     assert.match(duty, /@Inquirer \(id=bot_seed_inquirer kind=bot\)/);
     assert.match(duty, /@Translator \(id=bot_seed_minutes_translator kind=bot\)/);
@@ -437,7 +429,6 @@ for (const spec of meetingsRoster) {
     assert.doesNotMatch(duty, /4000|24000|12000/);
     assert.match(duty, /Do not ask the human/);
     assert.match(duty, /Do not walk the folder/);
-    assert.match(duty, /Do not decide what was decided or who committed to what/);
     assert.doesNotMatch(duty, /You are the only one who asks the human a question/);
     assert.doesNotMatch(duty, /filename order/);
     assert.doesNotMatch(duty, /bot_seed_chinese/);
@@ -729,7 +720,6 @@ assert.deepEqual(botMembers(SEED_PUBLIC_ROOMS.minutes.id), [
   'bot_seed_inquirer',
   'bot_seed_meeting_reader',
   'bot_seed_minutes_translator',
-  'bot_seed_registrar',
   'bot_seed_watcher',
 ]);
 assert.equal(botMembers(SEED_PUBLIC_ROOMS.minutes.id).includes('bot_seed_chinese'), false);
