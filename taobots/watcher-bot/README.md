@@ -1,6 +1,6 @@
 # Watcher bot (`@chatao/watcher-bot`)
 
-Screenshot intake for Minutes. Watcher watches a folder; new meeting-caption screenshots are batched after a **30s quiet period**, converted to transcript text in filename order via Claude Code (same runtime/provider switch as Curatao and the Minutes bots — home Ollama `qwen3`, company Anthropic, never agentao), and posted to Minutes with Reader's structured-mention handoff to Interpreter/Registrar/Tracker/Inquirer/Translator. Reader is unchanged (manual sends, folder paths, questions).
+Screenshot intake for Minutes. Watcher watches a folder; new meeting-caption screenshots are batched after a **30s quiet period**, announced in Minutes with a short start notice naming the files, converted to transcript text in filename order via Claude Code (same runtime/provider switch as Curatao and the Minutes bots — home Ollama `qwen3`, company Anthropic, never agentao), and posted to Minutes with Reader's structured-mention handoff to Interpreter/Registrar/Tracker/Inquirer/Translator. Reader is unchanged (manual sends, folder paths, questions).
 
 ## Configure the screenshot folder
 

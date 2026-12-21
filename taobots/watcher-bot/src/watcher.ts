@@ -13,6 +13,9 @@
  * already in the folder (status `baseline`, not posted) — a
  * configured folder like ~/Desktop must not dump its history into
  * Minutes on first start; WATCHER_PROCESS_EXISTING=1 overrides.
+ * When a batch starts converting, one short start notice naming the
+ * files is posted first (once per batch — an unavailable-converter
+ * retry of the same files does not re-notify).
  * Conversion failure: one short room note naming the files, ledger
  * marks them failed, no retry loop. Claude unavailable (mock) or
  * room offline: nothing is marked, the batch retries on later scans.
@@ -144,6 +147,8 @@ export class Watcher {
   private interval: ReturnType<typeof setInterval> | undefined;
   private scanning = false;
   private lockPath: string | undefined;
+  /** Batch keys (sorted content hashes) already given a start notice. */
+  private notifiedBatches = new Set<string>();
 
   lastAction = 'nothing yet this run';
   postedThisRun = 0;
@@ -348,6 +353,28 @@ export class Watcher {
   private async processBatch(
     files: ScreenshotFile[],
   ): Promise<'posted' | 'failed' | 'waiting'> {
+    // Start notice, once per batch: keyed by the files' content
+    // hashes, so an unavailable-converter retry of the same batch
+    // does not re-notify. A changed batch (new file joined) is a new
+    // key and gets its own notice naming the full set.
+    const batchKey = files.map((f) => f.hash).sort().join(',');
+    if (!this.notifiedBatches.has(batchKey)) {
+      try {
+        await this.post(
+          `Watcher: converting ${files.length} screenshot(s):\n` +
+            files.map((f) => `- \`${path.resolve(f.path)}\``).join('\n'),
+        );
+      } catch (err) {
+        // Room offline: don't convert yet — the transcript post
+        // would fail too. Nothing marked, no notice recorded, the
+        // batch (and its notice) retries on a later scan.
+        this.lastAction = `start notice failed, batch stays pending: ${err instanceof Error ? err.message : String(err)}`;
+        this.log(this.lastAction);
+        return 'waiting';
+      }
+      this.notifiedBatches.add(batchKey);
+    }
+
     let transcript: string;
     try {
       transcript = this.convertFn
