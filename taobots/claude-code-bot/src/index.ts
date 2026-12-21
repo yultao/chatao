@@ -22,6 +22,7 @@
 import type { MessageNewPayload } from '@chatao/protocol';
 import {
   ChataoBot,
+  RoomTurnQueue,
   getBotSession,
   isReplyAlreadySent,
   shouldAutoAct,
@@ -106,6 +107,13 @@ async function persistTurn(opts: {
   }
 }
 
+/**
+ * One turn at a time per room. A second wake while a turn runs
+ * (Watcher @-mentioning Reader again 1s later) queues behind it
+ * instead of resuming the same Claude session in parallel.
+ */
+const turnQueue = new RoomTurnQueue();
+
 bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
   const botId = bot.getBotId();
   if (!botId) return;
@@ -121,6 +129,7 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     ...(roomAutoActPolicy ? { roomPolicy: roomAutoActPolicy } : {}),
     ...(autoActContext ? { autoActContext } : {}),
   });
+  // Non-acting messages never enter (or block) the queue.
   if (!decision.act) {
     if (process.env.CHATAO_DEBUG === '1') {
       console.log(`[claude-code-bot] skip auto-act reason=${decision.reason}`);
@@ -128,12 +137,25 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     return;
   }
 
+  // Ack now so the room shows this bot took the wake, even while
+  // the turn itself waits behind an earlier one.
+  try {
+    bot.acknowledgeWake(message.roomId, message.id);
+  } catch {
+    // Socket closing; the queued turn will fail on its own publish.
+  }
+  await turnQueue.enqueue(message.roomId, () => runTurn(payload));
+});
+
+async function runTurn(payload: MessageNewPayload): Promise<void> {
+  const { message } = payload;
   const taskId = message.correlationId ?? message.id;
   const correlationId = taskId;
+  // Inside the queued turn: a waiting turn must resume the session
+  // the previous turn persisted, not the one from before it ran.
   const priorSession = await loadRuntimeSession(message.roomId);
 
   try {
-    bot.acknowledgeWake(message.roomId, message.id);
     const startSummary = priorSession
       ? `Thinking… (resuming ${runner.mode}${runner.stream ? ', stream' : ''})`
       : `Thinking… (${runner.mode}${runner.stream ? ', stream' : ''}${
@@ -421,7 +443,7 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
       console.warn('[claude-code-bot] failure notice send failed', sendErr);
     }
   }
-});
+}
 
 bot.on('error', (payload) => {
   console.error('[claude-code-bot] protocol error', payload.code, payload.message);

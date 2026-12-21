@@ -18,7 +18,7 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "clean": "rm -rf dist",
-    "test": "npm run build && node --test dist/room-context.test.js"
+    "test": "npm run build && node --test dist/room-context.test.js dist/room-queue.test.js"
   },
   "dependencies": {
     "@chatao/protocol": "*",

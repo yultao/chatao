@@ -22,7 +22,12 @@
  *   OPENAI_MOCK=1     (force offline mock; overrides live Ollama/OpenAI)
  */
 import type { MessageNewPayload } from '@chatao/protocol';
-import { ChataoBot, isReplyAlreadySent, shouldAutoAct } from '@chatao/sdk';
+import {
+  ChataoBot,
+  RoomTurnQueue,
+  isReplyAlreadySent,
+  shouldAutoAct,
+} from '@chatao/sdk';
 import { createOpenAiStreamer, resolveOpenAiConfig } from './stream.js';
 
 function requireEnv(name: string): string {
@@ -59,8 +64,13 @@ const bot = new ChataoBot({
 const STATUS_MIN_INTERVAL_MS = 80;
 const STATUS_MIN_CHARS = 12;
 
-/** Protocol: at most one in-flight auto-act task per bot per room. */
-const inFlightRooms = new Set<string>();
+/**
+ * One turn at a time per room. A second wake while a turn runs
+ * queues behind it (previously it was dropped as in_flight_limit);
+ * its transcript is built when the queued turn starts, so it sees
+ * the previous turn's reply.
+ */
+const turnQueue = new RoomTurnQueue();
 
 bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
   const botId = bot.getBotId();
@@ -76,8 +86,8 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     botAutoAct: bot.getAutoAct(),
     ...(roomAutoActPolicy ? { roomPolicy: roomAutoActPolicy } : {}),
     ...(autoActContext ? { autoActContext } : {}),
-    hasInFlightTaskInRoom: inFlightRooms.has(message.roomId),
   });
+  // Non-acting messages never enter (or block) the queue.
   if (!decision.act) {
     if (process.env.CHATAO_DEBUG === '1') {
       console.log(`[openai-stream-bot] skip auto-act reason=${decision.reason}`);
@@ -85,20 +95,22 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     return;
   }
 
-  // Double-check: another turn may have claimed the room between decision and now.
-  if (inFlightRooms.has(message.roomId)) {
-    if (process.env.CHATAO_DEBUG === '1') {
-      console.log('[openai-stream-bot] skip auto-act reason=in_flight_limit');
-    }
-    return;
+  // Ack now so the room shows this bot took the wake, even while
+  // the turn itself waits behind an earlier one.
+  try {
+    bot.acknowledgeWake(message.roomId, message.id);
+  } catch {
+    // Socket closing; the queued turn will fail on its own publish.
   }
-  inFlightRooms.add(message.roomId);
+  await turnQueue.enqueue(message.roomId, () => runTurn(payload));
+});
 
+async function runTurn(payload: MessageNewPayload): Promise<void> {
+  const { message } = payload;
   const taskId = message.correlationId ?? message.id;
   const correlationId = taskId;
 
   try {
-    bot.acknowledgeWake(message.roomId, message.id);
     bot.publishEvent({
       roomId: message.roomId,
       kind: 'thinking',
@@ -212,10 +224,8 @@ bot.on('messageNew', async (_envelope, payload: MessageNewPayload) => {
     } catch {
       // ignore
     }
-  } finally {
-    inFlightRooms.delete(message.roomId);
   }
-});
+}
 
 bot.on('error', (payload) => {
   console.error('[openai-stream-bot] protocol error', payload.code, payload.message);

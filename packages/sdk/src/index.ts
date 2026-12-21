@@ -33,6 +33,7 @@ export {
   type BotRoomMembership,
 } from './http.js';
 
+export { RoomTurnQueue } from './room-queue.js';
 export {
   RoomContext,
   ROOM_HISTORY_LIMIT,
