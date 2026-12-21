@@ -88,7 +88,7 @@ now += 31_000;
 assert.equal(await watcher.scanOnce(), 'failed');
 assert.equal(posted.length, 4);
 assert.match(posted[2]!, /Watcher: converting 1 screenshot\(s\): `d\.webp`/);
-assert.match(posted[3]!, /could not convert[\s\S]*\/d\.webp`[\s\S]*bad image/);
+assert.match(posted[3]!, /could not convert[\s\S]*\n\/[^\n]*\/d\.webp\nbad image/);
 now += 60_000;
 assert.equal(await watcher.scanOnce(), 'idle');
 

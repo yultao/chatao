@@ -396,7 +396,7 @@ export class Watcher {
       try {
         await this.post(
           `Watcher: could not convert ${files.length} screenshot(s) to transcript text:\n` +
-            files.map((f) => `- \`${path.resolve(f.path)}\``).join('\n') +
+            files.map((f) => path.resolve(f.path)).join('\n') +
             `\n${message}`,
         );
       } catch {
@@ -414,7 +414,7 @@ export class Watcher {
 
     const header =
       `Meeting transcript from ${files.length} screenshot(s):\n` +
-      files.map((f) => `- \`${path.resolve(f.path)}\``).join('\n');
+      files.map((f) => path.resolve(f.path)).join('\n');
     const chunks = chunkText(transcript);
     try {
       for (let i = 0; i < chunks.length; i++) {
