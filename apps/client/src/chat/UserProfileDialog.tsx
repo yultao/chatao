@@ -17,7 +17,11 @@ import {
 import { useColorScheme } from '@mui/material/styles';
 import { api } from '../api/http';
 import type { PublicUser } from '../api/types';
-import { usePlainAppearance, writePlainAppearance } from '../appearance';
+import {
+  useAppearanceStyle,
+  writeAppearanceStyle,
+  type AppearanceStyle,
+} from '../appearance';
 import { ink } from '../theme';
 
 type Props = {
@@ -37,7 +41,8 @@ function initials(name: string): string {
 
 export function UserProfileDialog({ open, user, onClose, onUpdated, onLogout }: Props) {
   const { mode, setMode } = useColorScheme();
-  const plain = usePlainAppearance();
+  const style = useAppearanceStyle();
+  const plain = style === 'plain';
   const [avatarUrl, setAvatarUrl] = useState(user.avatarUrl ?? '');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -173,27 +178,41 @@ export function UserProfileDialog({ open, user, onClose, onUpdated, onLogout }: 
             <Typography variant="overline" color="text.secondary" sx={{ letterSpacing: '0.08em' }}>
               Appearance
             </Typography>
-            <ToggleButtonGroup
-              exclusive
-              size="small"
-              value={plain ? 'plain' : (mode ?? 'system')}
-              onChange={(_, next: 'light' | 'dark' | 'system' | 'plain' | null) => {
-                if (!next) return;
-                if (next === 'plain') {
-                  writePlainAppearance(true);
-                  setMode('light');
-                } else {
-                  writePlainAppearance(false);
-                  setMode(next);
-                }
-              }}
-              aria-label="Color theme"
-            >
-              <ToggleButton value="light">Light</ToggleButton>
-              <ToggleButton value="dark">Dark</ToggleButton>
-              <ToggleButton value="system">System</ToggleButton>
-              <ToggleButton value="plain">Plain</ToggleButton>
-            </ToggleButtonGroup>
+            <Stack direction="row" spacing={1.5} alignItems="center">
+              <Typography variant="body2" color="text.secondary" sx={{ width: 44 }}>
+                Style
+              </Typography>
+              <ToggleButtonGroup
+                exclusive
+                size="small"
+                value={style}
+                onChange={(_, next: AppearanceStyle | null) => {
+                  if (next) writeAppearanceStyle(next);
+                }}
+                aria-label="Appearance style"
+              >
+                <ToggleButton value="normal">Normal</ToggleButton>
+                <ToggleButton value="plain">Plain</ToggleButton>
+              </ToggleButtonGroup>
+            </Stack>
+            <Stack direction="row" spacing={1.5} alignItems="center">
+              <Typography variant="body2" color="text.secondary" sx={{ width: 44 }}>
+                Mode
+              </Typography>
+              <ToggleButtonGroup
+                exclusive
+                size="small"
+                value={mode ?? 'system'}
+                onChange={(_, next: 'light' | 'dark' | 'system' | null) => {
+                  if (next) setMode(next);
+                }}
+                aria-label="Color mode"
+              >
+                <ToggleButton value="light">Light</ToggleButton>
+                <ToggleButton value="dark">Dark</ToggleButton>
+                <ToggleButton value="system">System</ToggleButton>
+              </ToggleButtonGroup>
+            </Stack>
           </Stack>
 
           <Stack spacing={1.5}>

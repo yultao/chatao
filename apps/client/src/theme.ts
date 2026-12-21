@@ -233,22 +233,24 @@ export const ink = {
   botAmber: 'var(--chatao-bot-amber)',
 };
 
-/** theme-color meta per scheme: match the sidebar/title-bar surface. */
+/** theme-color meta per style+scheme: match the title-bar surface. */
 export const THEME_COLOR_META = {
   light: '#0c1219',
   dark: '#080d13',
-  plain: '#fbfbfa',
+  plainLight: '#fbfbfa',
+  plainDark: '#1c1c1c',
 } as const;
 
 /**
- * Plain — text-editor appearance. One off-white paper surface everywhere
- * (sidebar included), neutral gray chrome, same fonts as light, no seafoam or
+ * Plain — text-editor style. One flat paper surface everywhere (sidebar
+ * included), neutral gray chrome, same fonts as normal, no seafoam or
  * amber accents, no shadows. Meant to read as a notes/editor window at a
- * glance. Selected in Profile → Appearance; main.tsx swaps this theme in
- * (MUI schemes are light/dark only, so both schemes carry the same plain
- * palette and the choice cannot flip with the OS).
+ * glance. Style is orthogonal to mode: this theme carries a light and a
+ * dark plain palette, and Light/Dark/System picks between them exactly
+ * as in the normal theme. main.tsx swaps this theme in when
+ * Profile → Appearance → Style is Plain.
  */
-const plainPalette = {
+const plainLightPalette = {
   primary: { main: '#555555', light: '#777777', dark: '#333333', contrastText: '#ffffff' },
   secondary: { main: '#777777', contrastText: '#ffffff' },
   background: { default: '#fbfbfa', paper: '#fbfbfa' },
@@ -260,7 +262,19 @@ const plainPalette = {
   info: { main: '#5a6a7a' },
 };
 
-const plainVars = {
+const plainDarkPalette = {
+  primary: { main: '#bbbbbb', light: '#dddddd', dark: '#999999', contrastText: '#1c1c1c' },
+  secondary: { main: '#999999', contrastText: '#1c1c1c' },
+  background: { default: '#1c1c1c', paper: '#222222' },
+  text: { primary: '#dddddd', secondary: '#999999' },
+  divider: 'rgba(255, 255, 255, 0.1)',
+  success: { main: '#8aa88a' },
+  warning: { main: '#b39b6b' },
+  error: { main: '#c47a76' },
+  info: { main: '#8a9aaa' },
+};
+
+const plainLightVars = {
   '--chatao-sidebar': '#fbfbfa',
   '--chatao-sidebar-muted': '#efefec',
   '--chatao-sidebar-text': '#555555',
@@ -291,11 +305,42 @@ const plainVars = {
   '--chatao-heading-font': '"Syne", sans-serif',
 };
 
+const plainDarkVars = {
+  '--chatao-sidebar': '#1c1c1c',
+  '--chatao-sidebar-muted': '#262626',
+  '--chatao-sidebar-text': '#bbbbbb',
+  '--chatao-sidebar-bright': '#eeeeee',
+  '--chatao-body-bg': '#1c1c1c',
+  '--chatao-body-image': 'none',
+  '--chatao-code-bg': 'rgba(255, 255, 255, 0.06)',
+  '--chatao-panel-bg': '#222222',
+  '--chatao-row-alt': 'rgba(255, 255, 255, 0.03)',
+  '--chatao-dot-grid': 'rgba(255, 255, 255, 0.05)',
+  '--chatao-mention-bot': '#bbbbbb',
+  '--chatao-mention-human': '#dddddd',
+  '--chatao-arrow': 'rgba(187, 187, 187, 0.7)',
+  '--chatao-avatar-bg': '#555555',
+  '--chatao-human-avatar-bg': '#666666',
+  '--chatao-scrollbar-thumb': 'rgba(255, 255, 255, 0.22)',
+  '--chatao-scrollbar-thumb-hover': 'rgba(255, 255, 255, 0.38)',
+  '--chatao-accent': '#bbbbbb',
+  '--chatao-bot-amber': '#999999',
+  '--chatao-accent-soft': 'rgba(255, 255, 255, 0.06)',
+  '--chatao-sidebar-border': 'rgba(255, 255, 255, 0.1)',
+  '--chatao-sidebar-faint': 'rgba(255, 255, 255, 0.45)',
+  '--chatao-stream-bg': 'rgba(255, 255, 255, 0.04)',
+  '--chatao-stream-bg-strong': 'rgba(255, 255, 255, 0.07)',
+  '--chatao-stream-border': 'rgba(255, 255, 255, 0.12)',
+  '--chatao-mention-bot-bg': 'rgba(255, 255, 255, 0.08)',
+  '--chatao-mention-human-bg': 'rgba(255, 255, 255, 0.08)',
+  '--chatao-heading-font': '"Syne", sans-serif',
+};
+
 export const plainTheme = createTheme({
   cssVariables: { colorSchemeSelector: 'data-mui-color-scheme' },
   colorSchemes: {
-    light: { palette: plainPalette },
-    dark: { palette: plainPalette },
+    light: { palette: plainLightPalette },
+    dark: { palette: plainDarkPalette },
   },
   typography: {
     fontFamily: '"Figtree", system-ui, sans-serif',
@@ -317,8 +362,8 @@ export const plainTheme = createTheme({
     },
     MuiCssBaseline: {
       styleOverrides: {
-        ':root': plainVars,
-        '[data-mui-color-scheme="dark"]': plainVars,
+        ':root': plainLightVars,
+        '[data-mui-color-scheme="dark"]': plainDarkVars,
         html: { width: '100%', height: '100dvh', margin: 0, padding: 0, overflow: 'hidden' },
         body: {
           width: '100%',

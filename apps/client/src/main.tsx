@@ -4,39 +4,42 @@ import { CssBaseline, InitColorSchemeScript, ThemeProvider } from '@mui/material
 import { useColorScheme } from '@mui/material/styles';
 import App from './App';
 import './index.css';
-import { usePlainAppearance } from './appearance';
+import { useAppearanceStyle, type AppearanceStyle } from './appearance';
 import { THEME_COLOR_META, plainTheme, theme } from './theme';
 
-/** Keep the PWA/Dock title bar (theme-color meta) matched to the scheme. */
-function ThemeColorMeta({ plain }: { plain: boolean }) {
+/** Keep the PWA/Dock title bar (theme-color meta) matched to style+scheme. */
+function ThemeColorMeta({ style }: { style: AppearanceStyle }) {
   const { colorScheme } = useColorScheme();
   useEffect(() => {
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
       meta.setAttribute(
         'content',
-        plain
-          ? THEME_COLOR_META.plain
+        style === 'plain'
+          ? colorScheme === 'dark'
+            ? THEME_COLOR_META.plainDark
+            : THEME_COLOR_META.plainLight
           : colorScheme === 'dark'
             ? THEME_COLOR_META.dark
             : THEME_COLOR_META.light,
       );
     }
-  }, [colorScheme, plain]);
+  }, [colorScheme, style]);
   return null;
 }
 
 /**
- * Plain appearance swaps the whole theme (MUI schemes are light/dark only).
- * The flag lives in localStorage; Profile → Appearance writes it and fires
- * PLAIN_CHANGE_EVENT so the swap happens without a reload.
+ * Style (Normal/Plain) and mode (Light/Dark/System) are orthogonal:
+ * style swaps the theme object, MUI mode picks the scheme inside it.
+ * Both themes carry light+dark palettes, so Plain can be dark too.
+ * Style persists via appearance.ts; mode via MUI's own storage.
  */
 function Root() {
-  const plain = usePlainAppearance();
+  const style = useAppearanceStyle();
   return (
-    <ThemeProvider theme={plain ? plainTheme : theme} defaultMode="system">
+    <ThemeProvider theme={style === 'plain' ? plainTheme : theme} defaultMode="system">
       <CssBaseline />
-      <ThemeColorMeta plain={plain} />
+      <ThemeColorMeta style={style} />
       <App />
     </ThemeProvider>
   );

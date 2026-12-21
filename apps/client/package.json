@@ -10,6 +10,7 @@
     "typecheck": "tsc -b --pretty false",
     "test:room-settings": "tsx scripts/test-room-settings.ts",
     "test:message-image": "tsx --tsconfig tsconfig.app.json scripts/test-message-image.ts",
+    "test:appearance": "tsx scripts/test-appearance.ts",
     "preview": "vite preview"
   },
   "dependencies": {
