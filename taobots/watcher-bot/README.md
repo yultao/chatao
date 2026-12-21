@@ -1,6 +1,6 @@
 # Watcher bot (`@chatao/watcher-bot`)
 
-Thin sensor for Minutes. Watcher watches a folder; new meeting-caption screenshots are batched after a **1s quiet period** and handed to **Reader** with one hint message — count, filenames, each full path on its own bare line, and a structured `@Reader` mention. The bare paths render the screenshots inline, once, in Watcher's message. Reader reads those paths, converts them to transcript text, posts the transcript text only (no paths — no second rendering), and hands off to Registrar and Translator. Watcher runs no model and posts no transcript.
+Thin sensor for Minutes. Watcher watches a folder; new meeting-caption screenshots are batched after a **1s quiet period** and handed to **Reader** with one hint message — count, filenames, each full path on its own bare line, and a structured `@Reader` mention. The bare paths render the screenshots inline, once, in Watcher's message. Reader reads those paths, converts them to transcript text, posts the transcript text only (no paths — no second rendering), and hands off to Registrar, Translator, and Inquirer (Inquirer immediately proposes questions from the transcript). Watcher runs no model and posts no transcript.
 
 Hint format:
 

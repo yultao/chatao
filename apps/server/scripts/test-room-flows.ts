@@ -419,12 +419,12 @@ for (const spec of meetingsRoster) {
     assert.match(duty, /Post the converted text in that same filename order/);
     assert.match(duty, /hand off by the size rule in the split skill/);
     assert.doesNotMatch(duty, /4000|24000|12000/);
-    assert.match(duty, /mention Registrar and Translator only/);
+    assert.match(duty, /mention Registrar, Translator, and Inquirer/);
     assert.match(duty, /caption converted to text, a transcript that skipped conversion, or a folder walked in filename order/);
     assert.doesNotMatch(duty, /@Interpreter \(id=bot_seed_interpreter kind=bot\)/);
     assert.match(duty, /@Registrar \(id=bot_seed_registrar kind=bot\)/);
     assert.doesNotMatch(duty, /@Tracker \(id=bot_seed_tracker kind=bot\)/);
-    assert.doesNotMatch(duty, /@Inquirer \(id=bot_seed_inquirer kind=bot\)/);
+    assert.match(duty, /@Inquirer \(id=bot_seed_inquirer kind=bot\)/);
     assert.match(duty, /@Translator \(id=bot_seed_minutes_translator kind=bot\)/);
     assert.doesNotMatch(duty, /bot_seed_chinese/);
     assert.match(duty, /Translator translates the meeting text into Chinese/);
