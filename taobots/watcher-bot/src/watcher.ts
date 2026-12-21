@@ -392,8 +392,9 @@ export class Watcher {
       this.log(this.lastAction);
       try {
         await this.post(
-          `Watcher: could not convert ${files.length} screenshot(s) to transcript text ` +
-            `(${files.map((f) => `\`${f.name}\``).join(', ')}): ${message}`,
+          `Watcher: could not convert ${files.length} screenshot(s) to transcript text:\n` +
+            files.map((f) => `- \`${path.resolve(f.path)}\``).join('\n') +
+            `\n${message}`,
         );
       } catch {
         this.log('failure note could not be posted (room offline)');
@@ -409,8 +410,8 @@ export class Watcher {
     }
 
     const header =
-      `Meeting transcript from ${files.length} screenshot(s): ` +
-      files.map((f) => `\`${f.name}\``).join(', ');
+      `Meeting transcript from ${files.length} screenshot(s):\n` +
+      files.map((f) => `- \`${path.resolve(f.path)}\``).join('\n');
     const chunks = chunkText(transcript);
     try {
       for (let i = 0; i < chunks.length; i++) {
