@@ -1,6 +1,15 @@
 # Watcher bot (`@chatao/watcher-bot`)
 
-Screenshot intake for Minutes. Watcher watches a folder; new meeting-caption screenshots are batched after a **10s quiet period**, announced in Minutes with a short start notice naming the files, converted to transcript text in filename order via Claude Code (same runtime/provider switch as Curatao and the Minutes bots — home Ollama `qwen3`, company Anthropic, never agentao), and posted to Minutes with Reader's structured-mention handoff to Interpreter/Registrar/Tracker/Inquirer/Translator. Reader is unchanged (manual sends, folder paths, questions).
+Thin sensor for Minutes. Watcher watches a folder; new meeting-caption screenshots are batched after a **10s quiet period** and handed to **Reader** with one hint message — count, filenames, each full path on its own bare line, and a structured `@Reader` mention. The bare paths render the screenshots inline, once, in Watcher's message. Reader reads those paths, converts them to transcript text, posts the transcript text only (no paths — no second rendering), and hands off to Interpreter/Registrar/Tracker/Inquirer/Translator. Watcher runs no model and posts no transcript.
+
+Hint format:
+
+```
+Watcher: 2 new screenshot(s): `b.png`, `c.jpg`
+/Users/yultao/Taobots/taobot_watcher/screenshots/b.png
+/Users/yultao/Taobots/taobot_watcher/screenshots/c.jpg
+@Reader (id=bot_seed_meeting_reader kind=bot) — please read these screenshots, convert them to transcript text in filename order, post the transcript text only (no paths), then hand off.
+```
 
 ## Configure the screenshot folder
 
@@ -10,19 +19,18 @@ Precedence: `CHATAO_SCREENSHOT_DIR` env > `screenshotDir` in `~/.chatao/config.j
 { "screenshotDir": "~/Screenshots/meetings" }
 ```
 
-First run baselines screenshots already in the folder (recorded in the ledger, **not** posted) so pointing Watcher at e.g. `~/Desktop` does not dump history into Minutes. `WATCHER_PROCESS_EXISTING=1` processes the backlog instead. Processed/failed files are recorded by content hash in `<workdir>/watcher-ledger.json`; restarts never repost. Conversion failure posts one short note naming the files and marks them failed (no retry loop). Claude unavailable (mock) or room offline: nothing is marked, the batch retries on later scans. Mention `@Watcher` in Minutes for a status report.
+First run baselines screenshots already in the folder (recorded in the ledger, **not** posted) so pointing Watcher at e.g. `~/Desktop` does not dump history into Minutes. `WATCHER_PROCESS_EXISTING=1` hands the backlog to Reader instead. Handed-off files are recorded by content hash in `<workdir>/watcher-ledger.json` when the hint post succeeds; restarts never repost. Room offline / no token: nothing is marked, the batch retries on later scans. Mention `@Watcher` in Minutes for a status report.
 
 ## Env
 
 | Variable | Required | Notes |
 | --- | --- | --- |
-| `CHATAO_BOT_TOKEN` | to post | Local seed `chtb_local_dev_watcher_do_not_use_in_prod`. Unset = batches stay pending. |
+| `CHATAO_BOT_TOKEN` | to post | Local seed token (see seed `watcher.md`). Unset = batches stay pending. |
 | `CHATAO_ROOM_ID` | no | Default `room_seed_minutes`. |
 | `CHATAO_SCREENSHOT_DIR` / `CHATAO_CONFIG` | no | Folder override / config file location. Invalid config fails startup naming file + field. |
 | `CHATAO_WORKDIR` / `CLAUDE_WORKDIR` | no | Default `~/Taobots/taobot_watcher` (ledger, lock, default screenshots/). |
-| `CHATAO_CLAUDE_PROVIDER` etc. | no | Exactly the other Claude bots' switch (see `taobots/claude-code-bot/src/cli.ts`). Conversion sets `CLAUDE_ALLOWED_TOOLS=Read` unless already set. |
 | `WATCHER_QUIET_MS` / `WATCHER_SCAN_MS` | no | Defaults 10000 / 5000. |
-| `WATCHER_PROCESS_EXISTING` | no | `1` = convert pre-existing screenshots on first run instead of baselining. |
+| `WATCHER_PROCESS_EXISTING` | no | `1` = hand pre-existing screenshots to Reader on first run instead of baselining. |
 
 ## Run
 

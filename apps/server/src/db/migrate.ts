@@ -18,6 +18,7 @@ export function migrateSchema(): void {
   migrateDesignerSeat();
   migrateSilentDuty();
   migrateBaotaoRecallDuty();
+  migrateWatcherReaderHandoff();
   migrateRoomVisibilityColumn();
   migrateRoomAutoActPolicy();
   migrateRoomAutoExportColumn();
@@ -445,6 +446,59 @@ function migrateBaotaoRecallDuty(): void {
   }
   if (changed) {
     console.log('[chatao-server] Baotao recall duty/policy applied to existing seed rows');
+  }
+}
+
+/**
+ * Watcher becomes a thin sensor (2026-12-21, George's choice):
+ * Watcher posts filenames + bare full paths + @Reader (images
+ * render once, there); Reader converts, posts transcript text
+ * only (no paths), and hands off. Seed is insert-only, so
+ * existing DBs get the duty update here — exact seeded sentences
+ * only; a duty George edited himself keeps his wording (a
+ * sentence he rewrote simply does not match). Keep in sync with
+ * seed/data/bots/meeting-reader.md and seed/data/bots/watcher.md.
+ */
+const WATCHER_READER_DUTY_REPLACEMENTS: ReadonlyArray<
+  readonly [string, string, string]
+> = [
+  ['bot_seed_meeting_reader', 'Input. A caption screenshot, a path to one, a transcript, or a folder path.', 'Input. A caption screenshot, a path to one, a transcript, a folder path, or a Watcher hint naming new screenshots with their full paths.'],
+  ['bot_seed_meeting_reader', 'Post the converted text in that same filename order. Then hand off by the size rule in the split skill.', 'For a Watcher hint, read exactly the named screenshot paths. Post the converted text in that same filename order — transcript text only, with no file paths in your message: the screenshots already rendered once in Watcher\'s hint, and a path from you would render them again. A short header naming the count or filenames is fine. Then hand off by the size rule in the split skill.'],
+  ['bot_seed_watcher', 'Output. The meeting as text. Screenshots are batched after a 30-second quiet period, converted to transcript text in filename order, and posted to Minutes. Then hand off exactly like Reader: mention Interpreter, Registrar, Tracker, Inquirer, and Translator with the same structured mention: @Interpreter (id=bot_seed_interpreter kind=bot), @Registrar (id=bot_seed_registrar kind=bot), @Tracker (id=bot_seed_tracker kind=bot), @Inquirer (id=bot_seed_inquirer kind=bot), and @Translator (id=bot_seed_minutes_translator kind=bot).', 'Output. One hint to Minutes per batch: screenshots are batched after a 10-second quiet period, then Watcher posts the count and filenames, each full path on its own bare line (the screenshots render once, in this message), and a structured mention of Reader: @Reader (id=bot_seed_meeting_reader kind=bot). Reader converts and hands off; Watcher runs no model and posts no transcript.'],
+  ['bot_seed_watcher', 'Duty. Watch, convert, post, hand off. Already-processed screenshots are never reposted. Screenshots already in the folder on first run are baselined, not posted. A conversion failure posts one short note naming the files. In chat Watcher is mention-only: when mentioned, reply with a short status report (watched folder, pending count, last action). Reader still owns manually sent screenshots, folder paths, and asking the human; Watcher never asks the human.', 'Duty. Watch and hand to Reader. Already-handed-off screenshots are never reposted. Screenshots already in the folder on first run are baselined, not posted. In chat Watcher is mention-only: when mentioned, reply with a short status report (watched folder, pending count, last action). Reader owns conversion, manually sent screenshots, folder paths, and asking the human; Watcher never asks the human.'],
+  ['bot_seed_watcher', '* Speak when mentioned (status) or when a screenshot batch is ready (transcript + handoff).', '* Speak when mentioned (status) or when a screenshot batch is ready (hint + @Reader).'],
+];
+
+function migrateWatcherReaderHandoff(): void {
+  if (!tableExists('bots')) return;
+  const cols = rows<{ name: string }>(
+    getDb().prepare(`PRAGMA table_info(bots)`).all(),
+  );
+  if (!cols.some((col) => col.name === 'description')) return;
+  const select = getDb().prepare(
+    `SELECT description FROM bots WHERE id = ?`,
+  );
+  const update = getDb().prepare(
+    `UPDATE bots SET description = ? WHERE id = ?`,
+  );
+  let changed = 0;
+  for (const botId of ['bot_seed_meeting_reader', 'bot_seed_watcher']) {
+    const row = select.get(botId) as
+      | { description: string | null }
+      | undefined;
+    if (!row || typeof row.description !== 'string') continue;
+    let description = row.description;
+    for (const [id, from, to] of WATCHER_READER_DUTY_REPLACEMENTS) {
+      if (id !== botId || !description.includes(from)) continue;
+      description = description.split(from).join(to);
+      changed += 1;
+    }
+    if (description !== row.description) update.run(description, botId);
+  }
+  if (changed) {
+    console.log(
+      '[chatao-server] Watcher→Reader handoff duty applied to existing seed rows',
+    );
   }
 }
 

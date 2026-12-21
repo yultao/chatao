@@ -66,13 +66,13 @@ assert.equal(data.bots.find((b) => b.key === 'watcher')!.id, 'bot_seed_watcher')
 assert.equal(data.bots.find((b) => b.key === 'watcher')!.autoAct, 'mention');
 assert.match(data.bots.find((b) => b.key === 'watcher')!.description, /screenshot folder/);
 
-// Duty bodies verbatim snapshot (Watcher added 2026-12-20; Curatao added 2026-12-20; [SILENT] line removed from 30 bots 2026-12-20).
+// Duty bodies verbatim snapshot (Watcher added 2026-12-20; Curatao added 2026-12-20; [SILENT] line removed from 30 bots 2026-12-20; Watcher→Reader handoff duties 2026-12-21).
 const dutyHash = createHash('sha256')
   .update(data.bots.map((b) => `${b.id}\n${b.description}`).join('\n---\n'))
   .digest('hex');
 assert.equal(
   dutyHash,
-  'c629053448abcea02cff250ab3d535169fc4d7a94b8aad5f8e365fad912135fb',
+  '9bf672608a9b9ff1ca3f5aaec1d62bc06e7bb862c1652cbcb8e19c898acb3ac4',
 );
 
 // Flow graphs verbatim from the protocol constants they replaced.

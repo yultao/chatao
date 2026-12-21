@@ -1,18 +1,16 @@
 /**
- * Watcher bot — watches a screenshot folder and posts meeting
- * transcripts to Minutes.
- *
- * Like Curatao, a Claude Code bot: deterministic harness watches the
- * folder (10s quiet-period batching, filename order, processed
- * ledger); conversion judgment goes to Claude Code through the
- * shared claude-code-bot runtime. Home: CHATAO_CLAUDE_PROVIDER=ollama
- * (local qwen3). Company: anthropic via .env. Never agentao.
+ * Watcher bot — thin sensor for Minutes. Watches a screenshot
+ * folder; on a batch of new screenshots it posts one hint to
+ * Minutes (count + filenames + bare full paths + structured
+ * @Reader; images render once, there) and Reader converts them
+ * to transcript text only and hands off.
+ * Watcher runs no model: no Claude Code, no provider switch.
  *
  * Screenshot folder: CHATAO_SCREENSHOT_DIR env >
  * ~/.chatao/config.json `screenshotDir` > <workdir>/screenshots
  * (workdir default ~/Taobots/taobot_watcher). First run baselines
  * screenshots already present (not posted);
- * WATCHER_PROCESS_EXISTING=1 processes the backlog instead.
+ * WATCHER_PROCESS_EXISTING=1 hands the backlog to Reader instead.
  *
  * Env:
  *   CHATAO_BOT_TOKEN   (required to post; without it batches stay
@@ -21,18 +19,13 @@
  *   CHATAO_WS_URL / CHATAO_URL
  *   CHATAO_SCREENSHOT_DIR / CHATAO_CONFIG
  *   CHATAO_WORKDIR / CLAUDE_WORKDIR (default ~/Taobots/taobot_watcher)
- *   CHATAO_CLAUDE_PROVIDER=ollama|anthropic, CHATAO_CLAUDE_MODEL /
- *   CHATAO_CLAUDE_OLLAMA_BASE_URL, ANTHROPIC_*, CLAUDE_BIN /
- *   CLAUDE_STREAM / CLAUDE_TIMEOUT_MS /
- *   CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS / CLAUDE_MOCK
  *   WATCHER_QUIET_MS (default 10000) / WATCHER_SCAN_MS (5000) /
  *   WATCHER_PROCESS_EXISTING=1
  */
 import type { MessageNewPayload } from '@chatao/protocol';
 import { ChataoBot, shouldAutoAct } from '@chatao/sdk';
-import { createClaudeRunner } from '@chatao/claude-code-bot-example/src/cli.js';
 import { resolveScreenshotDir, resolveWorkdir } from './screenshot-dir.js';
-import { Watcher, claudeModelLabel } from './watcher.js';
+import { Watcher } from './watcher.js';
 
 function envMs(name: string): number | undefined {
   const raw = process.env[name]?.trim();
@@ -46,20 +39,14 @@ const screenshotDir = resolveScreenshotDir({ workdir });
 const roomId = process.env.CHATAO_ROOM_ID?.trim() || 'room_seed_minutes';
 const botToken = process.env.CHATAO_BOT_TOKEN?.trim();
 
-// Conversion turns can be long (several screenshots); keep the
-// 10-minute Claude default unless the operator set a timeout.
-const probe = createClaudeRunner(process.env);
-
 const quietMs = envMs('WATCHER_QUIET_MS');
 const scanMs = envMs('WATCHER_SCAN_MS');
-let dutyText = '';
 let bot: ChataoBot | undefined;
 let connected = false;
 
 const watcher = new Watcher({
   screenshotDir,
   workdir,
-  getDuty: () => dutyText,
   ...(quietMs !== undefined ? { quietMs } : {}),
   ...(scanMs !== undefined ? { scanMs } : {}),
   processExisting: process.env.WATCHER_PROCESS_EXISTING === '1',
@@ -70,11 +57,10 @@ const watcher = new Watcher({
 });
 
 function statusText(): string {
-  const runner = createClaudeRunner(process.env);
   return [
-    `Watcher status: watching \`${screenshotDir}\` via ${claudeModelLabel(runner)} (${runner.mode}), ` +
-      `10s quiet-period batching, posting to Minutes.`,
-    `Pending screenshots: ${watcher.pendingCount()}. Batches posted this run: ${watcher.postedThisRun}.`,
+    `Watcher status: watching \`${screenshotDir}\`, ` +
+      `10s quiet-period batching, handing new screenshots to Reader in Minutes.`,
+    `Pending screenshots: ${watcher.pendingCount()}. Batches handed off this run: ${watcher.postedThisRun}.`,
     `Last action: ${watcher.lastAction}.`,
     'Configure the folder with `screenshotDir` in ~/.chatao/config.json or CHATAO_SCREENSHOT_DIR; ' +
       'unconfigured it is the bot workdir screenshots/ subfolder.',
@@ -94,10 +80,8 @@ if (!botToken) {
     ...(httpUrl ? { httpUrl } : {}),
     botToken,
     runtime: {
-      implementation: 'claude-code',
-      provider: probe.provider,
-      ...(probe.model ? { model: probe.model } : {}),
-      params: { mode: probe.mode, screenshotDir },
+      implementation: 'watcher-bot',
+      params: { screenshotDir },
     },
     roomIds: [roomId],
   });
@@ -140,9 +124,8 @@ if (!botToken) {
   try {
     await bot.waitUntilConnected();
     connected = true;
-    dutyText = bot.getDuty();
     console.log(
-      `[watcher] online as ${bot.getDisplayName()} (${bot.getBotId()}) autoAct=${bot.getAutoAct()} dutyChars=${dutyText.length}`,
+      `[watcher] online as ${bot.getDisplayName()} (${bot.getBotId()}) autoAct=${bot.getAutoAct()}`,
     );
   } catch (err) {
     console.warn(
@@ -158,14 +141,9 @@ try {
   process.exit(1);
 }
 console.log(
-  `[watcher] watching ${screenshotDir} runtime=${claudeModelLabel(probe)} mode=${probe.mode} ` +
-    `workdir=${workdir} room=${roomId} pending=${watcher.pendingCount()}`,
+  `[watcher] watching ${screenshotDir} workdir=${workdir} room=${roomId} ` +
+    `pending=${watcher.pendingCount()}`,
 );
-if (probe.mode === 'mock') {
-  console.warn(
-    '[watcher] Claude Code unavailable (mock mode) — screenshots stay pending until a live runner appears',
-  );
-}
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {

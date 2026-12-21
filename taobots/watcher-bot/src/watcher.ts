@@ -1,47 +1,36 @@
 /**
- * Watcher core: watch a screenshot folder, batch new meeting-caption
- * screenshots after a 30s quiet period, convert them to transcript
- * text via Claude Code (same runtime/provider switch as Curatao and
- * the Minutes bots — home Ollama qwen3, company Anthropic), and post
- * the transcript to Minutes with the same structured-mention handoff
- * Reader makes (Interpreter/Registrar/Tracker/Inquirer/Translator).
+ * Watcher core: a thin sensor. Watch a screenshot folder, batch new
+ * meeting-caption screenshots after a 10s quiet period, and post ONE
+ * hint to Minutes: count + filenames + each full path on its own
+ * bare line + a structured @Reader mention. The bare paths render
+ * the screenshots inline — once, in Watcher's message. Reader
+ * owns conversion: it reads those paths, posts the transcript
+ * text only (no paths, no second rendering), and hands off to
+ * Interpreter/Registrar/Tracker/Inquirer/Translator. Watcher
+ * itself runs no model and posts no transcript.
  *
- * Deterministic harness, model only for conversion: fs.watch + poll,
- * size-stability check, quiet-period batching in filename order,
- * processed ledger (content hash) in the bot workdir so restarts
- * never repost. First run with no ledger baselines screenshots
- * already in the folder (status `baseline`, not posted) — a
- * configured folder like ~/Desktop must not dump its history into
- * Minutes on first start; WATCHER_PROCESS_EXISTING=1 overrides.
- * When a batch starts converting, one short start notice naming the
- * files is posted first (once per batch — an unavailable-converter
- * retry of the same files does not re-notify).
- * Conversion failure: one short room note naming the files, ledger
- * marks them failed, no retry loop. Claude unavailable (mock) or
- * room offline: nothing is marked, the batch retries on later scans.
+ * Deterministic harness: fs.watch + poll, size-stability check,
+ * quiet-period batching in filename order, processed ledger
+ * (content hash) in the bot workdir so restarts never repost.
+ * First run with no ledger baselines screenshots already in the
+ * folder (status `baseline`, not posted) — a configured folder
+ * like ~/Desktop must not dump its history into Minutes on first
+ * start; WATCHER_PROCESS_EXISTING=1 overrides. Ledger marks a
+ * batch done when the hint post succeeds — Watcher's
+ * responsibility ends at delivery to Reader. Post failure (room
+ * offline / no token): nothing is marked, the batch retries on
+ * later scans.
  */
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import {
-  createClaudeRunner,
-  type ClaudeRunner,
-} from '@chatao/claude-code-bot-example/src/cli.js';
-
 export const DEFAULT_QUIET_MS = 10_000;
 export const DEFAULT_SCAN_MS = 5_000;
 const DEFAULT_SETTLE_MS = 2_000;
-const MAX_CHUNK_CHARS = 3_500;
 const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp']);
 
-/** Downstream handoff, identical tokens to Reader's duty. */
-export const HANDOFF_MENTIONS =
-  '@Interpreter (id=bot_seed_interpreter kind=bot), ' +
-  '@Registrar (id=bot_seed_registrar kind=bot), ' +
-  '@Tracker (id=bot_seed_tracker kind=bot), ' +
-  '@Inquirer (id=bot_seed_inquirer kind=bot), and ' +
-  '@Translator (id=bot_seed_minutes_translator kind=bot)';
-
+/** Structured mention token; the server parses it into mentions[]. */
+export const READER_MENTION = '@Reader (id=bot_seed_meeting_reader kind=bot)';
 export interface ScreenshotFile {
   name: string;
   path: string;
@@ -50,19 +39,12 @@ export interface ScreenshotFile {
   hash: string;
 }
 
-export class ConvertUnavailableError extends Error {}
-
 export interface WatcherOptions {
   screenshotDir: string;
   /** Ledger + lock live here. */
   workdir: string;
   /** Post one message to Minutes. Throw = offline, batch stays pending. */
   post: (text: string) => Promise<void>;
-  env?: NodeJS.ProcessEnv;
-  createRunner?: (env: NodeJS.ProcessEnv) => ClaudeRunner;
-  /** Injectable converter (tests). Default: Claude Code Read per image. */
-  convert?: (files: ScreenshotFile[]) => Promise<string>;
-  getDuty?: () => string;
   quietMs?: number;
   scanMs?: number;
   settleMs?: number;
@@ -85,52 +67,10 @@ interface Ledger {
   entries: Record<string, LedgerEntry>;
 }
 
-/** Split transcript into <=3500-char chunks on blank lines, then lines. */
-export function chunkText(text: string, max = MAX_CHUNK_CHARS): string[] {
-  const trimmed = text.trim();
-  if (trimmed.length <= max) return [trimmed];
-  const chunks: string[] = [];
-  let current = '';
-  const push = () => {
-    if (current.trim()) chunks.push(current.trim());
-    current = '';
-  };
-  for (const para of trimmed.split(/\n{2,}/)) {
-    if (para.length > max) {
-      push();
-      let rest = para;
-      while (rest.length > max) {
-        let cut = rest.lastIndexOf('\n', max);
-        if (cut < max / 2) cut = max;
-        chunks.push(rest.slice(0, cut).trim());
-        rest = rest.slice(cut).trim();
-      }
-      current = rest;
-    } else if (current && current.length + para.length + 2 > max) {
-      push();
-      current = para;
-    } else {
-      current = current ? `${current}\n\n${para}` : para;
-    }
-  }
-  push();
-  return chunks;
-}
-
-export function claudeModelLabel(runner: ClaudeRunner): string {
-  return runner.model
-    ? `claude-code/${runner.provider}/${runner.model}`
-    : `claude-code/${runner.provider}`;
-}
-
 export class Watcher {
   readonly screenshotDir: string;
   readonly workdir: string;
   private readonly post: (text: string) => Promise<void>;
-  private readonly env: NodeJS.ProcessEnv;
-  private readonly createRunner: (env: NodeJS.ProcessEnv) => ClaudeRunner;
-  private readonly convertFn: ((files: ScreenshotFile[]) => Promise<string>) | undefined;
-  private readonly getDuty: (() => string) | undefined;
   private readonly quietMs: number;
   private readonly scanMs: number;
   private readonly settleMs: number;
@@ -147,9 +87,6 @@ export class Watcher {
   private interval: ReturnType<typeof setInterval> | undefined;
   private scanning = false;
   private lockPath: string | undefined;
-  /** Batch keys (sorted content hashes) already given a start notice. */
-  private notifiedBatches = new Set<string>();
-
   lastAction = 'nothing yet this run';
   postedThisRun = 0;
 
@@ -157,10 +94,6 @@ export class Watcher {
     this.screenshotDir = opts.screenshotDir;
     this.workdir = opts.workdir;
     this.post = opts.post;
-    this.env = opts.env ?? process.env;
-    this.createRunner = opts.createRunner ?? createClaudeRunner;
-    this.convertFn = opts.convert;
-    this.getDuty = opts.getDuty;
     this.quietMs = opts.quietMs ?? DEFAULT_QUIET_MS;
     this.scanMs = opts.scanMs ?? DEFAULT_SCAN_MS;
     this.settleMs = opts.settleMs ?? DEFAULT_SETTLE_MS;
@@ -314,7 +247,7 @@ export class Watcher {
   }
 
   /** One scan: baseline first run, else batch after the quiet period. */
-  async scanOnce(): Promise<'baselined' | 'posted' | 'failed' | 'waiting' | 'idle'> {
+  async scanOnce(): Promise<'baselined' | 'posted' | 'waiting' | 'idle'> {
     if (this.scanning) return 'waiting';
     this.scanning = true;
     try {
@@ -350,137 +283,34 @@ export class Watcher {
     }
   }
 
+  /**
+   * Post the hint and mark done. The hint IS the delivery: count +
+   * filenames + bare full paths (images render once, here) +
+   * structured @Reader. Reader's transcript carries no paths.
+   */
   private async processBatch(
     files: ScreenshotFile[],
-  ): Promise<'posted' | 'failed' | 'waiting'> {
-    // Start notice, once per batch: keyed by the files' content
-    // hashes, so an unavailable-converter retry of the same batch
-    // does not re-notify. A changed batch (new file joined) is a new
-    // key and gets its own notice naming the full set.
-    const batchKey = files.map((f) => f.hash).sort().join(',');
-    if (!this.notifiedBatches.has(batchKey)) {
-      try {
-        // Filenames only here: a full path in the room renders the
-        // image inline, and the transcript header already carries
-        // full paths once. Don't show the screenshots twice.
-        await this.post(
-          `Watcher: converting ${files.length} screenshot(s): ` +
-            `${files.map((f) => `\`${f.name}\``).join(', ')}…`,
-        );
-      } catch (err) {
-        // Room offline: don't convert yet — the transcript post
-        // would fail too. Nothing marked, no notice recorded, the
-        // batch (and its notice) retries on a later scan.
-        this.lastAction = `start notice failed, batch stays pending: ${err instanceof Error ? err.message : String(err)}`;
-        this.log(this.lastAction);
-        return 'waiting';
-      }
-      this.notifiedBatches.add(batchKey);
-    }
-
-    let transcript: string;
+  ): Promise<'posted' | 'waiting'> {
+    const hint =
+      `Watcher: ${files.length} new screenshot(s): ` +
+      `${files.map((f) => `\`${f.name}\``).join(', ')}\n` +
+      `${files.map((f) => path.resolve(f.path)).join('\n')}\n` +
+      `${READER_MENTION} — please read these screenshots, convert ` +
+      'them to transcript text in filename order, post the ' +
+      'transcript text only (no paths), then hand off.';
     try {
-      transcript = this.convertFn
-        ? await this.convertFn(files)
-        : await this.convertWithClaude(files);
+      await this.post(hint);
     } catch (err) {
-      if (err instanceof ConvertUnavailableError) {
-        this.lastAction = `conversion unavailable, ${files.length} screenshot(s) stay pending`;
-        this.log(this.lastAction);
-        return 'waiting';
-      }
-      const message = err instanceof Error ? err.message : String(err);
-      this.mark(files, 'failed', message);
-      this.lastAction = `conversion failed for ${files.map((f) => f.name).join(', ')}: ${message}`;
-      this.log(this.lastAction);
-      try {
-        await this.post(
-          `Watcher: could not convert ${files.length} screenshot(s) to transcript text:\n` +
-            files.map((f) => path.resolve(f.path)).join('\n') +
-            `\n${message}`,
-        );
-      } catch {
-        this.log('failure note could not be posted (room offline)');
-      }
-      return 'failed';
-    }
-
-    if (!transcript.trim()) {
-      this.mark(files, 'failed', 'empty transcript');
-      this.lastAction = `empty transcript for ${files.map((f) => f.name).join(', ')}`;
-      this.log(this.lastAction);
-      return 'failed';
-    }
-
-    const header =
-      `Meeting transcript from ${files.length} screenshot(s):\n` +
-      files.map((f) => path.resolve(f.path)).join('\n');
-    const chunks = chunkText(transcript);
-    try {
-      for (let i = 0; i < chunks.length; i++) {
-        const isFirst = i === 0;
-        const isLast = i === chunks.length - 1;
-        const parts = [
-          ...(isFirst ? [header, ''] : []),
-          chunks[i]!,
-          // Handoff mentions on the last chunk only: downstream bots
-          // wake once, with the full transcript already in the room.
-          ...(isLast ? ['', `Meeting text is ready. ${HANDOFF_MENTIONS} — please proceed.`] : []),
-        ];
-        await this.post(parts.join('\n'));
-      }
-    } catch (err) {
-      // Room offline mid-batch: mark nothing; a later scan reposts.
-      // (A partial post can duplicate chunks — preferable to losing
-      // the transcript; the ledger only records a complete post.)
-      this.lastAction = `post failed, batch stays pending: ${err instanceof Error ? err.message : String(err)}`;
+      // Room offline: nothing marked; the batch (and its hint)
+      // retries on a later scan.
+      this.lastAction = `hint post failed, batch stays pending: ${err instanceof Error ? err.message : String(err)}`;
       this.log(this.lastAction);
       return 'waiting';
     }
-
     this.mark(files, 'done');
     this.postedThisRun++;
-    this.lastAction = `posted transcript from ${files.length} screenshot(s) (${files.map((f) => f.name).join(', ')})`;
+    this.lastAction = `handed ${files.length} screenshot(s) to Reader (${files.map((f) => f.name).join(', ')})`;
     this.log(this.lastAction);
     return 'posted';
-  }
-
-  private async convertWithClaude(files: ScreenshotFile[]): Promise<string> {
-    const runner = this.createRunner({
-      ...this.env,
-      // Conversion needs Claude's Read tool for the images.
-      CLAUDE_ALLOWED_TOOLS: this.env.CLAUDE_ALLOWED_TOOLS?.trim() || 'Read',
-    });
-    if (runner.mode === 'mock') {
-      throw new ConvertUnavailableError(
-        `Claude Code unavailable (mock mode) via ${claudeModelLabel(runner)}`,
-      );
-    }
-    const duty = this.getDuty?.().trim();
-    const prompt = [
-      ...(duty ? ['STANDING DUTY (from the server bots row):', duty, ''] : []),
-      'Convert meeting caption screenshots to transcript text.',
-      'Use the Read tool on each image path below, in this exact order:',
-      ...files.map((f, i) => `${i + 1}. ${f.path}`),
-      '',
-      'Output ONLY the transcript text, in screenshot order:',
-      '- Keep the words verbatim, including speaker labels and timestamps when shown.',
-      '- Do not summarize, translate, comment, or add headings.',
-      '- Overlapping captions between consecutive screenshots: include each line once.',
-      '- If an image is unreadable, write one line: [unreadable: <filename>]',
-    ].join('\n');
-
-    let text = '';
-    try {
-      for await (const delta of runner.run({ prompt })) {
-        if (delta.text) text = delta.text;
-        if (delta.done) break;
-      }
-    } catch (err) {
-      throw new ConvertUnavailableError(
-        `Claude Code run failed via ${claudeModelLabel(runner)}: ${err instanceof Error ? err.message : String(err)}`,
-      );
-    }
-    return text;
   }
 }

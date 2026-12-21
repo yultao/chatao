@@ -2,10 +2,9 @@
   "dependencies": {
     "@chatao/protocol": "*",
     "@chatao/sdk": "*",
-    "ws": "^8.18.0",
-    "@chatao/claude-code-bot-example": "*"
+    "ws": "^8.18.0"
   },
-  "description": "Watcher bot: watches a screenshot folder, converts new meeting screenshots to transcript text via Claude Code, posts to Minutes",
+  "description": "Watcher bot: watches a screenshot folder and hands new meeting screenshots to Reader in Minutes (thin sensor, no model)",
   "devDependencies": {
     "@types/node": "^22.10.5",
     "@types/ws": "^8.5.13",

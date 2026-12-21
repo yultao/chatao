@@ -634,12 +634,12 @@ start_curatao() {
     npm --prefix "$ROOT" start -w @chatao/curatao-bot
 }
 
-# Watcher: taobots/watcher-bot, Minutes screenshot intake. Claude Code
-# bot launched like Curatao (workdir $TAOBOT_HOME/taobot_watcher, MCP
-# config + read-caption skill written there). Watches the screenshot
-# folder (CHATAO_SCREENSHOT_DIR > ~/.chatao/config.json screenshotDir >
-# $workdir/screenshots), batches after a 30s quiet period, converts to
-# transcript text, posts to Minutes with Reader's handoff mentions.
+# Watcher: taobots/watcher-bot, Minutes screenshot intake. Thin
+# sensor, no model (workdir $TAOBOT_HOME/taobot_watcher). Watches the
+# screenshot folder (CHATAO_SCREENSHOT_DIR > ~/.chatao/config.json
+# screenshotDir > $workdir/screenshots), batches after a 10s quiet
+# period, posts filenames + bare full paths + @Reader to Minutes;
+# Reader converts and hands off.
 start_watcher() {
   local bot_id="$1" token="$2" room_id="$3"
   local slug workdir skip_perms
@@ -929,7 +929,7 @@ if (( start_devs_bots )); then
 fi
 if (( start_minutes_bots )); then
   ready_rooms+="Minutes ($ROOM_MINUTES) — room mention, no flow, bots autoAct=mention"$'\n'"  "
-  ready_bots+="Reader / Interpreter / Registrar / Tracker / Inquirer / Translator — claude-code; Watcher — watcher-bot (screenshot folder → transcript)"$'\n'"  "
+  ready_bots+="Reader / Interpreter / Registrar / Tracker / Inquirer / Translator — claude-code; Watcher — watcher-bot (screenshot folder → Reader)"$'\n'"  "
 fi
 if (( start_specs_bots )); then
   ready_rooms+="Specs ($ROOM_SPECS) — room mention, no flow, bots autoAct=mention"$'\n'"  "
