@@ -4,6 +4,7 @@ import { useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'r
 import {
   Box,
   Button,
+  IconButton,
   List,
   ListItemButton,
   ListItemText,
@@ -289,14 +290,27 @@ export function Composer({ members, disabled, onSend }: Props) {
           size="small"
           disabled={disabled}
         />
-        <Button
-          type="submit"
-          variant={plain ? "outlined" : "contained"}
-          disabled={disabled || busy || !text.trim()}
-          sx={{ minWidth: 88, height: 40 }}
-        >
-          Send
-        </Button>
+        {plain ? (
+          <IconButton
+            type="submit"
+            aria-label="Send"
+            disabled={disabled || busy || !text.trim()}
+            sx={{ width: 40, height: 40, color: 'text.secondary' }}
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M2.01 21 23 12 2.01 3 2 10l15 2-15 2z" />
+            </svg>
+          </IconButton>
+        ) : (
+          <Button
+            type="submit"
+            variant="contained"
+            disabled={disabled || busy || !text.trim()}
+            sx={{ minWidth: 88, height: 40 }}
+          >
+            Send
+          </Button>
+        )}
       </Stack>
     </Box>
   );
