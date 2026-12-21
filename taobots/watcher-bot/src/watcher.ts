@@ -360,9 +360,12 @@ export class Watcher {
     const batchKey = files.map((f) => f.hash).sort().join(',');
     if (!this.notifiedBatches.has(batchKey)) {
       try {
+        // Filenames only here: a full path in the room renders the
+        // image inline, and the transcript header already carries
+        // full paths once. Don't show the screenshots twice.
         await this.post(
-          `Watcher: converting ${files.length} screenshot(s):\n` +
-            files.map((f) => `- \`${path.resolve(f.path)}\``).join('\n'),
+          `Watcher: converting ${files.length} screenshot(s): ` +
+            `${files.map((f) => `\`${f.name}\``).join(', ')}…`,
         );
       } catch (err) {
         // Room offline: don't convert yet — the transcript post

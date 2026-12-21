@@ -69,7 +69,7 @@ assert.equal(await watcher.scanOnce(), 'posted');
 assert.deepEqual(convertCalls, [['b.png', 'c.jpg']]);
 assert.equal(posted.length, 2);
 // Start notice first, naming count + files; transcript after.
-assert.match(posted[0]!, /Watcher: converting 2 screenshot\(s\):\n- `\/.*\/b\.png`\n- `\/.*\/c\.jpg`/);
+assert.match(posted[0]!, /Watcher: converting 2 screenshot\(s\): `b\.png`, `c\.jpg`/);
 assert.match(posted[1]!, /transcript of b\.png/);
 assert.match(posted[1]!, /@Interpreter \(id=bot_seed_interpreter kind=bot\)/);
 assert.match(posted[1]!, /@Translator \(id=bot_seed_minutes_translator kind=bot\)/);
@@ -87,7 +87,7 @@ assert.equal(await watcher.scanOnce(), 'waiting');
 now += 31_000;
 assert.equal(await watcher.scanOnce(), 'failed');
 assert.equal(posted.length, 4);
-assert.match(posted[2]!, /Watcher: converting 1 screenshot\(s\):\n- `\/.*\/d\.webp`/);
+assert.match(posted[2]!, /Watcher: converting 1 screenshot\(s\): `d\.webp`/);
 assert.match(posted[3]!, /could not convert[\s\S]*\/d\.webp`[\s\S]*bad image/);
 now += 60_000;
 assert.equal(await watcher.scanOnce(), 'idle');
