@@ -1,4 +1,5 @@
 import { ink } from '../theme';
+import { usePlainAppearance } from '../appearance';
 import { useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import {
   Box,
@@ -98,6 +99,7 @@ export function buildMentions(
 }
 
 export function Composer({ members, disabled, onSend }: Props) {
+  const plain = usePlainAppearance();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
@@ -289,7 +291,7 @@ export function Composer({ members, disabled, onSend }: Props) {
         />
         <Button
           type="submit"
-          variant="contained"
+          variant={plain ? "outlined" : "contained"}
           disabled={disabled || busy || !text.trim()}
           sx={{ minWidth: 88, height: 40 }}
         >
