@@ -64,8 +64,6 @@ export interface SeedData {
 }
 
 function seedDataDir(): string {
-  const override = process.env.CHATAO_SEED_DIR?.trim();
-  if (override) return override;
   const here = path.dirname(fileURLToPath(import.meta.url));
   // tsx/dev: src/seed/data. Built: dist/seed -> ../../src/seed/data.
   for (const candidate of [
@@ -74,9 +72,14 @@ function seedDataDir(): string {
   ]) {
     if (existsSync(candidate)) return candidate;
   }
-  throw new Error(
-    `seed data directory not found (looked in ${here}/data); set CHATAO_SEED_DIR`,
-  );
+  throw new Error(`seed data directory not found (looked in ${here}/data)`);
+}
+
+function listFiles(dir: string, suffix: string): string[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((f) => f.endsWith(suffix) && f !== '.gitkeep')
+    .sort();
 }
 
 function fail(file: string, field: string, problem: string): never {
@@ -198,9 +201,7 @@ function checkDuplicates(kind: string, items: { id: string }[], fileOf: (id: str
 
 export function loadSeedData(dir: string = seedDataDir()): SeedData {
   const usersDir = path.join(dir, 'users');
-  const users: SeedUserData[] = readdirSync(usersDir)
-    .filter((f) => f.endsWith('.json'))
-    .sort()
+  const users: SeedUserData[] = listFiles(usersDir, '.json')
     .map((f) => {
       const file = path.join(usersDir, f);
       const o = asObject(file, readJson(file));
@@ -218,15 +219,13 @@ export function loadSeedData(dir: string = seedDataDir()): SeedData {
   checkDuplicates('user', users, (id) => `users/ (${id})`);
 
   const botsDir = path.join(dir, 'bots');
-  const botFiles = readdirSync(botsDir).filter((f) => f.endsWith('.md')).sort();
+  const botFiles = listFiles(botsDir, '.md');
   const bots = botFiles.map((f) => parseBotFile(path.join(botsDir, f)));
   bots.sort((a, b) => a.order - b.order);
   checkDuplicates('bot', bots, (id) => `bots/ (${id})`);
 
   const flowsDir = path.join(dir, 'flows');
-  const flows: SeedFlowData[] = readdirSync(flowsDir)
-    .filter((f) => f.endsWith('.json'))
-    .sort()
+  const flows: SeedFlowData[] = listFiles(flowsDir, '.json')
     .map((f) => {
       const file = path.join(flowsDir, f);
       const o = asObject(file, readJson(file));
@@ -255,9 +254,7 @@ export function loadSeedData(dir: string = seedDataDir()): SeedData {
   const flowIds = new Set(flows.map((f) => f.id));
 
   const roomsDir = path.join(dir, 'rooms');
-  const rooms: SeedRoomData[] = readdirSync(roomsDir)
-    .filter((f) => f.endsWith('.json'))
-    .sort()
+  const rooms: SeedRoomData[] = listFiles(roomsDir, '.json')
     .map((f) => {
       const file = path.join(roomsDir, f);
       const o = asObject(file, readJson(file));

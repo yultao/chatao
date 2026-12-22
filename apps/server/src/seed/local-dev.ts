@@ -1,11 +1,8 @@
 /**
- * Local-dev seed: creates the initial users, public rooms, flows, TaoBots
- * + tokens, and memberships — insert-only. Once a row exists in the
- * database, the database owns it: re-seeding never renames, overwrites,
- * or deletes existing data. The one exception is bot token credentials,
- * refreshed so start-all bots keep authenticating with the seed tokens.
- * Disabled with CHATAO_SEED=0 (Render sets this). Data files: seed/data/
- * via load-seed-data.ts.
+ * Optional local-dev seed. Public default is off: a fresh server has no
+ * users, rooms, bots, or flows until someone registers and uses the API.
+ * Set CHATAO_SEED=1 to insert whatever is in seed/data/ (empty in this
+ * tree). Insert-only: existing rows stay DB-owned.
  */
 import { createHash } from 'node:crypto';
 import { getDb } from '../db/index.js';
@@ -23,10 +20,8 @@ function hashToken(token: string): string {
 
 function shouldRunLocalDevSeed(): boolean {
   const raw = process.env.CHATAO_SEED?.trim().toLowerCase();
-  if (raw === '0' || raw === 'false' || raw === 'off' || raw === 'no') return false;
   if (raw === '1' || raw === 'true' || raw === 'on' || raw === 'yes') return true;
-  // Default on for clone→run; hosted deploys should set CHATAO_SEED=0.
-  return true;
+  return false;
 }
 
 function ensureUser(spec: {
@@ -36,8 +31,6 @@ function ensureUser(spec: {
   password: string;
   role: UserRole;
 }): void {
-  // Insert-only: an existing user row (by id or username) is DB-owned —
-  // seed never resets its password, display name, or role.
   const existing = getUserById(spec.id) ?? getUserByUsername(spec.username);
   if (existing) return;
   getDb()
@@ -55,12 +48,6 @@ function ensureUser(spec: {
     );
 }
 
-/**
- * Create a local-dev bot row + token if missing. An existing bot row is
- * DB-owned: name, duty, capabilities, and reply policy are never
- * overwritten (no fill-if-blank, no duty replacement). Only the token
- * credential is refreshed so start-all bots keep authenticating.
- */
 function ensureBot(spec: {
   id: string;
   tokenId: string;
@@ -97,7 +84,6 @@ function ensureBot(spec: {
       now,
     );
   } else {
-    // Existing row is DB-owned. Refresh connect credentials only.
     db.prepare(
       `UPDATE bots SET token_hash = ?, token_prefix = ? WHERE id = ?`,
     ).run(tokenHash, tokenPrefix, spec.id);
@@ -105,7 +91,6 @@ function ensureBot(spec: {
 
   const tokenRow = getBotTokenById(spec.tokenId);
   if (!tokenRow) {
-    // Drop any prior active row with the same hash (unique), then insert seed token.
     db.prepare(`DELETE FROM bot_tokens WHERE token_hash = ?`).run(tokenHash);
     db.prepare(
       `INSERT INTO bot_tokens (
@@ -131,8 +116,6 @@ function ensurePublicRoom(
   },
   createdBy: string,
 ): void {
-  // Insert-only: an existing room keeps its name, visibility, policy,
-  // and flow assignment exactly as stored.
   if (getRoomById(room.id)) return;
   const autoActPolicy = room.flowId ? 'mention' : room.autoActPolicy;
   getDb()
@@ -150,7 +133,6 @@ function ensureMember(
   actorKind: 'user' | 'bot',
   displayName?: string,
 ): void {
-  // Insert-only: an existing membership (and its display_name) is kept.
   if (getRoomMember(roomId, actorId)) return;
   addRoomMember(
     displayName === undefined
@@ -159,59 +141,67 @@ function ensureMember(
   );
 }
 
-/** Seed local-dev users, public rooms, and TaoBots when enabled. */
+/** Seed local-dev rows when CHATAO_SEED=1. Public default skips. */
 export function seedLocalDev(): void {
   if (!shouldRunLocalDevSeed()) {
-    console.log('[chatao-server] local-dev seed skipped (CHATAO_SEED=0)');
+    console.log('[chatao-server] local-dev seed skipped (CHATAO_SEED is off; register to start)');
     return;
   }
 
-  const adminSpec = SEED_DATA.users.find((u) => u.key === 'admin');
-  const guestSpec = SEED_DATA.users.find((u) => u.key === 'guest');
-  if (!adminSpec || !guestSpec) {
-    throw new Error('local-dev seed: users/*.json must define admin and guest');
+  if (
+    SEED_DATA.users.length === 0 &&
+    SEED_DATA.rooms.length === 0 &&
+    SEED_DATA.bots.length === 0 &&
+    SEED_DATA.flows.length === 0
+  ) {
+    console.log('[chatao-server] local-dev seed on, catalog empty — nothing to insert');
+    return;
+  }
+
+  const ownerSpec = SEED_DATA.users.find((u) => u.role === 'admin') ?? SEED_DATA.users[0];
+  if (!ownerSpec && (SEED_DATA.rooms.length > 0 || SEED_DATA.bots.length > 0 || SEED_DATA.flows.length > 0)) {
+    throw new Error('local-dev seed: rooms/bots/flows need at least one users/*.json owner');
   }
   for (const user of SEED_DATA.users) ensureUser(user);
 
-  const admin = getUserById(adminSpec.id) ?? getUserByUsername(adminSpec.username);
-  if (!admin) {
-    throw new Error('local-dev seed: admin user missing after ensure');
+  if (!ownerSpec) {
+    console.log('[chatao-server] local-dev seed ready: users only');
+    return;
   }
-  const guest = getUserById(guestSpec.id) ?? getUserByUsername(guestSpec.username);
-  if (!guest) {
-    throw new Error('local-dev seed: guest user missing after ensure');
+
+  const owner = getUserById(ownerSpec.id) ?? getUserByUsername(ownerSpec.username);
+  if (!owner) {
+    throw new Error('local-dev seed: owner user missing after ensure');
   }
 
   for (const flow of SEED_DATA.flows) {
-    ensureFlow({ id: flow.id, name: flow.name, graph: flow.graph, createdBy: admin.id });
+    ensureFlow({ id: flow.id, name: flow.name, graph: flow.graph, createdBy: owner.id });
   }
 
   const rooms = SEED_DATA.rooms;
   const bots = SEED_DATA.bots;
 
   for (const room of rooms) {
-    ensurePublicRoom(room, admin.id);
+    ensurePublicRoom(room, owner.id);
   }
 
   for (const bot of bots) {
-    ensureBot({ ...bot, createdBy: admin.id });
+    ensureBot({ ...bot, createdBy: owner.id });
   }
 
   for (const room of rooms) {
-    ensureMember(room.id, admin.id, 'user', admin.display_name);
+    ensureMember(room.id, owner.id, 'user', owner.display_name);
   }
 
   for (const room of rooms) {
     for (const botId of room.members) {
-      // No display name here — preserves prior register updates on re-seed.
       ensureMember(room.id, botId, 'bot');
     }
   }
 
   console.log(
-    `[chatao-server] local-dev seed ready: users admin+guest (pw ${adminSpec.password}), ` +
-      `rooms ${rooms.map((r) => `${r.name}=${r.id}`).join(', ')}, ` +
-      `bots ${bots.map((b) => b.id).join(', ')} (duty/capabilities/reply policy on the server), ` +
-      `flows ${SEED_DATA.flows.map((f) => `${f.name}=${f.id}`).join(', ')} — tokens in README (not for production)`,
+    `[chatao-server] local-dev seed ready: users ${SEED_DATA.users.map((u) => u.username).join(',') || '(none)'}, ` +
+      `rooms ${rooms.map((r) => r.name).join(', ') || '(none)'}, ` +
+      `bots ${bots.length}, flows ${SEED_DATA.flows.length}`,
   );
 }

@@ -33,6 +33,11 @@ services:
       # Do not seed local-dev users/bots/tokens on hosted deploys.
       - key: CHATAO_SEED
         value: "0"
+      # First boot on an empty DB creates this admin. Set both in the dashboard.
+      - key: CHATAO_ADMIN_USERNAME
+        sync: false
+      - key: CHATAO_ADMIN_PASSWORD
+        sync: false
       - key: CHATAO_CORS_ORIGINS
         sync: false
 

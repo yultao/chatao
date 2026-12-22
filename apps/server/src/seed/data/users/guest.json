@@ -1,9 +1,0 @@
-{
-  "order": 2,
-  "key": "guest",
-  "id": "user_seed_guest",
-  "username": "guest",
-  "displayName": "Guest",
-  "password": "1234",
-  "role": "user"
-}

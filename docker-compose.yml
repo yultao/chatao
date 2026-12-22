@@ -18,6 +18,9 @@ services:
       HOST: 0.0.0.0
       PORT: "8787"
       CHATAO_DB: /data/chatao.sqlite
+      CHATAO_SEED: "0"
+      CHATAO_ADMIN_USERNAME: ${CHATAO_ADMIN_USERNAME:-}
+      CHATAO_ADMIN_PASSWORD: ${CHATAO_ADMIN_PASSWORD:-}
     volumes:
       - chatao-data:/data
     healthcheck:

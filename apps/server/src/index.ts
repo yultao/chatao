@@ -8,6 +8,7 @@ import {
   migrateLegacyBotTokens,
 } from './repos/bots.js';
 import { seedLocalDev } from './seed/local-dev.js';
+import { ensureBootstrapAdmin } from './bootstrap-admin.js';
 import { hub } from './ws/hub.js';
 import { attachWebSocketServer } from './ws/server.js';
 
@@ -16,6 +17,7 @@ migrateSchema();
 migrateBotRuntimeColumn();
 migrateLegacyBotTokens();
 seedLocalDev();
+ensureBootstrapAdmin();
 
 const app = createApp();
 const server = createServer(app);
