@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { MessageNewPayload } from '@chatao/protocol';
+import { wsUrlFromHttpUrl } from './http.js';
 import {
   botShouldAct,
   dutyTextForModel,
@@ -113,6 +114,19 @@ describe('duty and silence', () => {
     assert.equal(publicReplyText('  hi  '), 'hi');
     assert.equal(publicReplyText('   '), '');
     assert.equal(publicReplyText(undefined), '');
+  });
+});
+
+describe('CHATAO_URL', () => {
+  it('derives the WebSocket URL from the HTTP origin', () => {
+    assert.equal(
+      wsUrlFromHttpUrl('http://127.0.0.1:8787'),
+      'ws://127.0.0.1:8787/ws',
+    );
+    assert.equal(
+      wsUrlFromHttpUrl('https://chatao-server.example/'),
+      'wss://chatao-server.example/ws',
+    );
   });
 });
 

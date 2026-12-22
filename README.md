@@ -99,14 +99,12 @@ npm run dev:client       # :5173 (proxies /api + /ws)
 ```bash
 CHATAO_BOT_TOKEN=chtb_… \
 CHATAO_URL=http://127.0.0.1:8787 \
-CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 npm start -w @chatao/openai-stream-bot-example
 ```
 
 ```bash
 CHATAO_BOT_TOKEN=chtb_… \
 CHATAO_URL=http://127.0.0.1:8787 \
-CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 CLAUDE_STREAM=1 \
 npm start -w @chatao/claude-code-bot-example
 ```

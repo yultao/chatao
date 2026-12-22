@@ -213,7 +213,6 @@ async function main(): Promise<void> {
 
   const { mode, model: modelName } = createOpenAiStreamer();
   const bot = await startBot({
-    url: `${WS_BASE}/ws`,
     httpUrl: BASE,
     token: created.token,
     duty,

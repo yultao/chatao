@@ -153,7 +153,6 @@ Do **not** deploy bot processes as Render services for MVP. Run them locally (or
 
 ```bash
 export CHATAO_URL='https://chatao-server-xxxx.onrender.com'
-export CHATAO_WS_URL='wss://chatao-server-xxxx.onrender.com/ws'
 export CHATAO_BOT_TOKEN='chtb_…'   # from UI → Bots (shown once)
 # CHATAO_ROOM_ID is optional — bot auto-joins durable invite memberships
 
@@ -169,4 +168,4 @@ Create the bot + invite it into the room from the deployed web UI first. On star
 1. `curl -sS https://<server>/api/health` → ok
 2. Open Static Site → register → create room → send a message (HTTP path)
 3. Confirm WS status goes open (realtime) after cold start
-4. Create bot + invite into room → run an openai-stream process with token only (`CHATAO_WS_URL`) → @mention it → stop → restart without `CHATAO_ROOM_ID` → @mention again
+4. Create bot + invite into room → run an openai-stream process with token and `CHATAO_URL` → @mention it → stop → restart without `CHATAO_ROOM_ID` → @mention again

@@ -243,7 +243,6 @@ async function main(): Promise<void> {
 
   const runner = createClaudeRunner();
   const bot = await startBot({
-    url: `${WS_BASE}/ws`,
     httpUrl: BASE,
     token: created.token,
     duty,
