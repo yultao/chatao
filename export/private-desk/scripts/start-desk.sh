@@ -20,10 +20,13 @@ TAOBOT_HOME="${TAOBOT_HOME:-$HOME/Taobots}"
 STATE="${CHATAO_DESK_STATE:-$DESK/desk-state.json}"
 LOG_DIR="$TAOBOT_HOME/logs"
 PIDS=()
+STARTED=0
+
+log() { printf 'start-desk: %s\n' "$*"; }
+fail() { printf 'start-desk: %s\n' "$*" >&2; exit 1; }
 
 if [[ ! -f "$CHATAO_ROOT/package.json" ]]; then
-  printf 'start-desk: CHATAO_ROOT=%s is not a chatao checkout\n' "$CHATAO_ROOT" >&2
-  exit 1
+  fail "CHATAO_ROOT=$CHATAO_ROOT is not a chatao checkout"
 fi
 if [[ -z "${CHATAO_USERNAME:-}" ]]; then
   CHATAO_USERNAME="${CHATAO_ADMIN_USERNAME:-admin}"
@@ -33,13 +36,23 @@ if [[ -z "${CHATAO_PASSWORD:-}" ]]; then
 fi
 export CHATAO_USERNAME CHATAO_PASSWORD
 
+log "health check ${CHATAO_URL}/api/health"
 if ! curl -sf "$CHATAO_URL/api/health" >/dev/null; then
-  printf 'start-desk: server is not healthy at %s — start chatao first\n' "$CHATAO_URL" >&2
-  exit 1
+  fail "health check failed: server is not healthy at $CHATAO_URL — start chatao first"
 fi
+log "health check ok"
 
 if [[ ! -f "$STATE" || "${CHATAO_DESK_REPROVISION:-0}" == "1" ]]; then
-  CHATAO_URL="$CHATAO_URL" CHATAO_DESK_STATE="$STATE" node "$DESK/scripts/provision.mjs"
+  if [[ "${CHATAO_DESK_REPROVISION:-0}" == "1" ]]; then
+    log "login/provision as ${CHATAO_USERNAME} (CHATAO_DESK_REPROVISION=1)"
+  else
+    log "login/provision as ${CHATAO_USERNAME}"
+  fi
+  if ! CHATAO_URL="$CHATAO_URL" CHATAO_DESK_STATE="$STATE" node "$DESK/scripts/provision.mjs"; then
+    fail "provision failed"
+  fi
+else
+  log "reuse desk-state.json at $STATE"
 fi
 
 cleanup() {
@@ -70,7 +83,9 @@ start_bg() {
 write_mcp() {
   local slug="$1" workdir="$2"
   mkdir -p "$workdir"
-  npx --no-install tsx "$CHATAO_ROOT/taobots/claude-code-bot/scripts/write-mcp-config.ts" "$slug" "$workdir" >/dev/null
+  if ! npx --no-install tsx "$CHATAO_ROOT/taobots/claude-code-bot/scripts/write-mcp-config.ts" "$slug" "$workdir" >/dev/null; then
+    fail "write mcp config failed for $slug"
+  fi
 }
 
 READER_ID="$(
@@ -78,9 +93,11 @@ READER_ID="$(
     'import { readFileSync } from "node:fs";
      const state = JSON.parse(readFileSync(process.env.STATE, "utf8"));
      process.stdout.write(state.readerId || "");'
-)"
+)" || fail "could not read desk-state.json at $STATE"
 
-while IFS=$'\t' read -r kind token room slug; do
+log "starting desk bots from $STATE"
+
+while IFS=$'\t' read -r kind token room slug key; do
   case "$kind" in
     openai)
       start_bg "taobot_${slug}" \
@@ -128,10 +145,11 @@ while IFS=$'\t' read -r kind token room slug; do
         npx tsx "$DESK/taobots/watcher-bot/src/index.ts"
       ;;
     *)
-      printf 'start-desk: unknown launch kind %s\n' "$kind" >&2
-      exit 1
+      fail "unknown launch kind $kind"
       ;;
   esac
+  STARTED=$((STARTED + 1))
+  log "started bot ${key}"
 done < <(
   STATE="$STATE" DESK="$DESK" node --input-type=module -e '
     import { readFileSync } from "node:fs";
@@ -148,11 +166,15 @@ done < <(
           process.exit(1);
         }
         const slug = launch.claudeSlug[key] || key;
-        process.stdout.write([kind, bot.token, room.id, slug].join("\t") + "\n");
+        process.stdout.write([kind, bot.token, room.id, slug, key].join("\t") + "\n");
       }
     }
   '
-)
+) || fail "could not read launch list from $STATE"
 
-printf 'start-desk: launching bots from %s\n' "$STATE"
+if (( STARTED == 0 )); then
+  fail "no desk bots started"
+fi
+
+log "READY — ${STARTED} desk bots started"
 wait
