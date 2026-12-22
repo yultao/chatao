@@ -5,7 +5,8 @@
  *   forces OPENAI_MOCK=1 → mock Completions stream → status deltas → message.send
  *
  * Live path (OPENAI_SMOKE_LIVE=1):
- *   real OpenAI-compatible stream (OPENAI_BASE_URL, OPENAI_API_KEY, OPENAI_MODEL).
+ *   real OpenAI-compatible stream (OPENAI_BASE_URL, OPENAI_MODEL, and
+ *   OPENAI_API_KEY when the base URL is not the local default).
  *
  * If the server is unreachable: exit 0 with an honest SKIP.
  *
