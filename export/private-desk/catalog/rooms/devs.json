@@ -11,5 +11,6 @@
     "bot_seed_architect",
     "bot_seed_engineer",
     "bot_seed_tester"
-  ]
+  ],
+  "autoExport": true
 }

@@ -11,5 +11,6 @@
     "bot_seed_outline",
     "bot_seed_compose",
     "bot_seed_polish"
-  ]
+  ],
+  "autoExport": true
 }

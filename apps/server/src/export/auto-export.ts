@@ -25,8 +25,8 @@ import { hub } from '../ws/hub.js';
  * The server is a pure chatroom: it has no LLM and never classifies.
  * Every segment is captured to <exportDir>/_inbox with
  * `classification: null`; filing it into an existing project folder is
- * the Curatao bot's job (taobots/curatao-bot), a separate process
- * watching _inbox. Classification can therefore never block or lose a
+ * a separate process watching _inbox (the personal Curatao bot, copied
+ * with the private desk). Classification can therefore never block or lose a
  * segment, and a late reply re-exports the same filename to _inbox
  * (removing any previously filed copy) for re-classification.
  *

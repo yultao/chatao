@@ -200,6 +200,7 @@ for (const spec of catalog.rooms) {
       name: spec.name,
       visibility: spec.visibility,
       autoActPolicy: spec.flowId ? 'mention' : spec.autoActPolicy,
+      ...(typeof spec.autoExport === 'boolean' ? { autoExport: spec.autoExport } : {}),
     },
   });
   if (created.status !== 201) {

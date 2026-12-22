@@ -11,5 +11,6 @@
     "bot_seed_survey",
     "bot_seed_researcher",
     "bot_seed_reviewer"
-  ]
+  ],
+  "autoExport": true
 }

@@ -9,5 +9,6 @@
   "members": [
     "bot_seed_worker",
     "bot_seed_checker"
-  ]
+  ],
+  "autoExport": true
 }

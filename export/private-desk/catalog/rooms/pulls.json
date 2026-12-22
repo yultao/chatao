@@ -9,5 +9,6 @@
     "bot_seed_pulls_reader",
     "bot_seed_pulls_questioner",
     "bot_seed_pulls_commenter"
-  ]
+  ],
+  "autoExport": true
 }

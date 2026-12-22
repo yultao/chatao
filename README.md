@@ -122,6 +122,8 @@ npm start -w @chatao/claude-code-bot-example
 
 [`export/private-desk/`](export/private-desk/) holds the personal catalog, Watcher, Curatao, and launch scripts. Copy that folder to a private repo. Its scripts create rooms, bots, and flows through the HTTP API after login. The public server does not load that catalog on boot.
 
+Auto-export stays in the server. A new room leaves it off. Turn it on per room (`autoExport: true` on create or in room settings). The server writes completed segments to `<exportDir>/_inbox`. Filing those files into project folders is not a public bot.
+
 ## Deploy (Render)
 
 Two services from `main`: **Web Service** (`apps/server`) + **Static Site** (`apps/client`).

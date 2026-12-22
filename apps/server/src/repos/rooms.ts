@@ -21,7 +21,7 @@ export interface RoomRow {
   visibility: RoomVisibility;
   /** Room reply override: always | mention | decide. */
   autoActPolicy: RoomAutoActPolicy;
-  /** Auto-export completed timeline segments as Markdown. Default on. */
+  /** Auto-export completed timeline segments as Markdown. Default off. */
   autoExport: boolean;
   /** Assigned flow id. Null means no flow and model mentions stand. */
   flowId: string | null;
@@ -55,8 +55,8 @@ function mapRoom(raw: Record<string, unknown> | undefined): RoomRow | undefined 
       ),
     ),
     flowId,
-    // Missing column (pre-migration row shape) means on, matching the default.
-    autoExport: raw.auto_export === undefined ? true : Number(raw.auto_export) !== 0,
+    // Missing column (pre-migration row shape) means off, matching the default.
+    autoExport: raw.auto_export === undefined ? false : Number(raw.auto_export) !== 0,
     created_by: String(raw.created_by),
     created_at: String(raw.created_at),
   };
@@ -68,14 +68,14 @@ export function createRoom(input: {
   visibility?: RoomVisibility;
   /** Default `decide`: do not override each bot's own always/mention. */
   autoActPolicy?: RoomAutoActPolicy;
-  /** Default true: auto-export completed segments. */
+  /** Default false: auto-export completed segments only when the room turns it on. */
   autoExport?: boolean;
 }): RoomRow {
   const id = newId('room');
   const createdAt = nowIso();
   const visibility = input.visibility ?? 'public';
   const autoActPolicy = input.autoActPolicy ?? 'decide';
-  const autoExport = input.autoExport ?? true;
+  const autoExport = input.autoExport ?? false;
   const db = getDb();
 
   db.prepare(

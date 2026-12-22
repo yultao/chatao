@@ -1192,12 +1192,12 @@ function migrateRoomAutoActPolicy(): void {
     .run();
 }
 
-/** Per-room auto-export opt-out (`auto_export`, default on). */
+/** Per-room auto-export (`auto_export`, default off). Existing rows keep their stored value. */
 function migrateRoomAutoExportColumn(): void {
   const cols = rows<{ name: string }>(getDb().prepare(`PRAGMA table_info(rooms)`).all());
   if (cols.some((c) => c.name === 'auto_export')) return;
   getDb().exec(
-    `ALTER TABLE rooms ADD COLUMN auto_export INTEGER NOT NULL DEFAULT 1`,
+    `ALTER TABLE rooms ADD COLUMN auto_export INTEGER NOT NULL DEFAULT 0`,
   );
 }
 

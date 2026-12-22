@@ -10,5 +10,6 @@
     "bot_seed_inquirer",
     "bot_seed_minutes_translator",
     "bot_seed_watcher"
-  ]
+  ],
+  "autoExport": true
 }

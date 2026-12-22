@@ -42,6 +42,6 @@ Baotao still needs its own OpenAI-compatible endpoint (`BAOTAO_OPENAI_*`, defaul
 - `POST /api/auth/login` or `POST /api/auth/register`
 - `POST /api/bots` then `PATCH /api/bots/:id` so duties name the live bot ids
 - `POST /api/flows` with graph node ids remapped to those live ids
-- `POST /api/rooms`
+- `POST /api/rooms` (catalog rooms set `autoExport: true`; the public server default is off)
 - `POST /api/rooms/:id/bots` for each member
 - `PATCH /api/rooms/:id` to assign a flow

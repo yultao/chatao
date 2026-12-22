@@ -39,7 +39,7 @@ export interface Room {
    * Chain, Collect, and Check are seeded with their flows; other rooms start with none.
    */
   flowId?: string | null;
-  /** Auto-export completed segments as Markdown. Defaults to on when omitted. */
+  /** Auto-export completed segments as Markdown. Defaults to off when omitted. */
   autoExport?: boolean;
   created_by: string;
   created_at: string;
