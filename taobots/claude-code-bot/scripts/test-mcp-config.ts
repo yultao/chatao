@@ -481,12 +481,6 @@ const startAll = readFileSync(startAllPath, 'utf8');
 assert.doesNotMatch(startAll, /start_claude/);
 assert.doesNotMatch(startAll, /BOOTSTRAP_ROOMS/);
 assert.doesNotMatch(startAll, /git-mcp/);
-const deskStart = readFileSync(
-  fileURLToPath(new URL('../../../export/private-desk/scripts/start-desk.sh', import.meta.url)),
-  'utf8',
-);
-assert.match(deskStart, /write-mcp-config\.ts/);
-assert.match(deskStart, /write_mcp "\$slug" "\$workdir"/);
 const gitignore = readFileSync(fileURLToPath(new URL('../../../.gitignore', import.meta.url)), 'utf8');
 assert.match(gitignore, /^playwright-recordings\/$/m);
 

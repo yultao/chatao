@@ -15,8 +15,6 @@ chatao/
 ├── taobots/
 │   ├── openai-stream-bot/    # OpenAI streaming Completions via SDK
 │   └── claude-code-bot/      # Claude Code CLI via SDK
-├── export/
-│   └── private-desk/         # Personal catalog to copy out; not seeded
 ├── scripts/
 │   ├── start-all.sh          # One-command local bootstrap (server + client)
 ├── docs/
@@ -58,7 +56,7 @@ Skip steps with `SKIP_INSTALL=1` / `SKIP_BUILD=1`. Override log home with `TAOBO
 
 ### Per-machine config (`.env`)
 
-`npm run bootstrap:local` copies `.env.example` to `.env` when `.env` is missing (gitignored). Uncomment `CHATAO_ADMIN_USERNAME` and `CHATAO_ADMIN_PASSWORD` to override the local default `admin` / `1234`. Variables already set in your shell win over `.env`. `CHATAO_ENV_FILE` points start-all.sh and start-desk.sh at a different file.
+`npm run bootstrap:local` copies `.env.example` to `.env` when `.env` is missing (gitignored). Uncomment `CHATAO_ADMIN_USERNAME` and `CHATAO_ADMIN_PASSWORD` to override the local default `admin` / `1234`. Variables already set in your shell win over `.env`. `CHATAO_ENV_FILE` points start-all.sh at a different file.
 
 Example bot processes (started by you, not bootstrap) read `OPENAI_*` and `CHATAO_CLAUDE_*` as documented in each runtime README.
 
@@ -113,9 +111,33 @@ CLAUDE_STREAM=1 \
 npm start -w @chatao/claude-code-bot-example
 ```
 
-## Private desk export
+## Personal desk (sibling repo)
 
-[`export/private-desk/`](export/private-desk/) holds the personal catalog, Watcher, Curatao, and launch scripts. Copy that folder to a private repo. Its scripts create rooms, bots, and flows through the HTTP API after login. When `CHATAO_USERNAME` / `CHATAO_PASSWORD` are unset, desk start uses `CHATAO_ADMIN_USERNAME` / `CHATAO_ADMIN_PASSWORD` if those are set, otherwise the same local default `admin` / `1234`. A second start reuses `desk-state.json` and does not recreate rooms or bots unless `CHATAO_DESK_REPROVISION=1`. The public server does not load that catalog on boot.
+The personal catalog, Watcher, Curatao, and desk launch scripts live in [yultao/taobots](https://github.com/yultao/taobots). Keep the two checkouts as siblings:
+
+```
+parent/
+  chatao/
+  taobots/
+```
+
+Start this repo first:
+
+```bash
+npm run bootstrap:local
+```
+
+That starts server + client only. First boot uses `CHATAO_ADMIN_USERNAME` / `CHATAO_ADMIN_PASSWORD` when set, otherwise local default `admin` / `1234`.
+
+Then run the sibling taobots repo (build protocol and sdk here first if you have not already; see the taobots README):
+
+```bash
+cd ../taobots
+npm install
+bash scripts/start-desk.sh
+```
+
+The public server does not load that catalog on boot.
 
 Auto-export stays in the server. A new room leaves it off. Turn it on per room (`autoExport: true` on create or in room settings). The server writes completed segments to `<exportDir>/_inbox`. Filing those files into project folders is not a public bot.
 
