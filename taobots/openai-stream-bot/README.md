@@ -25,10 +25,10 @@ Copy [`.env.example`](.env.example) to `.env` only for values you need to change
 | `CHATAO_ROOM_ID` | no | unset | Durable invite memberships are auto-joined via `GET /api/bots/me/rooms`. Matches a normal local run: you do not need to set it, and you do not need a `.env` for this value |
 | `CHATAO_URL` | no | `http://127.0.0.1:8787` | HTTP origin. WebSocket URL is derived. Matches a normal local run: you do not need to set it, and you do not need a `.env` for this value |
 | `OPENAI_BASE_URL` | no | `http://127.0.0.1:11434/v1` | OpenAI-compatible API base URL. Matches a normal local run: you do not need to set it, and you do not need a `.env` for this value |
-| `OPENAI_API_KEY` | live | unset | API key for `OPENAI_BASE_URL`. Without a key the bot uses the mock stream |
+| `OPENAI_API_KEY` | company | unset | API key for `OPENAI_BASE_URL`. The local default Ollama URL does not need a key. A company URL with no key fails. `OPENAI_MOCK=1` still forces the mock stream |
 | `OPENAI_MODEL` | no | `qwen3` | Model name. Matches a normal local run: you do not need to set it, and you do not need a `.env` for this value |
 
-Local Ollama uses `OPENAI_BASE_URL=http://127.0.0.1:11434/v1`. If Ollama runs in Docker, set that URL to the address the container publishes.
+Local Ollama uses `OPENAI_BASE_URL=http://127.0.0.1:11434/v1`. If Ollama runs in Docker, set that URL to the address the container publishes. A published Docker URL is not the local default, so it needs `OPENAI_API_KEY` unless `OPENAI_MOCK=1`.
 
 A company URL uses the same variable with the company value.
 
@@ -39,7 +39,6 @@ A company URL uses the same variable with the company value.
 # then create a bot in the UI and:
 npm run dev:server   # if the server is not already up
 CHATAO_BOT_TOKEN=chtb_… \
-OPENAI_API_KEY=… \
 npm start -w @chatao/openai-stream-bot-example
 ```
 
@@ -63,4 +62,4 @@ npm run dev:server   # other terminal
 npm run smoke:openai-stream
 ```
 
-Set `OPENAI_SMOKE_LIVE=1` to exercise a live Completions stream. Live needs `OPENAI_API_KEY`, and `OPENAI_BASE_URL` / `OPENAI_MODEL` when they differ from the defaults.
+Set `OPENAI_SMOKE_LIVE=1` to exercise a live Completions stream. The local default Ollama URL does not need `OPENAI_API_KEY`. A company URL needs `OPENAI_API_KEY`, and `OPENAI_BASE_URL` / `OPENAI_MODEL` when they differ from the defaults.

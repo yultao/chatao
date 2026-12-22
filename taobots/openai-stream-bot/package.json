@@ -8,6 +8,7 @@
     "start": "tsx src/index.ts",
     "dev": "tsx watch src/index.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test:openai-config": "tsx scripts/test-openai-config.ts",
     "smoke": "tsx scripts/smoke.ts"
   },
   "dependencies": {
