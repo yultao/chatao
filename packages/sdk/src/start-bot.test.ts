@@ -117,21 +117,30 @@ describe('duty and silence', () => {
 });
 
 describe('startBot', () => {
-  it('requires a token and a duty method', async () => {
+  it('requires a token and a reply method', async () => {
     const previous = process.env.CHATAO_BOT_TOKEN;
     delete process.env.CHATAO_BOT_TOKEN;
     try {
       await assert.rejects(
-        () => startBot({ duty: () => 'x' }),
+        () => startBot({ reply: async () => 'hi' }),
         /CHATAO_BOT_TOKEN is required/,
       );
       await assert.rejects(
         () =>
           startBot({
             token: 'chtb_test',
-            duty: undefined as unknown as () => string,
+            reply: undefined as unknown as () => string,
           }),
-        /duty method/,
+        /reply method/,
+      );
+      await assert.rejects(
+        () =>
+          startBot({
+            token: 'chtb_test',
+            duty: (() => 'no') as unknown as string,
+            reply: async () => 'hi',
+          }),
+        /duty must be a string/,
       );
     } finally {
       if (previous !== undefined) process.env.CHATAO_BOT_TOKEN = previous;

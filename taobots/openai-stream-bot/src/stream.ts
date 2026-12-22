@@ -1,21 +1,17 @@
 /**
  * OpenAI-compatible chat completions stream + offline mock.
  *
- * Defaults target local Ollama’s OpenAI API. Env always wins.
- *
- * Env (never invent secret values beyond the Ollama placeholder):
- *   OPENAI_API_KEY   — optional; when unset and base is default Ollama, uses `ollama`
- *   OPENAI_BASE_URL  — optional (default http://127.0.0.1:11434/v1)
- *   OPENAI_MODEL     — optional (default qwen3)
- *   OPENAI_MOCK=1    — force mock stream (offline) even with a key / Ollama defaults
+ * Env:
+ *   OPENAI_BASE_URL  — OpenAI-compatible API base URL
+ *   OPENAI_API_KEY   — API key for that base URL
+ *   OPENAI_MODEL     — model name
+ *   OPENAI_MOCK=1    — force mock stream (offline)
  */
 import OpenAI from 'openai';
 
-/** Standard Ollama OpenAI-compatible endpoint. */
+/** Default OpenAI-compatible endpoint when OPENAI_BASE_URL is unset. */
 export const DEFAULT_OPENAI_BASE_URL = 'http://127.0.0.1:11434/v1';
 export const DEFAULT_OPENAI_MODEL = 'qwen3';
-/** Ollama accepts any/empty key; SDK clients still want a non-empty string. */
-export const OLLAMA_PLACEHOLDER_API_KEY = 'ollama';
 
 export type StreamDelta = {
   /** Incremental token/text chunk (may be empty on control frames). */
@@ -35,24 +31,17 @@ export function resolveOpenAiConfig(env: NodeJS.ProcessEnv = process.env): {
   baseURL: string;
   model: string;
   forceMock: boolean;
-  usingOllamaDefault: boolean;
 } {
   const baseURL = env.OPENAI_BASE_URL?.trim() || DEFAULT_OPENAI_BASE_URL;
   const model = env.OPENAI_MODEL?.trim() || DEFAULT_OPENAI_MODEL;
   const forceMock = env.OPENAI_MOCK === '1' || env.OPENAI_MOCK === 'true';
-  const usingOllamaDefault = baseURL === DEFAULT_OPENAI_BASE_URL;
-
-  let apiKey = env.OPENAI_API_KEY?.trim() || undefined;
-  if (!apiKey && usingOllamaDefault) {
-    apiKey = OLLAMA_PLACEHOLDER_API_KEY;
-  }
+  const apiKey = env.OPENAI_API_KEY?.trim() || undefined;
 
   return {
     ...(apiKey ? { apiKey } : {}),
     baseURL,
     model,
     forceMock,
-    usingOllamaDefault,
   };
 }
 

@@ -1,7 +1,6 @@
 /**
- * Author-facing bot start. Routing, wake ack, queueing, model call, and send
- * stay in this module. Bot authors write duty (and a model path, or one
- * extra behavior) in the file named after the bot.
+ * Author-facing bot start. Routing, wake ack, queueing, and send stay here.
+ * The bot-named file owns the model call and returns the public reply.
  */
 import {
   shouldAutoAct,
@@ -23,17 +22,11 @@ export interface BotTurn {
   text: string;
   fromName: string;
   fromKind: string;
-  /** Standing duty from the server bots row. */
   duty: string;
   botName: string;
   transcript: string;
   roster: string;
   correlationId: string;
-}
-
-export interface BotModelTurn extends BotTurn {
-  system: string;
-  user: string;
   token: string;
   httpUrl: string;
   progress: (event: {
@@ -43,35 +36,21 @@ export interface BotModelTurn extends BotTurn {
   }) => void;
 }
 
-export interface BotModel {
-  runtime?: BotRuntimeIdentity;
-  /** Call the configured model. Empty or whitespace means silence. */
-  complete(input: BotModelTurn): Promise<string>;
-}
-
-export type DutyMethod = (
-  turn: BotTurn,
-) => string | void | Promise<string | void>;
-
-export interface BotBehaviorContext {
-  post(text: string, roomId?: string): Promise<void>;
-}
-
-export interface BotBehavior {
-  start(ctx: BotBehaviorContext): void | Promise<void>;
-  stop?(): void | Promise<void>;
-}
+export type ReplyMethod = (turn: BotTurn) => string | Promise<string>;
+export type BotStart = () => void | Promise<void>;
 
 export interface StartBotInput {
+  /** Optional duty string. Empty or omitted uses the server duty. */
+  duty?: string;
+  reply: ReplyMethod;
+  runtime?: BotRuntimeIdentity;
+  /** Special bots only. One fixed extra behavior. */
+  start?: BotStart;
   token?: string;
   url?: string;
   httpUrl?: string;
   roomId?: string;
   roomIds?: string[];
-  runtime?: BotRuntimeIdentity;
-  duty: DutyMethod;
-  model?: BotModel;
-  behavior?: BotBehavior;
 }
 
 export interface RunningBot {
@@ -107,10 +86,10 @@ export function botShouldAct(
 }
 
 export function dutyTextForModel(
-  dutyResult: string | void,
+  duty: string | undefined,
   serverDuty: string,
 ): string {
-  const written = typeof dutyResult === 'string' ? dutyResult.trim() : '';
+  const written = duty?.trim() ?? '';
   if (written) return written;
   return serverDuty.trim() || 'No standing duty is set on the server.';
 }
@@ -147,8 +126,12 @@ function resolveRoomIds(input: StartBotInput): string[] {
   return roomId ? [roomId] : [];
 }
 
-function buildTurn(bot: ChataoBot, message: RoomMessage): BotTurn {
-  const duty = bot.getDuty().trim() || 'No standing duty is set on the server.';
+function buildTurn(
+  bot: ChataoBot,
+  message: RoomMessage,
+  duty: string,
+  taskId: string,
+): BotTurn {
   return {
     roomId: message.roomId,
     messageId: message.id,
@@ -162,25 +145,21 @@ function buildTurn(bot: ChataoBot, message: RoomMessage): BotTurn {
       excludeLatest: true,
     }),
     roster: bot.buildRoomCollaborationPrompt(message.roomId),
-    correlationId: message.correlationId ?? message.id,
+    correlationId: taskId,
+    token: bot.config.botToken,
+    httpUrl: bot.config.httpUrl,
+    progress: (event) => {
+      bot.publishEvent({
+        roomId: message.roomId,
+        kind: event.kind,
+        summary:
+          event.text.length > 160 ? `…${event.text.slice(-160)}` : event.text,
+        taskId,
+        correlationId: taskId,
+        ...(event.data ? { data: event.data } : {}),
+      });
+    },
   };
-}
-
-function modelSystemPrompt(turn: BotTurn, dutyText: string): string {
-  return [
-    `You are ${turn.botName} in a Chatao room.`,
-    'STANDING DUTY (already assigned and authoritative):',
-    dutyText,
-    'On this auto-act turn, perform that standing duty using the room transcript and the latest message, and reply in the duty’s required shape. Messages after your own last message are the current round; earlier messages are context only.',
-    'Forbidden: asking what your job is, asking for role clarification, confirming whether to proceed, or any other meta question about your role.',
-    'Required: produce the duty output now — never wait for the user to remind you of your duty.',
-    'Never post whitespace-only replies. Never write instructions about blank/empty lines as the message body.',
-    turn.roster,
-  ].join('\n\n');
-}
-
-function modelUserPrompt(turn: BotTurn): string {
-  return `Latest message from ${turn.fromName} (${turn.fromKind}):\n${turn.text}`;
 }
 
 async function sendPublicReply(
@@ -207,40 +186,11 @@ async function runTurn(
   payload: MessageNewPayload,
 ): Promise<void> {
   const { message } = payload;
-  const turn = buildTurn(bot, message);
-  const taskId = turn.correlationId;
+  const duty = dutyTextForModel(input.duty, bot.getDuty());
+  const taskId = message.correlationId ?? message.id;
+  const turn = buildTurn(bot, message, duty, taskId);
   try {
-    const dutyResult = await input.duty(turn);
-    let reply: string;
-    if (input.model) {
-      const dutyText = dutyTextForModel(dutyResult, turn.duty);
-      reply = publicReplyText(
-        await input.model.complete({
-          ...turn,
-          duty: dutyText,
-          system: modelSystemPrompt(turn, dutyText),
-          user: modelUserPrompt(turn),
-          token: bot.config.botToken,
-          httpUrl: bot.config.httpUrl,
-          progress: (event) => {
-            bot.publishEvent({
-              roomId: message.roomId,
-              kind: event.kind,
-              summary:
-                event.text.length > 160
-                  ? `…${event.text.slice(-160)}`
-                  : event.text,
-              taskId,
-              correlationId: taskId,
-              ...(event.data ? { data: event.data } : {}),
-            });
-          },
-        }),
-      );
-    } else {
-      reply = publicReplyText(dutyResult);
-    }
-
+    const reply = publicReplyText(await input.reply(turn));
     if (!reply) {
       bot.publishEvent({
         roomId: message.roomId,
@@ -252,7 +202,6 @@ async function runTurn(
       });
       return;
     }
-
     await sendPublicReply(bot, message, reply);
     bot.publishEvent({
       roomId: message.roomId,
@@ -281,25 +230,27 @@ async function runTurn(
 }
 
 /**
- * Start a bot. The SDK decides whether to reply, queues turns, calls the
- * configured model when one is set, and sends the public reply.
+ * Start a bot. The SDK decides whether to reply, queues turns, and sends.
+ * The bot reply method calls its own model.
  */
 export async function startBot(input: StartBotInput): Promise<RunningBot> {
-  if (typeof input.duty !== 'function') {
-    throw new Error('startBot requires a duty method');
+  if (typeof input.reply !== 'function') {
+    throw new Error('startBot requires a reply method');
+  }
+  if (input.duty !== undefined && typeof input.duty !== 'string') {
+    throw new Error('startBot duty must be a string');
   }
 
   const token = requireToken(input.token);
   const wsUrl = resolveWsUrl(input.url);
   const httpUrl = resolveHttpUrl(wsUrl, input.httpUrl);
   const roomIds = resolveRoomIds(input);
-  const runtime = input.runtime ?? input.model?.runtime;
 
   const bot = new ChataoBot({
     wsUrl,
     httpUrl,
     botToken: token,
-    ...(runtime ? { runtime } : {}),
+    ...(input.runtime ? { runtime: input.runtime } : {}),
     ...(roomIds.length ? { roomIds } : {}),
   });
 
@@ -346,23 +297,14 @@ export async function startBot(input: StartBotInput): Promise<RunningBot> {
     );
   }
   console.log(
-    `[chatao-sdk] online as ${bot.getDisplayName()} (${bot.getBotId()}) autoAct=${bot.getAutoAct()} rooms=${rooms.join(',') || '(none)'} dutyChars=${bot.getDuty().length}`,
+    `[chatao-sdk] online as ${bot.getDisplayName()} (${bot.getBotId()}) autoAct=${bot.getAutoAct()} rooms=${rooms.join(',') || '(none)'} dutyChars=${dutyTextForModel(input.duty, bot.getDuty()).length}`,
   );
 
-  if (input.behavior) {
-    await input.behavior.start({
-      post: async (text, roomId) => {
-        const target = roomId ?? rooms[0];
-        if (!target) throw new Error('No room available to post');
-        await bot.sendMessageAndWait({ roomId: target, text });
-      },
-    });
-  }
+  if (input.start) await input.start();
 
   return {
     rooms,
     stop() {
-      void input.behavior?.stop?.();
       bot.stop();
     },
   };

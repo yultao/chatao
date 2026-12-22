@@ -18,11 +18,8 @@ export {
   type StartBotInput,
   type RunningBot,
   type BotTurn,
-  type BotModel,
-  type BotModelTurn,
-  type DutyMethod,
-  type BotBehavior,
-  type BotBehaviorContext,
+  type ReplyMethod,
+  type BotStart,
   type BotProgressKind,
 } from './start-bot.js';
 export { makeEnvelope, parseEnvelope } from './envelope.js';

@@ -5,7 +5,7 @@
  *   forces OPENAI_MOCK=1 → mock Completions stream → status deltas → message.send
  *
  * Live path (OPENAI_SMOKE_LIVE=1):
- *   real OpenAI-compatible stream (Ollama defaults; optional OPENAI_API_KEY).
+ *   real OpenAI-compatible stream (OPENAI_BASE_URL, OPENAI_API_KEY, OPENAI_MODEL).
  *
  * If the server is unreachable: exit 0 with an honest SKIP.
  *
@@ -23,7 +23,7 @@ import { startBot } from '@chatao/sdk';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import WebSocket from 'ws';
-import { duty, model } from '../src/openai.js';
+import { duty, reply as botReply, runtime } from '../src/openai.js';
 import { createOpenAiStreamer } from '../src/stream.js';
 
 const BASE = process.env.CHATAO_URL ?? 'http://127.0.0.1:8787';
@@ -136,7 +136,7 @@ async function main(): Promise<void> {
   const wantLive = process.env.OPENAI_SMOKE_LIVE === '1';
   if (!wantLive) {
     process.env.OPENAI_MOCK = '1';
-    console.log('Using mock OpenAI stream (set OPENAI_SMOKE_LIVE=1 for live / Ollama)');
+    console.log('Using mock OpenAI stream (set OPENAI_SMOKE_LIVE=1 for a live stream)');
   } else {
     console.log('Using live OpenAI-compatible stream');
   }
@@ -217,7 +217,8 @@ async function main(): Promise<void> {
     httpUrl: BASE,
     token: created.token,
     duty,
-    model,
+    reply: botReply,
+    runtime: runtime(),
   });
   await delay(400);
 

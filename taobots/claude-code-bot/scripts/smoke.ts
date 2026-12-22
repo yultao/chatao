@@ -23,7 +23,7 @@ import { getBotSession, startBot } from '@chatao/sdk';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import WebSocket from 'ws';
-import { duty, model } from '../src/claude.js';
+import { duty, reply as botReply, runtime } from '../src/claude.js';
 import {
   createClaudeRunner,
   isClaudeCliAvailable,
@@ -247,7 +247,8 @@ async function main(): Promise<void> {
     httpUrl: BASE,
     token: created.token,
     duty,
-    model,
+    reply: botReply,
+    runtime: runtime(),
   });
   await delay(400);
 
