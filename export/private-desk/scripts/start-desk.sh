@@ -10,17 +10,13 @@
 # CHATAO_ROOT  chatao checkout with openai-stream-bot and claude-code-bot
 #              (default: two levels above this folder when it still lives
 #              at export/private-desk inside chatao)
+# CHATAO_ENV_FILE — env file to load (default: $CHATAO_ROOT/.env). Same
+#              file as scripts/start-all.sh. Shell vars win over the file.
+#              Values are not printed.
 set -euo pipefail
 
 DESK="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CHATAO_ROOT="${CHATAO_ROOT:-$(cd "$DESK/../.." && pwd)}"
-CHATAO_URL="${CHATAO_URL:-http://127.0.0.1:8787}"
-CHATAO_WS_URL="${CHATAO_WS_URL:-ws://127.0.0.1:8787/ws}"
-TAOBOT_HOME="${TAOBOT_HOME:-$HOME/Taobots}"
-STATE="${CHATAO_DESK_STATE:-$DESK/desk-state.json}"
-LOG_DIR="$TAOBOT_HOME/logs"
-PIDS=()
-STARTED=0
 
 log() { printf 'start-desk: %s\n' "$*"; }
 fail() { printf 'start-desk: %s\n' "$*" >&2; exit 1; }
@@ -28,6 +24,44 @@ fail() { printf 'start-desk: %s\n' "$*" >&2; exit 1; }
 if [[ ! -f "$CHATAO_ROOT/package.json" ]]; then
   fail "CHATAO_ROOT=$CHATAO_ROOT is not a chatao checkout"
 fi
+
+# Same loader as scripts/start-all-impl.sh: skip keys already set in the
+# shell, do not print values.
+CHATAO_ENV_FILE="${CHATAO_ENV_FILE:-$CHATAO_ROOT/.env}"
+if [[ -f "$CHATAO_ENV_FILE" ]]; then
+  while IFS= read -r _env_line || [[ -n "$_env_line" ]]; do
+    _env_line="${_env_line%$'\r'}"
+    _env_line="${_env_line#"${_env_line%%[![:space:]]*}"}"
+    [[ -z "$_env_line" || "$_env_line" == \#* ]] && continue
+    _env_line="${_env_line#export }"
+    [[ "$_env_line" == *=* ]] || continue
+    _env_key="${_env_line%%=*}"
+    _env_key="${_env_key%"${_env_key##*[![:space:]]}"}"
+    [[ "$_env_key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
+    _env_value="${_env_line#*=}"
+    _env_value="${_env_value#"${_env_value%%[![:space:]]*}"}"
+    _env_value="${_env_value%"${_env_value##*[![:space:]]}"}"
+    if [[ "$_env_value" == \"*\" || "$_env_value" == \'*\' ]]; then
+      _env_value="${_env_value:1:${#_env_value}-2}"
+    fi
+    if [[ -z "${!_env_key+x}" ]]; then
+      printf -v "$_env_key" '%s' "$_env_value"
+      export "$_env_key"
+    fi
+  done < "$CHATAO_ENV_FILE"
+  unset _env_line _env_key _env_value
+  log "loaded $CHATAO_ENV_FILE"
+else
+  log "no env file at $CHATAO_ENV_FILE"
+fi
+
+CHATAO_URL="${CHATAO_URL:-http://127.0.0.1:8787}"
+CHATAO_WS_URL="${CHATAO_WS_URL:-ws://127.0.0.1:8787/ws}"
+TAOBOT_HOME="${TAOBOT_HOME:-$HOME/Taobots}"
+STATE="${CHATAO_DESK_STATE:-$DESK/desk-state.json}"
+LOG_DIR="$TAOBOT_HOME/logs"
+PIDS=()
+STARTED=0
 if [[ -z "${CHATAO_USERNAME:-}" ]]; then
   CHATAO_USERNAME="${CHATAO_ADMIN_USERNAME:-admin}"
 fi

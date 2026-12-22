@@ -24,8 +24,13 @@ assert.match(startSrc, /started bot/);
 assert.match(startSrc, /READY —/);
 assert.match(startSrc, /CHATAO_ADMIN_USERNAME:-admin/);
 assert.match(startSrc, /CHATAO_DESK_REPROVISION/);
+assert.match(startSrc, /CHATAO_ENV_FILE/);
+assert.match(startSrc, /loaded \$CHATAO_ENV_FILE/);
+assert.match(startSrc, /no env file at \$CHATAO_ENV_FILE/);
 assert.doesNotMatch(startSrc, /printf .*\$CHATAO_PASSWORD/);
 assert.doesNotMatch(startSrc, /printf .*\$token/);
+assert.doesNotMatch(startSrc, /log .*_env_value/);
+assert.doesNotMatch(startSrc, /printf '[^']*_env_value/);
 
 function json(res: ServerResponse, status: number, body: unknown) {
   res.writeHead(status, { 'content-type': 'application/json' });
@@ -45,7 +50,10 @@ async function startMockApi() {
     if (req.method === 'GET' && url === '/api/health') return json(res, 200, { ok: true });
     const body = req.method === 'GET' ? {} : await readBody(req);
     if (req.method === 'POST' && url === '/api/auth/login') {
-      return body.username === 'admin' && body.password === '1234'
+      const ok =
+        (body.username === 'admin' && body.password === '1234') ||
+        (body.username === 'deskadmin' && body.password === 'desk-secret-pass');
+      return ok
         ? json(res, 200, { sessionToken: 'session-secret-token' })
         : json(res, 401, { error: 'bad credentials' });
     }
@@ -71,9 +79,28 @@ async function startMockApi() {
   };
 }
 
+function envWithout(base: NodeJS.ProcessEnv, keys: string[]): NodeJS.ProcessEnv {
+  const next = { ...base };
+  for (const key of keys) delete next[key];
+  return next;
+}
+
 function fakeLaunchers(binDir: string) {
   mkdirSync(binDir, { recursive: true });
-  const script = '#!/usr/bin/env bash\nfor arg in "$@"; do [[ "$arg" == *write-mcp-config.ts ]] && exit 0; done\nexec sleep 60\n';
+  const script = `#!/usr/bin/env bash
+for arg in "$@"; do [[ "$arg" == *write-mcp-config.ts ]] && exit 0; done
+if [[ -n "\${CHATAO_DESK_ENV_DUMP:-}" ]]; then
+  {
+    printf 'OPENAI_MODEL=%s\\n' "\${OPENAI_MODEL-}"
+    printf 'OPENAI_BASE_URL=%s\\n' "\${OPENAI_BASE_URL-}"
+    printf 'CHATAO_CLAUDE_PROVIDER=%s\\n' "\${CHATAO_CLAUDE_PROVIDER-}"
+    printf 'CHATAO_CLAUDE_MODEL=%s\\n' "\${CHATAO_CLAUDE_MODEL-}"
+    printf 'BAOTAO_OPENAI_MODEL=%s\\n' "\${BAOTAO_OPENAI_MODEL-}"
+    printf 'CHATAO_ADMIN_USERNAME=%s\\n' "\${CHATAO_ADMIN_USERNAME-}"
+  } >> "\$CHATAO_DESK_ENV_DUMP"
+fi
+exec sleep 60
+`;
   for (const name of ['npm', 'npx']) {
     writeFileSync(path.join(binDir, name), script);
     chmodSync(path.join(binDir, name), 0o755);
@@ -117,6 +144,7 @@ async function main() {
   fakeLaunchers(path.join(work, 'bin'));
   const mock = await startMockApi();
   const statePath = path.join(work, 'desk-state.json');
+  const envDump = path.join(work, 'bot-env.dump');
   const env = {
     ...process.env,
     PATH: `${path.join(work, 'bin')}:${process.env.PATH}`,
@@ -128,11 +156,21 @@ async function main() {
     CHATAO_PASSWORD: '',
     CHATAO_ADMIN_USERNAME: '',
     CHATAO_ADMIN_PASSWORD: '',
+    CHATAO_DESK_ENV_DUMP: envDump,
+    OPENAI_MODEL: '',
+    OPENAI_BASE_URL: '',
+    OPENAI_API_KEY: '',
+    CHATAO_CLAUDE_PROVIDER: '',
+    CHATAO_CLAUDE_MODEL: '',
+    BAOTAO_OPENAI_MODEL: '',
+    BAOTAO_OPENAI_BASE_URL: '',
+    BAOTAO_OPENAI_API_KEY: '',
   };
   try {
     const first = spawn('bash', [startDesk], { env, stdio: ['ignore', 'pipe', 'pipe'] });
     const firstOut = await waitReady(first);
     first.kill('SIGTERM');
+    assert.match(firstOut, /no env file at /);
     assert.match(firstOut, /health check ok/);
     assert.match(firstOut, /login\/provision as admin/);
     assert.match(firstOut, /provision: login ok as admin/);
@@ -150,6 +188,73 @@ async function main() {
     assert.doesNotMatch(reuseOut, /login\/provision as/);
     assert.match(reuseOut, new RegExp(`READY — ${botKeys.length} desk bots started`));
     assert.equal(reuseOut.includes('bot-secret-token-'), false);
+
+    const envFile = path.join(fakeRoot, '.env');
+    writeFileSync(
+      envFile,
+      [
+        'OPENAI_MODEL=desk-file-model',
+        'OPENAI_BASE_URL=http://127.0.0.1:9/v1',
+        'OPENAI_API_KEY=desk-secret-openai-key',
+        'CHATAO_CLAUDE_PROVIDER=anthropic',
+        'CHATAO_CLAUDE_MODEL=desk-claude-model',
+        'BAOTAO_OPENAI_MODEL=desk-baotao-model',
+        'CHATAO_ADMIN_USERNAME=deskadmin',
+        'CHATAO_ADMIN_PASSWORD=desk-secret-pass',
+        '',
+      ].join('\n'),
+    );
+    writeFileSync(envDump, '');
+    const fromFile = spawn('bash', [startDesk], {
+      env: {
+        ...envWithout(env, [
+          'CHATAO_ADMIN_USERNAME',
+          'CHATAO_ADMIN_PASSWORD',
+          'OPENAI_MODEL',
+          'OPENAI_BASE_URL',
+          'OPENAI_API_KEY',
+          'CHATAO_CLAUDE_PROVIDER',
+          'CHATAO_CLAUDE_MODEL',
+          'BAOTAO_OPENAI_MODEL',
+        ]),
+        CHATAO_DESK_STATE: path.join(work, 'desk-state-env.json'),
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const fromFileOut = await waitReady(fromFile);
+    fromFile.kill('SIGTERM');
+    assert.match(fromFileOut, new RegExp(`loaded ${envFile.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
+    assert.match(fromFileOut, /login\/provision as deskadmin/);
+    assert.equal(fromFileOut.includes('desk-secret-pass'), false);
+    assert.equal(fromFileOut.includes('desk-secret-openai-key'), false);
+    const dump = readFileSync(envDump, 'utf8');
+    assert.match(dump, /^OPENAI_MODEL=desk-file-model$/m);
+    assert.match(dump, /^CHATAO_CLAUDE_PROVIDER=anthropic$/m);
+    assert.match(dump, /^CHATAO_CLAUDE_MODEL=desk-claude-model$/m);
+    assert.match(dump, /^BAOTAO_OPENAI_MODEL=desk-baotao-model$/m);
+    assert.match(dump, /^CHATAO_ADMIN_USERNAME=deskadmin$/m);
+    assert.match(dump, /^OPENAI_MODEL=desk-baotao-model$/m);
+
+    const overrideFile = path.join(work, 'override.env');
+    writeFileSync(overrideFile, 'OPENAI_MODEL=from-file\nCHATAO_CLAUDE_PROVIDER=from-file\n');
+    writeFileSync(envDump, '');
+    const override = spawn('bash', [startDesk], {
+      env: {
+        ...env,
+        CHATAO_ENV_FILE: overrideFile,
+        OPENAI_MODEL: 'from-shell',
+        CHATAO_CLAUDE_PROVIDER: 'from-shell',
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const overrideOut = await waitReady(override);
+    override.kill('SIGTERM');
+    assert.match(overrideOut, /loaded /);
+    assert.match(overrideOut, /reuse desk-state\.json/);
+    const overrideDump = readFileSync(envDump, 'utf8');
+    assert.match(overrideDump, /^OPENAI_MODEL=from-shell$/m);
+    assert.match(overrideDump, /^CHATAO_CLAUDE_PROVIDER=from-shell$/m);
+    assert.doesNotMatch(overrideDump, /^OPENAI_MODEL=from-file$/m);
   } finally {
     await mock.close();
   }
