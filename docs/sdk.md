@@ -54,7 +54,7 @@ Helper files such as `stream.ts` and `cli.ts` may stay. They are not the author 
 | How to reply, including silence and the model call | The bot-named file |
 | Model name, base URL, API key, CLI path, timeout, workdir | The bot process |
 
-`startBot` reads `CHATAO_BOT_TOKEN`. Optional: `CHATAO_WS_URL`, `CHATAO_URL`, `CHATAO_ROOM_ID`. Durable invite memberships are auto-joined. Each sample bot lists its own model variables in that bot's `.env.example`.
+`startBot` reads `CHATAO_BOT_TOKEN` and `CHATAO_URL`. Optional: `CHATAO_ROOM_ID`. The WebSocket URL is derived from `CHATAO_URL`. Durable invite memberships are auto-joined. Each sample bot lists its own model variables in that bot's `.env.example`.
 
 ## 1. Provision a bot token (HTTP)
 

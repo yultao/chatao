@@ -5,7 +5,7 @@
  *   OPENAI_BASE_URL  — OpenAI-compatible API base URL
  *   OPENAI_API_KEY   — API key for that base URL
  *   OPENAI_MODEL     — model name
- *   OPENAI_MOCK=1    — force mock stream (offline)
+ *   OPENAI_MOCK=1    — force mock stream (offline; tests set this internally)
  */
 import OpenAI from 'openai';
 

@@ -34,6 +34,7 @@ export {
   revokeBotToken,
   listBotRooms,
   httpUrlFromWsUrl,
+  wsUrlFromHttpUrl,
   getBotSession,
   upsertBotSession,
   type PublicBotToken,

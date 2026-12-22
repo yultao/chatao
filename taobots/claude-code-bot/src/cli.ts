@@ -2,8 +2,8 @@
  * Claude Code CLI adapter — non-interactive spawn (`claude -p`), not a TTY.
  *
  * Env:
- *   CLAUDE_BIN / CLAUDE_CODE_BIN  — path or command (default: `claude`)
- *   CLAUDE_WORKDIR / CHATAO_WORKDIR — child cwd (default: process.cwd())
+ *   CLAUDE_BIN                    — path or command (default: `claude`)
+ *   CLAUDE_WORKDIR                — child cwd on this machine (default: process.cwd())
  *   CLAUDE_STREAM=1               — `--output-format stream-json` (else `json`);
  *                                   also passes `--include-partial-messages` so
  *                                   thinking_delta / text_delta stream_events arrive
@@ -76,7 +76,7 @@ export type ClaudeRunner = {
 };
 
 export function resolveClaudeBin(env: NodeJS.ProcessEnv = process.env): string {
-  return env.CLAUDE_BIN?.trim() || env.CLAUDE_CODE_BIN?.trim() || 'claude';
+  return env.CLAUDE_BIN?.trim() || 'claude';
 }
 
 /** Model name the Claude CLI already reads from ANTHROPIC_MODEL. */
@@ -98,7 +98,7 @@ export function buildClaudeChildEnv(
 }
 
 export function resolveClaudeWorkdir(env: NodeJS.ProcessEnv = process.env): string {
-  const raw = env.CLAUDE_WORKDIR?.trim() || env.CHATAO_WORKDIR?.trim();
+  const raw = env.CLAUDE_WORKDIR?.trim();
   return raw ? resolvePath(raw) : process.cwd();
 }
 

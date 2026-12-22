@@ -1,8 +1,9 @@
 /**
  * Claude bot reply. Standing duty comes from startBot or the server row.
  * CLI path, workdir, timeout, and tools stay in CLAUDE_*.
- * The Claude CLI reads ANTHROPIC_BASE_URL, ANTHROPIC_API_KEY,
- * ANTHROPIC_AUTH_TOKEN, and ANTHROPIC_MODEL.
+ * The Claude CLI reads ANTHROPIC_BASE_URL and ANTHROPIC_MODEL.
+ * Set ANTHROPIC_API_KEY for the Anthropic API, or ANTHROPIC_AUTH_TOKEN
+ * when the endpoint wants a bearer token.
  */
 import type { BotRuntimeIdentity } from '@chatao/protocol';
 import type { BotTurn } from '@chatao/sdk';

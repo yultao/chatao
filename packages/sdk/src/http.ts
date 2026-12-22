@@ -192,6 +192,16 @@ export function httpUrlFromWsUrl(wsUrl: string): string {
   return `${u.origin}${path}`;
 }
 
+/** Derive the bot WebSocket URL from an HTTP origin (`http://host` → `ws://host/ws`). */
+export function wsUrlFromHttpUrl(httpUrl: string): string {
+  const u = new URL(httpUrl);
+  u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:';
+  let path = u.pathname;
+  if (path.endsWith('/')) path = path.slice(0, -1);
+  if (!path.endsWith('/ws')) path = `${path}/ws`;
+  return `${u.origin}${path}`;
+}
+
 export async function getBotSession(
   httpUrl: string,
   botToken: string,

@@ -9,10 +9,10 @@ import {
   type RoomMessage,
 } from '@chatao/protocol';
 import { ChataoBot, isReplyAlreadySent } from './client.js';
-import { httpUrlFromWsUrl } from './http.js';
+import { wsUrlFromHttpUrl } from './http.js';
 import { RoomTurnQueue } from './room-queue.js';
 
-const DEFAULT_WS_URL = 'ws://127.0.0.1:8787/ws';
+const DEFAULT_HTTP_URL = 'http://127.0.0.1:8787';
 
 export type BotProgressKind = 'thinking' | 'status' | 'tool_call';
 
@@ -47,6 +47,7 @@ export interface StartBotInput {
   /** Special bots only. One fixed extra behavior. */
   start?: BotStart;
   token?: string;
+  /** HTTP origin of the Chatao server. WebSocket URL is derived from this. */
   url?: string;
   httpUrl?: string;
   roomId?: string;
@@ -104,19 +105,12 @@ function requireToken(explicit?: string): string {
   return token;
 }
 
-function resolveWsUrl(explicit?: string): string {
+function resolveHttpUrl(explicitUrl?: string, explicitHttp?: string): string {
   return (
-    explicit?.replace(/\/$/, '') ||
-    process.env.CHATAO_WS_URL?.replace(/\/$/, '') ||
-    DEFAULT_WS_URL
-  );
-}
-
-function resolveHttpUrl(wsUrl: string, explicit?: string): string {
-  return (
-    explicit?.replace(/\/$/, '') ||
+    explicitHttp?.replace(/\/$/, '') ||
+    explicitUrl?.replace(/\/$/, '') ||
     process.env.CHATAO_URL?.replace(/\/$/, '') ||
-    httpUrlFromWsUrl(wsUrl)
+    DEFAULT_HTTP_URL
   );
 }
 
@@ -242,8 +236,8 @@ export async function startBot(input: StartBotInput): Promise<RunningBot> {
   }
 
   const token = requireToken(input.token);
-  const wsUrl = resolveWsUrl(input.url);
-  const httpUrl = resolveHttpUrl(wsUrl, input.httpUrl);
+  const httpUrl = resolveHttpUrl(input.url, input.httpUrl);
+  const wsUrl = wsUrlFromHttpUrl(httpUrl);
   const roomIds = resolveRoomIds(input);
 
   const bot = new ChataoBot({

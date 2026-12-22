@@ -9,6 +9,7 @@
     "dev": "tsx watch src/index.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test:mcp-config": "tsx scripts/test-mcp-config.ts",
+    "test:cli-env": "tsx scripts/test-cli-env.ts",
     "smoke": "tsx scripts/smoke.ts"
   },
   "dependencies": {
