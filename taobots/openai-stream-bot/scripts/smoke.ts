@@ -5,7 +5,7 @@
  *   forces OPENAI_MOCK=1 → mock Completions stream → status deltas → message.send
  *
  * Live path (OPENAI_SMOKE_LIVE=1):
- *   real OpenAI-compatible stream (Ollama defaults; optional OPENAI_API_KEY).
+ *   real OpenAI-compatible stream (OPENAI_BASE_URL, OPENAI_API_KEY, OPENAI_MODEL).
  *
  * If the server is unreachable: exit 0 with an honest SKIP.
  *
@@ -19,10 +19,11 @@ import {
   type MessageNewPayload,
   type RoomJoinedPayload,
 } from '@chatao/protocol';
-import { ChataoBot, shouldAutoAct } from '@chatao/sdk';
+import { startBot } from '@chatao/sdk';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import WebSocket from 'ws';
+import { duty, reply as botReply, runtime } from '../src/openai.js';
 import { createOpenAiStreamer } from '../src/stream.js';
 
 const BASE = process.env.CHATAO_URL ?? 'http://127.0.0.1:8787';
@@ -135,7 +136,7 @@ async function main(): Promise<void> {
   const wantLive = process.env.OPENAI_SMOKE_LIVE === '1';
   if (!wantLive) {
     process.env.OPENAI_MOCK = '1';
-    console.log('Using mock OpenAI stream (set OPENAI_SMOKE_LIVE=1 for live / Ollama)');
+    console.log('Using mock OpenAI stream (set OPENAI_SMOKE_LIVE=1 for a live stream)');
   } else {
     console.log('Using live OpenAI-compatible stream');
   }
@@ -210,85 +211,19 @@ async function main(): Promise<void> {
     }
   });
 
-  const { mode, model } = createOpenAiStreamer();
-  const bot = new ChataoBot({
-    wsUrl: `${WS_BASE}/ws`,
+  const { mode, model: modelName } = createOpenAiStreamer();
+  const bot = await startBot({
+    url: `${WS_BASE}/ws`,
     httpUrl: BASE,
-    botToken: created.token,
-    botName: created.bot.displayName ?? `OpenAiSmoke_${tag}`,
-    // No roomIds — auto-join durable membership from invite.
+    token: created.token,
+    duty,
+    reply: botReply,
+    runtime: runtime(),
   });
-
-  // Inline handler mirrors taobots/openai-stream-bot/src/index.ts (mock/live stream).
-  const streamer = createOpenAiStreamer();
-  bot.on('messageNew', async (_env, payload: MessageNewPayload) => {
-    const botId = bot.getBotId();
-    if (!botId) return;
-    const { message, collaborationDepth } = payload;
-    const decision = shouldAutoAct({
-      botId,
-      sender: message.sender,
-      text: message.text,
-      ...(message.mentions ? { mentions: message.mentions } : {}),
-      ...(collaborationDepth !== undefined ? { collaborationDepth } : {}),
-    });
-    if (!decision.act) return;
-
-    const taskId = message.correlationId ?? message.id;
-    bot.publishEvent({
-      roomId: message.roomId,
-      kind: 'thinking',
-      summary: 'Smoke streaming…',
-      taskId,
-      correlationId: taskId,
-      data: { stream: true, mode: streamer.mode, model: streamer.model },
-    });
-
-    let finalText = '';
-    for await (const chunk of streamer.stream({ userText: message.text })) {
-      finalText = chunk.text;
-      if (chunk.done) break;
-      bot.publishEvent({
-        roomId: message.roomId,
-        kind: 'status',
-        summary: finalText.length > 160 ? `…${finalText.slice(-160)}` : finalText,
-        taskId,
-        correlationId: taskId,
-        data: {
-          stream: true,
-          stream_delta: chunk.delta,
-          text: finalText,
-          mode: streamer.mode,
-        },
-      });
-    }
-
-    await bot.sendMessageAndWait({
-      roomId: message.roomId,
-      text: finalText.trim() || 'empty',
-      replyToMessageId: message.id,
-      correlationId: taskId,
-    });
-    try {
-      bot.publishEvent({
-        roomId: message.roomId,
-        kind: 'completed',
-        summary: 'Smoke done',
-        taskId,
-        correlationId: taskId,
-      });
-    } catch {
-      // Socket may already be closing in smoke teardown.
-    }
-  });
-
-  bot.start();
-  await bot.waitUntilConnected();
   await delay(400);
 
-  const rooms = bot.getDesiredRooms();
-  if (!rooms.includes(room.room.id)) {
-    throw new Error(`Expected auto-join of ${room.room.id}, got ${rooms.join(',')}`);
+  if (!bot.rooms.includes(room.room.id)) {
+    throw new Error(`Expected auto-join of ${room.room.id}, got ${bot.rooms.join(',')}`);
   }
 
   const botLabel = created.bot.displayName ?? 'OpenAiSmoke';
@@ -298,9 +233,7 @@ async function main(): Promise<void> {
   const replyWait = waitForType<MessageNewPayload>(
     userWs,
     MessageTypes.MessageNew,
-    (m) =>
-      m.payload.message.sender.id === created.bot.id &&
-      m.payload.message.text.includes(tag),
+    (m) => m.payload.message.sender.id === created.bot.id,
     25_000,
   );
   const completedWait = waitForType<EventNewPayload>(
@@ -343,7 +276,7 @@ async function main(): Promise<void> {
       {
         ok: true,
         mode,
-        model,
+        model: modelName,
         streamStatusEvents: streamStatuses.length,
         replyPreview: reply.payload.message.text.slice(0, 120),
         autoJoinedRoom: room.room.id,

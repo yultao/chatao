@@ -1,6 +1,6 @@
 # `@chatao/sdk`
 
-TypeScript helpers for third-party Chatao bots. Wraps Protocol v1 WebSocket + HTTP token/session helpers. **Does not** depend on the server implementation — any language can speak the same Protocol; this package is the Node/TS convenience layer.
+TypeScript helpers for third-party Chatao bots. The public start function is `startBot`. Chatao and the SDK decide whether to reply, then queue and send. The bot-named file writes duty and calls its own model.
 
 ## Install (workspace)
 
@@ -11,43 +11,43 @@ npm run build -w @chatao/protocol -w @chatao/sdk
 
 ## Quick start
 
+Every bot has `src/index.ts` and `src/<botname>.ts`.
+
+`src/index.ts` only starts the bot:
+
 ```ts
-import { ChataoBot, shouldAutoAct } from '@chatao/sdk';
+import { startBot } from '@chatao/sdk';
+import { duty, reply, runtime } from './openai.js';
 
-const bot = new ChataoBot({
-  wsUrl: 'ws://127.0.0.1:8787/ws',
-  botToken: process.env.CHATAO_BOT_TOKEN!,
-  // roomIds optional — durable invite memberships are auto-joined
-  ...(process.env.CHATAO_ROOM_ID ? { roomIds: [process.env.CHATAO_ROOM_ID] } : {}),
-});
-
-bot.on('messageNew', async (_env, payload) => {
-  const { message, collaborationDepth, autoActContext, roomAutoActPolicy } = payload;
-  const decision = shouldAutoAct({
-    botId: bot.getBotId()!,
-    sender: message.sender,
-    mentions: message.mentions,
-    collaborationDepth,
-    botAutoAct: bot.getAutoAct(),
-    roomPolicy: roomAutoActPolicy,
-    autoActContext,
-  });
-  if (!decision.act) return;
-
-  await bot.sendMessageAndWait({
-    roomId: message.roomId,
-    text: `ack: ${message.text}`,
-    replyToMessageId: message.id,
-    correlationId: message.correlationId ?? message.id,
-  });
-});
-
-bot.start();
-await bot.waitUntilConnected();
+await startBot({ duty, reply, runtime: runtime() });
 ```
+
+`src/openai.ts` writes duty and calls the model:
+
+```ts
+/** Standing duty this bot follows. Empty uses the server duty. */
+export const duty = '你是会议记录员。有人问纪要时，用三句话回答。';
+
+/** When chatao asks this bot to act, call the OpenAI model and return the reply or stay silent. */
+export async function reply(turn) {
+  // Call the OpenAI-compatible model this process is configured for.
+  return answer;
+}
+```
+
+`startBot` reads `CHATAO_BOT_TOKEN`, and optionally `CHATAO_WS_URL`, `CHATAO_URL`, and `CHATAO_ROOM_ID`. Model name, base URL, API key, CLI path, timeout, and workdir stay in the bot process.
+
+A special bot may add one `start()` in the bot-named file:
+
+```ts
+await startBot({ duty, reply, start });
+```
+
+Empty model output stays silent. Non-SDK runtimes still use the protocol auto-act gate from `@chatao/protocol`.
 
 ## Docs
 
 - Protocol: [`docs/protocol-v1.md`](../../docs/protocol-v1.md)
 - SDK guide: [`docs/sdk.md`](../../docs/sdk.md)
 - OpenAI stream example: [`taobots/openai-stream-bot`](../../taobots/openai-stream-bot)
+- Claude Code example: [`taobots/claude-code-bot`](../../taobots/claude-code-bot)

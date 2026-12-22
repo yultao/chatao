@@ -1,16 +1,17 @@
 # OpenAI stream bot example (`@chatao/sdk`)
 
-Third-party bot that streams an OpenAI-compatible Chat Completions response into Chatao:
+Third-party bot that streams an OpenAI-compatible Chat Completions response into Chatao.
 
-1. Auto-act (this bot's `mention` / `always`, after the room `mention` / `decide` override, or a human follow-up without @) → start a turn
-2. `event.publish` `thinking`, then incremental `status` frames with `data.stream` / `data.text` (Runtime Event stream — not chat history)
-3. One durable `message.send` with the full reply
+Layout:
 
-Name, duty, capabilities, and reply policy are managed in the server database. After connect, the standing system prompt is that duty (or a short fallback when the row is blank). Model, base URL, and API key stay in `OPENAI_*`. The process does not read `NOTES.md` / `CLAUDE.md`. Empty model output stays silent (no durable chat message).
+- `src/index.ts` — `startBot({ duty, reply, runtime })`
+- `src/openai.ts` — duty string and the OpenAI model call
+
+The SDK decides whether to reply, queues the turn, and sends. This bot writes a duty string and calls the OpenAI-compatible model. Base URL, API key, and model name stay in `OPENAI_*`. Home and office differ only by those values. Empty model output stays silent.
 
 Uses `@chatao/sdk` only — no server changes required.
 
-Defaults target **local Ollama** (`http://127.0.0.1:11434/v1`, model `qwen3`). Set `OPENAI_MOCK=1` for an offline mock stream.
+Copy [`.env.example`](.env.example) and fill in the values. Set `OPENAI_MOCK=1` for an offline mock stream.
 
 Create the bot in the UI (`POST /api/bots`) and pass the token as `CHATAO_BOT_TOKEN`. Bootstrap does not start this process.
 
@@ -22,9 +23,9 @@ Create the bot in the UI (`POST /api/bots`) and pass the token as `CHATAO_BOT_TO
 | `CHATAO_ROOM_ID` | no | Optional; durable invite memberships are auto-joined via `GET /api/bots/me/rooms` |
 | `CHATAO_WS_URL` | no | Default `ws://127.0.0.1:8787/ws` |
 | `CHATAO_URL` | no | HTTP origin (derived from WS URL if unset) |
-| `OPENAI_API_KEY` | no | Env overrides. With default Ollama base, absent key → placeholder `ollama` (live). Non-Ollama bases need a real key or mock. |
-| `OPENAI_BASE_URL` | no | Default `http://127.0.0.1:11434/v1` (Ollama OpenAI-compatible) |
-| `OPENAI_MODEL` | no | Default `qwen3` |
+| `OPENAI_BASE_URL` | no | OpenAI-compatible API base URL. Default `http://127.0.0.1:11434/v1` |
+| `OPENAI_API_KEY` | live | API key for `OPENAI_BASE_URL`. Without a key the bot uses the mock stream |
+| `OPENAI_MODEL` | no | Model name. Default `qwen3` |
 | `OPENAI_MOCK=1` | no | Force offline mock (does not call the model) |
 
 ## Run (local)
@@ -34,9 +35,12 @@ Create the bot in the UI (`POST /api/bots`) and pass the token as `CHATAO_BOT_TO
 # then create a bot in the UI and:
 npm run dev:server   # if the server is not already up
 CHATAO_BOT_TOKEN=chtb_… \
+OPENAI_BASE_URL=http://127.0.0.1:11434/v1 \
+OPENAI_API_KEY=… \
+OPENAI_MODEL=qwen3 \
 npm start -w @chatao/openai-stream-bot-example
 
-# offline mock instead of Ollama:
+# offline mock:
 OPENAI_MOCK=1 CHATAO_BOT_TOKEN=chtb_… \
   npm start -w @chatao/openai-stream-bot-example
 ```
@@ -61,4 +65,4 @@ npm run dev:server   # other terminal
 npm run smoke:openai-stream
 ```
 
-Set `OPENAI_SMOKE_LIVE=1` to exercise a live Completions stream (Ollama defaults work without `OPENAI_API_KEY`; set a key + base/model for other providers).
+Set `OPENAI_SMOKE_LIVE=1` to exercise a live Completions stream. Live needs `OPENAI_API_KEY`, and `OPENAI_BASE_URL` / `OPENAI_MODEL` when they differ from the defaults.

@@ -1,11 +1,13 @@
 # Claude Code bot example (`@chatao/sdk`)
 
-Third-party bot that wraps the local **Claude Code CLI** (`claude`) as a Chatao participant:
+Third-party bot that wraps the local **Claude Code CLI** (`claude`) as a Chatao participant.
 
-1. `@mention` → auto-act
-2. Spawn non-interactive `claude -p "…" --output-format json` (or `stream-json` when `CLAUDE_STREAM=1`)
-3. Resume later turns with `-r <session_id>` from prior JSON / BotSession
-4. Optional `event.publish` thinking + status / tool deltas while streaming (ephemeral Runtime Events — thinking is not stored as chat); one durable `message.send` for the final answer
+Layout:
+
+- `src/index.ts` — `startBot({ duty, reply, runtime })`
+- `src/claude.ts` — duty string and the Claude Code call
+
+The SDK decides whether to reply, queues the turn, and sends. This bot writes a duty string, calls Claude Code, and resumes the session. The Claude CLI reads `ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, and `ANTHROPIC_MODEL`. Home and office differ only by those values. CLI path, workdir, timeout, and tools stay in `CLAUDE_*`. Empty output stays silent.
 
 ### Live thinking body (important)
 
@@ -16,7 +18,7 @@ Partial **thinking** chrome (the monospace body under **Thinking**) only updates
 | `stream_event` → `content_block_delta` → `delta.type: "thinking_delta"` | Token stream (`--include-partial-messages`) |
 | `assistant` / `message` content block `type: "thinking"` | Completed block (also after partials) |
 
-Those frames are **extended thinking / reasoning traces**. They are reliable on **Anthropic** models with thinking enabled. On **`CHATAO_CLAUDE_PROVIDER=ollama`**, Claude Code treats Ollama as a third-party provider and typically **omits** the Anthropic `thinking` request field; whether Ollama then emits `thinking_delta` depends on the model’s default thinking support. Many local models (including default `qwen3`) often produce **text / tool frames only** — so you will see a clear **Thinking…** status (plus tool/status text when tools run), but **no growing reasoning body**. That is not a client parse miss; there were no thinking tokens to show.
+Those frames are **extended thinking / reasoning traces**. They are reliable on models with thinking enabled. A gateway or local model behind `ANTHROPIC_BASE_URL` may omit thinking tokens and produce **text / tool frames only** — so you will see a clear **Thinking…** status (plus tool/status text when tools run), but **no growing reasoning body**. That is not a client parse miss; there were no thinking tokens to show.
 
 Uses `@chatao/sdk` only — no server changes required.
 
@@ -24,12 +26,7 @@ Uses `@chatao/sdk` only — no server changes required.
 
 Install the [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) so `claude` is on `PATH` (or set `CLAUDE_BIN` / `CLAUDE_CODE_BIN`).
 
-**Provider** is a single env switch (`CHATAO_CLAUDE_PROVIDER`) — no `.env` / NOTES fallbacks. Public bootstrap starts server + client only; start this example yourself with a bot token from the UI.
-
-| Mode | How |
-| --- | --- |
-| Ollama Anthropic-compat | `CHATAO_CLAUDE_PROVIDER=ollama` — child gets documented `ANTHROPIC_BASE_URL` + `ANTHROPIC_AUTH_TOKEN=ollama` + empty `ANTHROPIC_API_KEY` (skips `/login`), and `claude --model <CHATAO_CLAUDE_MODEL>` (default `qwen3`) |
-| Anthropic | unset or `CHATAO_CLAUDE_PROVIDER=anthropic` — inherits your normal `ANTHROPIC_*` / `claude login`; does **not** force base URL / auth / `--model` |
+Copy [`.env.example`](.env.example) and fill in the Anthropic variables the CLI already reads. Public bootstrap starts server + client only; start this example yourself with a bot token from the UI.
 
 Without the binary, the process still starts in **mock** mode (`CLAUDE_MOCK` implied) so Protocol wiring can be exercised offline.
 
@@ -41,9 +38,10 @@ Without the binary, the process still starts in **mock** mode (`CLAUDE_MOCK` imp
 | `CHATAO_ROOM_ID` | no | Optional; durable invite memberships are auto-joined |
 | `CHATAO_WS_URL` | no | Default `ws://127.0.0.1:8787/ws` |
 | `CHATAO_URL` | no | HTTP origin (derived from WS URL if unset) |
-| `CHATAO_CLAUDE_PROVIDER` | no | `ollama` \| `anthropic` — only switch for Claude backend (`start-all.sh` defaults to `ollama`) |
-| `CHATAO_CLAUDE_MODEL` | no | Ollama only; default `qwen3` → `--model` |
-| `CHATAO_CLAUDE_OLLAMA_BASE_URL` | no | Ollama only; default `http://127.0.0.1:11434` → child `ANTHROPIC_BASE_URL` |
+| `ANTHROPIC_BASE_URL` | no | API endpoint the Claude CLI reads. Change this URL for home vs office |
+| `ANTHROPIC_API_KEY` | no | API key the Claude CLI reads, sent as `X-Api-Key` |
+| `ANTHROPIC_AUTH_TOKEN` | no | Bearer token the Claude CLI reads, sent as `Authorization` |
+| `ANTHROPIC_MODEL` | no | Model name the Claude CLI reads |
 | `CLAUDE_BIN` / `CLAUDE_CODE_BIN` | no | Default `claude` |
 | `CLAUDE_WORKDIR` / `CHATAO_WORKDIR` | no | Child `cwd` (default `process.cwd()`). Prefer a **per-bot** dir such as `$HOME/Taobots/taobot_<slug>`. Work is **serialized per workdir** (one in-flight CLI). |
 | `CLAUDE_STREAM=1` | no | Prefer `--output-format stream-json --include-partial-messages` + live `event.publish` thinking/status/tool deltas; else one-shot `json`. Thinking **body** still requires model `thinking_delta` / `thinking` blocks (see above). |
@@ -52,7 +50,6 @@ Without the binary, the process still starts in **mock** mode (`CLAUDE_MOCK` imp
 | `CLAUDE_ALLOWED_TOOLS` | no | Space/comma list → `--allowedTools …` |
 | `CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS=1` | no | **Dangerous:** adds `--dangerously-skip-permissions` (bypasses tool prompts). Use only in an isolated sandbox / trusted workdir. |
 | `CLAUDE_MOCK=1` | no | Force offline mock even when `claude` is installed |
-| `ANTHROPIC_*` | anthropic live | Inherited as-is when provider=`anthropic`; overridden by the bot when provider=`ollama` |
 
 ## Run (local)
 
@@ -66,6 +63,8 @@ CHATAO_ADMIN_USERNAME=… CHATAO_ADMIN_PASSWORD=… npm run dev:server
 CHATAO_BOT_TOKEN=chtb_… \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
+ANTHROPIC_BASE_URL=https://api.anthropic.com \
+ANTHROPIC_API_KEY=… \
 CLAUDE_STREAM=1 \
 npm start -w @chatao/claude-code-bot-example
 ```
@@ -88,39 +87,26 @@ CLAUDE_STREAM=1 \
 npm start -w @chatao/claude-code-bot-example
 ```
 
-## Ollama example
-
-Same binary; only the provider switch changes (equivalent to the manual shell form):
+A different home or office endpoint is the same command with a different `ANTHROPIC_BASE_URL` (and the matching key or token):
 
 ```bash
-CHATAO_CLAUDE_PROVIDER=ollama \
-CHATAO_CLAUDE_MODEL=qwen3 \
+ANTHROPIC_BASE_URL=http://127.0.0.1:11434 \
+ANTHROPIC_AUTH_TOKEN=… \
 CHATAO_BOT_TOKEN=chtb_… \
 CLAUDE_STREAM=1 \
 npm start -w @chatao/claude-code-bot-example
 ```
-
-Manual equivalent the bot applies for the child:
-
-```bash
-ANTHROPIC_BASE_URL=http://127.0.0.1:11434 \
-ANTHROPIC_AUTH_TOKEN=ollama \
-ANTHROPIC_API_KEY="" \
-claude --model qwen3 -p "…" --output-format json
-```
-
-`scripts/start-all.sh` passes `CHATAO_CLAUDE_PROVIDER` / `CHATAO_CLAUDE_MODEL` through to Devs bots (default **`ollama`**). If that Ollama base is unreachable, bootstrap sets `CLAUDE_MOCK=1` (same idea as Glass `OPENAI_MOCK`). Per-bot sandbox workdirs default `CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS=1` so non-interactive turns do not hang on tool prompts.
 
 ## CLI shape
 
 Non-interactive (no TTY):
 
 ```text
-claude -p "<user text>" --output-format json|stream-json [--verbose] [--model <name>] [-r <session_id>] \
+claude -p "<user text>" --output-format json|stream-json [--verbose] [-r <session_id>] \
   [--allowedTools …] [--dangerously-skip-permissions]
 ```
 
-`--verbose` is required by current Claude Code when using `--print` + `stream-json` (without it the CLI exits immediately). The bot defaults `--verbose` on for stream-json (`CLAUDE_VERBOSE=0` to opt out). `--model` is added only when `CHATAO_CLAUDE_PROVIDER=ollama`.
+`--verbose` is required by current Claude Code when using `--print` + `stream-json` (without it the CLI exits immediately). The bot defaults `--verbose` on for stream-json (`CLAUDE_VERBOSE=0` to opt out). The CLI reads the model from `ANTHROPIC_MODEL`.
 
 `session_id` from the JSON / stream-json result is stored as `BotSession.runtimeSessionId` (`PUT /api/bots/me/sessions/:roomId`) and reused as `-r` on the next turn in that room.
 

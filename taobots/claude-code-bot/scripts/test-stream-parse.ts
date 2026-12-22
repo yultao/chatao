@@ -108,7 +108,7 @@ assert(toolDeltas[0]!.channel === 'tool', 'tool channel');
 assert(toolDeltas[0]!.toolName === 'Read', 'tool name');
 assert(toolDeltas[0]!.statusHint === 'Running Read…', 'tool hint');
 
-// Assistant tool_use blocks (no thinking tokens — Ollama-shaped turn).
+// Assistant tool_use blocks (no thinking tokens).
 const toolOnlyState = { text: '', thinking: '' };
 const toolAssistant = JSON.stringify({
   type: 'assistant',

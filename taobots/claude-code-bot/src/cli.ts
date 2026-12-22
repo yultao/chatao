@@ -16,13 +16,10 @@
  *     → `--dangerously-skip-permissions` (DANGEROUS: bypasses tool prompts;
  *        only use in an isolated sandbox / trusted workdir)
  *   CLAUDE_MOCK=1                 — offline mock (no binary)
- *   CHATAO_CLAUDE_PROVIDER        — `ollama` | `anthropic` (unset → anthropic;
- *                                   `start-all.sh` exports ollama for Dev Team bots)
- *     ollama: child gets ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN=ollama /
- *             ANTHROPIC_API_KEY="" (skips /login) and argv `--model <CHATAO_CLAUDE_MODEL>`
- *     anthropic: inherit ANTHROPIC_* as-is; no forced --model
- *   CHATAO_CLAUDE_MODEL           — ollama only (default `qwen3`) → `--model`
- *   CHATAO_CLAUDE_OLLAMA_BASE_URL — ollama only (default `http://127.0.0.1:11434`)
+ *   ANTHROPIC_BASE_URL            — API endpoint the Claude CLI already reads
+ *   ANTHROPIC_API_KEY             — API key the Claude CLI already reads
+ *   ANTHROPIC_AUTH_TOKEN          — bearer token the Claude CLI already reads
+ *   ANTHROPIC_MODEL               — model name the Claude CLI already reads
  *
  * Turns:
  *   First:  claude -p "<text>" --output-format json|stream-json [--verbose] [tool flags]
@@ -68,72 +65,36 @@ export type ClaudeTurnInput = {
   resumeSessionId?: string;
 };
 
-export type ClaudeProvider = 'anthropic' | 'ollama';
-
 export type ClaudeRunner = {
   mode: 'live' | 'mock';
   stream: boolean;
   bin: string;
   workdir: string;
-  provider: ClaudeProvider;
-  /** Set when provider=ollama (passed as `--model`). */
+  /** Model name from ANTHROPIC_MODEL, when set. */
   model?: string;
   run: (input: ClaudeTurnInput) => AsyncIterable<ClaudeDelta>;
 };
-
-/** Default Ollama Anthropic-compat root (not the OpenAI `/v1` path). */
-export const DEFAULT_CLAUDE_OLLAMA_BASE_URL = 'http://127.0.0.1:11434';
-export const DEFAULT_CLAUDE_OLLAMA_MODEL = 'qwen3';
-export const OLLAMA_ANTHROPIC_AUTH_TOKEN = 'ollama';
 
 export function resolveClaudeBin(env: NodeJS.ProcessEnv = process.env): string {
   return env.CLAUDE_BIN?.trim() || env.CLAUDE_CODE_BIN?.trim() || 'claude';
 }
 
-/**
- * Single switch for Claude backend. No NOTES/.env / multi-file fallbacks —
- * `CHATAO_CLAUDE_PROVIDER` only (`ollama`, or `anthropic` when unset/other).
- * Bootstrap (`start-all.sh`) defaults the exported value to `ollama`.
- */
-export function resolveClaudeProvider(
+/** Model name the Claude CLI already reads from ANTHROPIC_MODEL. */
+export function resolveClaudeModel(
   env: NodeJS.ProcessEnv = process.env,
-): ClaudeProvider {
-  const raw = env.CHATAO_CLAUDE_PROVIDER?.trim().toLowerCase();
-  if (raw === 'ollama') return 'ollama';
-  return 'anthropic';
-}
-
-/** Model for `--model` when provider=ollama. Ignored for anthropic. */
-export function resolveClaudeOllamaModel(
-  env: NodeJS.ProcessEnv = process.env,
-): string {
-  return env.CHATAO_CLAUDE_MODEL?.trim() || DEFAULT_CLAUDE_OLLAMA_MODEL;
-}
-
-export function resolveClaudeOllamaBaseUrl(
-  env: NodeJS.ProcessEnv = process.env,
-): string {
-  return (
-    env.CHATAO_CLAUDE_OLLAMA_BASE_URL?.trim() || DEFAULT_CLAUDE_OLLAMA_BASE_URL
-  );
+): string | undefined {
+  const model = env.ANTHROPIC_MODEL?.trim();
+  return model || undefined;
 }
 
 /**
  * Child process env for one Claude spawn.
- * ollama: force Anthropic-compat locals (BASE_URL, AUTH_TOKEN, empty API_KEY).
- * anthropic: inherit unchanged (no forced overrides).
+ * Inherit ANTHROPIC_* unchanged so the CLI reads the same names it already uses.
  */
 export function buildClaudeChildEnv(
   env: NodeJS.ProcessEnv = process.env,
-  provider: ClaudeProvider = resolveClaudeProvider(env),
 ): NodeJS.ProcessEnv {
-  const childEnv: NodeJS.ProcessEnv = { ...process.env, ...env };
-  if (provider === 'ollama') {
-    childEnv.ANTHROPIC_BASE_URL = resolveClaudeOllamaBaseUrl(env);
-    childEnv.ANTHROPIC_AUTH_TOKEN = OLLAMA_ANTHROPIC_AUTH_TOKEN;
-    childEnv.ANTHROPIC_API_KEY = '';
-  }
-  return childEnv;
+  return { ...process.env, ...env };
 }
 
 export function resolveClaudeWorkdir(env: NodeJS.ProcessEnv = process.env): string {
@@ -229,7 +190,7 @@ export function buildClaudeArgs(
      * (thinking_delta / text_delta). Default: true for stream-json.
      */
     includePartialMessages?: boolean;
-    /** When set (ollama provider), pass `--model <name>`. */
+    /** When set, pass `--model <name>`. */
     model?: string;
   },
 ): string[] {
@@ -279,7 +240,7 @@ export function enqueueForWorkdir<T>(workdir: string, task: () => Promise<T>): P
 
 /**
  * Same per-workdir FIFO as `enqueueForWorkdir`, but yields stream frames live.
- * Buffering the whole child before yield made long Ollama turns look silent
+ * Buffering the whole child before yield made long turns look silent
  * (Thinking… only after the CLI exited).
  */
 export async function* enqueueStreamForWorkdir<T>(
@@ -918,9 +879,7 @@ export function createClaudeRunner(
   const verbose = preferClaudeVerbose(env, outputFormat);
   const allowedTools = resolveAllowedTools(env);
   const dangerouslySkipPermissions = resolveDangerouslySkipPermissions(env);
-  const provider = resolveClaudeProvider(env);
-  const model =
-    provider === 'ollama' ? resolveClaudeOllamaModel(env) : undefined;
+  const model = resolveClaudeModel(env);
   const mock = forceMock(env) || !isClaudeCliAvailable(bin);
 
   if (mock) {
@@ -929,7 +888,6 @@ export function createClaudeRunner(
       stream,
       bin,
       workdir,
-      provider,
       ...(model ? { model } : {}),
       run(input) {
         return enqueueStreamForWorkdir(workdir, () => mockClaudeStream(input));
@@ -942,7 +900,6 @@ export function createClaudeRunner(
     stream,
     bin,
     workdir,
-    provider,
     ...(model ? { model } : {}),
     run(input) {
       const args = buildClaudeArgs(input, {
@@ -951,9 +908,8 @@ export function createClaudeRunner(
         dangerouslySkipPermissions,
         verbose,
         includePartialMessages: stream,
-        ...(model ? { model } : {}),
       });
-      const childEnv = buildClaudeChildEnv(env, provider);
+      const childEnv = buildClaudeChildEnv(env);
 
       if (stream) {
         return enqueueStreamForWorkdir(workdir, () =>

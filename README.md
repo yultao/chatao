@@ -58,7 +58,7 @@ Skip steps with `SKIP_INSTALL=1` / `SKIP_BUILD=1`. Override log home with `TAOBO
 
 `npm run bootstrap:local` copies `.env.example` to `.env` when `.env` is missing (gitignored). Uncomment `CHATAO_ADMIN_USERNAME` and `CHATAO_ADMIN_PASSWORD` to override the local default `admin` / `1234`. Variables already set in your shell win over `.env`. `CHATAO_ENV_FILE` points start-all.sh at a different file.
 
-Example bot processes (started by you, not bootstrap) read `OPENAI_*` and `CHATAO_CLAUDE_*` as documented in each runtime README.
+Example bot processes (started by you, not bootstrap) read the variables listed in `taobots/openai-stream-bot/.env.example` and `taobots/claude-code-bot/.env.example`.
 
 ### Per-machine settings (`~/.chatao/config.json`)
 

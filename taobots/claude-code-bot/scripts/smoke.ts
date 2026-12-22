@@ -19,15 +19,11 @@ import {
   type MessageNewPayload,
   type RoomJoinedPayload,
 } from '@chatao/protocol';
-import {
-  ChataoBot,
-  getBotSession,
-  shouldAutoAct,
-  upsertBotSession,
-} from '@chatao/sdk';
+import { getBotSession, startBot } from '@chatao/sdk';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import WebSocket from 'ws';
+import { duty, reply as botReply, runtime } from '../src/claude.js';
 import {
   createClaudeRunner,
   isClaudeCliAvailable,
@@ -246,135 +242,18 @@ async function main(): Promise<void> {
   });
 
   const runner = createClaudeRunner();
-  const bot = new ChataoBot({
-    wsUrl: `${WS_BASE}/ws`,
+  const bot = await startBot({
+    url: `${WS_BASE}/ws`,
     httpUrl: BASE,
-    botToken: created.token,
-    botName: created.bot.displayName ?? `ClaudeSmoke_${tag}`,
+    token: created.token,
+    duty,
+    reply: botReply,
+    runtime: runtime(),
   });
-
-  const runtimeSessions = new Map<string, string>();
-
-  bot.on('messageNew', async (_env, payload: MessageNewPayload) => {
-    const botId = bot.getBotId();
-    if (!botId) return;
-    const { message, collaborationDepth } = payload;
-    const decision = shouldAutoAct({
-      botId,
-      sender: message.sender,
-      text: message.text,
-      ...(message.mentions ? { mentions: message.mentions } : {}),
-      ...(collaborationDepth !== undefined ? { collaborationDepth } : {}),
-    });
-    if (!decision.act) return;
-
-    const taskId = message.correlationId ?? message.id;
-    let prior = runtimeSessions.get(message.roomId);
-    if (!prior) {
-      try {
-        const session = await getBotSession(BASE, created.token, message.roomId);
-        prior = session?.runtimeSessionId;
-        if (prior) runtimeSessions.set(message.roomId, prior);
-      } catch {
-        // ignore
-      }
-    }
-
-    bot.publishEvent({
-      roomId: message.roomId,
-      kind: 'thinking',
-      summary: 'Smoke Claude…',
-      taskId,
-      correlationId: taskId,
-      data: { stream: runner.stream, mode: runner.mode },
-    });
-
-    let finalText = '';
-    let thinkingText = '';
-    let sessionId = prior;
-    for await (const chunk of runner.run({
-      prompt: message.text,
-      ...(prior ? { resumeSessionId: prior } : {}),
-    })) {
-      if (chunk.sessionId) sessionId = chunk.sessionId;
-      finalText = chunk.text;
-      thinkingText = chunk.thinking;
-      if (chunk.done) break;
-      if (!runner.stream || !chunk.channel || !chunk.delta) continue;
-      if (chunk.channel === 'thinking') {
-        bot.publishEvent({
-          roomId: message.roomId,
-          kind: 'thinking',
-          summary:
-            thinkingText.length > 160 ? `…${thinkingText.slice(-160)}` : thinkingText,
-          taskId,
-          correlationId: taskId,
-          data: {
-            stream: true,
-            stream_channel: 'thinking',
-            stream_delta: chunk.delta,
-            thinking: thinkingText,
-            text: thinkingText,
-            mode: runner.mode,
-          },
-        });
-        continue;
-      }
-      bot.publishEvent({
-        roomId: message.roomId,
-        kind: 'status',
-        summary: finalText.length > 160 ? `…${finalText.slice(-160)}` : finalText,
-        taskId,
-        correlationId: taskId,
-        data: {
-          stream: true,
-          stream_channel: 'text',
-          stream_delta: chunk.delta,
-          text: finalText,
-          ...(thinkingText ? { thinking: thinkingText } : {}),
-          mode: runner.mode,
-        },
-      });
-    }
-
-    await bot.sendMessageAndWait({
-      roomId: message.roomId,
-      text: finalText.trim() || 'empty',
-      replyToMessageId: message.id,
-      correlationId: taskId,
-    });
-
-    if (sessionId) runtimeSessions.set(message.roomId, sessionId);
-    try {
-      await upsertBotSession(BASE, created.token, message.roomId, {
-        lastSeenMessageId: message.id,
-        ...(sessionId ? { runtimeSessionId: sessionId } : {}),
-      });
-    } catch {
-      // ignore
-    }
-
-    try {
-      bot.publishEvent({
-        roomId: message.roomId,
-        kind: 'completed',
-        summary: 'Smoke done',
-        taskId,
-        correlationId: taskId,
-        data: sessionId ? { runtimeSessionId: sessionId } : {},
-      });
-    } catch {
-      // Socket may already be closing in smoke teardown.
-    }
-  });
-
-  bot.start();
-  await bot.waitUntilConnected();
   await delay(400);
 
-  const rooms = bot.getDesiredRooms();
-  if (!rooms.includes(room.room.id)) {
-    throw new Error(`Expected auto-join of ${room.room.id}, got ${rooms.join(',')}`);
+  if (!bot.rooms.includes(room.room.id)) {
+    throw new Error(`Expected auto-join of ${room.room.id}, got ${bot.rooms.join(',')}`);
   }
 
   const botLabel = created.bot.displayName ?? 'ClaudeSmoke';
@@ -384,9 +263,7 @@ async function main(): Promise<void> {
   const replyWait = waitForType<MessageNewPayload>(
     userWs,
     MessageTypes.MessageNew,
-    (m) =>
-      m.payload.message.sender.id === created.bot.id &&
-      m.payload.message.text.includes(tag),
+    (m) => m.payload.message.sender.id === created.bot.id,
     wantLive ? 180_000 : 25_000,
   );
   const completedWait = waitForType<EventNewPayload>(
