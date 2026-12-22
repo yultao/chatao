@@ -34,7 +34,7 @@ if (username.length < 2 || password.length < 4) {
 }
 
 if (existsSync(statePath) && process.env.CHATAO_DESK_REPROVISION !== '1') {
-  console.log(`desk-state already exists at ${statePath}; skip provision`);
+  console.log(`provision: reuse desk-state.json at ${statePath}; skip provision`);
   process.exit(0);
 }
 
@@ -94,25 +94,36 @@ function loadCatalog() {
 }
 
 async function api(pathname, { method = 'GET', token, body } = {}) {
-  const res = await fetch(`${base}${pathname}`, {
-    method,
-    headers: {
-      'content-type': 'application/json',
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  let res;
+  try {
+    res = await fetch(`${base}${pathname}`, {
+      method,
+      headers: {
+        'content-type': 'application/json',
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    throw new Error(`${method} ${pathname} failed: ${message}`);
+  }
   const text = await res.text();
   const json = text ? JSON.parse(text) : {};
   return { status: res.status, body: json };
 }
 
 async function loginOrRegister() {
+  console.log(`provision: login as ${username}`);
   const login = await api('/api/auth/login', {
     method: 'POST',
     body: { username, password },
   });
-  if (login.status === 200) return login.body.sessionToken;
+  if (login.status === 200) {
+    console.log(`provision: login ok as ${username}`);
+    return login.body.sessionToken;
+  }
+  console.log(`provision: register as ${username}`);
   const registered = await api('/api/auth/register', {
     method: 'POST',
     body: { username, password, displayName },
@@ -120,6 +131,7 @@ async function loginOrRegister() {
   if (registered.status !== 201) {
     throw new Error(`register failed: ${registered.status} ${JSON.stringify(registered.body)}`);
   }
+  console.log(`provision: register ok as ${username}`);
   return registered.body.sessionToken;
 }
 
@@ -146,10 +158,21 @@ function remapGraph(graph, idMap) {
 }
 
 const catalog = loadCatalog();
-const token = await loginOrRegister();
+console.log(
+  `provision: creating desk (${catalog.bots.length} bots, ${catalog.rooms.length} rooms, ${catalog.flows.length} flows)`,
+);
+let token;
+try {
+  token = await loginOrRegister();
+} catch (err) {
+  const message = err instanceof Error ? err.message : String(err);
+  console.error(`provision failed: ${message}`);
+  process.exit(1);
+}
 const idMap = {};
 const bots = {};
 
+try {
 for (const spec of catalog.bots) {
   const created = await api('/api/bots', {
     method: 'POST',
@@ -274,3 +297,8 @@ writeFileSync(
 );
 console.log(`provisioned ${catalog.bots.length} bots, ${catalog.rooms.length} rooms, ${catalog.flows.length} flows`);
 console.log(`wrote ${statePath}`);
+} catch (err) {
+  const message = err instanceof Error ? err.message : String(err);
+  console.error(`provision failed: ${message}`);
+  process.exit(1);
+}

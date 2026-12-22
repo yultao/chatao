@@ -29,7 +29,7 @@ export CHATAO_ROOT=/path/to/chatao
 bash scripts/start-desk.sh
 ```
 
-`provision.mjs` logs in, or registers if the username is new. It does not use seed users or seed bot tokens. Tokens from `POST /api/bots` are stored in `desk-state.json` (keep that file private). A second start reuses that file and does not recreate rooms or bots. Re-run with `CHATAO_DESK_REPROVISION=1` only on a fresh database.
+`provision.mjs` logs in, or registers if the username is new. It does not use seed users or seed bot tokens. Tokens from `POST /api/bots` are stored in `desk-state.json` (keep that file private). A second start reuses that file and does not recreate rooms or bots. Re-run with `CHATAO_DESK_REPROVISION=1` only on a fresh database. Startup logs the health check, login or reuse, each bot name, and failures. Passwords and bot tokens are not printed. When every desk bot has started, the script prints `READY` with the bot count.
 
 Baotao still needs its own OpenAI-compatible endpoint (`BAOTAO_OPENAI_*`, default agentao on `127.0.0.1:8325`). Curatao and the Claude seats use the same `CHATAO_CLAUDE_*` switch as the public Claude example.
 
