@@ -36,23 +36,18 @@ See [`docs/protocol-v1.md`](docs/protocol-v1.md) and [`packages/protocol`](packa
 
 The machine must already have **Node.js 22+** (this includes `npm` and `npx`). Node 22 is required because the server uses `node:sqlite`.
 
-Set the first admin in the environment or repo-root `.env` before the first start:
-
-- `CHATAO_ADMIN_USERNAME` — admin username (min 2 chars)
-- `CHATAO_ADMIN_PASSWORD` — admin password (min 4 chars)
-
-On first start, if the users table is empty, the server creates that admin. Later starts leave existing users alone. The password is not printed. Later accounts use **Create account** in the UI and get role `user`. There is no seeded `admin` / `guest` pair.
+On first start, if the users table is empty, the server creates the admin. Local default when `CHATAO_ADMIN_USERNAME` / `CHATAO_ADMIN_PASSWORD` are unset: username `admin`, password `1234`. Override either in the environment or repo-root `.env` (username min 2 chars, password min 4 chars). Later starts leave existing users alone, and do not recreate the admin if that username already exists. The password is not printed. Later accounts use **Create account** in the UI and get role `user`.
 
 ```bash
-# in .env or the shell:
-# CHATAO_ADMIN_USERNAME=…
-# CHATAO_ADMIN_PASSWORD=…
+# optional override in .env or the shell:
+# CHATAO_ADMIN_USERNAME=admin
+# CHATAO_ADMIN_PASSWORD=1234
 
 npm run bootstrap:local
 # same as: bash scripts/start-all.sh
 ```
 
-- UI: http://127.0.0.1:5173 — sign in as `CHATAO_ADMIN_USERNAME`
+- UI: http://127.0.0.1:5173 — sign in as `admin` (or `CHATAO_ADMIN_USERNAME` when set)
 - Logs: `~/Taobots/logs/`
 - Create a bot in the UI, copy the token once, invite it into a room, then start `openai-stream-bot` or `claude-code-bot` with that token
 - Ctrl-C stops server and client
@@ -63,7 +58,7 @@ Skip steps with `SKIP_INSTALL=1` / `SKIP_BUILD=1`. Override log home with `TAOBO
 
 ### Per-machine config (`.env`)
 
-`npm run bootstrap:local` copies `.env.example` to `.env` when `.env` is missing (gitignored). Uncomment and fill `CHATAO_ADMIN_USERNAME` and `CHATAO_ADMIN_PASSWORD`. Variables already set in your shell win over `.env`. `CHATAO_ENV_FILE` points start-all.sh at a different file.
+`npm run bootstrap:local` copies `.env.example` to `.env` when `.env` is missing (gitignored). Uncomment `CHATAO_ADMIN_USERNAME` and `CHATAO_ADMIN_PASSWORD` to override the local default `admin` / `1234`. Variables already set in your shell win over `.env`. `CHATAO_ENV_FILE` points start-all.sh at a different file.
 
 Example bot processes (started by you, not bootstrap) read `OPENAI_*` and `CHATAO_CLAUDE_*` as documented in each runtime README.
 
@@ -90,7 +85,7 @@ npm run build
 #### Terminal 1 — server
 
 ```bash
-CHATAO_ADMIN_USERNAME=… CHATAO_ADMIN_PASSWORD=… npm run dev:server       # :8787
+npm run dev:server       # :8787; first boot uses admin / 1234 unless CHATAO_ADMIN_* is set
 ```
 
 A fresh database has no rooms or bots. Register, create a room, create a bot, invite.
@@ -120,7 +115,7 @@ npm start -w @chatao/claude-code-bot-example
 
 ## Private desk export
 
-[`export/private-desk/`](export/private-desk/) holds the personal catalog, Watcher, Curatao, and launch scripts. Copy that folder to a private repo. Its scripts create rooms, bots, and flows through the HTTP API after login. The public server does not load that catalog on boot.
+[`export/private-desk/`](export/private-desk/) holds the personal catalog, Watcher, Curatao, and launch scripts. Copy that folder to a private repo. Its scripts create rooms, bots, and flows through the HTTP API after login. When `CHATAO_USERNAME` / `CHATAO_PASSWORD` are unset, desk start uses `CHATAO_ADMIN_USERNAME` / `CHATAO_ADMIN_PASSWORD` if those are set, otherwise the same local default `admin` / `1234`. A second start reuses `desk-state.json` and does not recreate rooms or bots unless `CHATAO_DESK_REPROVISION=1`. The public server does not load that catalog on boot.
 
 Auto-export stays in the server. A new room leaves it off. Turn it on per room (`autoExport: true` on create or in room settings). The server writes completed segments to `<exportDir>/_inbox`. Filing those files into project folders is not a public bot.
 
@@ -128,13 +123,13 @@ Auto-export stays in the server. A new room leaves it off. Turn it on per room (
 
 Two services from `main`: **Web Service** (`apps/server`) + **Static Site** (`apps/client`).
 
-See [`docs/deploy-render.md`](docs/deploy-render.md) and [`render.yaml`](render.yaml). Hosted deploys set `CHATAO_SEED=0`. Set `CHATAO_ADMIN_USERNAME` and `CHATAO_ADMIN_PASSWORD` in the dashboard before the first boot of an empty database.
+See [`docs/deploy-render.md`](docs/deploy-render.md) and [`render.yaml`](render.yaml). Hosted deploys set `CHATAO_SEED=0`. Set `CHATAO_ADMIN_USERNAME` and `CHATAO_ADMIN_PASSWORD` in the dashboard before the first boot of an empty database. Local default `admin` / `1234` is for a machine you control.
 
 ## Docker
 
 ```bash
-# API + WS on :8787 — pass the first-boot admin env vars
-CHATAO_ADMIN_USERNAME=… CHATAO_ADMIN_PASSWORD=… docker compose up --build server
+# API + WS on :8787 — first boot uses admin / 1234 unless CHATAO_ADMIN_* is set
+docker compose up --build server
 
 # Optional static UI on :8080
 docker compose --profile ui up --build
