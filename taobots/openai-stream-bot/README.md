@@ -7,15 +7,17 @@ Layout:
 - `src/index.ts` — `startBot({ duty, reply, runtime })`
 - `src/openai.ts` — duty string and the OpenAI model call
 
-The SDK decides whether to reply, queues the turn, and sends. This bot writes a duty string and calls the OpenAI-compatible model. Base URL, API key, and model name stay in `OPENAI_*`. Home and office differ only by those values. Empty model output stays silent.
+The SDK decides whether to reply, queues the turn, and sends. This bot writes a duty string and calls the OpenAI-compatible model. Base URL, API key, and model name stay in `OPENAI_*`. Empty model output stays silent.
 
 Uses `@chatao/sdk` only — no server changes required.
 
-Copy [`.env.example`](.env.example) and fill in the values.
+Copy [`.env.example`](.env.example) to `.env` and edit `.env`.
 
 Create the bot in the UI (`POST /api/bots`) and pass the token as `CHATAO_BOT_TOKEN`. Bootstrap does not start this process.
 
 ## Env
+
+Copy [`.env.example`](.env.example) to `.env` and edit `.env`. Switch local Ollama or a company URL by changing `OPENAI_BASE_URL`.
 
 | Variable | Required | Notes |
 | --- | --- | --- |
@@ -25,6 +27,10 @@ Create the bot in the UI (`POST /api/bots`) and pass the token as `CHATAO_BOT_TO
 | `OPENAI_BASE_URL` | no | OpenAI-compatible API base URL. Default `http://127.0.0.1:11434/v1` |
 | `OPENAI_API_KEY` | live | API key for `OPENAI_BASE_URL`. Without a key the bot uses the mock stream |
 | `OPENAI_MODEL` | no | Model name. Default `qwen3` |
+
+Local Ollama uses `OPENAI_BASE_URL=http://127.0.0.1:11434/v1`. If Ollama runs in Docker, set that URL to the address the container publishes.
+
+A company URL uses the same variable with the company value.
 
 ## Run (local)
 
@@ -39,14 +45,14 @@ OPENAI_MODEL=qwen3 \
 npm start -w @chatao/openai-stream-bot-example
 ```
 
-Against a Render deployment (or any remote OpenAI-compatible API):
+A company URL is the same command with `OPENAI_BASE_URL` set to the company value:
 
 ```bash
 CHATAO_URL=https://<chatao-server>.onrender.com \
 CHATAO_BOT_TOKEN=chtb_… \
-OPENAI_BASE_URL=https://api.openai.com/v1 \
-OPENAI_API_KEY=sk-… \
-OPENAI_MODEL=gpt-4o-mini \
+OPENAI_BASE_URL= \
+OPENAI_API_KEY=… \
+OPENAI_MODEL=… \
 npm start -w @chatao/openai-stream-bot-example
 ```
 

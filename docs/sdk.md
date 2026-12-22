@@ -94,5 +94,5 @@ CHATAO_BOT_TOKEN=chtb_… \
 npm start -w @chatao/openai-stream-bot-example
 
 CHATAO_BOT_TOKEN=chtb_… \
-CLAUDE_STREAM=1 npm start -w @chatao/claude-code-bot-example
+npm start -w @chatao/claude-code-bot-example
 ```
