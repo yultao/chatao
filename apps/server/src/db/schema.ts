@@ -42,8 +42,8 @@ CREATE TABLE IF NOT EXISTS rooms (
   -- decide leaves each bot's own always|mention.
   -- Manual mode is a graph: a non-null flow_id requires mention.
   auto_act_policy TEXT NOT NULL DEFAULT 'decide',
-  -- Auto-export completed timeline segments as Markdown (1 = on, default).
-  auto_export INTEGER NOT NULL DEFAULT 1,
+  -- Auto-export completed timeline segments as Markdown (1 = on). Default off.
+  auto_export INTEGER NOT NULL DEFAULT 0,
   -- Assigned flow. NULL = no flow; model mentions stand.
   flow_id TEXT REFERENCES flows(id) ON DELETE SET NULL,
   created_by TEXT NOT NULL REFERENCES users(id),

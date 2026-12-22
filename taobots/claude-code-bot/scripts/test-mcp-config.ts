@@ -478,30 +478,16 @@ assert.equal(existsSync(path.join(homedir(), 'skills', 'browser-testing', 'SKILL
 
 const startAllPath = fileURLToPath(new URL('../../../scripts/start-all-impl.sh', import.meta.url));
 const startAll = readFileSync(startAllPath, 'utf8');
-assert.match(startAll, /write_claude_mcp "\$bot_id" "\$workdir"/);
-assert.match(
-  startAll,
-  /taobots\/claude-code-bot\/scripts\/write-mcp-config\.ts/,
-);
+assert.doesNotMatch(startAll, /start_claude/);
+assert.doesNotMatch(startAll, /BOOTSTRAP_ROOMS/);
 assert.doesNotMatch(startAll, /git-mcp/);
-assert.match(
-  startAll,
-  /designer → npx -y @playwright\/mcp@latest --config \.\/playwright-mcp\.config\.json --caps=devtools,testing/,
+const deskStart = readFileSync(
+  fileURLToPath(new URL('../../../export/private-desk/scripts/start-desk.sh', import.meta.url)),
+  'utf8',
 );
-assert.match(
-  startAll,
-  /engineer  → npx -y @playwright\/mcp@latest --config \.\/playwright-mcp\.config\.json --caps=devtools,testing/,
-);
-assert.match(
-  startAll,
-  /tester    → npx -y @playwright\/mcp@latest --config \.\/playwright-mcp\.config\.json --caps=devtools,testing/,
-);
+assert.match(deskStart, /write-mcp-config\.ts/);
+assert.match(deskStart, /write_mcp "\$slug" "\$workdir"/);
 const gitignore = readFileSync(fileURLToPath(new URL('../../../.gitignore', import.meta.url)), 'utf8');
 assert.match(gitignore, /^playwright-recordings\/$/m);
-const startFn = startAll.slice(startAll.indexOf('start_claude() {'));
-const startBody = startFn.slice(0, startFn.indexOf('\nif (( start_glass_bots ));'));
-const writeAt = startBody.indexOf('write_claude_mcp');
-const npmAt = startBody.indexOf('npm --prefix');
-assert.ok(writeAt !== -1 && npmAt !== -1 && writeAt < npmAt, 'MCP config is written before the Claude process starts');
 
 process.stdout.write('mcp-config ok\n');

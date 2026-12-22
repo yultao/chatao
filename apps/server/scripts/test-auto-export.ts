@@ -1,8 +1,8 @@
 /**
  * Auto-export: quiescence debounce, capture to _inbox only with
  * `classification: null` (the server is a pure chatroom — filing into
- * project folders is the Curatao bot's job, tested in
- * taobots/curatao-bot), per-room opt-out, idempotent re-export on
+ * project folders is a separate bot's job, not this server), per-room
+ * opt-in, idempotent re-export on
  * late replies (removing any previously filed copy), force-close on a
  * new human root, in-flight gate, and manual export still working
  * over HTTP.
@@ -37,7 +37,7 @@ process.env.CHATAO_AUTO_EXPORT_DEBOUNCE_MS = '60';
 const { initDb, closeDb, getDb } = await import('../src/db/index.ts');
 const { migrateSchema } = await import('../src/db/migrate.ts');
 const { createSession, createUser } = await import('../src/repos/users.ts');
-const { createRoom, getRoomById, updateRoom } = await import('../src/repos/rooms.ts');
+const { createRoom, getRoomById } = await import('../src/repos/rooms.ts');
 const { insertMessage } = await import('../src/repos/messages.ts');
 const { notifyDurableMessage, flushPendingAutoExports } = await import(
   '../src/export/auto-export.ts'
@@ -47,7 +47,7 @@ const { createApp } = await import('../src/http/app.ts');
 
 initDb();
 
-// Migration: an existing DB without auto_export gains it, default on.
+// Migration: an existing DB without auto_export gains it, default off.
 getDb().exec(`ALTER TABLE rooms DROP COLUMN auto_export`);
 const now = '2026-12-20T00:00:00.000Z';
 getDb()
@@ -63,7 +63,7 @@ getDb()
   )
   .run(now);
 migrateSchema();
-assert.equal(getRoomById('room_legacy')?.autoExport, true, 'migration defaults auto_export on');
+assert.equal(getRoomById('room_legacy')?.autoExport, false, 'migration defaults auto_export off');
 
 const user = createUser({ username: 'george', password: 'secret', displayName: 'George' });
 const session = createSession(user.id);
@@ -74,7 +74,8 @@ getDb()
   )
   .run(now, now);
 
-const room = createRoom({ name: 'Devs', createdBy: user.id });
+assert.equal(createRoom({ name: 'Quiet default', createdBy: user.id }).autoExport, false);
+const room = createRoom({ name: 'Devs', createdBy: user.id, autoExport: true });
 assert.equal(room.autoExport, true);
 const human = { id: user.id, kind: 'user' as const, displayName: 'George' };
 const bot = { id: 'bot_a', kind: 'bot' as const, displayName: 'Coder' };
@@ -202,7 +203,7 @@ hub.detach(botConn.id, { announceOffline: false });
 send(room.id, bot, 'Answer to the new question.', 'corr-6');
 await waitFor('corr-6 exported', () => filesForSegment('corr-6').length === 1);
 
-// (3) Per-room opt-out: PATCH autoExport=false, then no export at all.
+// (3) Default off: a new room exports nothing until PATCH autoExport=true.
 const app = createApp();
 const httpServer = createServer(app);
 httpServer.listen(0, '127.0.0.1');
@@ -226,13 +227,13 @@ async function api(
 
 try {
   const quietRoom = createRoom({ name: 'Quiet', createdBy: user.id });
-  const patched = await api(`/api/rooms/${quietRoom.id}`, {
+  assert.equal(quietRoom.autoExport, false);
+  const patchedOff = await api(`/api/rooms/${quietRoom.id}`, {
     method: 'PATCH',
     body: { autoExport: false },
   });
-  assert.equal(patched.status, 200);
-  assert.equal((patched.body.room as { autoExport: boolean }).autoExport, false);
-  assert.equal(getRoomById(quietRoom.id)?.autoExport, false);
+  assert.equal(patchedOff.status, 200);
+  assert.equal((patchedOff.body.room as { autoExport: boolean }).autoExport, false);
 
   const badPatch = await api(`/api/rooms/${quietRoom.id}`, {
     method: 'PATCH',
@@ -243,10 +244,15 @@ try {
   send(quietRoom.id, human, 'Do not export this', 'corr-quiet');
   send(quietRoom.id, bot, 'Noted, privately.', 'corr-quiet');
   await sleep(300);
-  assert.equal(filesForSegment('corr-quiet').length, 0, 'opt-out room exports nothing');
+  assert.equal(filesForSegment('corr-quiet').length, 0, 'default-off room exports nothing');
 
-  // Toggling back on resumes export for new segments.
-  assert.equal(updateRoom(quietRoom.id, { autoExport: true })?.autoExport, true);
+  const patchedOn = await api(`/api/rooms/${quietRoom.id}`, {
+    method: 'PATCH',
+    body: { autoExport: true },
+  });
+  assert.equal(patchedOn.status, 200);
+  assert.equal((patchedOn.body.room as { autoExport: boolean }).autoExport, true);
+  assert.equal(getRoomById(quietRoom.id)?.autoExport, true);
   send(quietRoom.id, human, 'Export this one', 'corr-loud');
   send(quietRoom.id, bot, 'Exported.', 'corr-loud');
   await waitFor('corr-loud exported', () => filesForSegment('corr-loud').length === 1);

@@ -71,7 +71,7 @@ export function RoomSettingsDialog({
   const [name, setName] = useState(room.name);
   const [visibility, setVisibility] = useState<RoomVisibility>(roomVisibility(room));
   const [draft, setDraft] = useState<CollaborationDraft>(() => collaborationFromRoom(room));
-  const [autoExport, setAutoExport] = useState(room.autoExport !== false);
+  const [autoExport, setAutoExport] = useState(room.autoExport === true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -81,7 +81,7 @@ export function RoomSettingsDialog({
     setName(room.name);
     setVisibility(roomVisibility(room));
     setDraft(collaborationFromRoom(room));
-    setAutoExport(room.autoExport !== false);
+    setAutoExport(room.autoExport === true);
     setError(null);
     setConfirmDelete(false);
   }, [open, room]);
@@ -115,7 +115,7 @@ export function RoomSettingsDialog({
         patch.autoActPolicy = collaboration.patch.autoActPolicy;
       }
       if ('flowId' in collaboration.patch) patch.flowId = collaboration.patch.flowId;
-      if (autoExport !== (room.autoExport !== false)) patch.autoExport = autoExport;
+      if (autoExport !== (room.autoExport === true)) patch.autoExport = autoExport;
       if (Object.keys(patch).length === 0) {
         onClose();
         return;

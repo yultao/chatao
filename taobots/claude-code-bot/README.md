@@ -24,7 +24,7 @@ Uses `@chatao/sdk` only — no server changes required.
 
 Install the [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) so `claude` is on `PATH` (or set `CLAUDE_BIN` / `CLAUDE_CODE_BIN`).
 
-**Provider** is a single env switch (`CHATAO_CLAUDE_PROVIDER`) — no `.env` / NOTES fallbacks. `scripts/start-all.sh` defaults to **ollama** for Devs (Product / Designer / Architect / Engineer / Tester), Minutes (Reader / Inquirer / Translator), Specs (Reader / Gaps / Conflict), Design (Reader / Questioner / Commenter), and Pulls (Reader / Questioner / Commenter). Chinese (`bot_seed_chinese`) stays in Glass as the openai-stream process; start-all does not start him again. Translator (`bot_seed_minutes_translator`, slug `minutes-translator`) is a Minutes Claude bot started once with the other Minutes seats. Design's three Claude bots are started once, in the Design room. Pulls' three Claude bots are started once, in the Pulls room.
+**Provider** is a single env switch (`CHATAO_CLAUDE_PROVIDER`) — no `.env` / NOTES fallbacks. Public bootstrap starts server + client only; start this example yourself with a bot token from the UI.
 
 | Mode | How |
 | --- | --- |
@@ -37,7 +37,7 @@ Without the binary, the process still starts in **mock** mode (`CLAUDE_MOCK` imp
 
 | Variable | Required | Notes |
 | --- | --- | --- |
-| `CHATAO_BOT_TOKEN` | yes | Local seed: Devs, Minutes, Specs, Design, and Pulls tokens, or mint via UI / `POST /api/bots` |
+| `CHATAO_BOT_TOKEN` | yes | Token from `POST /api/bots` (shown once) |
 | `CHATAO_ROOM_ID` | no | Optional; durable invite memberships are auto-joined |
 | `CHATAO_WS_URL` | no | Default `ws://127.0.0.1:8787/ws` |
 | `CHATAO_URL` | no | HTTP origin (derived from WS URL if unset) |
@@ -56,26 +56,14 @@ Without the binary, the process still starts in **mock** mode (`CLAUDE_MOCK` imp
 
 ## Run (local)
 
-Local bootstrap seeds **Product / Designer / Architect / Engineer / Tester** into `room_seed_devs`, **Reader / Inquirer / Translator** into `room_seed_minutes` (display name Minutes), **Reader / Gaps / Conflict** into `room_seed_specs` (display name Specs), **Reader / Questioner / Commenter** into `room_seed_design` (display name Design), and **Reader / Questioner / Commenter** into `room_seed_pulls` (display name Pulls), and starts them via `scripts/start-all.sh`. Chinese (`bot_seed_chinese`) stays in Glass and is started once, with Glass. Before each Claude process, start-all writes that bot's `.mcp.json` and `.claude/skills/` inside its workdir (`$HOME/Taobots/taobot_<slug>/`), not in `~/.claude` or `~/skills`. Minutes, Specs, Design, and Pulls use an empty server map; their skills use Claude Read and the shell. Translator's skills are Claude Read and the split skill. His workdir slug is `minutes-translator`. Specs Reader, Design Reader, and Pulls Reader also get the split skill. Chinese does not get a Minutes skill. Design's three bots are started once. Pulls' three bots are started once, and they are not the Design, Specs, or Minutes bots. Manual Devs run:
+Public bootstrap starts server + client only. Create a bot in the UI, copy the token, invite it, then:
 
 ```bash
 # terminal 1
-npm run dev:server
+CHATAO_ADMIN_USERNAME=… CHATAO_ADMIN_PASSWORD=… npm run dev:server
 
 # terminal 2
-CHATAO_BOT_TOKEN=chtb_local_dev_product_do_not_use_in_prod \
-CHATAO_ROOM_ID=room_seed_devs \
-CHATAO_URL=http://127.0.0.1:8787 \
-CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
-CLAUDE_STREAM=1 \
-npm start -w @chatao/claude-code-bot-example
-```
-
-Manual Minutes (`Reader`):
-
-```bash
-CHATAO_BOT_TOKEN=chtb_local_dev_meeting_reader_do_not_use_in_prod \
-CHATAO_ROOM_ID=room_seed_minutes \
+CHATAO_BOT_TOKEN=chtb_… \
 CHATAO_URL=http://127.0.0.1:8787 \
 CHATAO_WS_URL=ws://127.0.0.1:8787/ws \
 CLAUDE_STREAM=1 \
@@ -85,9 +73,9 @@ npm start -w @chatao/claude-code-bot-example
 Streaming + resume workdir example:
 
 ```bash
-CHATAO_BOT_TOKEN=chtb_local_dev_engineer_do_not_use_in_prod \
+CHATAO_BOT_TOKEN=chtb_… \
 CLAUDE_STREAM=1 \
-CLAUDE_WORKDIR=$HOME/Taobots/taobot_engineer \
+CLAUDE_WORKDIR=$HOME/Taobots/taobot_claude \
 npm start -w @chatao/claude-code-bot-example
 ```
 

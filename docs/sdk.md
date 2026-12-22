@@ -80,35 +80,15 @@ ChatAo stores/broadcasts participant capability fields only. Collaboration strat
 
 ## 6. Run the example
 
-Local-dev seed (default on server boot) provisions `admin` (role admin) + `guest` (role user) + Glass (`autoActPolicy=decide`), Chain, Collect, Check, Devs, Minutes, Specs, Design, Pulls, and Robotao (`autoActPolicy=mention`) + thirty-eight bots invited into those rooms. Password for both seed users is `1234`. Seed is insert-only initial data: it creates each bot's name, duty, capabilities, and reply policy when the row is first created (Glass bots `always` except English and Teacher, which are `mention`; every other seeded bot is `mention`), and once a row exists the database owns it — re-seeding never overwrites or deletes users, rooms, bots, flows, or memberships. `bot_seed_chinese` (Chinese) is seeded into Glass only (one openai-stream process); Chinese wording in Minutes is Translator (`bot_seed_minutes_translator`, slug `minutes-translator`), a Claude Code bot. Design is `room_seed_design` with its own Reader, Questioner, and Commenter. Pulls is `room_seed_pulls` with its own Reader, Questioner, and Commenter, not shared with Design, Specs, or Minutes. The room override still wins. Processes register name and runtime only and read duty back from the server. Glass / Chain / Collect / Check / Robotao bots run openai-stream; Devs, Minutes, Specs, Design, and Pulls bots run claude-code. Baotao's process gets `OPENAI_MODEL`, `OPENAI_BASE_URL`, and `OPENAI_API_KEY` from `BAOTAO_OPENAI_MODEL`, `BAOTAO_OPENAI_BASE_URL`, and `BAOTAO_OPENAI_API_KEY`, not from the shared `OPENAI_*` block. **Seed tokens are local-only; never use them in production.** Wipe `apps/server/data/chatao.sqlite` after catalog changes.
+A fresh server does not seed users, rooms, or bots. Set `CHATAO_ADMIN_USERNAME` and `CHATAO_ADMIN_PASSWORD` before the first start of an empty database; that account is role `admin`. Later `POST /api/auth/register` accounts are role `user`. Create a bot with `POST /api/bots`, copy the token once, invite it, then start an example runtime. `CHATAO_SEED` is off by default.
 
 ```bash
 npm run build -w @chatao/protocol -w @chatao/sdk
-npm run dev:server
+CHATAO_ADMIN_USERNAME=… CHATAO_ADMIN_PASSWORD=… npm run dev:server
 
-CHATAO_BOT_TOKEN=chtb_local_dev_rephrase_do_not_use_in_prod \
-CHATAO_ROOM_ID=room_seed_glass \
+CHATAO_BOT_TOKEN=chtb_… \
 npm start -w @chatao/openai-stream-bot-example
 
-CHATAO_BOT_TOKEN=chtb_local_dev_product_do_not_use_in_prod \
-CHATAO_ROOM_ID=room_seed_devs \
+CHATAO_BOT_TOKEN=chtb_… \
 CLAUDE_STREAM=1 npm start -w @chatao/claude-code-bot-example
-
-
-# Minutes Claude Code bots (seeded tokens; room id kept from Docs):
-CHATAO_BOT_TOKEN=chtb_local_dev_meeting_reader_do_not_use_in_prod \
-CHATAO_ROOM_ID=room_seed_minutes \
-CLAUDE_STREAM=1 \
-npm start -w @chatao/claude-code-bot-example
-
-# Baotao (seeded token; its own OpenAI endpoint):
-CHATAO_BOT_TOKEN=chtb_local_dev_baotao_do_not_use_in_prod \
-CHATAO_ROOM_ID=room_seed_robotao \
-BAOTAO_OPENAI_BASE_URL=http://127.0.0.1:11434/v1 \
-BAOTAO_OPENAI_MODEL=qwen3 \
-BAOTAO_OPENAI_API_KEY=ollama \
-OPENAI_BASE_URL="$BAOTAO_OPENAI_BASE_URL" \
-OPENAI_MODEL="$BAOTAO_OPENAI_MODEL" \
-OPENAI_API_KEY="$BAOTAO_OPENAI_API_KEY" \
-npm start -w @chatao/openai-stream-bot-example
 ```

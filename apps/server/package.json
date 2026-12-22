@@ -22,9 +22,9 @@
     "smoke:presence": "tsx scripts/smoke-presence-sync.ts",
     "clean": "rm -rf dist data",
     "test:seed-data": "tsx scripts/test-seed-data.ts",
+    "test:bootstrap-admin": "tsx scripts/test-bootstrap-admin.ts",
     "test:config-file": "tsx scripts/test-config-file.ts",
-    "test:auto-export": "tsx scripts/test-auto-export.ts",
-    "test:baotao-recall": "tsx scripts/test-baotao-recall.ts"
+    "test:auto-export": "tsx scripts/test-auto-export.ts"
   },
   "dependencies": {
     "@chatao/protocol": "*",

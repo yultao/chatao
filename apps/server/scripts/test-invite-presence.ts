@@ -1,5 +1,5 @@
 /**
- * A bot already connected (seeded rooms) stays offline in a room created later
+ * A bot already connected stays offline in a room created later
  * unless invite subscribes that live socket. Same online presence as room.join.
  *
  * Run: npm run test:invite-presence -w @chatao/server

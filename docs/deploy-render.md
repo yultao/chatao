@@ -63,7 +63,9 @@ Health check: `GET https://<server>/api/health`.
 | `COOKIE_SECURE` | `1` | HTTPS |
 | `COOKIE_SAMESITE` | `none` | Cross-site cookie (optional; see [Auth](#cors--cookies--sessions)) |
 | `CHATAO_CORS_ORIGINS` | `https://<your-static>.onrender.com` | Set after the Static Site exists |
-| `CHATAO_SEED` | `0` | Disable local-dev users/bots/tokens on hosted deploys |
+| `CHATAO_SEED` | `0` | Leave off. Public tree has no seed catalog |
+| `CHATAO_ADMIN_USERNAME` | *(dashboard)* | First boot of an empty DB creates this admin |
+| `CHATAO_ADMIN_PASSWORD` | *(dashboard)* | Password for that admin. Not logged |
 
 4. Health check path: `/api/health`.
 5. Deploy → copy the `.onrender.com` URL.

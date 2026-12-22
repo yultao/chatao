@@ -17,13 +17,13 @@ From the monorepo root:
 ```bash
 npm install
 npm run build -w @chatao/protocol
-npm run dev -w @chatao/server
+CHATAO_ADMIN_USERNAME=… CHATAO_ADMIN_PASSWORD=… npm run dev -w @chatao/server
 ```
 
 Server listens on `http://127.0.0.1:8787` (override with `PORT` / `HOST`; use `HOST=0.0.0.0` on Render).
 SQLite file defaults to `apps/server/data/chatao.sqlite` (`CHATAO_DB` to override).
 
-Production (Render): set `CHATAO_SEED=0`, `CHATAO_CORS_ORIGINS` to the Static Site origin, `COOKIE_SECURE=1`, and preferably `COOKIE_SAMESITE=none`. Clients should use Bearer `sessionToken` cross-origin. Deploy guide: [`docs/deploy-render.md`](../../docs/deploy-render.md). Local seed catalog: root README.
+First start of an empty database needs `CHATAO_ADMIN_USERNAME` and `CHATAO_ADMIN_PASSWORD`. Later registrations are role `user`. `CHATAO_SEED` is off by default. Auto-export of completed segments stays in this server and is off on new rooms until `autoExport` is set true. Production (Render): set `CHATAO_SEED=0`, the admin env vars, `CHATAO_CORS_ORIGINS` to the Static Site origin, `COOKIE_SECURE=1`, and preferably `COOKIE_SAMESITE=none`. Clients should use Bearer `sessionToken` cross-origin. Deploy guide: [`docs/deploy-render.md`](../../docs/deploy-render.md).
 
 ### Smoke test (two WS clients in one room)
 

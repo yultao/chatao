@@ -12,13 +12,13 @@ Uses `@chatao/sdk` only — no server changes required.
 
 Defaults target **local Ollama** (`http://127.0.0.1:11434/v1`, model `qwen3`). Set `OPENAI_MOCK=1` for an offline mock stream.
 
-Local seed bots: `Grammar` / `Concise` / `Enrich` / `Rephrase` / `Chinese` / `English` / `Teacher` in `room_seed_glass` (Glass); `Brief` / `Outline` / `Compose` / `Polish` in `room_seed_chain` (Chain); `Dispatcher` / `Survey` / `Researcher` / `Reviewer` in `room_seed_collect` (Collect); `Worker` / `Checker` in `room_seed_check` (Check); `Baotao` in `room_seed_robotao` (Robotao) — see root README + `scripts/start-all.sh`. Glass, Chain, Collect, and Check share one `OPENAI_*` block. Baotao does not: `start-all.sh` sets that process's `OPENAI_MODEL`, `OPENAI_BASE_URL`, and `OPENAI_API_KEY` from `BAOTAO_OPENAI_MODEL`, `BAOTAO_OPENAI_BASE_URL`, and `BAOTAO_OPENAI_API_KEY` (defaults: agentao's `projects` recall agent at `http://127.0.0.1:8325/v1`, model `projects`, no key).
+Create the bot in the UI (`POST /api/bots`) and pass the token as `CHATAO_BOT_TOKEN`. Bootstrap does not start this process.
 
 ## Env
 
 | Variable | Required | Notes |
 | --- | --- | --- |
-| `CHATAO_BOT_TOKEN` | yes | Local seed e.g. `chtb_local_dev_rephrase_do_not_use_in_prod` |
+| `CHATAO_BOT_TOKEN` | yes | Token from `POST /api/bots` (shown once) |
 | `CHATAO_ROOM_ID` | no | Optional; durable invite memberships are auto-joined via `GET /api/bots/me/rooms` |
 | `CHATAO_WS_URL` | no | Default `ws://127.0.0.1:8787/ws` |
 | `CHATAO_URL` | no | HTTP origin (derived from WS URL if unset) |
@@ -30,17 +30,14 @@ Local seed bots: `Grammar` / `Concise` / `Enrich` / `Rephrase` / `Chinese` / `En
 ## Run (local)
 
 ```bash
-# easiest: npm run bootstrap:local  (server + client + Glass + Chain + Collect + Check + Robotao + Devs + Minutes + Specs + Design + Pulls)
-# openai rooms only: BOOTSTRAP_ROOMS=glass|chain|collect|check|baotao bash scripts/start-all.sh
-
-# or manual:
-npm run dev:server   # terminal 1 — wipe apps/server/data/chatao.sqlite first after seed changes
-CHATAO_BOT_TOKEN=chtb_local_dev_rephrase_do_not_use_in_prod \
-CHATAO_ROOM_ID=room_seed_glass \
+# server + client: npm run bootstrap:local
+# then create a bot in the UI and:
+npm run dev:server   # if the server is not already up
+CHATAO_BOT_TOKEN=chtb_… \
 npm start -w @chatao/openai-stream-bot-example
 
 # offline mock instead of Ollama:
-OPENAI_MOCK=1 CHATAO_BOT_TOKEN=chtb_local_dev_rephrase_do_not_use_in_prod \
+OPENAI_MOCK=1 CHATAO_BOT_TOKEN=chtb_… \
   npm start -w @chatao/openai-stream-bot-example
 ```
 
