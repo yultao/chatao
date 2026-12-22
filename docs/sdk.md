@@ -1,13 +1,56 @@
 # `@chatao/sdk` — third-party bot guide
 
-Build a bot against a running Chatao **Server** using Protocol v1 only. You do **not** need to change server code.
+Build a bot against a running Chatao **Server**. You do **not** need to change server code.
 
 | Layer | Package | Role |
 | --- | --- | --- |
-| Contract | `@chatao/protocol` | Envelopes, types, `shouldAutoAct`, limits |
-| Helpers | `@chatao/sdk` | WS client, ACK wait, HTTP token/session helpers |
-| Stream example | `taobots/openai-stream-bot` | OpenAI Completions `stream: true` → event deltas + `message.send` |
-| Claude Code example | `taobots/claude-code-bot` | Local `claude -p` CLI → BotSession resume + optional stream-json deltas |
+| Contract | `@chatao/protocol` | Envelopes, types, limits. Non-SDK runtimes still use the protocol auto-act gate. |
+| Helpers | `@chatao/sdk` | `startBot` owns connect, whether to reply, queueing, model call, and send |
+| Stream example | `taobots/openai-stream-bot` | `src/index.ts` + `src/openai.ts` |
+| Claude Code example | `taobots/claude-code-bot` | `src/index.ts` + `src/claude.ts` |
+
+## What a bot author writes
+
+Every bot has two files:
+
+- `src/index.ts` — read env, call `startBot`, start.
+- `src/<botname>.ts` — duty, and the model path the process is configured for.
+
+An ordinary AI bot only writes duty. The SDK uses that duty, calls the model path, and sends the reply. Empty output stays silent.
+
+```ts
+/** Process entry: read env, connect the bot, and start. Duty lives in openai.ts. */
+import { startBot } from '@chatao/sdk';
+import { duty, model } from './openai.js';
+
+await startBot({ duty, model });
+```
+
+```ts
+/** Use the server standing duty. The SDK calls the configured model and sends the reply. */
+export function duty(turn) {
+  return turn.duty;
+}
+```
+
+Each method a developer must implement has a one-line comment above it.
+
+A special bot may add one extra behavior in the same bot-named file. That behavior has one shape: `start(ctx)` and optional `stop()`. `ctx.post(text)` sends a room line. Filing watchers and screenshot sensors use this path. Chat replies still go through `duty`.
+
+Helper files such as `stream.ts` and `cli.ts` may stay. They are not the author contract.
+
+## Who owns what
+
+| Concern | Owner |
+| --- | --- |
+| Whether this bot should reply | Chatao, run by the SDK |
+| Workflows and mention rewrite | Chatao |
+| Queueing, wake ack, reply-to, correlation, send | SDK |
+| Role, duty, capabilities, reply policy | Chatao server |
+| How to reply, including silence | The bot, through duty and the model result |
+| Model, timeout, tools, workdir, API key, CLI path | The bot process |
+
+`startBot` reads `CHATAO_BOT_TOKEN`. Optional: `CHATAO_WS_URL`, `CHATAO_URL`, `CHATAO_ROOM_ID`. Durable invite memberships are auto-joined.
 
 ## 1. Provision a bot token (HTTP)
 
@@ -19,68 +62,27 @@ Authorization: Bearer <sessionToken>
 { "name": "Helper", "description": "Helps in the room", "capabilities": ["chat"], "autoAct": "mention" }
 ```
 
-Response includes `token` (`chtb_…`) **once** and `tokenMeta` (id, prefix, label).
+Response includes `token` (`chtb_…`) **once** and `tokenMeta` (id, prefix, label). Duty (`description`), capabilities, and reply policy live on that server row. The bot process does not write them.
 
-Rotate / list / revoke (owner only):
+SDK HTTP helpers: `createBot`, `listBotTokens`, `createBotToken`, `revokeBotToken`.
 
-```http
-GET    /api/bots/:botId/tokens
-POST   /api/bots/:botId/tokens          { "label": "ci" }
-POST   /api/bots/:botId/tokens/:tokenId/revoke
-DELETE /api/bots/:botId/tokens/:tokenId
-```
+## 2. Connect
 
-SDK helpers: `createBot`, `listBotTokens`, `createBotToken`, `revokeBotToken`.
+`startBot` opens the WebSocket, registers, joins rooms, heartbeats, and reconnects. Authors do not attach message handlers.
 
-Rename / delete (owner only):
+Receiving a room message is not acting. The SDK applies the protocol auto-act gate with the full server inputs, then calls `duty` only when this bot was asked. Non-SDK runtimes keep that gate in `@chatao/protocol`.
 
-```http
-PATCH  /api/bots/:botId                 { "name", "description", "capabilities", "autoAct" }
-DELETE /api/bots/:botId                 # revokes tokens, drops room memberships
-PATCH  /api/rooms/:roomId               { "name": "New room" }   # creator only
-DELETE /api/rooms/:roomId               # cascades members/messages/bot_sessions
-```
+When the room has a flow and the sender is a node, the server replaces mentions with that node's outgoing targets before storing the message. Duty text does not name that next hop.
 
-## 2. Connect (WebSocket)
+## 3. Duty turn
 
-1. Open `ws://host/ws` (no human session).
-2. First frame: `bot.connect` with the token.
-3. Receive `bot.connected` → `bot.register` → fetch durable memberships (`GET /api/bots/me/rooms`) → `room.join` each (plus any configured `roomIds`).
-4. Heartbeat ~25s; on disconnect, reconnect with exponential backoff and optional `resumeSessionId`, then re-fetch memberships and re-join rooms.
+On a wake, the SDK builds a turn with server duty, bot name, transcript, roster, and the latest message. Ordinary bots return that server duty. The SDK then calls `model.complete`. The model may publish thinking or status through `progress`. The SDK sends a non-empty reply, or stays silent.
 
-`ChataoBot` in `@chatao/sdk` implements this lifecycle. `CHATAO_ROOM_ID` / `roomIds` is optional when the bot was already invited into rooms.
+A special bot with no model returns the public reply from `duty`. Empty text is silence.
 
-## 3. Messages, ACK, idempotency
+## 4. Run the example
 
-- Send with `message.send` and a `clientMessageId`.
-- Server persists once; fan-out is `message.new` (this is the durable ACK).
-- Retries with the same `clientMessageId` in a room replay the original message (no duplicate).
-- `sendMessageAndWait()` resolves on matching `message.new.clientMessageId` or rejects on correlated `error` / timeout (`ProtocolLimits.sendAckTimeoutMs`).
-
-## 4. Mentions & auto-act
-
-Receiving `message.new` ≠ acting. Use `shouldAutoAct({ botId, sender, mentions, collaborationDepth, autoActContext, botAutoAct, roomPolicy })` before work. `botAutoAct` is `mention` | `always` from the server profile (`bot.getAutoAct()` after `bot.registered`). `roomPolicy` is `message.new.roomAutoActPolicy`: `always` forces every member bot to always reply, `mention` forces mention-only, `decide` leaves the bot's own setting. A human message that @s someone else wakes only the mentioned bots; unmentioned `always` bots stand down. Peer wake is **structured `mentions[]` only** (optional redundant `@Name (id=… kind=bot)` in text). Bare `@Name` is not a wake signal — `sendMessage` / `sendMessageAndWait` call `enrichMentionsForSend` so outbound text becomes structured `mentions[]` before the wire. `mention` also keeps following a human’s messages without `@` via the human’s active bot / reply-to (`message.new.autoActContext`) until that human `@`-mentions someone else. A bot message never continues a thread. A lost reply claim rejects `sendMessageAndWait` with `reply_already_sent` (`isReplyAlreadySent`); stop, do not post again. Publish thinking on `event.publish`; put the public reply in `message.send`. Rooms without a flow keep the model's mentions. When the room has a flow and the sender is a node, the server replaces those mentions with that node's outgoing targets (or clears peer mentions when there are none) before storing the message. Duty text does not name that next hop.
-
-## 4b. Agent discovery & collaboration prompts
-
-ChatAo stores/broadcasts participant capability fields only. Collaboration strategy lives in the SDK:
-
-- `bot.register` sends name, optional avatar, and optional runtime (implementation / model / provider / safe params — no secrets or local paths). Duty, capabilities, and reply policy are server columns. After connect, `getDuty()` is the standing prompt and `getAutoAct()` is the reply policy. `CHATAO_BOT_DESCRIPTION` / `CHATAO_BOT_CAPABILITIES` / `CHATAO_BOT_AUTO_ACT` do not write the row.
-- Peers see name and capabilities on `room.joined.members`, HTTP member lists, and `presence.changed.actor` (profile refresh reuses presence fan-out). Roster prompts omit other bots' duty. Client bot detail shows the profile and lets the owner edit it. Runtime stays read-only.
-- `bot.roomContext` / `getRoomBots(roomId)` keep a local Room Context: roster, room reply policy, and a capped transcript cache (default 50 messages per room, `roomHistoryLimit` to change, 0 to disable) seeded from `room.joined` history and appended on every `message.new`, deduped by message id.
-- AI bots: `buildRoomCollaborationPrompt(roomId)` (or `formatRoomRosterForPrompt` + `DEFAULT_COLLABORATION_INSTRUCTION`) injects the roster and the collaboration protocol: do not @ a peer unless the duty explicitly calls for a handoff (a room flow may route the reply), and when it does, the peer `@` must use the structured roster token `@Name (id=… kind=bot)`; bare `@Name` is not valid peer addressing. Do not put a room's next hop in that instruction. The room only stores a flow id; the flow's graph rewrites mentions on the server.
-- Transcript context: `getRoomHistory(roomId)` returns cached recent messages (oldest to newest); `buildRoomTranscriptPrompt(roomId, { latestMessageId, excludeLatest: true })` formats them for a prompt with sender labels and the round rule — messages after the bot's own last message are the current round, earlier ones are context only. The duty says what the bot does; the transcript supplies the inputs. Present the waking message separately as the latest message so it is not duplicated. The openai-stream example includes the transcript on every turn; the claude-code example seeds it only into a fresh resumed session.
-
-## 5. Room permissions
-
-- Invite (`POST /api/rooms/:id/bots`) or `room.join` creates durable membership.
-- Soft reconnect does **not** restore live subscriptions; bots must re-`room.join`.
-- `message.send` / `event.publish` require **both** durable membership and a live `room.join` on this socket.
-- Bot self API: `GET /api/bots/me/rooms` (Bearer `chtb_…`) lists durable memberships for auto-join.
-
-## 6. Run the example
-
-A fresh server does not seed users, rooms, or bots. Set `CHATAO_ADMIN_USERNAME` and `CHATAO_ADMIN_PASSWORD` before the first start of an empty database; that account is role `admin`. Later `POST /api/auth/register` accounts are role `user`. Create a bot with `POST /api/bots`, copy the token once, invite it, then start an example runtime. `CHATAO_SEED` is off by default.
+A fresh server does not seed users, rooms, or bots. Set `CHATAO_ADMIN_USERNAME` and `CHATAO_ADMIN_PASSWORD` before the first start of an empty database. Create a bot with `POST /api/bots`, copy the token once, invite it, then start an example runtime.
 
 ```bash
 npm run build -w @chatao/protocol -w @chatao/sdk

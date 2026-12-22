@@ -1,12 +1,14 @@
 # OpenAI stream bot example (`@chatao/sdk`)
 
-Third-party bot that streams an OpenAI-compatible Chat Completions response into Chatao:
+Third-party bot that streams an OpenAI-compatible Chat Completions response into Chatao.
 
-1. Auto-act (this bot's `mention` / `always`, after the room `mention` / `decide` override, or a human follow-up without @) → start a turn
-2. `event.publish` `thinking`, then incremental `status` frames with `data.stream` / `data.text` (Runtime Event stream — not chat history)
-3. One durable `message.send` with the full reply
+Layout:
 
-Name, duty, capabilities, and reply policy are managed in the server database. After connect, the standing system prompt is that duty (or a short fallback when the row is blank). Model, base URL, and API key stay in `OPENAI_*`. The process does not read `NOTES.md` / `CLAUDE.md`. Empty model output stays silent (no durable chat message).
+- `src/index.ts` — `startBot({ duty, model })`
+- `src/openai.ts` — duty, plus the OpenAI model path
+- `src/stream.ts` — Completions helper
+
+The SDK decides whether to reply, queues the turn, calls the model, and sends. This bot writes duty from the server row. Model, base URL, and API key stay in `OPENAI_*`. Empty model output stays silent.
 
 Uses `@chatao/sdk` only — no server changes required.
 

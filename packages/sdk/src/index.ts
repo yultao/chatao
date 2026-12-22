@@ -13,6 +13,18 @@ export {
   type ChataoBotEvents,
   type MessageHandler,
 } from './client.js';
+export {
+  startBot,
+  type StartBotInput,
+  type RunningBot,
+  type BotTurn,
+  type BotModel,
+  type BotModelTurn,
+  type DutyMethod,
+  type BotBehavior,
+  type BotBehaviorContext,
+  type BotProgressKind,
+} from './start-bot.js';
 export { makeEnvelope, parseEnvelope } from './envelope.js';
 export {
   ChataoHttpError,

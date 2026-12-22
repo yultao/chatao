@@ -1,11 +1,14 @@
 # Claude Code bot example (`@chatao/sdk`)
 
-Third-party bot that wraps the local **Claude Code CLI** (`claude`) as a Chatao participant:
+Third-party bot that wraps the local **Claude Code CLI** (`claude`) as a Chatao participant.
 
-1. `@mention` → auto-act
-2. Spawn non-interactive `claude -p "…" --output-format json` (or `stream-json` when `CLAUDE_STREAM=1`)
-3. Resume later turns with `-r <session_id>` from prior JSON / BotSession
-4. Optional `event.publish` thinking + status / tool deltas while streaming (ephemeral Runtime Events — thinking is not stored as chat); one durable `message.send` for the final answer
+Layout:
+
+- `src/index.ts` — `startBot({ duty, model })`
+- `src/claude.ts` — duty, plus the Claude model path and session resume
+- `src/cli.ts` — CLI helper
+
+The SDK decides whether to reply, queues the turn, calls Claude Code, and sends. This bot writes duty from the server row. CLI path, workdir, timeout, tools, and provider stay in the process env. Empty output stays silent.
 
 ### Live thinking body (important)
 

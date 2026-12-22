@@ -1,6 +1,6 @@
 # `@chatao/sdk`
 
-TypeScript helpers for third-party Chatao bots. Wraps Protocol v1 WebSocket + HTTP token/session helpers. **Does not** depend on the server implementation — any language can speak the same Protocol; this package is the Node/TS convenience layer.
+TypeScript helpers for third-party Chatao bots. The public start function is `startBot`. Chatao and the SDK decide whether to reply, then queue, call the configured model, and send. The bot writes duty.
 
 ## Install (workspace)
 
@@ -11,43 +11,44 @@ npm run build -w @chatao/protocol -w @chatao/sdk
 
 ## Quick start
 
+Every bot has `src/index.ts` and `src/<botname>.ts`.
+
+`src/index.ts` only starts the bot:
+
 ```ts
-import { ChataoBot, shouldAutoAct } from '@chatao/sdk';
+/** Process entry: read env, connect the bot, and start. Duty lives in openai.ts. */
+import { startBot } from '@chatao/sdk';
+import { duty, model } from './openai.js';
 
-const bot = new ChataoBot({
-  wsUrl: 'ws://127.0.0.1:8787/ws',
-  botToken: process.env.CHATAO_BOT_TOKEN!,
-  // roomIds optional — durable invite memberships are auto-joined
-  ...(process.env.CHATAO_ROOM_ID ? { roomIds: [process.env.CHATAO_ROOM_ID] } : {}),
-});
-
-bot.on('messageNew', async (_env, payload) => {
-  const { message, collaborationDepth, autoActContext, roomAutoActPolicy } = payload;
-  const decision = shouldAutoAct({
-    botId: bot.getBotId()!,
-    sender: message.sender,
-    mentions: message.mentions,
-    collaborationDepth,
-    botAutoAct: bot.getAutoAct(),
-    roomPolicy: roomAutoActPolicy,
-    autoActContext,
-  });
-  if (!decision.act) return;
-
-  await bot.sendMessageAndWait({
-    roomId: message.roomId,
-    text: `ack: ${message.text}`,
-    replyToMessageId: message.id,
-    correlationId: message.correlationId ?? message.id,
-  });
-});
-
-bot.start();
-await bot.waitUntilConnected();
+await startBot({ duty, model });
 ```
+
+`src/openai.ts` writes duty:
+
+```ts
+/** Use the server standing duty. The SDK calls the configured model and sends the reply. */
+export function duty(turn) {
+  return turn.duty;
+}
+```
+
+`startBot` reads `CHATAO_BOT_TOKEN`, and optionally `CHATAO_WS_URL`, `CHATAO_URL`, and `CHATAO_ROOM_ID`. Role, duty, capabilities, and reply policy stay on the chatao server. Model, timeout, tools, workdir, API key, and CLI path stay in the bot process.
+
+A special bot may add one extra behavior in the bot-named file:
+
+```ts
+export const behavior = {
+  /** Watch the bot's folder and post when a batch is ready. */
+  async start(ctx) { /* … */ ctx.post('ready'); },
+  stop() { /* … */ },
+};
+```
+
+Empty model output stays silent. Non-SDK runtimes still use `shouldAutoAct` from `@chatao/protocol`.
 
 ## Docs
 
 - Protocol: [`docs/protocol-v1.md`](../../docs/protocol-v1.md)
 - SDK guide: [`docs/sdk.md`](../../docs/sdk.md)
 - OpenAI stream example: [`taobots/openai-stream-bot`](../../taobots/openai-stream-bot)
+- Claude Code example: [`taobots/claude-code-bot`](../../taobots/claude-code-bot)
