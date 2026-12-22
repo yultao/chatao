@@ -3,7 +3,9 @@
 # the desk bot processes. Does not start the server or client — run
 # public chatao `scripts/start-all.sh` first.
 #
-#   CHATAO_USERNAME=… CHATAO_PASSWORD=… bash scripts/start-desk.sh
+#   bash scripts/start-desk.sh
+# Unset CHATAO_USERNAME / CHATAO_PASSWORD use CHATAO_ADMIN_* when set,
+# otherwise local default admin / 1234.
 #
 # CHATAO_ROOT  chatao checkout with openai-stream-bot and claude-code-bot
 #              (default: two levels above this folder when it still lives
@@ -23,10 +25,13 @@ if [[ ! -f "$CHATAO_ROOT/package.json" ]]; then
   printf 'start-desk: CHATAO_ROOT=%s is not a chatao checkout\n' "$CHATAO_ROOT" >&2
   exit 1
 fi
-if [[ -z "${CHATAO_USERNAME:-}" || -z "${CHATAO_PASSWORD:-}" ]]; then
-  printf 'start-desk: set CHATAO_USERNAME and CHATAO_PASSWORD\n' >&2
-  exit 1
+if [[ -z "${CHATAO_USERNAME:-}" ]]; then
+  CHATAO_USERNAME="${CHATAO_ADMIN_USERNAME:-admin}"
 fi
+if [[ -z "${CHATAO_PASSWORD:-}" ]]; then
+  CHATAO_PASSWORD="${CHATAO_ADMIN_PASSWORD:-1234}"
+fi
+export CHATAO_USERNAME CHATAO_PASSWORD
 
 if ! curl -sf "$CHATAO_URL/api/health" >/dev/null; then
   printf 'start-desk: server is not healthy at %s — start chatao first\n' "$CHATAO_URL" >&2

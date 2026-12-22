@@ -5,11 +5,14 @@
  *
  *   CHATAO_USERNAME=… CHATAO_PASSWORD=… node scripts/provision.mjs
  *
- * Register happens when that username is new. Tokens are written to
- * desk-state.json (gitignored). Catalog ids such as bot_seed_grammar are
- * rewritten to the ids the API returns.
+ * Unset CHATAO_USERNAME / CHATAO_PASSWORD use CHATAO_ADMIN_USERNAME /
+ * CHATAO_ADMIN_PASSWORD when those are set, otherwise local default
+ * admin / 1234. Register happens when that username is new. Tokens are
+ * written to desk-state.json (gitignored). If that file already exists,
+ * skip unless CHATAO_DESK_REPROVISION=1. Catalog ids such as
+ * bot_seed_grammar are rewritten to the ids the API returns.
  */
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -17,13 +20,22 @@ const deskRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 const catalogDir = path.join(deskRoot, 'catalog');
 const statePath = process.env.CHATAO_DESK_STATE?.trim() || path.join(deskRoot, 'desk-state.json');
 const base = (process.env.CHATAO_URL ?? 'http://127.0.0.1:8787').replace(/\/$/, '');
-const username = process.env.CHATAO_USERNAME?.trim();
-const password = process.env.CHATAO_PASSWORD ?? '';
+const username =
+  process.env.CHATAO_USERNAME?.trim() ||
+  process.env.CHATAO_ADMIN_USERNAME?.trim() ||
+  'admin';
+const password =
+  process.env.CHATAO_PASSWORD || process.env.CHATAO_ADMIN_PASSWORD || '1234';
 const displayName = process.env.CHATAO_DISPLAY_NAME?.trim() || username;
 
-if (!username || password.length < 4) {
-  console.error('Set CHATAO_USERNAME and CHATAO_PASSWORD (password min 4 chars).');
+if (username.length < 2 || password.length < 4) {
+  console.error('Desk login needs username min 2 chars and password min 4 chars.');
   process.exit(1);
+}
+
+if (existsSync(statePath) && process.env.CHATAO_DESK_REPROVISION !== '1') {
+  console.log(`desk-state already exists at ${statePath}; skip provision`);
+  process.exit(0);
 }
 
 function parseBotFile(file) {

@@ -3,8 +3,9 @@
 # Creates repo-root .env from .env.example when it is missing, npm install,
 # build, then starts server + client. Does not start bots.
 # The server creates apps/server/data/chatao.sqlite. Seed is off unless
-# CHATAO_SEED=1. First start needs CHATAO_ADMIN_USERNAME and
-# CHATAO_ADMIN_PASSWORD. Later accounts use Register in the UI.
+# CHATAO_SEED=1. First start creates admin from CHATAO_ADMIN_USERNAME
+# and CHATAO_ADMIN_PASSWORD, or local default admin / 1234 when unset.
+# Later accounts use Register in the UI.
 # Ctrl-C stops the whole process group.
 #
 # Already on the machine (not in the clone):
@@ -84,12 +85,6 @@ if [[ -f "$CHATAO_ENV_FILE" ]]; then
   printf '[bootstrap] loaded %s\n' "$CHATAO_ENV_FILE"
 fi
 
-seed_db_check="${CHATAO_DB:-$ROOT/apps/server/data/chatao.sqlite}"
-if [[ ! -f "$seed_db_check" && ( -z "${CHATAO_ADMIN_USERNAME:-}" || -z "${CHATAO_ADMIN_PASSWORD:-}" ) ]]; then
-  printf '[bootstrap] set CHATAO_ADMIN_USERNAME and CHATAO_ADMIN_PASSWORD in the environment or repo-root .env before first start.\n' >&2
-  exit 1
-fi
-
 TAOBOT_HOME="${TAOBOT_HOME:-$HOME/Taobots}"
 CHATAO_URL="${CHATAO_URL:-http://127.0.0.1:8787}"
 LOG_DIR="$TAOBOT_HOME/logs"
@@ -160,7 +155,7 @@ mkdir -p "$LOG_DIR"
 log "logs → $LOG_DIR"
 seed_db="${CHATAO_DB:-$ROOT/apps/server/data/chatao.sqlite}"
 mkdir -p "$(dirname "$seed_db")"
-log "sqlite → $seed_db (first start creates admin from CHATAO_ADMIN_USERNAME)"
+log "sqlite → $seed_db (first start creates admin from CHATAO_ADMIN_USERNAME, or local default admin)"
 
 start_bg server npm run dev:server
 wait_health
@@ -169,7 +164,7 @@ start_bg client npm run dev:client
 cat <<EOF
 
 [bootstrap] ready
-  UI:       http://127.0.0.1:5173  (sign in as CHATAO_ADMIN_USERNAME; later users register)
+  UI:       http://127.0.0.1:5173  (sign in as CHATAO_ADMIN_USERNAME, or local default admin; later users register)
   API:      $CHATAO_URL
   Bots:     none started. Create a bot in the UI, copy the token, invite it, then run an example runtime.
   Logs:     $LOG_DIR/<server|client>.log

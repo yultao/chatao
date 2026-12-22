@@ -21,17 +21,15 @@ Public Chatao still provides the server, client, `taobots/openai-stream-bot`, an
 
 ## Run
 
-1. Start public Chatao (`npm run bootstrap:local` in the chatao clone). That starts server + client only. First boot needs `CHATAO_ADMIN_USERNAME` and `CHATAO_ADMIN_PASSWORD`.
-2. From this folder, log in as that admin (or any owner account):
+1. Start public Chatao (`npm run bootstrap:local` in the chatao clone). That starts server + client only. First boot uses `CHATAO_ADMIN_USERNAME` / `CHATAO_ADMIN_PASSWORD` when set, otherwise local default `admin` / `1234`.
+2. From this folder, log in as that admin (or any owner account). Unset `CHATAO_USERNAME` / `CHATAO_PASSWORD` use the admin env vars when set, otherwise the same local default:
 
 ```bash
 export CHATAO_ROOT=/path/to/chatao
-export CHATAO_USERNAME="$CHATAO_ADMIN_USERNAME"
-export CHATAO_PASSWORD="$CHATAO_ADMIN_PASSWORD"
 bash scripts/start-desk.sh
 ```
 
-`provision.mjs` logs in, or registers if the username is new. It does not use seed users or seed bot tokens. Tokens from `POST /api/bots` are stored in `desk-state.json` (keep that file private). Re-run with `CHATAO_DESK_REPROVISION=1` only on a fresh database; otherwise the script reuses the state file.
+`provision.mjs` logs in, or registers if the username is new. It does not use seed users or seed bot tokens. Tokens from `POST /api/bots` are stored in `desk-state.json` (keep that file private). A second start reuses that file and does not recreate rooms or bots. Re-run with `CHATAO_DESK_REPROVISION=1` only on a fresh database.
 
 Baotao still needs its own OpenAI-compatible endpoint (`BAOTAO_OPENAI_*`, default agentao on `127.0.0.1:8325`). Curatao and the Claude seats use the same `CHATAO_CLAUDE_*` switch as the public Claude example.
 
