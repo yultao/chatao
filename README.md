@@ -105,7 +105,6 @@ npm start -w @chatao/openai-stream-bot-example
 ```bash
 CHATAO_BOT_TOKEN=chtb_… \
 CHATAO_URL=http://127.0.0.1:8787 \
-CLAUDE_STREAM=1 \
 npm start -w @chatao/claude-code-bot-example
 ```
 

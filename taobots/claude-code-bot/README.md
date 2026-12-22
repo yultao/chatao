@@ -7,7 +7,7 @@ Layout:
 - `src/index.ts` — `startBot({ duty, reply, runtime })`
 - `src/claude.ts` — duty string and the Claude Code call
 
-The SDK decides whether to reply, queues the turn, and sends. This bot writes a duty string, calls Claude Code, and resumes the session. The Claude CLI reads `ANTHROPIC_BASE_URL` plus one credential: set `ANTHROPIC_API_KEY` for the Anthropic API, or set `ANTHROPIC_AUTH_TOKEN` when the endpoint wants a bearer token. Home and office differ only by those values. CLI path, workdir, timeout, and tools stay in `CLAUDE_*`. Empty output stays silent.
+The SDK decides whether to reply, queues the turn, and sends. This bot writes a duty string, calls Claude Code, and resumes the session. The Claude CLI reads `ANTHROPIC_BASE_URL` plus one credential: set `ANTHROPIC_API_KEY` for the Anthropic API, or set `ANTHROPIC_AUTH_TOKEN` when the endpoint wants a bearer token. Empty output stays silent.
 
 ### Live thinking body (important)
 
@@ -26,29 +26,49 @@ Uses `@chatao/sdk` only — no server changes required.
 
 Install the [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) so `claude` is on `PATH` (or set `CLAUDE_BIN`).
 
-Copy [`.env.example`](.env.example) and fill in the Anthropic variables the CLI already reads. Public bootstrap starts server + client only; start this example yourself with a bot token from the UI.
+Copy [`.env.example`](.env.example) to `.env` and edit `.env`. Public bootstrap starts server + client only; start this example yourself with a bot token from the UI.
 
 Without the binary, the process still starts in **mock** mode (`CLAUDE_MOCK` implied) so Protocol wiring can be exercised offline.
 
 ## Env
+
+Copy [`.env.example`](.env.example) to `.env` and edit `.env`. Keep one Anthropic block: official Anthropic, local Ollama, or a company URL.
 
 | Variable | Required | Notes |
 | --- | --- | --- |
 | `CHATAO_BOT_TOKEN` | yes | Token from `POST /api/bots` (shown once) |
 | `CHATAO_ROOM_ID` | no | Optional; durable invite memberships are auto-joined |
 | `CHATAO_URL` | no | HTTP origin (default `http://127.0.0.1:8787`). WebSocket URL is derived |
-| `ANTHROPIC_BASE_URL` | no | API endpoint the Claude CLI reads. Change this URL for home vs office |
+| `ANTHROPIC_BASE_URL` | no | API endpoint the Claude CLI reads |
 | `ANTHROPIC_API_KEY` | no | Set this for the Anthropic API. The CLI sends it as `X-Api-Key` |
 | `ANTHROPIC_AUTH_TOKEN` | no | Set this when the endpoint wants a bearer token. Leave `ANTHROPIC_API_KEY` unset |
-| `ANTHROPIC_MODEL` | no | Model name the Claude CLI reads |
-| `CLAUDE_BIN` | no | Default `claude` |
-| `CLAUDE_WORKDIR` | no | Child `cwd` on this machine (default `process.cwd()`). Prefer a **per-bot** dir such as `$HOME/Taobots/taobot_<slug>`. Work is **serialized per workdir** (one in-flight CLI). |
-| `CLAUDE_STREAM=1` | no | Prefer `--output-format stream-json --include-partial-messages` + live `event.publish` thinking/status/tool deltas; else one-shot `json`. Thinking **body** still requires model `thinking_delta` / `thinking` blocks (see above). |
-| `CLAUDE_VERBOSE` | no | Pass `--verbose` (default **on** for stream-json — Claude Code requires it with `--print --output-format stream-json`; set `0` to disable) |
-| `CLAUDE_TIMEOUT_MS` | no | Kill hung child (default `600000`) |
-| `CLAUDE_ALLOWED_TOOLS` | no | Space/comma list → `--allowedTools …` |
-| `CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS=1` | no | **Dangerous:** adds `--dangerously-skip-permissions` (bypasses tool prompts). Use only in an isolated sandbox / trusted workdir. |
-| `CLAUDE_MOCK=1` | no | Force offline mock even when `claude` is installed |
+| `ANTHROPIC_MODEL` | no | Optional model name the Claude CLI reads |
+
+Official Anthropic:
+
+```bash
+ANTHROPIC_BASE_URL=https://api.anthropic.com
+ANTHROPIC_API_KEY=<key>
+ANTHROPIC_AUTH_TOKEN=
+```
+
+Local Ollama uses `ANTHROPIC_BASE_URL=http://127.0.0.1:11434`. If Ollama runs in Docker, set that URL to the address the container publishes.
+
+```bash
+ANTHROPIC_BASE_URL=http://127.0.0.1:11434
+ANTHROPIC_AUTH_TOKEN=ollama
+ANTHROPIC_API_KEY=
+```
+
+Company URL and key come from the company. Use the same three names:
+
+```bash
+ANTHROPIC_BASE_URL=
+ANTHROPIC_API_KEY=
+ANTHROPIC_AUTH_TOKEN=
+```
+
+CLI path, workdir, timeout, tools, stream, mock, and skip-permissions have defaults in code.
 
 ## Run (local)
 
@@ -63,16 +83,6 @@ CHATAO_BOT_TOKEN=chtb_… \
 CHATAO_URL=http://127.0.0.1:8787 \
 ANTHROPIC_BASE_URL=https://api.anthropic.com \
 ANTHROPIC_API_KEY=… \
-CLAUDE_STREAM=1 \
-npm start -w @chatao/claude-code-bot-example
-```
-
-Streaming + resume workdir example:
-
-```bash
-CHATAO_BOT_TOKEN=chtb_… \
-CLAUDE_STREAM=1 \
-CLAUDE_WORKDIR=$HOME/Taobots/taobot_claude \
 npm start -w @chatao/claude-code-bot-example
 ```
 
@@ -81,17 +91,18 @@ Against a Render deployment (create a real bot token in the UI — never reuse l
 ```bash
 CHATAO_URL=https://<chatao-server>.onrender.com \
 CHATAO_BOT_TOKEN=chtb_… \
-CLAUDE_STREAM=1 \
+ANTHROPIC_BASE_URL=https://api.anthropic.com \
+ANTHROPIC_API_KEY=… \
 npm start -w @chatao/claude-code-bot-example
 ```
 
-A different home or office endpoint is the same command with a different `ANTHROPIC_BASE_URL` and the matching credential:
+Local Ollama is the same command with the Ollama URL and token:
 
 ```bash
 ANTHROPIC_BASE_URL=http://127.0.0.1:11434 \
-ANTHROPIC_AUTH_TOKEN=… \
+ANTHROPIC_AUTH_TOKEN=ollama \
+ANTHROPIC_API_KEY= \
 CHATAO_BOT_TOKEN=chtb_… \
-CLAUDE_STREAM=1 \
 npm start -w @chatao/claude-code-bot-example
 ```
 
