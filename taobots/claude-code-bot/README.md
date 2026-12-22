@@ -26,23 +26,31 @@ Uses `@chatao/sdk` only — no server changes required.
 
 Install the [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) so `claude` is on `PATH` (or set `CLAUDE_BIN`).
 
-Copy [`.env.example`](.env.example) to `.env` and edit `.env`. Public bootstrap starts server + client only; start this example yourself with a bot token from the UI.
+Copy [`.env.example`](.env.example) to `.env` only for values you need to change. Public bootstrap starts server + client only; start this example yourself with a bot token from the UI.
 
 Without the binary, the process still starts in **mock** mode (`CLAUDE_MOCK` implied) so Protocol wiring can be exercised offline.
 
 ## Env
 
-Copy [`.env.example`](.env.example) to `.env` and edit `.env`. Keep one Anthropic block: official Anthropic, local Ollama, or a company URL.
+Copy [`.env.example`](.env.example) to `.env` only for values you need to change. Keep one Anthropic block: official Anthropic, local Ollama, or a company URL.
 
-| Variable | Required | Notes |
-| --- | --- | --- |
-| `CHATAO_BOT_TOKEN` | yes | Token from `POST /api/bots` (shown once) |
-| `CHATAO_ROOM_ID` | no | Optional; durable invite memberships are auto-joined |
-| `CHATAO_URL` | no | HTTP origin (default `http://127.0.0.1:8787`). WebSocket URL is derived |
-| `ANTHROPIC_BASE_URL` | no | API endpoint the Claude CLI reads |
-| `ANTHROPIC_API_KEY` | no | Set this for the Anthropic API. The CLI sends it as `X-Api-Key` |
-| `ANTHROPIC_AUTH_TOKEN` | no | Set this when the endpoint wants a bearer token. Leave `ANTHROPIC_API_KEY` unset |
-| `ANTHROPIC_MODEL` | no | Optional model name the Claude CLI reads |
+| Variable | Required | Default | Notes |
+| --- | --- | --- | --- |
+| `CHATAO_BOT_TOKEN` | yes | none | Token from `POST /api/bots` (shown once) |
+| `CHATAO_ROOM_ID` | no | unset | Durable invite memberships are auto-joined. Matches a normal local run: you do not need to set it, and you do not need a `.env` for this value |
+| `CHATAO_URL` | no | `http://127.0.0.1:8787` | HTTP origin. WebSocket URL is derived. Matches a normal local run: you do not need to set it, and you do not need a `.env` for this value |
+| `ANTHROPIC_BASE_URL` | no | none in this bot | API endpoint the Claude CLI reads. Unset leaves the URL to the Claude CLI |
+| `ANTHROPIC_API_KEY` | no | none in this bot | Set this for the Anthropic API. The CLI sends it as `X-Api-Key`. Unset credentials are passed through to the CLI unchanged |
+| `ANTHROPIC_AUTH_TOKEN` | no | none in this bot | Set this when the endpoint wants a bearer token. Leave `ANTHROPIC_API_KEY` unset. Unset credentials are passed through to the CLI unchanged |
+| `ANTHROPIC_MODEL` | no | unset | This bot does not pass `--model` when unset; the Claude CLI reads `ANTHROPIC_MODEL` itself. Matches a normal local run: you do not need to set it, and you do not need a `.env` for this value |
+| `CLAUDE_BIN` | no | `claude` | Matches a normal local run: you do not need to set it, and you do not need a `.env` for this value |
+| `CLAUDE_WORKDIR` | no | `process.cwd()` | Child `cwd` on this machine. Prefer a **per-bot** dir such as `$HOME/Taobots/taobot_<slug>`. Work is **serialized per workdir** (one in-flight CLI). The process cwd matches a normal local run: you do not need to set it, and you do not need a `.env` for this value |
+| `CLAUDE_STREAM` | no | unset (`json`) | `1` or `true` prefers `--output-format stream-json --include-partial-messages` + live `event.publish` thinking/status/tool deltas; else one-shot `json`. Thinking **body** still requires model `thinking_delta` / `thinking` blocks (see above). Unset matches a normal local run: you do not need to set it, and you do not need a `.env` for this value |
+| `CLAUDE_VERBOSE` | no | on for stream-json, otherwise off | Pass `--verbose` (Claude Code requires it with `--print --output-format stream-json`; set `0` to disable). Matches a normal local run: you do not need to set it, and you do not need a `.env` for this value |
+| `CLAUDE_TIMEOUT_MS` | no | `600000` | Kill hung child. Matches a normal local run: you do not need to set it, and you do not need a `.env` for this value |
+| `CLAUDE_ALLOWED_TOOLS` | no | unset | Space/comma list → `--allowedTools …`. Unset passes no `--allowedTools`. Matches a normal local run: you do not need to set it, and you do not need a `.env` for this value |
+| `CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS` | no | unset (off) | **Dangerous:** `1`, `true`, or `yes` adds `--dangerously-skip-permissions` (bypasses tool prompts). Use only in an isolated sandbox / trusted workdir. Unset matches a normal local run: you do not need to set it, and you do not need a `.env` for this value |
+| `CLAUDE_MOCK` | no | unset | `1` or `true` forces offline mock even when `claude` is installed. Unset uses mock only when the CLI is missing. Matches a normal local run with the CLI installed: you do not need to set it, and you do not need a `.env` for this value |
 
 Official Anthropic:
 
@@ -68,7 +76,7 @@ ANTHROPIC_API_KEY=
 ANTHROPIC_AUTH_TOKEN=
 ```
 
-CLI path, workdir, timeout, tools, stream, mock, and skip-permissions have defaults in code.
+CLI path, workdir, timeout, tools, stream, mock, and skip-permissions use the defaults in the table above.
 
 ## Run (local)
 
@@ -80,7 +88,6 @@ CHATAO_ADMIN_USERNAME=… CHATAO_ADMIN_PASSWORD=… npm run dev:server
 
 # terminal 2
 CHATAO_BOT_TOKEN=chtb_… \
-CHATAO_URL=http://127.0.0.1:8787 \
 ANTHROPIC_BASE_URL=https://api.anthropic.com \
 ANTHROPIC_API_KEY=… \
 npm start -w @chatao/claude-code-bot-example

@@ -11,22 +11,22 @@ The SDK decides whether to reply, queues the turn, and sends. This bot writes a 
 
 Uses `@chatao/sdk` only — no server changes required.
 
-Copy [`.env.example`](.env.example) to `.env` and edit `.env`.
+Copy [`.env.example`](.env.example) to `.env` only for values you need to change.
 
 Create the bot in the UI (`POST /api/bots`) and pass the token as `CHATAO_BOT_TOKEN`. Bootstrap does not start this process.
 
 ## Env
 
-Copy [`.env.example`](.env.example) to `.env` and edit `.env`. Switch local Ollama or a company URL by changing `OPENAI_BASE_URL`.
+Copy [`.env.example`](.env.example) to `.env` only for values you need to change. Switch local Ollama or a company URL by changing `OPENAI_BASE_URL`.
 
-| Variable | Required | Notes |
-| --- | --- | --- |
-| `CHATAO_BOT_TOKEN` | yes | Token from `POST /api/bots` (shown once) |
-| `CHATAO_ROOM_ID` | no | Optional; durable invite memberships are auto-joined via `GET /api/bots/me/rooms` |
-| `CHATAO_URL` | no | HTTP origin (default `http://127.0.0.1:8787`). WebSocket URL is derived |
-| `OPENAI_BASE_URL` | no | OpenAI-compatible API base URL. Default `http://127.0.0.1:11434/v1` |
-| `OPENAI_API_KEY` | live | API key for `OPENAI_BASE_URL`. Without a key the bot uses the mock stream |
-| `OPENAI_MODEL` | no | Model name. Default `qwen3` |
+| Variable | Required | Default | Notes |
+| --- | --- | --- | --- |
+| `CHATAO_BOT_TOKEN` | yes | none | Token from `POST /api/bots` (shown once) |
+| `CHATAO_ROOM_ID` | no | unset | Durable invite memberships are auto-joined via `GET /api/bots/me/rooms`. Matches a normal local run: you do not need to set it, and you do not need a `.env` for this value |
+| `CHATAO_URL` | no | `http://127.0.0.1:8787` | HTTP origin. WebSocket URL is derived. Matches a normal local run: you do not need to set it, and you do not need a `.env` for this value |
+| `OPENAI_BASE_URL` | no | `http://127.0.0.1:11434/v1` | OpenAI-compatible API base URL. Matches a normal local run: you do not need to set it, and you do not need a `.env` for this value |
+| `OPENAI_API_KEY` | live | unset | API key for `OPENAI_BASE_URL`. Without a key the bot uses the mock stream |
+| `OPENAI_MODEL` | no | `qwen3` | Model name. Matches a normal local run: you do not need to set it, and you do not need a `.env` for this value |
 
 Local Ollama uses `OPENAI_BASE_URL=http://127.0.0.1:11434/v1`. If Ollama runs in Docker, set that URL to the address the container publishes.
 
@@ -39,9 +39,7 @@ A company URL uses the same variable with the company value.
 # then create a bot in the UI and:
 npm run dev:server   # if the server is not already up
 CHATAO_BOT_TOKEN=chtb_… \
-OPENAI_BASE_URL=http://127.0.0.1:11434/v1 \
 OPENAI_API_KEY=… \
-OPENAI_MODEL=qwen3 \
 npm start -w @chatao/openai-stream-bot-example
 ```
 
