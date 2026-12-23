@@ -14,7 +14,6 @@ const dir = mkdtempSync(path.join(tmpdir(), 'chatao-bootstrap-admin-'));
 process.env.CHATAO_SEED = '0';
 
 const { initDb, closeDb, getDb } = await import('../src/db/index.ts');
-const { migrateSchema } = await import('../src/db/migrate.ts');
 const { seedLocalDev } = await import('../src/seed/local-dev.ts');
 const { ensureBootstrapAdmin } = await import('../src/bootstrap-admin.ts');
 const { authenticateUser, createUser, getUserByUsername } = await import('../src/repos/users.ts');
@@ -27,7 +26,6 @@ function openFreshDb(name: string): void {
   closeDb();
   process.env.CHATAO_DB = path.join(dir, name);
   initDb(process.env.CHATAO_DB);
-  migrateSchema();
   seedLocalDev();
   assert.equal(userCount(), 0);
 }

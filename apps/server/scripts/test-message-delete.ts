@@ -11,13 +11,11 @@ const dir = mkdtempSync(path.join(tmpdir(), 'chatao-delete-'));
 process.env.CHATAO_DB = path.join(dir, 't.sqlite');
 
 const { initDb, closeDb, getDb } = await import('../src/db/index.ts');
-const { migrateSchema } = await import('../src/db/migrate.ts');
 const { insertMessage, deleteRoomMessages, listRoomMessages } = await import(
   '../src/repos/messages.ts'
 );
 
 initDb();
-migrateSchema();
 const db = getDb();
 const now = '2026-12-15T00:00:00.000Z';
 db.prepare(

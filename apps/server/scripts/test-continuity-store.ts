@@ -12,7 +12,6 @@ const dir = mkdtempSync(path.join(tmpdir(), 'chatao-continuity-'));
 process.env.CHATAO_DB = path.join(dir, 't.sqlite');
 
 const { initDb, closeDb, getDb } = await import('../src/db/index.ts');
-const { migrateSchema } = await import('../src/db/migrate.ts');
 const { getActiveInterlocutor } = await import('../src/repos/active-interlocutor.ts');
 const { insertMessage } = await import('../src/repos/messages.ts');
 const {
@@ -21,7 +20,6 @@ const {
 } = await import('../src/ws/auto-act-context.ts');
 
 initDb();
-migrateSchema();
 const db = getDb();
 const now = '2026-01-01T00:00:00.000Z';
 

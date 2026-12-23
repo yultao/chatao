@@ -11,13 +11,11 @@ const dir = mkdtempSync(path.join(tmpdir(), 'chatao-claim-'));
 process.env.CHATAO_DB = path.join(dir, 't.sqlite');
 
 const { initDb, closeDb, getDb } = await import('../src/db/index.ts');
-const { migrateSchema } = await import('../src/db/migrate.ts');
 const { insertMessage, IdempotencyConflictError, ReplyAlreadySentError } = await import(
   '../src/repos/messages.ts'
 );
 
 initDb();
-migrateSchema();
 const db = getDb();
 const now = new Date().toISOString();
 db.prepare(

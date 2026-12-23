@@ -21,7 +21,6 @@ process.env.CHATAO_DB = path.join(dir, 't.sqlite');
 process.env.CHATAO_SEED = '0';
 
 const { initDb, closeDb, getDb } = await import('../src/db/index.ts');
-const { migrateSchema } = await import('../src/db/migrate.ts');
 const { seedLocalDev } = await import('../src/seed/local-dev.ts');
 const { createBot, getBotById, updateBotProfile } = await import('../src/repos/bots.ts');
 const { createUser } = await import('../src/repos/users.ts');
@@ -34,7 +33,6 @@ const { createApp } = await import('../src/http/app.ts');
 const { createServer } = await import('node:http');
 
 initDb();
-migrateSchema();
 seedLocalDev();
 
 assert.equal(getDb().prepare(`SELECT COUNT(*) AS n FROM rooms`).get() && (getDb().prepare(`SELECT COUNT(*) AS n FROM rooms`).get() as { n: number }).n, 0);

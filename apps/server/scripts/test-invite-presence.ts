@@ -16,7 +16,6 @@ process.env.CHATAO_DB = path.join(dir, 't.sqlite');
 process.env.CHATAO_SEED = '0';
 
 const { initDb, closeDb } = await import('../src/db/index.ts');
-const { migrateSchema } = await import('../src/db/migrate.ts');
 const { createBot, botToActor } = await import('../src/repos/bots.ts');
 const { addRoomMember, createRoom } = await import('../src/repos/rooms.ts');
 const { createUser, userToActor } = await import('../src/repos/users.ts');
@@ -24,7 +23,6 @@ const { hub } = await import('../src/ws/hub.ts');
 const { joinConnectedActorToRoom } = await import('../src/ws/handler.ts');
 
 initDb();
-migrateSchema();
 
 type FakeSocket = WebSocket & { sent: string[] };
 
