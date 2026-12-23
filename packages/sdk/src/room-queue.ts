@@ -2,8 +2,8 @@
  * Per-room turn serialization for bot runtimes.
  *
  * The SDK dispatches `messageNew` handlers concurrently, so a bot
- * @-mentioned again while a turn is still running (e.g. Watcher
- * sending Reader a second screenshot hint seconds after the first)
+ * @-mentioned again while a turn is still running (e.g. a second
+ * screenshot hint arriving seconds after the first)
  * would run two turns in parallel — for session-resuming runtimes
  * that means two processes resuming the same session and racing to
  * overwrite its id. Enqueue acting turns here instead: same room

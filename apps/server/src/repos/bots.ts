@@ -67,46 +67,6 @@ export function tokenToPublic(t: BotTokenRow): PublicBotToken {
   };
 }
 
-/**
- * Add runtime identity column for bot.register reports.
- * Safe to call on every startup (SQLite ALTER is additive).
- */
-export function migrateBotRuntimeColumn(): void {
-  const cols = rows<{ name: string }>(getDb().prepare(`PRAGMA table_info(bots)`).all());
-  if (cols.some((c) => c.name === 'runtime_json')) return;
-  getDb().exec(`ALTER TABLE bots ADD COLUMN runtime_json TEXT`);
-}
-
-/**
- * Ensure every legacy bot that only has bots.token_hash gets a bot_tokens row.
- * Safe to call on every startup.
- */
-export function migrateLegacyBotTokens(): void {
-  const bots = listBots();
-  const insert = getDb().prepare(
-    `INSERT OR IGNORE INTO bot_tokens (
-       id, bot_id, token_hash, token_prefix, label, created_at, revoked_at
-     ) VALUES (?, ?, ?, ?, ?, ?, NULL)`,
-  );
-  for (const bot of bots) {
-    const existing = row<{ c: number }>(
-      getDb()
-        .prepare(`SELECT COUNT(*) AS c FROM bot_tokens WHERE bot_id = ?`)
-        .get(bot.id),
-    );
-    if ((existing?.c ?? 0) > 0) continue;
-    if (!bot.token_hash) continue;
-    insert.run(
-      newId('tok'),
-      bot.id,
-      bot.token_hash,
-      bot.token_prefix || 'chtb_legacy',
-      'legacy',
-      bot.created_at,
-    );
-  }
-}
-
 /** `always` | `mention` only. Bot-level `decide` and anything else is rejected. */
 export function parseBotAutoAct(
   value: unknown,

@@ -19,33 +19,16 @@ process.env.CHATAO_EXPORT_DIR = exportDir;
 process.env.CHATAO_CONFIG = path.join(dir, 'no-config.json');
 process.env.CHATAO_SEED = '0';
 
-const { initDb, closeDb, getDb } = await import('../src/db/index.ts');
+const { initDb, closeDb } = await import('../src/db/index.ts');
 const { migrateSchema } = await import('../src/db/migrate.ts');
 const { createSession, createUser } = await import('../src/repos/users.ts');
 const { createRoom, getRoomById } = await import('../src/repos/rooms.ts');
 const { createApp } = await import('../src/http/app.ts');
 
 initDb();
-
-// Migration: an existing DB without auto_export gains it, default off.
-getDb().exec(`ALTER TABLE rooms DROP COLUMN auto_export`);
-const now = '2026-12-20T00:00:00.000Z';
-getDb()
-  .prepare(
-    `INSERT INTO users (id, username, display_name, password_hash, created_at)
-     VALUES ('user_legacy', 'legacy', 'Legacy', 'x', ?)`,
-  )
-  .run(now);
-getDb()
-  .prepare(
-    `INSERT INTO rooms (id, name, visibility, created_by, created_at)
-     VALUES ('room_legacy', 'Legacy', 'public', 'user_legacy', ?)`,
-  )
-  .run(now);
 migrateSchema();
-assert.equal(getRoomById('room_legacy')?.autoExport, false, 'migration defaults auto_export off');
 
-const user = createUser({ username: 'george', password: 'secret', displayName: 'George' });
+const user = createUser({ username: 'owner', password: 'secret', displayName: 'Owner' });
 const session = createSession(user.id);
 
 assert.equal(createRoom({ name: 'Quiet default', createdBy: user.id }).autoExport, false);

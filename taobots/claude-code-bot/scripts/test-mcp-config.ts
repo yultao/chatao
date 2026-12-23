@@ -13,6 +13,7 @@ import {
   MANAGED_CLAUDE_SKILL_NAMES,
   PLAYWRIGHT_MCP_CONFIG,
   formatClaudeMcpSummary,
+  parseClaudeMcpCapabilities,
   resolveClaudeMcp,
   writeClaudeMcpConfig,
   type ClaudeMcpConfig,
@@ -40,6 +41,10 @@ function assertNoGit(config: ClaudeMcpConfig): void {
   }
 }
 
+function skillNames(resolved: { skills: { name: string }[] }): string[] {
+  return resolved.skills.map((item) => item.name);
+}
+
 const playwright: ClaudeMcpServerSpec = {
   type: 'stdio',
   command: 'npx',
@@ -62,140 +67,82 @@ const context7: ClaudeMcpServerSpec = {
   args: ['-y', '@upstash/context7-mcp'],
 };
 
-const designerRole = resolveClaudeMcp('bot_seed_designer');
-assert.equal(designerRole.role, 'designer');
+const designerCaps = ['interaction and screens', 'interface implementation', 'states and copy'];
+const engineerCaps = ['end-to-end implementation', 'running product', 'operational self-checks'];
+const testerCaps = ['risk and checks', 'evidence and repro', 'acceptance verdict'];
+const productCaps = ['problem framing and scope', 'outcome and success', 'product implementation'];
+const architectCaps = ['system boundaries', 'data and contracts', 'structural implementation'];
+const captionCaps = ['meeting text', 'caption and transcript intake'];
+const watchCaps = ['screenshot watch', 'screenshot handoff'];
+const textSplitCaps = ['writeup text'];
+const chineseCaps = ['Chinese wording of the meeting text'];
+const questionCaps = ['questions to ask now'];
+const clashCaps = ['clash with the product being built'];
+
+const designerRole = resolveClaudeMcp('bot_seed_designer', designerCaps);
 assert.equal(designerRole.slug, 'designer');
 assert.deepEqual(server(designerRole.config, 'playwright'), playwright);
 assert.equal(server(designerRole.config, 'context7'), undefined);
 assert.equal(server(designerRole.config, 'fetch'), undefined);
 
-const engineer = resolveClaudeMcp('engineer');
-assert.equal(engineer.role, 'engineer');
+const engineer = resolveClaudeMcp('engineer', engineerCaps);
 assert.deepEqual(server(engineer.config, 'playwright'), playwright);
 assert.deepEqual(server(engineer.config, 'context7'), context7);
 assert.equal(server(engineer.config, 'fetch'), undefined);
 
-const tester = resolveClaudeMcp('bot_seed_tester');
-assert.equal(tester.role, 'tester');
+const tester = resolveClaudeMcp('bot_seed_tester', testerCaps);
 assert.equal(tester.slug, 'tester');
 assert.deepEqual(server(tester.config, 'playwright'), playwright);
 assert.equal(server(tester.config, 'context7'), undefined);
 assert.deepEqual(server(designerRole.config, 'playwright'), server(engineer.config, 'playwright'));
 assert.deepEqual(Object.keys(engineer.config.mcpServers), ['playwright', 'context7']);
 
-const product = resolveClaudeMcp('product');
-assert.equal(product.role, 'product');
+const product = resolveClaudeMcp('product', productCaps);
 assert.deepEqual(server(product.config, 'fetch'), fetchServer);
 assert.equal(server(product.config, 'playwright'), undefined);
 assert.equal(server(product.config, 'context7'), undefined);
 
-for (const slug of [
-  'reader',
-  'questioner',
-  'interface_designer',
-  'developer',
-  'quality',
-  'bot_seed_reader',
-  'bot_seed_questioner',
-  'bot_seed_interface_designer',
-  'bot_seed_developer',
-  'taobot_interface_designer',
-  'taobot_developer',
-  'bot_seed_chinese',
-  'han',
-]) {
+const architect = resolveClaudeMcp('architect', architectCaps);
+assert.deepEqual(server(architect.config, 'fetch'), fetchServer);
+assert.deepEqual(server(architect.config, 'context7'), context7);
+assert.equal(server(architect.config, 'playwright'), undefined);
+
+for (const slug of ['reader', 'questioner', 'interface_designer', 'developer', 'quality', 'han']) {
   const resolved = resolveClaudeMcp(slug);
-  assert.equal(resolved.role, null, slug);
   assert.deepEqual(resolved.config.mcpServers, {}, slug);
   assert.deepEqual(resolved.skills, [], slug);
   assert.equal(formatClaudeMcpSummary(resolved), '(none) | skills: (none)', slug);
 }
 
-const architect = resolveClaudeMcp('architect');
-assert.equal(architect.role, 'architect');
-assert.deepEqual(server(architect.config, 'fetch'), fetchServer);
-assert.deepEqual(server(architect.config, 'context7'), context7);
-assert.equal(server(architect.config, 'playwright'), undefined);
-
-const meetingReader = resolveClaudeMcp('bot_seed_meeting_reader');
-const reviewReader = resolveClaudeMcp('review_reader');
-const designReader = resolveClaudeMcp('bot_seed_design_reader');
-const designQuestioner = resolveClaudeMcp('design_questioner');
-const designCommenter = resolveClaudeMcp('taobot_design_commenter');
-const pullsReader = resolveClaudeMcp('bot_seed_pulls_reader');
-const pullsQuestioner = resolveClaudeMcp('pulls_questioner');
-const pullsCommenter = resolveClaudeMcp('taobot_pulls_commenter');
-assert.notEqual(meetingReader.slug, reviewReader.slug);
-assert.notEqual(reviewReader.slug, designReader.slug);
-assert.notEqual(meetingReader.slug, designReader.slug);
-assert.notEqual(pullsReader.slug, designReader.slug);
-assert.notEqual(pullsReader.slug, reviewReader.slug);
-assert.notEqual(pullsReader.slug, meetingReader.slug);
-assert.equal(designReader.slug, 'design_reader');
-assert.equal(designQuestioner.slug, 'design_questioner');
-assert.equal(designCommenter.slug, 'design_commenter');
-assert.equal(pullsReader.slug, 'pulls_reader');
-assert.equal(pullsQuestioner.slug, 'pulls_questioner');
-assert.equal(pullsCommenter.slug, 'pulls_commenter');
-const inquirer = resolveClaudeMcp('inquirer');
-const conflict = resolveClaudeMcp('taobot_conflict');
-assert.equal(meetingReader.role, null);
-assert.equal(reviewReader.role, null);
-assert.equal(designReader.role, null);
-assert.equal(designQuestioner.role, null);
-assert.equal(designCommenter.role, null);
-assert.equal(pullsReader.role, null);
-assert.equal(pullsQuestioner.role, null);
-assert.equal(pullsCommenter.role, null);
-assert.deepEqual(meetingReader.config.mcpServers, {});
-assert.deepEqual(reviewReader.config.mcpServers, {});
-assert.deepEqual(designReader.config.mcpServers, {});
-assert.deepEqual(designQuestioner.config.mcpServers, {});
-assert.deepEqual(designCommenter.config.mcpServers, {});
-assert.deepEqual(pullsReader.config.mcpServers, {});
-assert.deepEqual(pullsQuestioner.config.mcpServers, {});
-assert.deepEqual(pullsCommenter.config.mcpServers, {});
-assert.deepEqual(inquirer.config.mcpServers, {});
-assert.deepEqual(conflict.config.mcpServers, {});
-assert.deepEqual(skillNames(meetingReader), ['read-caption', 'split-long-text']);
-assert.deepEqual(skillNames(reviewReader), ['read-text', 'split-long-text']);
-assert.deepEqual(skillNames(designReader), ['read-text', 'split-long-text']);
-assert.deepEqual(skillNames(designQuestioner), ['read-text']);
-assert.deepEqual(skillNames(designCommenter), ['read-text']);
-assert.deepEqual(skillNames(pullsReader), ['read-text', 'split-long-text']);
-assert.deepEqual(skillNames(pullsQuestioner), ['read-text']);
-assert.deepEqual(skillNames(pullsCommenter), ['read-text']);
-assert.equal(designReader.skills[0]?.body, reviewReader.skills[0]?.body);
-assert.equal(designReader.skills[1]?.body, reviewReader.skills[1]?.body);
-assert.equal(pullsReader.skills[0]?.body, designReader.skills[0]?.body);
-assert.equal(pullsReader.skills[1]?.body, designReader.skills[1]?.body);
-assert.equal(designQuestioner.skills[0]?.body, resolveClaudeMcp('gaps').skills[0]?.body);
-assert.equal(designCommenter.skills[0]?.body, designQuestioner.skills[0]?.body);
-assert.equal(pullsQuestioner.skills[0]?.body, designQuestioner.skills[0]?.body);
-assert.equal(pullsCommenter.skills[0]?.body, designCommenter.skills[0]?.body);
-assert.deepEqual(skillNames(inquirer), ['read-text']);
-assert.deepEqual(skillNames(resolveClaudeMcp('inquirer')), ['read-text']);
-const translator = resolveClaudeMcp('bot_seed_minutes_translator');
-const translatorSlug = resolveClaudeMcp('minutes-translator');
-assert.equal(translator.slug, 'minutes-translator');
-assert.equal(translatorSlug.slug, 'minutes-translator');
-assert.equal(translator.role, null);
-assert.deepEqual(translator.config.mcpServers, {});
-assert.deepEqual(skillNames(translator), ['read-text', 'split-long-text']);
-assert.deepEqual(skillNames(translatorSlug), ['read-text', 'split-long-text']);
-assert.equal(translator.skills[1]?.body, meetingReader.skills[1]?.body);
-assert.equal(translator.skills[0]?.body, resolveClaudeMcp('inquirer').skills[0]?.body);
-assert.deepEqual(skillNames(resolveClaudeMcp('gaps')), ['read-text']);
-assert.deepEqual(skillNames(conflict), ['read-text', 'read-the-product']);
+const captionReader = resolveClaudeMcp('bot_seed_caption_reader', captionCaps);
+const watchBot = resolveClaudeMcp('watcher', watchCaps);
+const textReader = resolveClaudeMcp('text_reader', textSplitCaps);
+const chinese = resolveClaudeMcp('bot_seed_minutes_translator', chineseCaps);
+const questioner = resolveClaudeMcp('inquirer', questionCaps);
+const clash = resolveClaudeMcp('taobot_conflict', clashCaps);
+assert.equal(captionReader.slug, 'caption-reader');
+assert.equal(chinese.slug, 'minutes-translator');
+assert.deepEqual(captionReader.config.mcpServers, {});
+assert.deepEqual(textReader.config.mcpServers, {});
+assert.deepEqual(chinese.config.mcpServers, {});
+assert.deepEqual(questioner.config.mcpServers, {});
+assert.deepEqual(clash.config.mcpServers, {});
+assert.deepEqual(skillNames(captionReader), ['read-caption', 'split-long-text']);
+assert.deepEqual(skillNames(watchBot), ['read-caption']);
+assert.deepEqual(skillNames(textReader), ['read-text', 'split-long-text']);
+assert.deepEqual(skillNames(chinese), ['read-text', 'split-long-text']);
+assert.deepEqual(skillNames(questioner), ['read-text']);
+assert.deepEqual(skillNames(clash), ['read-text', 'read-the-product']);
+assert.equal(chinese.skills[0]?.body, textReader.skills[0]?.body);
+assert.equal(chinese.skills[1]?.body, captionReader.skills[1]?.body);
 assert.equal(
-  formatClaudeMcpSummary(meetingReader),
+  formatClaudeMcpSummary(captionReader),
   '(none) | skills: read-caption, split-long-text',
 );
-assert.equal(inquirer.skills[0]?.body, reviewReader.skills[0]?.body);
-assert.equal(meetingReader.skills[1]?.body, reviewReader.skills[1]?.body);
-const captionSkill = meetingReader.skills[0];
-const splitSkill = meetingReader.skills[1];
-const productSkill = conflict.skills[1];
+
+const captionSkill = captionReader.skills[0];
+const splitSkill = captionReader.skills[1];
+const productSkill = clash.skills[1];
 assert.ok(captionSkill);
 assert.ok(splitSkill);
 assert.ok(productSkill);
@@ -208,19 +155,8 @@ assert.match(splitSkill.body, /24000/);
 assert.match(splitSkill.body, /12000/);
 assert.match(productSkill.body, /Read tool/);
 assert.match(productSkill.body, /shell/);
-for (const resolved of [
-  meetingReader,
-  reviewReader,
-  inquirer,
-  conflict,
-  translator,
-  designReader,
-  designQuestioner,
-  designCommenter,
-  pullsReader,
-  pullsQuestioner,
-  pullsCommenter,
-]) {
+
+for (const resolved of [captionReader, watchBot, textReader, chinese, questioner, clash]) {
   const blob = `${JSON.stringify(resolved.config)}\n${resolved.skills.map((item) => item.body).join('\n')}`.toLowerCase();
   assert.equal(blob.includes('playwright'), false, resolved.slug);
   assert.equal(blob.includes('a11y'), false, resolved.slug);
@@ -228,10 +164,6 @@ for (const resolved of [
   assert.equal(blob.includes('git-mcp'), false, resolved.slug);
   assert.equal(blob.includes('git_mcp'), false, resolved.slug);
   assertNoGit(resolved.config);
-}
-
-function skillNames(resolved: { skills: { name: string }[] }): string[] {
-  return resolved.skills.map((item) => item.name);
 }
 
 assert.deepEqual(skillNames(designerRole), ['browser-testing']);
@@ -267,16 +199,10 @@ for (const resolved of [
   engineer,
   tester,
   designerRole,
-  meetingReader,
-  reviewReader,
-  inquirer,
-  conflict,
-  designReader,
-  designQuestioner,
-  designCommenter,
-  pullsReader,
-  pullsQuestioner,
-  pullsCommenter,
+  captionReader,
+  textReader,
+  questioner,
+  clash,
 ]) {
   for (const item of resolved.skills) {
     assert.equal(item.relativePath, path.join('.claude', 'skills', item.name, 'SKILL.md'));
@@ -314,8 +240,14 @@ assert.equal(
   'fetch=npx -y mcp-fetch-server@2.0.1; context7=npx -y @upstash/context7-mcp | skills: fetch-a-page, current-library-docs',
 );
 
+assert.deepEqual(parseClaudeMcpCapabilities('meeting text, caption and transcript intake'), [
+  'meeting text',
+  'caption and transcript intake',
+]);
+assert.deepEqual(parseClaudeMcpCapabilities('["design text"]'), ['design text']);
+
 const dir = mkdtempSync(path.join(tmpdir(), 'chatao-mcp-'));
-const writtenTester = await writeClaudeMcpConfig(dir, 'tester');
+const writtenTester = await writeClaudeMcpConfig(dir, 'tester', testerCaps);
 assert.equal(writtenTester.skillPaths.length, 1);
 const testerSkillPath = writtenTester.skillPaths[0];
 assert.ok(testerSkillPath);
@@ -354,7 +286,7 @@ assert.equal(
   path.join('.claude', 'settings.local.json'),
 );
 
-const rewritten = await writeClaudeMcpConfig(dir, 'engineer');
+const rewritten = await writeClaudeMcpConfig(dir, 'engineer', engineerCaps);
 const replaced = JSON.parse(readFileSync(rewritten.mcpPath, 'utf8')) as ClaudeMcpConfig;
 assert.deepEqual(replaced, engineer.config);
 assert.deepEqual(server(replaced, 'playwright'), playwright);
@@ -388,48 +320,37 @@ for (const name of MANAGED_CLAUDE_SKILL_NAMES) {
   assert.equal(existsSync(path.join(dir, '.claude', 'skills', name, 'SKILL.md')), false, name);
 }
 
-const readerDir = mkdtempSync(path.join(tmpdir(), 'chatao-mcp-reader-'));
-const writtenReader = await writeClaudeMcpConfig(readerDir, 'reader');
+const captionDir = mkdtempSync(path.join(tmpdir(), 'chatao-mcp-caption-'));
+const writtenCaption = await writeClaudeMcpConfig(captionDir, 'caption-reader', captionCaps);
+assert.deepEqual(JSON.parse(readFileSync(writtenCaption.mcpPath, 'utf8')), { mcpServers: {} });
+assert.equal(writtenCaption.playwrightConfigPath, null);
 assert.deepEqual(
-  JSON.parse(readFileSync(writtenReader.mcpPath, 'utf8')),
-  { mcpServers: {} },
-);
-assert.deepEqual(writtenReader.skillPaths, []);
-assert.equal(writtenReader.playwrightConfigPath, null);
-assert.equal(existsSync(path.join(readerDir, CLAUDE_PLAYWRIGHT_MCP_CONFIG_REL)), false);
-
-const meetingsDir = mkdtempSync(path.join(tmpdir(), 'chatao-mcp-meetings-'));
-const writtenMeeting = await writeClaudeMcpConfig(meetingsDir, 'bot_seed_meeting_reader');
-assert.deepEqual(JSON.parse(readFileSync(writtenMeeting.mcpPath, 'utf8')), { mcpServers: {} });
-assert.equal(writtenMeeting.playwrightConfigPath, null);
-assert.equal(existsSync(path.join(meetingsDir, CLAUDE_PLAYWRIGHT_MCP_CONFIG_REL)), false);
-assert.deepEqual(
-  writtenMeeting.skillPaths.map((skillPath) => path.relative(writtenMeeting.workdir, skillPath)).sort(),
+  writtenCaption.skillPaths.map((skillPath) => path.relative(writtenCaption.workdir, skillPath)).sort(),
   ['read-caption', 'split-long-text']
     .map((name) => path.join('.claude', 'skills', name, 'SKILL.md'))
     .sort(),
 );
 assert.equal(
-  readFileSync(path.join(meetingsDir, '.claude', 'skills', 'read-caption', 'SKILL.md'), 'utf8'),
+  readFileSync(path.join(captionDir, '.claude', 'skills', 'read-caption', 'SKILL.md'), 'utf8'),
   captionSkill.body,
 );
-const replacedByTester = await writeClaudeMcpConfig(meetingsDir, 'tester');
+const replacedByTester = await writeClaudeMcpConfig(captionDir, 'tester', testerCaps);
 assert.equal(
-  existsSync(path.join(meetingsDir, '.claude', 'skills', 'read-caption', 'SKILL.md')),
+  existsSync(path.join(captionDir, '.claude', 'skills', 'read-caption', 'SKILL.md')),
   false,
 );
 assert.equal(
-  existsSync(path.join(meetingsDir, '.claude', 'skills', 'split-long-text', 'SKILL.md')),
+  existsSync(path.join(captionDir, '.claude', 'skills', 'split-long-text', 'SKILL.md')),
   false,
 );
 assert.equal(replacedByTester.skillPaths.length, 1);
 assert.deepEqual(
-  JSON.parse(readFileSync(path.join(meetingsDir, CLAUDE_PLAYWRIGHT_MCP_CONFIG_REL), 'utf8')),
+  JSON.parse(readFileSync(path.join(captionDir, CLAUDE_PLAYWRIGHT_MCP_CONFIG_REL), 'utf8')),
   PLAYWRIGHT_MCP_CONFIG,
 );
 
 const designerDir = mkdtempSync(path.join(tmpdir(), 'chatao-mcp-designer-'));
-const writtenDesigner = await writeClaudeMcpConfig(designerDir, 'bot_seed_designer');
+const writtenDesigner = await writeClaudeMcpConfig(designerDir, 'bot_seed_designer', designerCaps);
 assert.deepEqual(JSON.parse(readFileSync(writtenDesigner.mcpPath, 'utf8')), designerRole.config);
 assert.deepEqual(
   JSON.parse(readFileSync(path.join(designerDir, CLAUDE_PLAYWRIGHT_MCP_CONFIG_REL), 'utf8')),
@@ -437,31 +358,10 @@ assert.deepEqual(
 );
 
 const productDir = mkdtempSync(path.join(tmpdir(), 'chatao-mcp-product-'));
-const writtenProduct = await writeClaudeMcpConfig(productDir, 'product');
+const writtenProduct = await writeClaudeMcpConfig(productDir, 'product', productCaps);
 assert.equal(writtenProduct.playwrightConfigPath, null);
 assert.equal(existsSync(path.join(productDir, CLAUDE_PLAYWRIGHT_MCP_CONFIG_REL)), false);
 assert.equal(server(writtenProduct.config, 'playwright'), undefined);
-
-for (const slug of [
-  'architect',
-  'bot_seed_meeting_reader',
-  'minutes-translator',
-  'review_reader',
-  'gaps',
-  'conflict',
-  'design_reader',
-  'design_questioner',
-  'design_commenter',
-  'pulls_reader',
-  'pulls_questioner',
-  'pulls_commenter',
-  'han',
-]) {
-  const resolved = resolveClaudeMcp(slug);
-  assert.equal(server(resolved.config, 'playwright'), undefined, slug);
-  const args = Object.values(resolved.config.mcpServers).flatMap((spec) => spec.args);
-  assert.equal(args.includes(`./${CLAUDE_PLAYWRIGHT_MCP_CONFIG_REL}`), false, slug);
-}
 
 assert.throws(() => resolveClaudeMcp('   '), /empty/);
 await assert.rejects(() => writeClaudeMcpConfig(homedir(), 'interface'), /user home/);
@@ -470,7 +370,7 @@ await assert.rejects(
   /user home/,
 );
 await assert.rejects(
-  () => writeClaudeMcpConfig(path.join(homedir(), 'skills'), 'engineer'),
+  () => writeClaudeMcpConfig(path.join(homedir(), 'skills'), 'engineer', engineerCaps),
   /user home/,
 );
 assert.equal(existsSync(path.join(homedir(), '.claude', 'skills', 'browser-testing', 'SKILL.md')), false);
