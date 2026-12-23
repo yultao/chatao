@@ -59,6 +59,12 @@ import { MemberList } from './MemberList';
 import { MessageTimeline } from './MessageTimeline';
 import { FlowList, FlowsPage } from './FlowsPage';
 import { RoomList } from './RoomList';
+import {
+  pickStartupRoomId,
+  readLastRoomId,
+  sortRooms,
+  writeLastRoomId,
+} from './roomOrder';
 import { RoomSettingsDialog } from './RoomSettingsDialog';
 import { SidebarRail } from './SidebarRail';
 import { SidebarChevron, SidebarFocusIcon, iconTone } from './sidebarIcons';
@@ -237,8 +243,9 @@ export function ChatShell() {
 
   const refreshRooms = useCallback(async () => {
     const { rooms: list } = await api.listRooms();
-    setRooms(list);
-    return list;
+    const ordered = sortRooms(list);
+    setRooms(ordered);
+    return ordered;
   }, []);
 
   const refreshFlows = useCallback(async () => {
@@ -260,7 +267,8 @@ export function ChatShell() {
           }
         }
         if (!cancelled && list.length && !activeRoomId) {
-          setActiveRoomId(list[0]!.id);
+          const lastRoomId = user ? readLastRoomId(browserStorage(), user.id) : null;
+          setActiveRoomId(pickStartupRoomId(list, lastRoomId));
         }
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to load rooms');
@@ -272,7 +280,12 @@ export function ChatShell() {
     return () => {
       cancelled = true;
     };
-  }, [refreshRooms, refreshFlows]);
+  }, [refreshRooms, refreshFlows, user?.id]);
+
+  useEffect(() => {
+    if (!user?.id || !activeRoomId) return;
+    writeLastRoomId(browserStorage(), user.id, activeRoomId);
+  }, [user?.id, activeRoomId]);
 
   useEffect(() => {
     if (!activeRoomId) return;
@@ -298,7 +311,7 @@ export function ChatShell() {
         const detail = await api.getRoom(targetRoomId);
         if (cancelled) return;
         setRooms((prev) =>
-          prev.map((r) => (r.id === targetRoomId ? { ...r, ...detail.room } : r)),
+          sortRooms(prev.map((r) => (r.id === targetRoomId ? { ...r, ...detail.room } : r))),
         );
         setMembers(detail.members);
         const history = await api.listMessages(targetRoomId, { limit: 50 });
@@ -468,7 +481,7 @@ export function ChatShell() {
   ) {
     try {
       const { room } = await api.updateRoom(roomId, input);
-      setRooms((prev) => prev.map((r) => (r.id === roomId ? room : r)));
+      setRooms((prev) => sortRooms(prev.map((r) => (r.id === roomId ? room : r))));
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update room');
@@ -532,7 +545,7 @@ export function ChatShell() {
       setSettingsOpen(false);
       const list = await refreshRooms();
       if (activeRoomId === roomId) {
-        setActiveRoomId(list[0]?.id ?? null);
+        setActiveRoomId(pickStartupRoomId(list, null));
         setMembers([]);
         setMessages([]);
         setPresence({});
