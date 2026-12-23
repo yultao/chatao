@@ -9,7 +9,9 @@ import type { BotRuntimeIdentity } from '@chatao/protocol';
 import type { BotTurn } from '@chatao/sdk';
 import { getBotSession, upsertBotSession } from '@chatao/sdk';
 import {
+  applyClaudeEnvDefaults,
   createClaudeRunner,
+  hasStoredClaudeLogin,
   resolveDangerouslySkipPermissions,
 } from './cli.js';
 
@@ -33,6 +35,47 @@ function runner() {
     }
   }
   return cachedRunner;
+}
+
+function envValueSet(env: NodeJS.ProcessEnv, name: string): boolean {
+  return Boolean(env[name]?.trim());
+}
+
+function claudeCredentialLabel(env: NodeJS.ProcessEnv): string {
+  if (envValueSet(env, 'ANTHROPIC_API_KEY')) return 'ANTHROPIC_API_KEY set';
+  if (envValueSet(env, 'ANTHROPIC_AUTH_TOKEN')) return 'ANTHROPIC_AUTH_TOKEN set';
+  if (envValueSet(env, 'CLAUDE_CODE_OAUTH_TOKEN')) {
+    return 'CLAUDE_CODE_OAUTH_TOKEN set';
+  }
+  return 'unset';
+}
+
+/**
+ * Startup line after Ollama defaults and stored-login detection.
+ * Prints set/unset and the credential name. Never prints a key or token.
+ */
+export function startupLogLine(
+  botName: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const storedLogin = hasStoredClaudeLogin(env);
+  const effective = applyClaudeEnvDefaults({ ...env });
+  const storedLoginUsed =
+    storedLogin &&
+    !envValueSet(env, 'ANTHROPIC_API_KEY') &&
+    !envValueSet(env, 'ANTHROPIC_AUTH_TOKEN') &&
+    !envValueSet(env, 'CLAUDE_CODE_OAUTH_TOKEN');
+  const parts = [
+    '[claude-code-bot]',
+    `name=${JSON.stringify(botName)}`,
+    'type=model',
+    'runtime="Claude Code"',
+    `baseUrl=${JSON.stringify(effective.ANTHROPIC_BASE_URL?.trim() || 'unset')}`,
+    `model=${JSON.stringify(effective.ANTHROPIC_MODEL?.trim() || 'unset')}`,
+    `credential=${claudeCredentialLabel(effective)}`,
+  ];
+  if (storedLoginUsed) parts.push('storedLogin=used');
+  return parts.join(' ');
 }
 
 /** Runtime identity announced on register. Secrets and local paths stay out. */

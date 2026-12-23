@@ -16,6 +16,7 @@ import {
   resolveClaudeModel,
   resolveClaudeWorkdir,
 } from '../src/cli.js';
+import { startupLogLine } from '../src/claude.js';
 
 assert.equal(resolveClaudeBin({}), 'claude');
 assert.equal(resolveClaudeBin({ CLAUDE_BIN: ' /opt/claude ' }), '/opt/claude');
@@ -134,5 +135,43 @@ try {
     else process.env[key] = value;
   }
 }
+
+const defaultLog = startupLogLine('Claude Sample', noLoginEnv);
+assert.equal(
+  defaultLog,
+  '[claude-code-bot] name="Claude Sample" type=model runtime="Claude Code" baseUrl="http://127.0.0.1:11434" model="qwen3" credential=ANTHROPIC_AUTH_TOKEN set',
+);
+assert.equal(defaultLog.includes(DEFAULT_ANTHROPIC_AUTH_TOKEN), false);
+
+const keyedLog = startupLogLine('Claude Sample', {
+  ...noLoginEnv,
+  ANTHROPIC_API_KEY: 'sk-secret-must-not-appear',
+  ANTHROPIC_BASE_URL: 'https://api.anthropic.com',
+  ANTHROPIC_MODEL: 'claude-opus-4',
+});
+assert.equal(
+  keyedLog,
+  '[claude-code-bot] name="Claude Sample" type=model runtime="Claude Code" baseUrl="https://api.anthropic.com" model="claude-opus-4" credential=ANTHROPIC_API_KEY set',
+);
+assert.equal(keyedLog.includes('sk-secret-must-not-appear'), false);
+
+const tokenLog = startupLogLine('Claude Sample', {
+  ...noLoginEnv,
+  ANTHROPIC_AUTH_TOKEN: 'secret-token-must-not-appear',
+  ANTHROPIC_BASE_URL: 'https://gateway.example',
+  ANTHROPIC_MODEL: 'company-claude',
+});
+assert.equal(
+  tokenLog,
+  '[claude-code-bot] name="Claude Sample" type=model runtime="Claude Code" baseUrl="https://gateway.example" model="company-claude" credential=ANTHROPIC_AUTH_TOKEN set',
+);
+assert.equal(tokenLog.includes('secret-token-must-not-appear'), false);
+
+const loginLog = startupLogLine('Claude Sample', loginEnv);
+assert.equal(
+  loginLog,
+  '[claude-code-bot] name="Claude Sample" type=model runtime="Claude Code" baseUrl="unset" model="unset" credential=unset storedLogin=used',
+);
+assert.equal(loginLog.includes('stored-login'), false);
 
 console.log('ok');

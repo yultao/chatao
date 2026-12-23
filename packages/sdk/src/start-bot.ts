@@ -56,6 +56,8 @@ export interface StartBotInput {
 
 export interface RunningBot {
   rooms: string[];
+  /** Display name from the server bots row, available after connect. */
+  botName: string;
   stop(): void;
 }
 
@@ -298,6 +300,7 @@ export async function startBot(input: StartBotInput): Promise<RunningBot> {
 
   return {
     rooms,
+    botName: bot.getDisplayName(),
     stop() {
       bot.stop();
     },
