@@ -92,7 +92,6 @@ import { collaboration } from '../ws/collaboration.js';
 import { makeEnvelope } from '../ws/envelopes.js';
 import { detachActorFromRoom, joinConnectedActorToRoom } from '../ws/handler.js';
 import { hub } from '../ws/hub.js';
-import { notifyDurableMessage } from '../export/auto-export.js';
 import { localImageHandler } from './local-image.js';
 import { exportTimelineHandler, listExportFolders } from './export-timeline.js';
 import {
@@ -709,7 +708,6 @@ export function buildApiRouter(): Router {
           correlationId: chainId,
         }),
       );
-      notifyDurableMessage(message);
       if (prepared.systemMessage) {
         publishFlowSystemMessage({
           roomId,
