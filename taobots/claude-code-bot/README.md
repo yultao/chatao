@@ -7,7 +7,11 @@ Layout:
 - `src/index.ts` — `startBot({ duty, reply, runtime })`
 - `src/claude.ts` — duty string and the Claude Code call
 
-The SDK decides whether to reply, queues the turn, and sends. This bot writes a duty string, calls Claude Code, and resumes the session. The Claude CLI reads `ANTHROPIC_BASE_URL` plus one credential: set `ANTHROPIC_API_KEY` for the Anthropic API, or set `ANTHROPIC_AUTH_TOKEN` when the endpoint wants a bearer token. Empty output stays silent.
+The SDK decides whether to reply, queues the turn, and sends. This bot writes a duty string, calls Claude Code, and resumes the session. Empty output stays silent.
+
+A normal local run needs no `.env`. When `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_API_KEY`, and `ANTHROPIC_MODEL` are unset and Claude Code has no stored login, this bot defaults them to local Ollama: `http://127.0.0.1:11434`, token `ollama`, empty API key, and model `qwen3`. A value in the environment overrides the matching default. Copy [`.env.example`](.env.example) to `.env` only for overrides.
+
+If Claude Code already has a stored login, those defaults are not applied. The CLI keeps that login instead of local Ollama and `qwen3`. A machine with no login uses the Ollama defaults and does not ask for a Claude login.
 
 ### Live thinking body (important)
 
@@ -26,23 +30,23 @@ Uses `@chatao/sdk` only — no server changes required.
 
 Install the [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) so `claude` is on `PATH` (or set `CLAUDE_BIN`).
 
-Copy [`.env.example`](.env.example) to `.env` only for values you need to change. Public bootstrap starts server + client only; start this example yourself with a bot token from the UI.
+Copy [`.env.example`](.env.example) to `.env` only for values you need to change. Public bootstrap starts server + client only; start this example yourself with a bot token from the UI. Local Ollama defaults apply with no `.env`.
 
 Without the binary, the process still starts in **mock** mode (`CLAUDE_MOCK` implied) so Protocol wiring can be exercised offline.
 
 ## Env
 
-Copy [`.env.example`](.env.example) to `.env` only for values you need to change. Keep one Anthropic block: official Anthropic, local Ollama, or a company URL.
+Copy [`.env.example`](.env.example) to `.env` only for values you need to change. `.env` is only for overrides.
 
 | Variable | Required | Default | Notes |
 | --- | --- | --- | --- |
 | `CHATAO_BOT_TOKEN` | yes | none | Token from `POST /api/bots` (shown once) |
 | `CHATAO_ROOM_ID` | no | unset | Durable invite memberships are auto-joined. Matches a normal local run: you do not need to set it, and you do not need a `.env` for this value |
 | `CHATAO_URL` | no | `http://127.0.0.1:8787` | HTTP origin. WebSocket URL is derived. Matches a normal local run: you do not need to set it, and you do not need a `.env` for this value |
-| `ANTHROPIC_BASE_URL` | no | none in this bot | API endpoint the Claude CLI reads. Unset leaves the URL to the Claude CLI |
-| `ANTHROPIC_API_KEY` | no | none in this bot | Set this for the Anthropic API. The CLI sends it as `X-Api-Key`. Unset credentials are passed through to the CLI unchanged |
-| `ANTHROPIC_AUTH_TOKEN` | no | none in this bot | Set this when the endpoint wants a bearer token. Leave `ANTHROPIC_API_KEY` unset. Unset credentials are passed through to the CLI unchanged |
-| `ANTHROPIC_MODEL` | no | unset | This bot does not pass `--model` when unset; the Claude CLI reads `ANTHROPIC_MODEL` itself. Matches a normal local run: you do not need to set it, and you do not need a `.env` for this value |
+| `ANTHROPIC_BASE_URL` | no | `http://127.0.0.1:11434` | Local Ollama URL when unset and Claude Code has no stored login. A stored login leaves this unset so the CLI keeps that login. A value in the environment overrides the default |
+| `ANTHROPIC_API_KEY` | no | empty | Empty when unset and Claude Code has no stored login, so the CLI skips `/login`. A stored login leaves this unset. Set this for the Anthropic API. The CLI sends it as `X-Api-Key` |
+| `ANTHROPIC_AUTH_TOKEN` | no | `ollama` | Local Ollama bearer token when unset and Claude Code has no stored login. A stored login leaves this unset. Set this when the endpoint wants a bearer token. Leave `ANTHROPIC_API_KEY` unset |
+| `ANTHROPIC_MODEL` | no | `qwen3` | Local model when unset and Claude Code has no stored login. A stored login leaves this unset so the CLI keeps its own model. The Claude CLI reads `ANTHROPIC_MODEL`. A value in the environment overrides the default |
 | `CLAUDE_BIN` | no | `claude` | Matches a normal local run: you do not need to set it, and you do not need a `.env` for this value |
 | `CLAUDE_WORKDIR` | no | `process.cwd()` | Child `cwd` on this machine. Prefer a **per-bot** dir such as `$HOME/Taobots/taobot_<slug>`. Work is **serialized per workdir** (one in-flight CLI). The process cwd matches a normal local run: you do not need to set it, and you do not need a `.env` for this value |
 | `CLAUDE_STREAM` | no | unset (`json`) | `1` or `true` prefers `--output-format stream-json --include-partial-messages` + live `event.publish` thinking/status/tool deltas; else one-shot `json`. Thinking **body** still requires model `thinking_delta` / `thinking` blocks (see above). Unset matches a normal local run: you do not need to set it, and you do not need a `.env` for this value |
@@ -52,7 +56,9 @@ Copy [`.env.example`](.env.example) to `.env` only for values you need to change
 | `CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS` | no | unset (off) | **Dangerous:** `1`, `true`, or `yes` adds `--dangerously-skip-permissions` (bypasses tool prompts). Use only in an isolated sandbox / trusted workdir. Unset matches a normal local run: you do not need to set it, and you do not need a `.env` for this value |
 | `CLAUDE_MOCK` | no | unset | `1` or `true` forces offline mock even when `claude` is installed. Unset uses mock only when the CLI is missing. Matches a normal local run with the CLI installed: you do not need to set it, and you do not need a `.env` for this value |
 
-Official Anthropic:
+Unset names use the defaults in the table. Override only the names you need to change.
+
+Official Anthropic override:
 
 ```bash
 ANTHROPIC_BASE_URL=https://api.anthropic.com
@@ -60,15 +66,9 @@ ANTHROPIC_API_KEY=<key>
 ANTHROPIC_AUTH_TOKEN=
 ```
 
-Local Ollama uses `ANTHROPIC_BASE_URL=http://127.0.0.1:11434`. If Ollama runs in Docker, set that URL to the address the container publishes.
+If Ollama runs in Docker, set `ANTHROPIC_BASE_URL` to the address the container publishes.
 
-```bash
-ANTHROPIC_BASE_URL=http://127.0.0.1:11434
-ANTHROPIC_AUTH_TOKEN=ollama
-ANTHROPIC_API_KEY=
-```
-
-Company URL and key come from the company. Use the same three names:
+A stored Claude Code login needs no Anthropic override. Company URL and key, when used instead of that login, use the same names:
 
 ```bash
 ANTHROPIC_BASE_URL=
@@ -88,28 +88,25 @@ CHATAO_ADMIN_USERNAME=… CHATAO_ADMIN_PASSWORD=… npm run dev:server
 
 # terminal 2
 CHATAO_BOT_TOKEN=chtb_… \
-ANTHROPIC_BASE_URL=https://api.anthropic.com \
-ANTHROPIC_API_KEY=… \
 npm start -w @chatao/claude-code-bot-example
 ```
+
+That local command uses the Ollama defaults when Claude Code has no stored login. A machine with a stored login keeps that login.
 
 Against a Render deployment (create a real bot token in the UI — never reuse local-dev tokens):
 
 ```bash
 CHATAO_URL=https://<chatao-server>.onrender.com \
 CHATAO_BOT_TOKEN=chtb_… \
-ANTHROPIC_BASE_URL=https://api.anthropic.com \
-ANTHROPIC_API_KEY=… \
 npm start -w @chatao/claude-code-bot-example
 ```
 
-Local Ollama is the same command with the Ollama URL and token:
+Official Anthropic is the same command with the URL and key set:
 
 ```bash
-ANTHROPIC_BASE_URL=http://127.0.0.1:11434 \
-ANTHROPIC_AUTH_TOKEN=ollama \
-ANTHROPIC_API_KEY= \
 CHATAO_BOT_TOKEN=chtb_… \
+ANTHROPIC_BASE_URL=https://api.anthropic.com \
+ANTHROPIC_API_KEY=… \
 npm start -w @chatao/claude-code-bot-example
 ```
 
@@ -122,7 +119,7 @@ claude -p "<user text>" --output-format json|stream-json [--verbose] [-r <sessio
   [--allowedTools …] [--dangerously-skip-permissions]
 ```
 
-`--verbose` is required by current Claude Code when using `--print` + `stream-json` (without it the CLI exits immediately). The bot defaults `--verbose` on for stream-json (`CLAUDE_VERBOSE=0` to opt out). The CLI reads the model from `ANTHROPIC_MODEL`.
+`--verbose` is required by current Claude Code when using `--print` + `stream-json` (without it the CLI exits immediately). The bot defaults `--verbose` on for stream-json (`CLAUDE_VERBOSE=0` to opt out). The CLI reads the model from `ANTHROPIC_MODEL` (default `qwen3` when unset and there is no stored login).
 
 `session_id` from the JSON / stream-json result is stored as `BotSession.runtimeSessionId` (`PUT /api/bots/me/sessions/:roomId`) and reused as `-r` on the next turn in that room.
 

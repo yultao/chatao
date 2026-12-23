@@ -1,9 +1,9 @@
 /**
  * Claude bot reply. Standing duty comes from startBot or the server row.
  * CLI path, workdir, timeout, and tools stay in CLAUDE_*.
- * The Claude CLI reads ANTHROPIC_BASE_URL and ANTHROPIC_MODEL.
- * Set ANTHROPIC_API_KEY for the Anthropic API, or ANTHROPIC_AUTH_TOKEN
- * when the endpoint wants a bearer token.
+ * Unset ANTHROPIC_* names default to local Ollama (URL, token ollama,
+ * empty API key, model qwen3) unless Claude Code already has a stored login.
+ * A value in the environment overrides the default. .env is only for overrides.
  */
 import type { BotRuntimeIdentity } from '@chatao/protocol';
 import type { BotTurn } from '@chatao/sdk';
