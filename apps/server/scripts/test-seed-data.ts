@@ -19,11 +19,9 @@ process.env.CHATAO_DB = path.join(dir, 't.sqlite');
 process.env.CHATAO_SEED = '0';
 
 const { initDb, closeDb, getDb } = await import('../src/db/index.ts');
-const { migrateSchema } = await import('../src/db/migrate.ts');
 const { seedLocalDev } = await import('../src/seed/local-dev.ts');
 
 initDb();
-migrateSchema();
 seedLocalDev();
 assert.equal((getDb().prepare(`SELECT COUNT(*) AS n FROM users`).get() as { n: number }).n, 0);
 assert.equal((getDb().prepare(`SELECT COUNT(*) AS n FROM rooms`).get() as { n: number }).n, 0);

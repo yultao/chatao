@@ -20,13 +20,11 @@ process.env.CHATAO_DB = path.join(dir, 't.sqlite');
 process.env.CHATAO_SEED = '0';
 
 const { initDb, closeDb } = await import('../src/db/index.ts');
-const { migrateSchema } = await import('../src/db/migrate.ts');
 const { createSession, createUser } = await import('../src/repos/users.ts');
 const { createApp } = await import('../src/http/app.ts');
 const { readLocalImage, resolveLocalImagePath } = await import('../src/http/local-image.ts');
 
 initDb();
-migrateSchema();
 
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',

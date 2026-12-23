@@ -1,7 +1,6 @@
 import { createServer } from 'node:http';
 import { config } from './config.js';
 import { closeDb, initDb } from './db/index.js';
-import { migrateSchema } from './db/migrate.js';
 import { createApp } from './http/app.js';
 import { seedLocalDev } from './seed/local-dev.js';
 import { ensureBootstrapAdmin } from './bootstrap-admin.js';
@@ -9,7 +8,6 @@ import { hub } from './ws/hub.js';
 import { attachWebSocketServer } from './ws/server.js';
 
 initDb();
-migrateSchema();
 seedLocalDev();
 ensureBootstrapAdmin();
 

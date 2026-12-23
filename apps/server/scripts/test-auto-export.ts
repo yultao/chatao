@@ -20,13 +20,11 @@ process.env.CHATAO_CONFIG = path.join(dir, 'no-config.json');
 process.env.CHATAO_SEED = '0';
 
 const { initDb, closeDb } = await import('../src/db/index.ts');
-const { migrateSchema } = await import('../src/db/migrate.ts');
 const { createSession, createUser } = await import('../src/repos/users.ts');
 const { createRoom, getRoomById } = await import('../src/repos/rooms.ts');
 const { createApp } = await import('../src/http/app.ts');
 
 initDb();
-migrateSchema();
 
 const user = createUser({ username: 'owner', password: 'secret', displayName: 'Owner' });
 const session = createSession(user.id);
