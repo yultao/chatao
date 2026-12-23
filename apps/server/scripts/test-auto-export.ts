@@ -1,26 +1,12 @@
 /**
- * Auto-export: quiescence debounce, capture to _inbox only with
- * `classification: null` (the server is a pure chatroom — filing into
- * project folders is a separate bot's job, not this server), per-room
- * opt-in, idempotent re-export on
- * late replies (removing any previously filed copy), force-close on a
- * new human root, in-flight gate, and manual export still working
- * over HTTP.
+ * Room autoExport flag, no automatic server file writes, and manual
+ * HTTP export still working.
  * Run: npm run test:auto-export -w @chatao/server
  */
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { createServer, type Server } from 'node:http';
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { createServer } from 'node:http';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -32,17 +18,11 @@ process.env.CHATAO_DB = path.join(dir, 't.sqlite');
 process.env.CHATAO_EXPORT_DIR = exportDir;
 process.env.CHATAO_CONFIG = path.join(dir, 'no-config.json');
 process.env.CHATAO_SEED = '0';
-process.env.CHATAO_AUTO_EXPORT_DEBOUNCE_MS = '60';
 
 const { initDb, closeDb, getDb } = await import('../src/db/index.ts');
 const { migrateSchema } = await import('../src/db/migrate.ts');
 const { createSession, createUser } = await import('../src/repos/users.ts');
 const { createRoom, getRoomById } = await import('../src/repos/rooms.ts');
-const { insertMessage } = await import('../src/repos/messages.ts');
-const { notifyDurableMessage, flushPendingAutoExports } = await import(
-  '../src/export/auto-export.ts'
-);
-const { hub } = await import('../src/ws/hub.ts');
 const { createApp } = await import('../src/http/app.ts');
 
 initDb();
@@ -67,36 +47,10 @@ assert.equal(getRoomById('room_legacy')?.autoExport, false, 'migration defaults 
 
 const user = createUser({ username: 'george', password: 'secret', displayName: 'George' });
 const session = createSession(user.id);
-getDb()
-  .prepare(
-    `INSERT INTO bots (id, name, token_hash, token_prefix, capabilities_json, auto_act, created_at, updated_at)
-     VALUES ('bot_a', 'Coder', 'hash', 'chtb', '[]', 'mention', ?, ?)`,
-  )
-  .run(now, now);
 
 assert.equal(createRoom({ name: 'Quiet default', createdBy: user.id }).autoExport, false);
 const room = createRoom({ name: 'Devs', createdBy: user.id, autoExport: true });
 assert.equal(room.autoExport, true);
-const human = { id: user.id, kind: 'user' as const, displayName: 'George' };
-const bot = { id: 'bot_a', kind: 'bot' as const, displayName: 'Coder' };
-
-function send(
-  roomId: string,
-  sender: typeof human | typeof bot,
-  text: string,
-  correlationId: string,
-  mentions?: Array<{ id: string; kind: 'bot'; displayName: string }>,
-) {
-  const message = insertMessage({
-    roomId,
-    sender,
-    text,
-    correlationId,
-    ...(mentions ? { mentions } : {}),
-  });
-  notifyDurableMessage(message);
-  return message;
-}
 
 function listExportFiles(): string[] {
   const out: string[] = [];
@@ -109,101 +63,6 @@ function listExportFiles(): string[] {
   return out.sort();
 }
 
-function filesForSegment(correlationId: string): string[] {
-  return listExportFiles().filter((rel) =>
-    readFileSync(path.join(exportDir, rel), 'utf8').includes(`segment: ${correlationId}`),
-  );
-}
-
-async function waitFor(label: string, predicate: () => boolean, timeoutMs = 5_000): Promise<void> {
-  const start = Date.now();
-  while (!predicate()) {
-    if (Date.now() - start > timeoutMs) {
-      throw new Error(`timed out waiting for ${label}; files=${listExportFiles().join(', ')}`);
-    }
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-}
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-// (1) Capture lands in _inbox only, unclassified. The server never
-// files into a project folder and never calls a model.
-const root1 = send(room.id, human, 'Implement auto-export for chatao segments', 'corr-1', [
-  { id: 'bot_a', kind: 'bot', displayName: 'Coder' },
-]);
-send(room.id, bot, 'Done: segments export after quiescence.', 'corr-1');
-await waitFor('corr-1 in _inbox', () => filesForSegment('corr-1')[0]?.startsWith('_inbox/'));
-const [file1] = filesForSegment('corr-1');
-assert.ok(file1!.startsWith('_inbox/'), `expected _inbox capture, got ${file1}`);
-assert.match(file1!, /_inbox\/\d{4}-\d{2}-\d{2}-\d{4}-Devs-[0-9a-f]{8}\.md$/);
-const md1 = readFileSync(path.join(exportDir, file1!), 'utf8');
-assert.match(md1, /^---\nroom: Devs\ndate: .+\ntimeline: /m);
-assert.ok(md1.includes(`timeline: ${root1.id}`));
-assert.match(md1, /^messages: 2$/m);
-assert.match(md1, /^auto: true$/m);
-assert.match(md1, /^segment: corr-1$/m);
-assert.match(md1, /^classification: null$/m);
-assert.ok(md1.includes('Implement auto-export for chatao segments'), 'raw human text verbatim');
-assert.ok(md1.includes('Done: segments export after quiescence.'), 'raw bot text verbatim');
-assert.ok(md1.includes('```mermaid'), 'handoff graph present');
-assert.deepEqual(
-  listExportFiles().filter((f) => f.startsWith('chatao/')),
-  [],
-  'server files nothing into project folders',
-);
-
-// (2) Simulate the Curatao filing corr-1 into chatao/, then a late
-// reply re-exports: same filename back in _inbox, classification reset
-// to null, filed copy removed — never a duplicate.
-const filedPath = path.join(exportDir, 'chatao', path.basename(file1!));
-renameSync(path.join(exportDir, file1!), filedPath);
-writeFileSync(
-  filedPath,
-  md1.replace(
-    'classification: null',
-    'classification:\n  folder: chatao\n  confidence: 0.92\n  model: qwen3\n  by: curatao',
-  ),
-);
-send(room.id, bot, 'Late follow-up: also handles restarts.', 'corr-1');
-await waitFor('corr-1 re-exported to _inbox', () => {
-  const files = filesForSegment('corr-1');
-  return (
-    files.length === 1 &&
-    files[0]!.startsWith('_inbox/') &&
-    readFileSync(path.join(exportDir, files[0]!), 'utf8').includes('messages: 3')
-  );
-});
-const [file1b] = filesForSegment('corr-1');
-assert.equal(path.basename(file1b!), path.basename(file1!), 'same deterministic filename');
-assert.ok(!existsSync(filedPath), 'previously filed copy removed on re-export');
-const md1b = readFileSync(path.join(exportDir, file1b!), 'utf8');
-assert.ok(md1b.includes('Late follow-up: also handles restarts.'));
-assert.match(md1b, /^classification: null$/m, 're-export resets classification');
-
-// In-flight gate + force-close: a bot in-flight in the room holds the
-// debounce export; a new human root force-closes the previous segment.
-const fakeSocket = {
-  on: () => undefined,
-  readyState: 1,
-  OPEN: 1,
-  send: () => undefined,
-  close: () => undefined,
-};
-const botConn = hub.attach(fakeSocket as never, 'bot', bot);
-hub.setInFlight(botConn.id, room.id, 'corr-5');
-send(room.id, human, 'Long-running task', 'corr-5');
-send(room.id, bot, 'Working on it…', 'corr-5');
-await sleep(300);
-assert.equal(filesForSegment('corr-5').length, 0, 'in-flight bot blocks quiescence export');
-send(room.id, human, 'New question while that runs', 'corr-6');
-await waitFor('corr-5 force-closed', () => filesForSegment('corr-5').length === 1);
-hub.clearInFlight(botConn.id, room.id);
-hub.detach(botConn.id, { announceOffline: false });
-send(room.id, bot, 'Answer to the new question.', 'corr-6');
-await waitFor('corr-6 exported', () => filesForSegment('corr-6').length === 1);
-
-// (3) Default off: a new room exports nothing until PATCH autoExport=true.
 const app = createApp();
 const httpServer = createServer(app);
 httpServer.listen(0, '127.0.0.1');
@@ -241,11 +100,6 @@ try {
   });
   assert.equal(badPatch.status, 400);
 
-  send(quietRoom.id, human, 'Do not export this', 'corr-quiet');
-  send(quietRoom.id, bot, 'Noted, privately.', 'corr-quiet');
-  await sleep(300);
-  assert.equal(filesForSegment('corr-quiet').length, 0, 'default-off room exports nothing');
-
   const patchedOn = await api(`/api/rooms/${quietRoom.id}`, {
     method: 'PATCH',
     body: { autoExport: true },
@@ -253,11 +107,28 @@ try {
   assert.equal(patchedOn.status, 200);
   assert.equal((patchedOn.body.room as { autoExport: boolean }).autoExport, true);
   assert.equal(getRoomById(quietRoom.id)?.autoExport, true);
-  send(quietRoom.id, human, 'Export this one', 'corr-loud');
-  send(quietRoom.id, bot, 'Exported.', 'corr-loud');
-  await waitFor('corr-loud exported', () => filesForSegment('corr-loud').length === 1);
 
-  // (5) Manual export still works, never overwriting.
+  // Opted-in room: a durable message is delivered, and the server writes
+  // no automatic export file.
+  const sent = await api(`/api/rooms/${room.id}/messages`, {
+    method: 'POST',
+    body: { text: 'Implement auto-export for chatao segments' },
+  });
+  assert.equal(sent.status, 201, 'message delivery still works on an autoExport room');
+  const listed = await api(`/api/rooms/${room.id}/messages`);
+  assert.equal(listed.status, 200);
+  const messages = listed.body.messages as Array<{ text?: string }>;
+  assert.ok(
+    messages.some((m) => m.text === 'Implement auto-export for chatao segments'),
+    'stored message is readable after send',
+  );
+  assert.deepEqual(
+    listExportFiles().filter((f) => f.startsWith('_inbox/')),
+    [],
+    'server writes no automatic export files',
+  );
+
+  // Manual export still works, never overwriting.
   const folders = await api('/api/export/folders');
   assert.equal(folders.status, 200);
   assert.ok((folders.body.folders as string[]).includes('chatao'));
@@ -275,7 +146,6 @@ try {
   assert.ok(existsSync(path.join(exportDir, 'chatao', 'manual-note.md')));
   assert.ok(existsSync(path.join(exportDir, 'chatao', 'manual-note-2.md')));
 } finally {
-  await flushPendingAutoExports();
   httpServer.close();
   closeDb();
   rmSync(dir, { recursive: true, force: true });

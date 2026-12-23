@@ -68,7 +68,7 @@ export function createRoom(input: {
   visibility?: RoomVisibility;
   /** Default `decide`: do not override each bot's own always/mention. */
   autoActPolicy?: RoomAutoActPolicy;
-  /** Default false: auto-export completed segments only when the room turns it on. */
+  /** Default false: room opted in to automatic segment export. The server stores the flag and does not write files. */
   autoExport?: boolean;
 }): RoomRow {
   const id = newId('room');

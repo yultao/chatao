@@ -136,7 +136,7 @@ bash scripts/start-desk.sh
 
 The public server does not load that catalog on boot.
 
-Auto-export stays in the server. A new room leaves it off. Turn it on per room (`autoExport: true` on create or in room settings). The server writes completed segments to `<exportDir>/_inbox`. Filing those files into project folders is not a public bot.
+The server does not write automatic exports. A new room leaves `autoExport` off. The flag is stored on the room (`autoExport: true` on create or in room settings). Manual UI export still writes Markdown under `<exportDir>`. Filing export files into project folders is not a public bot.
 
 ## Deploy (Render)
 

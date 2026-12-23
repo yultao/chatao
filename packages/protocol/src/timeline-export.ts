@@ -1,16 +1,12 @@
 /**
  * Shared timeline-segment Markdown rendering.
  *
- * The client manual export and the server auto-export both render one
- * collaboration segment (human ask → bot round) through this function so
- * the two files have the same shape: frontmatter, handoff graph
- * (mermaid), then original messages verbatim. No summarization.
+ * Manual UI export renders one collaboration segment (human ask → bot
+ * round) through this function: frontmatter, handoff graph (mermaid),
+ * then original messages verbatim. No summarization.
  *
- * Callers supply the handoff edges: the client derives them from its
- * waterfall computation, the server from message mentions / always-policy
- * replies. `extraFrontmatter` lines are inserted before the closing
- * `---` (auto-export adds segment/classification fields there; manual
- * export passes none and its output is unchanged).
+ * Callers supply the handoff edges. `extraFrontmatter` lines are
+ * inserted before the closing `---`; manual export passes none.
  */
 import type { RoomMessage } from './payloads.js';
 

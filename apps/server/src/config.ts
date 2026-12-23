@@ -24,11 +24,6 @@ function parseSameSite(raw: string | undefined, cookieSecure: boolean): 'lax' | 
 
 const cookieSecure = process.env.COOKIE_SECURE === '1';
 
-function parseDebounceMs(raw: string | undefined): number {
-  const n = Number(raw);
-  return Number.isFinite(n) && n >= 0 ? n : 90_000;
-}
-
 /**
  * Non-secret machine settings: env > ~/.chatao/config.json > default.
  * See config-file.ts. Secrets/endpoints/models stay in .env.
@@ -67,10 +62,4 @@ export const config = {
   corsOrigins: parseCorsOrigins(process.env.CHATAO_CORS_ORIGINS),
   /** Root folder for timeline Markdown exports. Folder inside = topic. */
   exportDir: machine.exportDir,
-  /**
-   * Auto-export quiescence debounce: a segment exports this long after
-   * its last message/event, once no bot is in-flight in the room.
-   * Env CHATAO_AUTO_EXPORT_DEBOUNCE_MS, default 90000.
-   */
-  autoExportDebounceMs: parseDebounceMs(process.env.CHATAO_AUTO_EXPORT_DEBOUNCE_MS),
 } as const;

@@ -3,7 +3,6 @@ import { insertMessage } from '../repos/messages.js';
 import { makeEnvelope } from './envelopes.js';
 import { hub } from './hub.js';
 import { finalizeMessageNewPayload } from './message-new-payload.js';
-import { notifyDurableMessage } from '../export/auto-export.js';
 
 /**
  * Persist and broadcast a flow system message (Joiner bundle or
@@ -45,5 +44,4 @@ export function publishFlowSystemMessage(opts: {
       correlationId: opts.correlationId,
     }),
   );
-  notifyDurableMessage(message);
 }
