@@ -321,15 +321,15 @@ const stored = `look at ${remote} please`;
 htmlFor(stored);
 assert.equal(stored, `look at ${remote} please`);
 
-// Watcher transcript header: bare full path with spaces in the
+// Transcript header: bare full path with spaces in the
 // filename, on its own line inside a longer message, renders.
-const watcherHeader = htmlFor(
+const transcriptHeader = htmlFor(
   'Meeting transcript from 1 screenshot(s):\n' +
-    '/Users/yultao/Taobots/taobot_watcher/screenshots/Screenshot 2026-12-21 at 10.00.00 AM.png\n\n' +
+    '/tmp/screenshots/Screenshot 2026-12-21 at 10.00.00 AM.png\n\n' +
     'Alice: hello',
 );
-assert.match(watcherHeader, /<img\b/);
-assert.match(watcherHeader, /local-images/);
-assert.match(visibleText(watcherHeader), /Alice: hello/);
+assert.match(transcriptHeader, /<img\b/);
+assert.match(transcriptHeader, /local-images/);
+assert.match(visibleText(transcriptHeader), /Alice: hello/);
 
 console.log('test-message-image: ok');

@@ -78,8 +78,7 @@ CREATE TABLE IF NOT EXISTS bots (
   updated_at TEXT NOT NULL
 );
 
--- Multiple rotatable tokens per bot (Phase 6). Legacy bots.token_hash is
--- migrated into this table on startup; auth prefers active rows here.
+-- Multiple rotatable tokens per bot (Phase 6). Auth prefers active rows here.
 CREATE TABLE IF NOT EXISTS bot_tokens (
   id TEXT PRIMARY KEY,
   bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,

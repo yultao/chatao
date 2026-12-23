@@ -38,8 +38,8 @@ export interface MachineConfigDefaults {
   host: string;
 }
 
-// screenshotDir is read by watcher-bot itself; known here so the server
-// validates its type instead of warning it as unknown.
+// screenshotDir is read by the screenshot watcher process; known here so the
+// server validates its type instead of warning it as unknown.
 const KNOWN_KEYS = new Set(['exportDir', 'dbPath', 'port', 'host', 'screenshotDir']);
 
 /** Expand a leading `~/` (or bare `~`) against home; resolve the rest as-is. */

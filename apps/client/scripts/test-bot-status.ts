@@ -13,7 +13,7 @@ import {
   type BotRuntimeStatus,
 } from '../src/chat/botStatus.ts';
 
-const reader: ActorRef = { id: 'bot_reader', kind: 'bot', displayName: 'Reader' };
+const scribePeer: ActorRef = { id: 'bot_alpha', kind: 'bot', displayName: 'Alpha' };
 const scribe: ActorRef = { id: 'bot_scribe', kind: 'bot', displayName: 'Scribe' };
 
 function ev(
@@ -32,9 +32,9 @@ function ev(
   };
 }
 
-const running = ev(reader, 'tool_call', '2026-12-13T04:22:01.000Z', 'Running Read…');
-const thinking = ev(reader, 'thinking', '2026-12-13T04:22:02.000Z', 'Thinking…');
-const streaming = ev(reader, 'status', '2026-12-13T04:22:03.000Z', 'Reading the new file');
+const running = ev(scribePeer, 'tool_call', '2026-12-13T04:22:01.000Z', 'Running Read…');
+const thinking = ev(scribePeer, 'thinking', '2026-12-13T04:22:02.000Z', 'Thinking…');
+const streaming = ev(scribePeer, 'status', '2026-12-13T04:22:03.000Z', 'Reading the new file');
 const scribeThinking = ev(scribe, 'thinking', '2026-12-13T04:22:02.500Z', 'Scribe thinking');
 
 let live = mergeLiveBotEvents([], running);
@@ -42,40 +42,40 @@ live = mergeLiveBotEvents(live, thinking);
 live = mergeLiveBotEvents(live, streaming);
 live = mergeLiveBotEvents(live, scribeThinking);
 
-const readerCards = live.filter((e) => e.actor.id === reader.id);
-assert.equal(readerCards.length, 1, 'one card per bot while phases change');
-assert.equal(readerCards[0]!.kind, 'status');
-assert.equal(readerCards[0]!.summary, 'Reading the new file');
+const peerCards = live.filter((e) => e.actor.id === scribePeer.id);
+assert.equal(peerCards.length, 1, 'one card per bot while phases change');
+assert.equal(peerCards[0]!.kind, 'status');
+assert.equal(peerCards[0]!.summary, 'Reading the new file');
 assert.equal(live.filter((e) => e.actor.id === scribe.id).length, 1);
 
 const shown = inProgressCards([running, thinking, streaming, scribeThinking]);
 assert.deepEqual(
   shown.map((e) => `${e.actor.displayName}:${e.kind}`),
-  ['Scribe:thinking', 'Reader:status'],
+  ['Scribe:thinking', 'Alpha:status'],
   'timeline renders the latest phase only, oldest card first',
 );
 
-const completed = ev(reader, 'completed', '2026-12-13T04:22:04.000Z', 'Replied');
+const completed = ev(scribePeer, 'completed', '2026-12-13T04:22:04.000Z', 'Replied');
 const afterDone = mergeLiveBotEvents(live, completed);
 assert.equal(
-  afterDone.filter((e) => e.actor.id === reader.id && e.kind !== 'completed').length,
+  afterDone.filter((e) => e.actor.id === scribePeer.id && e.kind !== 'completed').length,
   0,
 );
-assert.equal(inProgressCards(afterDone).some((e) => e.actor.id === reader.id), false);
+assert.equal(inProgressCards(afterDone).some((e) => e.actor.id === scribePeer.id), false);
 
-const dropped = dropInProgressEvents(live, reader.id);
-assert.equal(dropped.some((e) => e.actor.id === reader.id), false, 'reply removes Reader card');
+const dropped = dropInProgressEvents(live, scribePeer.id);
+assert.equal(dropped.some((e) => e.actor.id === scribePeer.id), false, 'reply removes Alpha card');
 assert.equal(dropped.some((e) => e.actor.id === scribe.id), true, 'other bot card stays');
 
 const status: Record<string, BotRuntimeStatus> = {
-  [reader.id]: { kind: 'status', summary: 'Streaming', updatedAt: streaming.createdAt },
+  [scribePeer.id]: { kind: 'status', summary: 'Streaming', updatedAt: streaming.createdAt },
   [scribe.id]: { kind: 'thinking', summary: 'Scribe thinking', updatedAt: scribeThinking.createdAt },
 };
-const cleared = dropInProgressStatus(status, reader.id);
-assert.equal(cleared[reader.id], undefined);
+const cleared = dropInProgressStatus(status, scribePeer.id);
+assert.equal(cleared[scribePeer.id], undefined);
 assert.equal(cleared[scribe.id]?.kind, 'thinking');
 
-const wake = ev(reader, 'wake', '2026-12-13T04:22:05.000Z', '');
+const wake = ev(scribePeer, 'wake', '2026-12-13T04:22:05.000Z', '');
 wake.data = { messageId: 'msg_1' };
 assert.equal(isActiveKind('wake'), false);
 assert.equal(wakeTargetMessageId(wake), 'msg_1');

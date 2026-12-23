@@ -263,7 +263,7 @@ function matchLocal(
  * contain spaces ("Screenshot 2026-12-21 at 10.00.00 AM.png"), which
  * token scanning stops at; a bare-path message renders via
  * bareMessageImage, but the same path on its own line inside a
- * longer message (Watcher transcript header) must render too.
+ * longer message (transcript header) must render too.
  */
 function matchLocalLine(
   text: string,

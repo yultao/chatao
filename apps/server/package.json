@@ -24,7 +24,8 @@
     "test:seed-data": "tsx scripts/test-seed-data.ts",
     "test:bootstrap-admin": "tsx scripts/test-bootstrap-admin.ts",
     "test:config-file": "tsx scripts/test-config-file.ts",
-    "test:auto-export": "tsx scripts/test-auto-export.ts"
+    "test:auto-export": "tsx scripts/test-auto-export.ts",
+    "test:roster-duties": "tsx scripts/test-roster-duties.ts"
   },
   "dependencies": {
     "@chatao/protocol": "*",

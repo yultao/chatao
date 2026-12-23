@@ -41,14 +41,14 @@ function writeConfig(name: string, content: string): string {
   const file = writeConfig(
     'config.json',
     JSON.stringify({
-      exportDir: '~/Projects/notao/projects',
+      exportDir: '~/Documents/exports',
       dbPath: '~/.chatao/server/chatao.sqlite',
       port: 9999,
       host: '127.0.0.1',
     }),
   );
   const cfg = resolveMachineConfig({ env: { CHATAO_CONFIG: file }, homeDir, defaults });
-  assert.equal(cfg.exportDir, path.join(homeDir, 'Projects', 'notao', 'projects'));
+  assert.equal(cfg.exportDir, path.join(homeDir, 'Documents', 'exports'));
   assert.equal(cfg.dbPath, path.join(homeDir, '.chatao', 'server', 'chatao.sqlite'));
   assert.equal(cfg.port, 9999);
   assert.equal(cfg.host, '127.0.0.1');

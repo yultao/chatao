@@ -3,10 +3,6 @@ import { config } from './config.js';
 import { closeDb, initDb } from './db/index.js';
 import { migrateSchema } from './db/migrate.js';
 import { createApp } from './http/app.js';
-import {
-  migrateBotRuntimeColumn,
-  migrateLegacyBotTokens,
-} from './repos/bots.js';
 import { seedLocalDev } from './seed/local-dev.js';
 import { ensureBootstrapAdmin } from './bootstrap-admin.js';
 import { hub } from './ws/hub.js';
@@ -14,8 +10,6 @@ import { attachWebSocketServer } from './ws/server.js';
 
 initDb();
 migrateSchema();
-migrateBotRuntimeColumn();
-migrateLegacyBotTokens();
 seedLocalDev();
 ensureBootstrapAdmin();
 

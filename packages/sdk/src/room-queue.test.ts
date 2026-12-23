@@ -34,7 +34,7 @@ describe('RoomTurnQueue', () => {
     });
 
     await tick();
-    // Back-to-back Watcher hints: second turn is queued, not running.
+    // Back-to-back hints: second turn is queued, not running.
     assert.deepEqual(events, ['first:start']);
     assert.equal(queue.hasPending('minutes'), true);
 
@@ -86,7 +86,7 @@ describe('RoomTurnQueue', () => {
   });
 
   it('queued turn sees state persisted by the previous turn', async () => {
-    // Mirrors Reader: turn 2 must load the session id turn 1 saved,
+    // Turn 2 must load the session id turn 1 saved,
     // which only holds if the load happens inside the queued turn.
     const queue = new RoomTurnQueue();
     let sessionId: string | undefined;

@@ -1,30 +1,17 @@
 /**
- * Per-bot Claude Code MCP config for `scripts/start-all.sh`.
+ * Per-bot Claude Code MCP config.
  *
  * Each Claude process gets its own project config in its workdir
- * (`$TAOBOT_HOME/taobot_<slug>/.mcp.json`) and the matching project skills
+ * (`.mcp.json`) and the matching project skills
  * (`<workdir>/.claude/skills/<name>/SKILL.md`) before `claude -p` runs.
  * Claude Code loads both from the workdir cwd. Skills say how to use that
  * bot's MCP servers. Duty stays on the server. Nothing is written to
  * `~/.claude` or `~/skills`. There are no API keys and no git MCP — the
  * Claude Code shell already has git.
  *
- * Devs slugs are product, designer, architect, engineer, and tester.
- * start-all launches those five. Any other slug gets an empty server map
- * and no skills, including retired names.
- *
- * designer, engineer, and tester (Tester, `bot_seed_tester`) run Playwright.
- * Their workdir also gets `playwright-mcp.config.json` (webkit, isolated,
- * session video under `./playwright-recordings`). Engineer keeps context7 in
- * the same `.mcp.json`. Other slugs do not get Playwright or that file.
- *
- * Minutes, Specs, Design, and Pulls slugs get skills and an empty server map.
- * Screenshot and text files are Claude's Read tool. Splitting a long text
- * is the shell. Those bots do not get Playwright, an accessibility server,
- * or git MCP. `meeting_reader`, `review_reader`, `design_reader`, and
- * `pulls_reader` stay distinct. Translator (`minutes-translator`) gets Claude
- * Read and the same split skill. Skills are written in the bot workdir, never
- * ~/.claude or ~/skills.
+ * Tools follow this bot's own capability tags. A slug is only this
+ * process identity after `bot_seed_` / `taobot_` prefixes are stripped.
+ * Unknown capabilities get an empty server map and no skills.
  */
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -100,16 +87,6 @@ export type ClaudeSkillFile = {
   relativePath: string;
   body: string;
 };
-
-export const CLAUDE_DEVS_MCP_ROLES = [
-  'product',
-  'designer',
-  'architect',
-  'engineer',
-  'tester',
-] as const;
-
-export type ClaudeDevsMcpRole = (typeof CLAUDE_DEVS_MCP_ROLES)[number];
 
 const PLAYWRIGHT: ClaudeMcpServerSpec = {
   type: 'stdio',
@@ -234,100 +211,130 @@ const READ_THE_PRODUCT = skillFile(
 2. Read the files that show what the product already does.`,
 );
 
-/**
- * Minutes, Specs, Design, and Pulls. Claude Read and the shell. No MCP servers.
- * Chinese (`han`) is the Glass openai-stream process and gets no skills.
- * Translator reads meeting text and hands off Chinese by the split skill.
- * Specs Reader, Design Reader, and Pulls Reader hand off long text with the
- * split skill.
- */
-const FILE_SHELL_SKILLS: Record<string, ClaudeSkillFile[]> = {
-  meeting_reader: [READ_CAPTION, SPLIT_LONG_TEXT],
-  watcher: [READ_CAPTION],
-  inquirer: [READ_TEXT],
-  'minutes-translator': [READ_TEXT, SPLIT_LONG_TEXT],
-  review_reader: [READ_TEXT, SPLIT_LONG_TEXT],
-  gaps: [READ_TEXT],
-  conflict: [READ_TEXT, READ_THE_PRODUCT],
-  design_reader: [READ_TEXT, SPLIT_LONG_TEXT],
-  design_questioner: [READ_TEXT],
-  design_commenter: [READ_TEXT],
-  pulls_reader: [READ_TEXT, SPLIT_LONG_TEXT],
-  pulls_questioner: [READ_TEXT],
-  pulls_commenter: [READ_TEXT],
-};
-
-function serversForRole(role: ClaudeDevsMcpRole): Record<string, ClaudeMcpServerSpec> {
-  switch (role) {
-    case 'designer':
-      return { playwright: copyServer(PLAYWRIGHT) };
-    case 'engineer':
-      return {
-        playwright: copyServer(PLAYWRIGHT),
-        context7: copyServer(CONTEXT7),
-      };
-    case 'tester':
-      return { playwright: copyServer(PLAYWRIGHT) };
-    case 'product':
-      return { fetch: copyServer(FETCH_SERVER) };
-    case 'architect':
-      return {
-        fetch: copyServer(FETCH_SERVER),
-        context7: copyServer(CONTEXT7),
-      };
-  }
+function normalizeCaps(capabilities: readonly string[]): string[] {
+  return capabilities.map((item) => item.trim().toLowerCase()).filter(Boolean);
 }
 
-/** Skills that match the MCP servers for this role. How to use the tools, not the duty. */
-function skillsForRole(role: ClaudeDevsMcpRole): ClaudeSkillFile[] {
-  switch (role) {
-    case 'designer':
-      return [BROWSER_TESTING];
-    case 'engineer':
-      return [BROWSER_TESTING, CURRENT_LIBRARY_DOCS];
-    case 'tester':
-      return [BROWSER_TESTING_WITH_RECORDING];
-    case 'product':
-      return [FETCH_A_PAGE];
-    case 'architect':
-      return [FETCH_A_PAGE, CURRENT_LIBRARY_DOCS];
+function hasCap(caps: readonly string[], ...needles: string[]): boolean {
+  return needles.some((needle) => caps.includes(needle.toLowerCase()));
+}
+
+function serversForCapabilities(caps: readonly string[]): Record<string, ClaudeMcpServerSpec> {
+  const servers: Record<string, ClaudeMcpServerSpec> = {};
+  const browser =
+    hasCap(caps, 'interaction and screens', 'interface implementation') ||
+    hasCap(caps, 'end-to-end implementation', 'running product') ||
+    hasCap(caps, 'risk and checks', 'acceptance verdict');
+  const docs =
+    hasCap(caps, 'end-to-end implementation') ||
+    hasCap(caps, 'system boundaries', 'data and contracts', 'structural implementation');
+  const fetch =
+    hasCap(caps, 'problem framing and scope', 'outcome and success', 'product implementation') ||
+    hasCap(caps, 'system boundaries', 'data and contracts', 'structural implementation');
+  if (browser) servers.playwright = copyServer(PLAYWRIGHT);
+  if (fetch) servers.fetch = copyServer(FETCH_SERVER);
+  if (docs) servers.context7 = copyServer(CONTEXT7);
+  return servers;
+}
+
+function skillsForCapabilities(caps: readonly string[]): ClaudeSkillFile[] {
+  const skills: ClaudeSkillFile[] = [];
+  const seen = new Set<ManagedClaudeSkillName>();
+  const add = (skill: ClaudeSkillFile) => {
+    if (seen.has(skill.name)) return;
+    seen.add(skill.name);
+    skills.push(skill);
+  };
+
+  if (hasCap(caps, 'acceptance verdict', 'risk and checks')) {
+    add(BROWSER_TESTING_WITH_RECORDING);
+  } else if (
+    hasCap(caps, 'interaction and screens', 'interface implementation') ||
+    hasCap(caps, 'end-to-end implementation', 'running product')
+  ) {
+    add(BROWSER_TESTING);
   }
+  if (
+    hasCap(caps, 'problem framing and scope', 'outcome and success', 'product implementation') ||
+    hasCap(caps, 'system boundaries', 'data and contracts', 'structural implementation')
+  ) {
+    add(FETCH_A_PAGE);
+  }
+  if (
+    hasCap(caps, 'end-to-end implementation') ||
+    hasCap(caps, 'system boundaries', 'data and contracts', 'structural implementation')
+  ) {
+    add(CURRENT_LIBRARY_DOCS);
+  }
+  if (hasCap(caps, 'caption and transcript intake', 'screenshot watch')) {
+    add(READ_CAPTION);
+  } else if (
+    hasCap(
+      caps,
+      'meeting text',
+      'writeup text',
+      'design text',
+      'diff text',
+      'Chinese wording of the meeting text',
+      'questions to ask now',
+      'missing and unclear',
+      'clash with the product being built',
+      'questions about whether the design holds',
+      'comments to paste on the doc',
+      'what fails the review judgments',
+      'comments to paste on the pull request',
+    )
+  ) {
+    add(READ_TEXT);
+  }
+  if (
+    hasCap(
+      caps,
+      'caption and transcript intake',
+      'meeting text',
+      'writeup text',
+      'design text',
+      'diff text',
+      'Chinese wording of the meeting text',
+    )
+  ) {
+    add(SPLIT_LONG_TEXT);
+  }
+  if (hasCap(caps, 'clash with the product being built')) {
+    add(READ_THE_PRODUCT);
+  }
+  return skills;
 }
 
 export type ResolvedClaudeMcp = {
   /** Slug after `bot_seed_` / `taobot_` prefixes are stripped. */
   slug: string;
-  /**
-   * Canonical Devs role. Null when this slug is not one of the five live
-   * Devs roles (Minutes, Specs, Design, Pulls, and anything retired).
-   */
-  role: ClaudeDevsMcpRole | null;
+  capabilities: string[];
   config: ClaudeMcpConfig;
   approval: ClaudeMcpApproval;
-  /**
-   * Devs skills follow the MCP servers. Minutes, Specs, Design, and Pulls skills
-   * describe Claude Read and the shell, with an empty server map. Any other
-   * slug stays empty.
-   */
   skills: ClaudeSkillFile[];
 };
 
-const CANONICAL_ROLE_SET = new Set<string>(CLAUDE_DEVS_MCP_ROLES);
-
-function isCanonicalRole(slug: string): slug is ClaudeDevsMcpRole {
-  return CANONICAL_ROLE_SET.has(slug);
-}
-
 /**
  * `bot_seed_engineer` / `taobot_engineer` / `engineer` → `engineer`.
- * Minutes Translator's id uses an underscore; the workdir slug is hyphenated.
+ * Underscore ids become hyphenated workdir slugs.
  */
 export function normalizeClaudeMcpSlug(raw: string): string {
   let slug = raw.trim();
   if (slug.startsWith('bot_seed_')) slug = slug.slice('bot_seed_'.length);
   if (slug.startsWith('taobot_')) slug = slug.slice('taobot_'.length);
-  if (slug === 'minutes_translator') slug = 'minutes-translator';
-  return slug;
+  return slug.replaceAll('_', '-');
+}
+
+export function parseClaudeMcpCapabilities(raw: string | undefined): string[] {
+  if (!raw?.trim()) return [];
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('[')) {
+    const parsed = JSON.parse(trimmed) as unknown;
+    if (!Array.isArray(parsed)) throw new Error('capabilities JSON must be an array');
+    return parsed.map((item) => String(item).trim()).filter(Boolean);
+  }
+  return trimmed.split(',').map((item) => item.trim()).filter(Boolean);
 }
 
 function assertNoGitMcp(config: ClaudeMcpConfig): void {
@@ -344,23 +351,19 @@ function assertNoGitMcp(config: ClaudeMcpConfig): void {
   }
 }
 
-function skillsForSlug(slug: string, role: ClaudeDevsMcpRole | null): ClaudeSkillFile[] {
-  if (role) return skillsForRole(role);
-  return FILE_SHELL_SKILLS[slug] ?? [];
-}
-
 /**
- * MCP config for one Claude bot slug. Minutes, Specs, Design, and Pulls get skills
- * and an empty server map. Any other slug gets an empty server map and no skills,
- * so a retired id is not given a live role's tools. The workdir still gets
- * its own project file.
+ * MCP config for one Claude bot. Tools follow this bot's capability tags.
+ * A slug with no capabilities gets an empty server map and no skills.
  */
-export function resolveClaudeMcp(rawSlug: string): ResolvedClaudeMcp {
+export function resolveClaudeMcp(
+  rawSlug: string,
+  capabilities: readonly string[] = [],
+): ResolvedClaudeMcp {
   const slug = normalizeClaudeMcpSlug(rawSlug);
   if (!slug) throw new Error('Claude MCP slug is empty');
 
-  const role: ClaudeDevsMcpRole | null = isCanonicalRole(slug) ? slug : null;
-  const mcpServers = role ? serversForRole(role) : {};
+  const caps = normalizeCaps(capabilities);
+  const mcpServers = serversForCapabilities(caps);
   const config: ClaudeMcpConfig = { mcpServers };
   assertNoGitMcp(config);
   const approval: ClaudeMcpApproval = {
@@ -369,10 +372,10 @@ export function resolveClaudeMcp(rawSlug: string): ResolvedClaudeMcp {
   };
   return {
     slug,
-    role,
+    capabilities: [...capabilities],
     config,
     approval,
-    skills: skillsForSlug(slug, role),
+    skills: skillsForCapabilities(caps),
   };
 }
 
@@ -382,8 +385,8 @@ function isInsideOrEqual(parent: string, child: string): boolean {
 }
 
 /**
- * Bot workdirs live under `$HOME/Taobots`. Refuse the user Claude dir and
- * `~/skills` so a bad workdir cannot install skills for every project.
+ * Bot workdirs live under the configured bot home. Refuse the user Claude
+ * dir and `~/skills` so a bad workdir cannot install skills for every project.
  */
 export function assertClaudeWorkdirIsNotUserHome(workdir: string): string {
   const root = resolve(workdir);
@@ -429,16 +432,16 @@ export type WrittenClaudeMcp = ResolvedClaudeMcp & {
 /**
  * Replace the workdir's project MCP config, local approval file, and the
  * skills that match those servers. Called before the Claude process starts.
- * The file is the role's server map: Playwright is one entry, and other
- * servers for that role stay. Does not keep leftover servers from a previous
- * role. Drops managed skills this role does not get. Writes
- * `playwright-mcp.config.json` only when the role runs Playwright.
+ * Does not keep leftover servers from a previous capability set. Drops
+ * managed skills this bot does not get. Writes `playwright-mcp.config.json`
+ * only when this bot runs Playwright.
  */
 export async function writeClaudeMcpConfig(
   workdir: string,
   rawSlug: string,
+  capabilities: readonly string[] = [],
 ): Promise<WrittenClaudeMcp> {
-  const resolved = resolveClaudeMcp(rawSlug);
+  const resolved = resolveClaudeMcp(rawSlug, capabilities);
   const root = assertClaudeWorkdirIsNotUserHome(workdir);
   const mcpPath = join(root, CLAUDE_PROJECT_MCP_REL);
   const approvalPath = join(root, CLAUDE_PROJECT_MCP_APPROVAL_REL);
