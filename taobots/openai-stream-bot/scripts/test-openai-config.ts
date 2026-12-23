@@ -8,6 +8,7 @@ import {
   createOpenAiStreamer,
   resolveOpenAiConfig,
 } from '../src/stream.js';
+import { startupLogLine } from '../src/openai.js';
 
 assert.deepEqual(resolveOpenAiConfig({}), {
   baseURL: DEFAULT_OPENAI_BASE_URL,
@@ -67,6 +68,29 @@ assert.throws(
       OPENAI_BASE_URL: 'http://localhost:11434/v1',
     }),
   /OPENAI_API_KEY is required/,
+);
+
+assert.equal(
+  startupLogLine('OpenAI Sample', {}),
+  '[openai-stream-bot] name="OpenAI Sample" type=model runtime="OpenAI-compatible" baseUrl="http://127.0.0.1:11434/v1" model="qwen3" credential=OPENAI_API_KEY unset',
+);
+
+{
+  const line = startupLogLine('OpenAI Sample', {
+    OPENAI_API_KEY: 'sk-secret-must-not-appear',
+    OPENAI_BASE_URL: 'https://api.example.com/v1',
+    OPENAI_MODEL: 'company-model',
+  });
+  assert.equal(
+    line,
+    '[openai-stream-bot] name="OpenAI Sample" type=model runtime="OpenAI-compatible" baseUrl="https://api.example.com/v1" model="company-model" credential=OPENAI_API_KEY set',
+  );
+  assert.equal(line.includes('sk-secret-must-not-appear'), false);
+}
+
+assert.equal(
+  startupLogLine('OpenAI Sample', { OPENAI_MOCK: '1' }),
+  '[openai-stream-bot] name="OpenAI Sample" type=model runtime="OpenAI-compatible" baseUrl="http://127.0.0.1:11434/v1" model="mock" credential=OPENAI_API_KEY unset',
 );
 
 console.log('ok');

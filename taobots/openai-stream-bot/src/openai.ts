@@ -4,7 +4,7 @@
  */
 import type { BotRuntimeIdentity } from '@chatao/protocol';
 import type { BotTurn } from '@chatao/sdk';
-import { createOpenAiStreamer } from './stream.js';
+import { createOpenAiStreamer, resolveOpenAiConfig } from './stream.js';
 
 /** Standing duty this bot follows. Empty uses the server duty. */
 export const duty = 'You are an OpenAI bot in a Chatao room. Reply briefly to the latest message.';
@@ -14,6 +14,28 @@ const STATUS_MIN_CHARS = 12;
 
 function streamer() {
   return createOpenAiStreamer();
+}
+
+/**
+ * Startup line after OPENAI_* defaults.
+ * Prints set/unset for OPENAI_API_KEY. Never prints the key.
+ */
+export function startupLogLine(
+  botName: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const cfg = resolveOpenAiConfig(env);
+  const model = cfg.forceMock ? 'mock' : cfg.model;
+  const credential = cfg.apiKey ? 'OPENAI_API_KEY set' : 'OPENAI_API_KEY unset';
+  return [
+    '[openai-stream-bot]',
+    `name=${JSON.stringify(botName)}`,
+    'type=model',
+    'runtime="OpenAI-compatible"',
+    `baseUrl=${JSON.stringify(cfg.baseURL)}`,
+    `model=${JSON.stringify(model)}`,
+    `credential=${credential}`,
+  ].join(' ');
 }
 
 /** Runtime identity announced on register. Secrets and local paths stay out. */
