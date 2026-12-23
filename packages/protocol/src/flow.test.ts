@@ -24,7 +24,7 @@ const brief = { id: 'bot_seed_brief', kind: 'bot', displayName: 'Brief' };
 const outline = { id: 'bot_seed_outline', kind: 'bot', displayName: 'Outline' };
 const compose = { id: 'bot_seed_compose', kind: 'bot', displayName: 'Compose' };
 const polish = { id: 'bot_seed_polish', kind: 'bot', displayName: 'Polish' };
-const human = { id: 'user_1', kind: 'user', displayName: 'G' };
+const human = { id: 'user_1', kind: 'user', displayName: 'Ada' };
 
 const members = [brief, outline, compose, polish, human];
 
@@ -355,9 +355,9 @@ describe('applyGraphFlow', () => {
     const fromC = applyGraphFlow({
       sender: { id: c, kind: 'bot' },
       graph,
-      text: 'Side @A (id=bot_a kind=bot) @G (id=user_1 kind=user)',
+      text: 'Side @A (id=bot_a kind=bot) @Ada (id=user_1 kind=user)',
       mentions: mentionsFromMessage({
-        text: 'Side @A (id=bot_a kind=bot) @G (id=user_1 kind=user)',
+        text: 'Side @A (id=bot_a kind=bot) @Ada (id=user_1 kind=user)',
       }),
       members: roster,
     });
@@ -430,7 +430,7 @@ describe('applyGraphFlow', () => {
       fromA.mentions.map((mention) => `${mention.kind}:${mention.id}`),
       [`bot:${b}`, `bot:${c}`, `user:${human.id}`],
     );
-    assert.match(fromA.text, /^Collected only\n\n@B \(id=bot_b kind=bot\) @C \(id=bot_c kind=bot\) @G \(id=user_1 kind=user\)$/);
+    assert.match(fromA.text, /^Collected only\n\n@B \(id=bot_b kind=bot\) @C \(id=bot_c kind=bot\) @Ada \(id=user_1 kind=user\)$/);
   });
 });
 
@@ -469,7 +469,7 @@ describe('Chain graph', () => {
 
   it('rewrites along Brief → Outline whatever the model mentioned', () => {
     const text =
-      'Brief is ready. @Compose (id=bot_seed_compose kind=bot) and @G (id=user_1 kind=user)';
+      'Brief is ready. @Compose (id=bot_seed_compose kind=bot) and @Ada (id=user_1 kind=user)';
     const result = applyGraphFlow({
       sender: brief,
       graph,
@@ -504,7 +504,7 @@ describe('Chain graph', () => {
   });
 
   it('clears peer mentions on Polish and keeps a user mention', () => {
-    const text = 'Final. @Brief (id=bot_seed_brief kind=bot) @G (id=user_1 kind=user)';
+    const text = 'Final. @Brief (id=bot_seed_brief kind=bot) @Ada (id=user_1 kind=user)';
     const result = applyGraphFlow({
       sender: polish,
       graph,
@@ -520,7 +520,7 @@ describe('Chain graph', () => {
     );
     assert.equal(result.mentions[0]?.kind, 'user');
     assert.doesNotMatch(result.text, /kind=bot/);
-    assert.match(result.text, /@G \(id=user_1 kind=user\)/);
+    assert.match(result.text, /@Ada \(id=user_1 kind=user\)/);
   });
 });
 

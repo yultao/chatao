@@ -38,7 +38,7 @@ const tester: ActorRef = {
 const human: ActorRef = {
   id: 'user_1',
   kind: 'user',
-  displayName: 'G',
+  displayName: 'Ada',
 };
 
 /** Devs roster used for send-side bare-@Name enrich (SDK / UI). */
@@ -462,7 +462,7 @@ describe('shouldAutoAct peer cascade + structured mentions', () => {
       botId: designer.id,
       sender: human,
       text: 'note to self',
-      mentions: [{ id: human.id, kind: 'user', displayName: 'G' }],
+      mentions: [{ id: human.id, kind: 'user', displayName: 'Ada' }],
       botAutoAct: 'mention',
       autoActContext: { activeBotId: designer.id },
     });

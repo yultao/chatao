@@ -139,7 +139,7 @@ assert.ok(getFlowById(checkFlow.id));
 const replaced = prepareDurableMessage({
   roomId: chain.id,
   sender: { id: brief.id, kind: 'bot', displayName: 'Brief' },
-  text: `Ready @Compose (id=${compose.id} kind=bot) and @G (id=${admin.id} kind=user)`,
+  text: `Ready @Compose (id=${compose.id} kind=bot) and @Admin (id=${admin.id} kind=user)`,
 });
 assert.deepEqual(mentionedBotIds(replaced.mentions), [outline.id]);
 assert.equal(replaced.mentions.length, 1);
