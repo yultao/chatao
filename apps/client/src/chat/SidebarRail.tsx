@@ -4,6 +4,7 @@ import type { Flow, Room, UserRole } from '../api/types';
 import { usePlainAppearance } from '../appearance';
 import { ink } from '../theme';
 import { privateRoomKind } from './roomVisibility';
+import { sortRooms } from './roomOrder';
 import { titleCaseRoomName } from './roomTitle';
 import { RoomStrategyIcon, SidebarChevron, SidebarNavIcon } from './sidebarIcons';
 
@@ -93,12 +94,13 @@ export function SidebarRail({
 }: Props) {
   const plain = usePlainAppearance();
   const { primaryRooms, othersPrivateRooms } = useMemo(() => {
+    const ordered = sortRooms(rooms);
     if (viewerRole !== 'admin') {
-      return { primaryRooms: rooms, othersPrivateRooms: [] as Room[] };
+      return { primaryRooms: ordered, othersPrivateRooms: [] as Room[] };
     }
     const primary: Room[] = [];
     const others: Room[] = [];
-    for (const room of rooms) {
+    for (const room of ordered) {
       if (privateRoomKind(room, viewerId) === 'others') others.push(room);
       else primary.push(room);
     }
