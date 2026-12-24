@@ -1,4 +1,4 @@
-# Chatao local stack — server required; client optional static UI.
+# Chatao stack — server + static UI.
 #
 #   docker compose up --build
 #   # server: http://localhost:8787  (health: /api/health)
@@ -45,8 +45,6 @@ services:
     depends_on:
       server:
         condition: service_healthy
-    profiles:
-      - ui
 
 volumes:
   chatao-data:

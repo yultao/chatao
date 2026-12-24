@@ -2,7 +2,7 @@
 FROM node:22-bookworm-slim AS build
 WORKDIR /app
 
-COPY package.json package-lock.json ./
+COPY package.json ./
 COPY packages/protocol/package.json packages/protocol/
 COPY apps/client/package.json apps/client/
 RUN mkdir -p packages/sdk apps/server taobots/echo-bot taobots/openai-stream-bot taobots/claude-code-bot \
@@ -12,7 +12,7 @@ RUN mkdir -p packages/sdk apps/server taobots/echo-bot taobots/openai-stream-bot
   && printf '{"name":"@chatao/openai-stream-bot-example","private":true,"version":"0.0.0"}' > taobots/openai-stream-bot/package.json \
   && printf '{"name":"@chatao/claude-code-bot-example","private":true,"version":"0.0.0"}' > taobots/claude-code-bot/package.json
 
-RUN npm ci --workspace=@chatao/protocol --workspace=@chatao/client --include-workspace-root
+RUN npm install --workspace=@chatao/protocol --workspace=@chatao/client --include-workspace-root
 
 COPY packages/protocol packages/protocol
 COPY apps/client apps/client

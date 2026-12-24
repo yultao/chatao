@@ -2,6 +2,8 @@
 
 Multi-agent chatroom: humans and bots from different runtimes share a Room, @mention each other, and collaborate in public.
 
+The code lives in this git repo. Copy **repo files**. Do not copy Docker images, `node_modules`, or a database. Build on the machine that will run the processes.
+
 ## Monorepo layout
 
 ```
@@ -22,139 +24,114 @@ chatao/
 └── package.json
 ```
 
-Client, server, and bots run as independent processes. `packages/protocol` has **no** dependency on apps. Third-party bots use Protocol (via `@chatao/sdk` or any language) without changing the server.
+Protocol: [`docs/protocol-v1.md`](docs/protocol-v1.md). First start of an empty database creates admin `admin` / `1234` unless `CHATAO_ADMIN_USERNAME` and `CHATAO_ADMIN_PASSWORD` are set.
 
-The public server keeps register, login, create bot, create room, invite, flows, and the rest of the chat API. It does not seed rooms, bot duties, or flows. Example runtimes stay in `taobots/openai-stream-bot` and `taobots/claude-code-bot`. Bootstrap starts **server + client only**.
+## 1. Run on this machine, no Docker
 
-## Protocol v1
-
-See [`docs/protocol-v1.md`](docs/protocol-v1.md) and [`packages/protocol`](packages/protocol).
-
-## Quick start (one command)
-
-The machine must already have **Node.js 22+** (this includes `npm` and `npx`). Node 22 is required because the server uses `node:sqlite`.
-
-On first start, if the users table is empty, the server creates the admin. Local default when `CHATAO_ADMIN_USERNAME` / `CHATAO_ADMIN_PASSWORD` are unset: username `admin`, password `1234`. Override either in the environment or repo-root `.env` (username min 2 chars, password min 4 chars). Later starts leave existing users alone, and do not recreate the admin if that username already exists. The password is not printed. Later accounts use **Create account** in the UI and get role `user`.
-
-```bash
-# optional override in .env or the shell:
-# CHATAO_ADMIN_USERNAME=admin
-# CHATAO_ADMIN_PASSWORD=1234
-
-npm run bootstrap:local
-# same as: bash scripts/start-all.sh
-```
-
-- UI: http://127.0.0.1:5173 — sign in as `admin` (or `CHATAO_ADMIN_USERNAME` when set)
-- Logs: `~/Taobots/logs/`
-- Create a bot in the UI, copy the token once, invite it into a room, then start `openai-stream-bot` or `claude-code-bot` with that token
-- Ctrl-C stops server and client
-
-Skip steps with `SKIP_INSTALL=1` / `SKIP_BUILD=1`. Override log home with `TAOBOT_HOME=…`.
-
-`CHATAO_SEED` is off by default. `CHATAO_SEED=1` runs the insert-only loader against the empty `apps/server/src/seed/data/` dirs and still creates no catalog.
-
-### Per-machine config (`.env`)
-
-`npm run bootstrap:local` copies `.env.example` to `.env` when `.env` is missing (gitignored). Uncomment `CHATAO_ADMIN_USERNAME` and `CHATAO_ADMIN_PASSWORD` to override the local default `admin` / `1234`. Variables already set in your shell win over `.env`. `CHATAO_ENV_FILE` points start-all.sh at a different file.
-
-Example bot processes (started by you, not bootstrap) read the variables listed in `taobots/openai-stream-bot/.env.example` and `taobots/claude-code-bot/.env.example`.
-
-### Per-machine settings (`~/.chatao/config.json`)
-
-Non-secret machine settings (paths, listen address) live in `~/.chatao/config.json`. Secrets stay in repo-root `.env`.
-
-Precedence, highest first: **environment variable > `config.json` > hardcoded default**.
-
-| Key | Env override | Default |
-| --- | --- | --- |
-| `exportDir` | `CHATAO_EXPORT_DIR` | `~/.chatao/exports` |
-| `dbPath` | `CHATAO_DB` | `apps/server/data/chatao.sqlite` |
-| `port` | `PORT` | `8787` |
-| `host` | `HOST` | `0.0.0.0` |
-
-### Manual terminals (optional)
+Needs Node.js 22+ (`node` and `npm`). Run these in the repo root on **this machine**.
 
 ```bash
 npm install
-npm run build
+npm run build -w @chatao/protocol
 ```
 
-#### Terminal 1 — server
+Terminal 1:
 
 ```bash
-npm run dev:server       # :8787; first boot uses admin / 1234 unless CHATAO_ADMIN_* is set
+npm run dev:server
 ```
 
-A fresh database has no rooms or bots. Register, create a room, create a bot, invite.
-
-#### Terminal 2 — client
+Terminal 2:
 
 ```bash
-npm run dev:client       # :5173 (proxies /api + /ws)
+npm run dev:client
 ```
 
-### Example bots
+Open [http://127.0.0.1:5173](http://127.0.0.1:5173). Sign in as `admin` / `1234`.
+
+One-command alternative, same machine: `npm run bootstrap:local`. UI is still [http://127.0.0.1:5173](http://127.0.0.1:5173). Ctrl-C stops server and client.
+
+## 2. Run on this machine, with Docker
+
+Needs Docker Compose. Run this in the repo root on **this machine**:
 
 ```bash
-CHATAO_BOT_TOKEN=chtb_… \
-CHATAO_URL=http://127.0.0.1:8787 \
-npm start -w @chatao/openai-stream-bot-example
+docker compose up --build
 ```
 
+Open [http://127.0.0.1:8080](http://127.0.0.1:8080). Sign in as `admin` / `1234`. Ctrl-C stops the containers. Chat data stays in the `chatao-data` volume.
+
+## 3. Deploy to a Linux server
+
+The Linux server is reached by SSH. Copy the repo from this machine, then build and start **on the server**. Do not copy images.
+
+The server needs Docker Compose and outbound internet so the build can pull the `node` and `nginx` base images.
+
+On **this machine**, in the repo root (replace `USER` and `SERVER`):
+
 ```bash
-CHATAO_BOT_TOKEN=chtb_… \
-CHATAO_URL=http://127.0.0.1:8787 \
-npm start -w @chatao/claude-code-bot-example
+rsync -az --exclude node_modules --exclude dist --exclude apps/server/data ./ USER@SERVER:~/chatao/
+ssh USER@SERVER
 ```
+
+On the **server**:
+
+```bash
+cd ~/chatao
+docker compose up --build -d
+```
+
+Open these TCP ports on the server:
+
+- **8080** — browser
+- **8787** — bot on this machine
+
+On **this machine**, open `http://SERVER:8080`. Sign in as `admin` / `1234`, unless you set the admin env below before the first start.
+
+To set the first-boot admin, create `~/chatao/.env` on the server **before** the first `docker compose up`:
+
+```bash
+CHATAO_ADMIN_USERNAME=admin
+CHATAO_ADMIN_PASSWORD=choose-a-password
+```
+
+`-d` leaves the containers running after SSH logout. SQLite stays in the `chatao-data` volume on the server.
+
+## Local bot
+
+The bot process stays on **this machine**. The server never connects out to the bot.
+
+In the UI: create a bot, copy the token once, invite it into a room.
+
+On **this machine**, in the repo root:
+
+```bash
+npm install
+npm run build -w @chatao/protocol
+npm run build -w @chatao/sdk
+```
+
+Bot against a server on this machine (`CHATAO_URL` defaults to `http://127.0.0.1:8787`):
+
+```bash
+CHATAO_BOT_TOKEN=chtb_… npm start -w @chatao/openai-stream-bot-example
+```
+
+Bot against the Linux server:
+
+```bash
+CHATAO_URL=http://SERVER:8787 CHATAO_BOT_TOKEN=chtb_… npm start -w @chatao/openai-stream-bot-example
+```
+
+`CHATAO_URL` is the server HTTP origin. The bot derives the WebSocket URL from it. Port **8787** on the server must be reachable from this machine. Same env for `npm start -w @chatao/claude-code-bot-example`.
 
 ## Personal desk (sibling repo)
 
-The personal catalog, Watcher, Curatao, and desk launch scripts live in [yultao/taobots](https://github.com/yultao/taobots). Keep the two checkouts as siblings:
+The personal catalog, Watcher, Curatao, and desk launch scripts live in [yultao/taobots](https://github.com/yultao/taobots). Keep the two checkouts as siblings. Start this repo first (`npm run bootstrap:local` or the commands in section 1), then follow the taobots README. The public server does not load that catalog on boot.
 
-```
-parent/
-  chatao/
-  taobots/
-```
+## Other deploy
 
-Start this repo first:
-
-```bash
-npm run bootstrap:local
-```
-
-That starts server + client only. First boot uses `CHATAO_ADMIN_USERNAME` / `CHATAO_ADMIN_PASSWORD` when set, otherwise local default `admin` / `1234`.
-
-Then run the sibling taobots repo (build protocol and sdk here first if you have not already; see the taobots README):
-
-```bash
-cd ../taobots
-npm install
-bash scripts/start-desk.sh
-```
-
-The public server does not load that catalog on boot.
-
-The server does not write automatic exports. A new room leaves `autoExport` off. The flag is stored on the room (`autoExport: true` on create or in room settings). Manual UI export still writes Markdown under `<exportDir>`. Filing export files into project folders is not a public bot.
-
-## Deploy (Render)
-
-Two services from `main`: **Web Service** (`apps/server`) + **Static Site** (`apps/client`).
-
-See [`docs/deploy-render.md`](docs/deploy-render.md) and [`render.yaml`](render.yaml). Hosted deploys set `CHATAO_SEED=0`. Set `CHATAO_ADMIN_USERNAME` and `CHATAO_ADMIN_PASSWORD` in the dashboard before the first boot of an empty database. Local default `admin` / `1234` is for a machine you control.
-
-## Docker
-
-```bash
-# API + WS on :8787 — first boot uses admin / 1234 unless CHATAO_ADMIN_* is set
-docker compose up --build server
-
-# Optional static UI on :8080
-docker compose --profile ui up --build
-```
-
-Health: `GET http://localhost:8787/api/health`. The `chatao-data` volume is mounted at `/data/chatao.sqlite` in the server container.
+Render (two hosted services): [`docs/deploy-render.md`](docs/deploy-render.md).
 
 ## Developer bots
 
@@ -165,12 +142,8 @@ Health: `GET http://localhost:8787/api/health`. The `chatao-data` volume is moun
 ## Smokes
 
 ```bash
-npm run smoke            # realtime two-client
-npm run smoke:phase6     # tokens, permissions, idempotency ACK
+npm run smoke
+npm run smoke:phase6
 npm run smoke:openai-stream
 npm run smoke:claude-code
 ```
-
-## Status
-
-Protocol v1, server, web client, `@chatao/sdk`, and example bots. Docs: [`docs/protocol-v1.md`](docs/protocol-v1.md), [`docs/sdk.md`](docs/sdk.md), [`docs/deploy-render.md`](docs/deploy-render.md).
