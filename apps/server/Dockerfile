@@ -2,7 +2,7 @@
 FROM node:22-bookworm-slim AS build
 WORKDIR /app
 
-COPY package.json package-lock.json ./
+COPY package.json ./
 COPY packages/protocol/package.json packages/protocol/
 COPY apps/server/package.json apps/server/
 # Workspace install needs the workspace package dirs present.
@@ -13,7 +13,7 @@ RUN mkdir -p packages/sdk apps/client taobots/echo-bot taobots/openai-stream-bot
   && printf '{"name":"@chatao/openai-stream-bot-example","private":true,"version":"0.0.0"}' > taobots/openai-stream-bot/package.json \
   && printf '{"name":"@chatao/claude-code-bot-example","private":true,"version":"0.0.0"}' > taobots/claude-code-bot/package.json
 
-RUN npm ci --workspace=@chatao/protocol --workspace=@chatao/server --include-workspace-root
+RUN npm install --workspace=@chatao/protocol --workspace=@chatao/server --include-workspace-root
 
 COPY packages/protocol packages/protocol
 COPY apps/server apps/server
@@ -27,7 +27,7 @@ ENV HOST=0.0.0.0
 ENV PORT=8787
 ENV CHATAO_DB=/data/chatao.sqlite
 
-COPY --from=build /app/package.json /app/package-lock.json ./
+COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/packages/protocol ./packages/protocol
 COPY --from=build /app/apps/server ./apps/server
