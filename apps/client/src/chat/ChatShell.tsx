@@ -23,6 +23,7 @@ import { api } from '../api/http';
 import type { Flow, Room, RoomVisibility } from '../api/types';
 import { RoomSocket, type WsStatus } from '../api/ws';
 import { useAuth } from '../auth/AuthContext';
+import { randomUuid } from '../uuid';
 import {
   applyBotEvent,
   dropInProgressEvents,
@@ -576,7 +577,7 @@ export function ChatShell() {
     if (!activeRoomId) return;
     // Prefer HTTP so history is durable even if WS hiccups; WS still delivers realtime.
     // clientMessageId makes retries idempotent if the UI retries after a timeout.
-    const clientMessageId = crypto.randomUUID();
+    const clientMessageId = randomUuid();
     try {
       const { message } = await api.sendMessage(activeRoomId, {
         text: input.text,

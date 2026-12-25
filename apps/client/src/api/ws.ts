@@ -10,6 +10,7 @@ import {
   type RoomJoinedPayload,
 } from '@chatao/protocol';
 import { wsOrigin } from '../config';
+import { randomUuid } from '../uuid';
 import { getStoredToken } from './http';
 
 export type WsStatus = 'idle' | 'connecting' | 'open' | 'closed' | 'error';
@@ -34,7 +35,7 @@ function makeClientEnvelope(
   opts?: { roomId?: string; correlationId?: string },
 ): Envelope {
   const env: Envelope = {
-    id: crypto.randomUUID(),
+    id: randomUuid(),
     type: type as Envelope['type'],
     timestamp: new Date().toISOString(),
     payload,

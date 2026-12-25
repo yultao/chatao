@@ -12,6 +12,7 @@
     "test:message-image": "tsx --tsconfig tsconfig.app.json scripts/test-message-image.ts",
     "test:appearance": "tsx scripts/test-appearance.ts",
     "test:room-order": "tsx scripts/test-room-order.ts",
+    "test:uuid": "tsx scripts/test-uuid.ts",
     "preview": "vite preview"
   },
   "dependencies": {
