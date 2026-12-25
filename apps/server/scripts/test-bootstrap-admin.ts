@@ -38,8 +38,19 @@ const localAdmin = getUserByUsername('admin');
 assert.ok(localAdmin);
 assert.equal(localAdmin.role, 'admin');
 assert.ok(authenticateUser('admin', '1234'));
+assert.equal(localAdmin.display_name, 'Admin');
 ensureBootstrapAdmin();
 assert.equal(userCount(), 1);
+
+// Existing default admin with lowercase display name is capitalized;
+// a hand-renamed display name is not touched.
+getDb().prepare(`UPDATE users SET display_name = 'admin' WHERE username = 'admin'`).run();
+ensureBootstrapAdmin();
+assert.equal(getUserByUsername('admin')?.display_name, 'Admin');
+getDb().prepare(`UPDATE users SET display_name = 'George' WHERE username = 'admin'`).run();
+ensureBootstrapAdmin();
+assert.equal(getUserByUsername('admin')?.display_name, 'George');
+getDb().prepare(`UPDATE users SET display_name = 'Admin' WHERE username = 'admin'`).run();
 
 const later = createUser({ username: 'pat', password: 'pass1234' });
 assert.equal(later.role, 'user');
