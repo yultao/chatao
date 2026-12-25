@@ -59,7 +59,7 @@ Needs Docker Compose. Run this in the repo root on **this machine**:
 docker compose up --build
 ```
 
-Open [http://127.0.0.1:8080](http://127.0.0.1:8080). Sign in as `admin` / `1234`. Ctrl-C stops the containers. Chat data stays in the `chatao-data` volume.
+Open [http://127.0.0.1:18080](http://127.0.0.1:18080). Sign in as `admin` / `1234`. Ctrl-C stops the containers. Chat data stays in the `chatao-data` volume.
 
 ## 3. Deploy to a Linux server
 
@@ -83,10 +83,10 @@ docker compose up --build -d
 
 Open these TCP ports on the server:
 
-- **8080** — browser
+- **18080** — browser
 - **8787** — bot on this machine
 
-On **this machine**, open `http://SERVER:8080`. Sign in as `admin` / `1234`, unless you set the admin env below before the first start.
+On **this machine**, open `http://SERVER:18080`. Sign in as `admin` / `1234`, unless you set the admin env below before the first start.
 
 To set the first-boot admin, create `~/chatao/.env` on the server **before** the first `docker compose up`:
 
