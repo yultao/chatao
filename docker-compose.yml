@@ -2,7 +2,7 @@
 #
 #   docker compose up --build
 #   # server: http://localhost:8787  (health: /api/health)
-#   # client: http://localhost:8080  (proxies /api and /ws)
+#   # client: http://localhost:18080  (proxies /api and /ws)
 #
 # Server-only:
 #   docker compose up --build server
@@ -41,7 +41,7 @@ services:
       context: .
       dockerfile: apps/client/Dockerfile
     ports:
-      - "8080:80"
+      - "18080:80"
     depends_on:
       server:
         condition: service_healthy
