@@ -39,6 +39,8 @@ type Props = {
 
 const LABEL_W = 132;
 const ROW_H = 36;
+/** One lane per turn within a bot's row group; queued turns stack below. */
+const LANE_H = 20;
 const BAR_H = 14;
 /** Two label rows (relative, then clock) plus the baseline. */
 const AXIS_H = 44;
@@ -143,7 +145,18 @@ function xFor(
 function WaterfallSvg({ timeline }: { timeline: CollabTimeline }) {
   const { rows, edges, tMin, tMax } = timeline;
   const width = Math.max(560, LABEL_W + 360 + PAD_R);
-  const height = AXIS_H + rows.length * ROW_H + 8;
+  const rowH = (row: CollabRow) =>
+    Math.max(ROW_H, row.segments.length * LANE_H + 8);
+  const rowTops: number[] = [];
+  {
+    let top = AXIS_H;
+    for (const row of rows) {
+      rowTops.push(top);
+      top += rowH(row);
+    }
+  }
+  const height = (rowTops[rowTops.length - 1] ?? AXIS_H) +
+    (rows.length ? rowH(rows[rows.length - 1]!) : 0) + 8;
   const trackX = LABEL_W + PAD_L;
   const trackW = width - trackX - PAD_R;
   const ticks = spacedTicks(
@@ -154,7 +167,13 @@ function WaterfallSvg({ timeline }: { timeline: CollabTimeline }) {
     trackW,
   );
 
-  const rowY = (index: number) => AXIS_H + index * ROW_H + ROW_H / 2;
+  const rowY = (index: number) => rowTops[index]! + rowH(rows[index]!) / 2;
+  /** Center y of one segment's lane inside its row group. */
+  const laneY = (index: number, lane: number) => {
+    const row = rows[index]!;
+    if (row.segments.length <= 1) return rowY(index);
+    return rowTops[index]! + 4 + lane * LANE_H + LANE_H / 2;
+  };
   const rowIndex = new Map(rows.map((r, i) => [r.actorId, i]));
 
   const segAnchor = new Map<
@@ -164,27 +183,31 @@ function WaterfallSvg({ timeline }: { timeline: CollabTimeline }) {
       startX: number;
       endX: number;
       y: number;
+      wakeMs: number;
       startMs: number;
       endMs: number;
     }
   >();
   rows.forEach((row, i) => {
-    const y = rowY(i);
-    for (const seg of row.segments) {
+    row.segments.forEach((seg, lane) => {
       const x0 = xFor(seg.startMs, tMin, tMax, trackX, trackW);
       const x1 = xFor(seg.endMs, tMin, tMax, trackX, trackW);
+      const xWake = xFor(seg.wakeMs, tMin, tMax, trackX, trackW);
       // Root markers are a 6px tick centered on the message time.
-      const startX = seg.kind === 'root' ? x0 - 3 : x0;
+      // startX is the waiting portion's left edge (the @ time) so arrows
+      // land where the queued turn began waiting.
+      const startX = seg.kind === 'root' ? x0 - 3 : Math.min(xWake, x0);
       const endX = seg.kind === 'root' ? x0 + 3 : Math.max(x1, x0 + 2);
       segAnchor.set(seg.id, {
         row: i,
         startX,
         endX,
-        y,
+        y: laneY(i, lane),
+        wakeMs: seg.wakeMs,
         startMs: seg.startMs,
         endMs: seg.endMs,
       });
-    }
+    });
   });
 
   return (
@@ -289,9 +312,9 @@ function WaterfallSvg({ timeline }: { timeline: CollabTimeline }) {
           <g key={row.actorId}>
             <rect
               x={0}
-              y={AXIS_H + i * ROW_H}
+              y={rowTops[i]}
               width={width}
-              height={ROW_H}
+              height={rowH(row)}
               style={{ fill: i % 2 === 0 ? 'var(--chatao-row-alt)' : 'transparent' }}
             />
             <text
@@ -341,7 +364,7 @@ function WaterfallSvg({ timeline }: { timeline: CollabTimeline }) {
 
       {rows.map((row, i) => (
         <g key={`${row.actorId}-spans`}>
-          {row.segments.map((seg) => (
+          {row.segments.map((seg, lane) => (
             <SegmentShape
               key={seg.id}
               seg={seg}
@@ -350,7 +373,7 @@ function WaterfallSvg({ timeline }: { timeline: CollabTimeline }) {
               tMax={tMax}
               trackX={trackX}
               trackW={trackW}
-              y={rowY(i)}
+              y={laneY(i, lane)}
             />
           ))}
         </g>
@@ -377,7 +400,10 @@ function SegmentShape({
   y: number;
 }) {
   const x0 = xFor(seg.startMs, tMin, tMax, trackX, trackW);
-  const tip = `${formatClock(seg.startMs)}${
+  const queued = seg.wakeMs < seg.startMs;
+  const tip = `${
+    queued ? `waiting ${formatClock(seg.wakeMs)} → ` : ''
+  }${formatClock(seg.startMs)}${
     seg.kind === 'root' ? '' : ` → ${formatClock(seg.endMs)}`
   }${seg.label ? `\n${seg.label}` : ''}`;
 
@@ -398,8 +424,34 @@ function SegmentShape({
 
   const x1 = xFor(seg.endMs, tMin, tMax, trackX, trackW);
   const w = Math.max(3, x1 - x0);
+  const xWake = xFor(seg.wakeMs, tMin, tMax, trackX, trackW);
   return (
     <g>
+      {queued ? (
+        <>
+          {/* Waiting in the turn queue: pale + hatched, distinct from running. */}
+          <rect
+            x={xWake}
+            y={y - BAR_H / 2}
+            width={Math.max(2, x0 - xWake)}
+            height={BAR_H}
+            rx={3}
+            style={{ fill: 'var(--mui-palette-primary-main)' }}
+            opacity={0.28}
+          >
+            <title>{tip}</title>
+          </rect>
+          <rect
+            x={xWake}
+            y={y - BAR_H / 2}
+            width={Math.max(2, x0 - xWake)}
+            height={BAR_H}
+            rx={3}
+            fill="url(#collab-pending)"
+            pointerEvents="none"
+          />
+        </>
+      ) : null}
       <rect
         x={x0}
         y={y - BAR_H / 2}
@@ -440,6 +492,7 @@ function EdgePath({
       startX: number;
       endX: number;
       y: number;
+      wakeMs: number;
       startMs: number;
       endMs: number;
     }
@@ -452,8 +505,8 @@ function EdgePath({
   if (!from || !to) return null;
 
   // Anchor at the mention time on both bars (clamped), not caller-end →
-  // callee-start: an already-running callee started earlier, and pointing
-  // back at its start would run the arrow backward in time.
+  // callee-running-start: a queued callee's waiting portion begins at the
+  // @, on its own lane, so the arrow lands there and never runs backward.
   const { fromMs, toMs } = edgeAnchorMs(edge, from, to);
   const x1 = Math.min(Math.max(xAtMs(fromMs), from.startX), from.endX);
   const y1 = from.y;
@@ -685,12 +738,12 @@ export function CollaborationTimelineDialog({
               )}
               <Typography variant="caption" color="text.secondary">
                 This axis runs from the human message through the last message
-                before the next one. One bar per turn: bars run wake to
-                @handoff or finish, and a wake while a bot is busy queues
-                its own bar starting when the previous reply posts.
-                Always-policy bots start at the human message even without an
-                @. Arrows touch both spans at the @ time, so they never run
-                backward.
+                before the next one. One bar per turn, stacked in lanes under
+                each bot: solid is running (wake to @handoff or finish); a
+                pale hatched stretch before it is time queued waiting while
+                the bot finished its previous turn. Always-policy bots start
+                at the human message even without an @. Arrows land at the @
+                time, so they never run backward.
               </Typography>
             </Stack>
           </Stack>

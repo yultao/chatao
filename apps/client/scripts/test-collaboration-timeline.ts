@@ -803,6 +803,16 @@ assert.equal(
   'queued segment starts when first reply posts',
 );
 assert.equal(criticRow.segments[1]?.endMs, t3 + 3000);
+assert.equal(criticRow.segments[0]?.wakeMs, t1, 'first turn woken by Moderator');
+assert.equal(
+  criticRow.segments[1]?.wakeMs,
+  t2,
+  'queued turn wakeMs is the @ time, before it starts running',
+);
+assert.ok(
+  criticRow.segments[1]!.wakeMs < criticRow.segments[1]!.startMs,
+  'waiting span wakeMs..startMs is non-empty for a queued turn',
+);
 assert.equal(criticRow.segments[1]?.messageId, 'salon_cri2');
 noOverlap(criticRow.segments);
 const advToCritic = salon.edges.find(
@@ -823,8 +833,8 @@ const anchor = edgeAnchorMs(
 assert.equal(anchor.fromMs, t2, 'arrow leaves Advocate at mention time');
 assert.equal(
   anchor.toMs,
-  t3,
-  'arrow runs forward to queued segment start, not back at t1',
+  t2,
+  'arrow lands at the @ time, where the waiting portion begins',
 );
 assert.ok(anchor.toMs >= anchor.fromMs, 'arrow never runs backward in time');
 // Every edge in the Salon timeline anchors forward.

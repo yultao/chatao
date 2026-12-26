@@ -14,7 +14,10 @@
  *   reply's post time is the boundary. The edge from that @ targets the
  *   queued segment it caused. Bars never overlap and never merge, so each
  *   reply's end time stays visible (Salon parallel mentions). A queued
- *   wake whose turn has not posted yet shows as a pending bar.
+ *   segment carries wakeMs < startMs: wakeMs..startMs is time spent
+ *   waiting in the turn queue, drawn as a distinct waiting portion on
+ *   its own lane below the previous turn's bar. A queued wake whose turn
+ *   has not posted yet shows as a pending bar.
  * - Edges come from structured `mentions[]` bot ids, not bare `@Name`.
  * - Always-policy rooms (e.g. Glass): the human never @s anyone, yet every
  *   always bot answers. A bot reply inside a window (human head → next
@@ -45,7 +48,9 @@ export type CollabSegment = {
   kind: CollabSegmentKind;
   /** Short preview of closing / pending text. */
   label: string;
-  /** Wake / receive time (ms). For roots, equals endMs. */
+  /** When the waking @ arrived (ms). Equals startMs unless queued. */
+  wakeMs: number;
+  /** Running start (ms): max(wakeMs, previous segment end). Roots: = endMs. */
   startMs: number;
   /** Handoff or finish time (ms). For pending, equals timeline end. */
   endMs: number;
@@ -171,7 +176,7 @@ export function buildCollaborationTimeline(
 
   function pushSegment(row: CollabRow, seg: CollabSegment): void {
     row.segments.push(seg);
-    row.firstStartMs = Math.min(row.firstStartMs, seg.startMs);
+    row.firstStartMs = Math.min(row.firstStartMs, seg.wakeMs);
     row.maxDepth = Math.max(row.maxDepth, seg.depth);
   }
 
@@ -199,6 +204,7 @@ export function buildCollaborationTimeline(
       id: m.id,
       kind: 'root',
       label: previewText(m.text),
+      wakeMs: start,
       startMs: start,
       endMs: start,
       messageId: m.id,
@@ -234,6 +240,7 @@ export function buildCollaborationTimeline(
         id: open.id,
         kind: 'active',
         label: previewText(m.text) || open.label,
+        wakeMs: open.wakeMs,
         startMs: open.startMs,
         endMs: Math.max(atMs, open.startMs),
         messageId: m.id,
@@ -255,6 +262,7 @@ export function buildCollaborationTimeline(
         id,
         kind: 'active',
         label: previewText(m.text),
+        wakeMs: atMs,
         startMs: atMs,
         endMs: atMs,
         messageId: m.id,
@@ -380,7 +388,8 @@ export function buildCollaborationTimeline(
     openByBot.set(m.sender.id, {
       id,
       startMs,
-      wakeMs: headMs,
+      // No @ arrived, so no queued-waiting portion: wake = running start.
+      wakeMs: startMs,
       wakeMessageId: head.id,
       depth: 1,
       replied: false,
@@ -422,6 +431,7 @@ export function buildCollaborationTimeline(
       id: open.id,
       kind: 'active',
       label: previewText(m.text) || open.label,
+      wakeMs: open.wakeMs,
       startMs: open.startMs,
       endMs: Math.max(end, open.startMs),
       messageId: m.id,
@@ -476,7 +486,7 @@ export function buildCollaborationTimeline(
 
   for (const row of rowsByActor.values()) {
     for (const s of row.segments) {
-      tMin = Math.min(tMin, s.startMs, s.endMs);
+      tMin = Math.min(tMin, s.wakeMs, s.startMs, s.endMs);
       tMax = Math.max(tMax, s.startMs, s.endMs);
     }
   }
@@ -503,13 +513,14 @@ export function buildCollaborationTimeline(
         id: open.id,
         kind: open.replied ? 'active' : 'pending',
         label: open.replied ? open.label : 'Waiting for reply…',
+        wakeMs: open.wakeMs,
         startMs,
         endMs: end,
         wakeMessageId: open.wakeMessageId,
         depth: open.depth,
       });
       prevEnd = end;
-      tMin = Math.min(tMin, startMs);
+      tMin = Math.min(tMin, open.wakeMs, startMs);
       tMax = Math.max(tMax, end);
     }
   }
@@ -531,7 +542,7 @@ export function buildCollaborationTimeline(
 
   for (const row of rows) {
     row.segments.sort(
-      (a, b) => a.startMs - b.startMs || a.id.localeCompare(b.id),
+      (a, b) => a.wakeMs - b.wakeMs || a.startMs - b.startMs || a.id.localeCompare(b.id),
     );
   }
 
@@ -606,19 +617,19 @@ export function timelineForWindow(window: CollabWindow): CollabTimeline {
 /**
  * Where an edge's arrow touches each bar, in time. Both ends anchor at the
  * mention time (`edge.atMs`), clamped onto the respective segment: the
- * caller segment ends at the mention; a queued callee segment starts at
- * or after the mention, so the arrow runs forward to its start.
+ * caller segment ends at the mention; a queued callee segment's waiting
+ * portion begins at the mention (wakeMs), so the arrow lands there.
  * Guarantees toMs >= fromMs, so arrows never run backward in time.
  */
 export function edgeAnchorMs(
   edge: Pick<CollabEdge, 'atMs'>,
   fromSeg: Pick<CollabSegment, 'startMs' | 'endMs'>,
-  toSeg: Pick<CollabSegment, 'startMs' | 'endMs'>,
+  toSeg: Pick<CollabSegment, 'wakeMs' | 'startMs' | 'endMs'>,
 ): { fromMs: number; toMs: number } {
-  const clamp = (ms: number, seg: { startMs: number; endMs: number }) =>
-    Math.min(Math.max(ms, seg.startMs), Math.max(seg.endMs, seg.startMs));
-  const fromMs = clamp(edge.atMs, fromSeg);
-  const toMs = Math.max(clamp(edge.atMs, toSeg), fromMs);
+  const clamp = (ms: number, lo: number, hi: number) =>
+    Math.min(Math.max(ms, lo), Math.max(hi, lo));
+  const fromMs = clamp(edge.atMs, fromSeg.startMs, fromSeg.endMs);
+  const toMs = Math.max(clamp(edge.atMs, toSeg.wakeMs, toSeg.endMs), fromMs);
   return { fromMs, toMs };
 }
 
