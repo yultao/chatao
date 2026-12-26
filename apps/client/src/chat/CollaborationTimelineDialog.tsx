@@ -47,7 +47,7 @@ const BAR_H = 5;
 const AXIS_H = 44;
 const PAD_R = 16;
 const PAD_L = 8;
-/** Warm connector, distinct from the green span bars and gray rows. */
+/** Steel-blue connector: distinct from green running, orange waiting, gray pending. */
 const ARROW_STROKE = 'var(--chatao-arrow)';
 
 function formatClock(ms: number): string {
@@ -437,9 +437,12 @@ function SegmentShape({
     <g>
       {queued ? (
         <>
-          {/* Waiting in the turn queue: pale + hatched, distinct from running.
-              Solid color-mix, not opacity: translucent fill blended with the
-              alternating row shading, so waiting bars differed by row. */}
+          {/* Waiting in the turn queue: orange + hatched. Orange, not pale
+              green: pale-green hatched was too easily confused with the
+              gray-hatched pending (still running, not posted) bar. Solid
+              fill, not opacity: translucent fill blended with the
+              alternating row shading, so waiting bars differed by row.
+              Plain theme maps --chatao-waiting to a mid gray instead. */}
           <rect
             x={xWake}
             y={y - BAR_H / 2}
@@ -447,7 +450,7 @@ function SegmentShape({
             height={BAR_H}
             rx={1.5}
             style={{
-              fill: 'color-mix(in srgb, var(--mui-palette-primary-main) 28%, var(--mui-palette-background-paper))',
+              fill: 'var(--chatao-waiting)',
             }}
           >
             <title>{tip}</title>
@@ -767,10 +770,12 @@ export function CollaborationTimelineDialog({
               <Typography variant="caption" color="text.secondary">
                 This axis runs from the human message through the last message
                 before the next one. One bar per turn, stacked in lanes under
-                each bot: solid is running (wake to @handoff or finish); a
-                pale hatched stretch before it is time queued waiting while
-                the bot finished its previous turn. Always-policy bots start
-                at the human message even without an @. Arrows land at the @
+                each bot: solid green is running (wake to @handoff or
+                finish); an orange hatched stretch before it is time queued
+                waiting while the bot finished its previous turn; a gray
+                hatched bar is a turn still running that has not posted yet.
+                Always-policy bots start at the human message even without
+                an @. Arrows land at the @
                 time, so they never run backward.
               </Typography>
             </Stack>
