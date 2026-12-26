@@ -47,7 +47,10 @@ const BAR_H = 5;
 const AXIS_H = 44;
 const PAD_R = 16;
 const PAD_L = 8;
-/** Steel-blue connector: distinct from green running, orange waiting, gray pending. */
+/** Violet connector: hue far from teal-green running, orange waiting,
+ * and gray pending, so a 1px line never reads as a bar color. Steel blue
+ * sat too close to the teal bars and read as green. Plain maps it to
+ * near-black / near-white gray instead. */
 const ARROW_STROKE = 'var(--chatao-arrow)';
 
 function formatClock(ms: number): string {
@@ -87,7 +90,7 @@ function barFill(seg: CollabSegment, actorKind: CollabRow['actor']['kind']): str
   if (seg.kind === 'root') {
     return actorKind === 'bot' ? ink.botAmber : 'var(--mui-palette-text-primary)';
   }
-  if (seg.kind === 'pending') return 'var(--chatao-stream-border)';
+  if (seg.kind === 'pending') return 'var(--chatao-pending)';
   return 'var(--mui-palette-primary-main)';
 }
 
@@ -491,8 +494,8 @@ function SegmentShape({
   );
 }
 
-const ARROW_HEAD_LEN = 3.5;
-const ARROW_HEAD_HALF = 1.4;
+const ARROW_HEAD_LEN = 4.5;
+const ARROW_HEAD_HALF = 1.8;
 
 function EdgePath({
   edge,
@@ -567,7 +570,7 @@ function EdgePath({
       d={arrow.path}
       fill="none"
       style={{ stroke: ARROW_STROKE }}
-      strokeWidth={1}
+      strokeWidth={1.25}
       strokeLinejoin="round"
       strokeLinecap="round"
     >
