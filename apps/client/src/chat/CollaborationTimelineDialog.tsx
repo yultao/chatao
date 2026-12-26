@@ -38,10 +38,11 @@ type Props = {
 };
 
 const LABEL_W = 132;
+/** Floor for a row group: room for the two-line label. */
 const ROW_H = 36;
 /** One lane per turn within a bot's row group; queued turns stack below. */
-const LANE_H = 20;
-const BAR_H = 14;
+const LANE_H = 8;
+const BAR_H = 5;
 /** Two label rows (relative, then clock) plus the baseline. */
 const AXIS_H = 44;
 const PAD_R = 16;
@@ -172,7 +173,10 @@ function WaterfallSvg({ timeline }: { timeline: CollabTimeline }) {
   const laneY = (index: number, lane: number) => {
     const row = rows[index]!;
     if (row.segments.length <= 1) return rowY(index);
-    return rowTops[index]! + 4 + lane * LANE_H + LANE_H / 2;
+    // Center the lane stack in the row group (ROW_H floor can exceed it).
+    const stackTop =
+      rowTops[index]! + (rowH(row) - row.segments.length * LANE_H) / 2;
+    return stackTop + lane * LANE_H + LANE_H / 2;
   };
   const rowIndex = new Map(rows.map((r, i) => [r.actorId, i]));
 
@@ -429,15 +433,18 @@ function SegmentShape({
     <g>
       {queued ? (
         <>
-          {/* Waiting in the turn queue: pale + hatched, distinct from running. */}
+          {/* Waiting in the turn queue: pale + hatched, distinct from running.
+              Solid color-mix, not opacity: translucent fill blended with the
+              alternating row shading, so waiting bars differed by row. */}
           <rect
             x={xWake}
             y={y - BAR_H / 2}
             width={Math.max(2, x0 - xWake)}
             height={BAR_H}
-            rx={3}
-            style={{ fill: 'var(--mui-palette-primary-main)' }}
-            opacity={0.28}
+            rx={1.5}
+            style={{
+              fill: 'color-mix(in srgb, var(--mui-palette-primary-main) 28%, var(--mui-palette-background-paper))',
+            }}
           >
             <title>{tip}</title>
           </rect>
@@ -446,7 +453,7 @@ function SegmentShape({
             y={y - BAR_H / 2}
             width={Math.max(2, x0 - xWake)}
             height={BAR_H}
-            rx={3}
+            rx={1.5}
             fill="url(#collab-pending)"
             pointerEvents="none"
           />
@@ -457,9 +464,8 @@ function SegmentShape({
         y={y - BAR_H / 2}
         width={w}
         height={BAR_H}
-        rx={3}
+        rx={1.5}
         style={{ fill: barFill(seg, actorKind) }}
-        opacity={seg.kind === 'pending' ? 0.95 : 1}
       >
         <title>{tip}</title>
       </rect>
@@ -469,7 +475,7 @@ function SegmentShape({
           y={y - BAR_H / 2}
           width={w}
           height={BAR_H}
-          rx={3}
+          rx={1.5}
           fill="url(#collab-pending)"
           pointerEvents="none"
         />
