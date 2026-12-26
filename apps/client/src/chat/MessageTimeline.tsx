@@ -538,7 +538,10 @@ export function MessageTimeline({
           overflow: 'auto',
           px: { xs: 1.5, sm: 2.5 },
           py: 2,
-          backgroundImage: `
+          // Plain: bare paper, no dot grid — a document, not a chat surface.
+          backgroundImage: plain
+            ? 'none'
+            : `
             radial-gradient(circle at 1px 1px, var(--chatao-dot-grid) 1px, transparent 0)
           `,
           backgroundSize: '18px 18px',
@@ -704,14 +707,15 @@ export function MessageTimeline({
                     display: 'flex',
                     flexDirection: 'column',
                     gap: 0.5,
-                    px: 1.25,
+                    px: plain ? 0 : 1.25,
                     py: 0.75,
-                    borderRadius: 1,
-                    bgcolor:
-                      thinkingKind || thinkingStream
+                    borderRadius: plain ? 0 : 1,
+                    bgcolor: plain
+                      ? 'transparent'
+                      : thinkingKind || thinkingStream
                         ? 'var(--chatao-stream-bg-strong)'
                         : 'var(--chatao-stream-bg)',
-                    border: '1px solid var(--chatao-stream-border)',
+                    border: plain ? 'none' : '1px solid var(--chatao-stream-border)',
                     maxWidth: '100%',
                   }}
                 >

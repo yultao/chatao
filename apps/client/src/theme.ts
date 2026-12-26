@@ -256,10 +256,16 @@ const plainLightPalette = {
   background: { default: '#fbfbfa', paper: '#fbfbfa' },
   text: { primary: '#333333', secondary: '#777777' },
   divider: 'rgba(0, 0, 0, 0.09)',
-  success: { main: '#5a7a5a' },
-  warning: { main: '#8a6d3b' },
+  // Monochrome: status colors are grays; only error (destructive) is red.
+  success: { main: '#666666' },
+  warning: { main: '#666666' },
   error: { main: '#a94442' },
-  info: { main: '#5a6a7a' },
+  info: { main: '#666666' },
+  action: {
+    hover: 'rgba(0, 0, 0, 0.04)',
+    selected: 'rgba(0, 0, 0, 0.06)',
+    disabledBackground: 'transparent',
+  },
 };
 
 const plainDarkPalette = {
@@ -268,10 +274,15 @@ const plainDarkPalette = {
   background: { default: '#1c1c1c', paper: '#222222' },
   text: { primary: '#dddddd', secondary: '#999999' },
   divider: 'rgba(255, 255, 255, 0.1)',
-  success: { main: '#8aa88a' },
-  warning: { main: '#b39b6b' },
+  success: { main: '#aaaaaa' },
+  warning: { main: '#aaaaaa' },
   error: { main: '#c47a76' },
-  info: { main: '#8a9aaa' },
+  info: { main: '#aaaaaa' },
+  action: {
+    hover: 'rgba(255, 255, 255, 0.05)',
+    selected: 'rgba(255, 255, 255, 0.08)',
+    disabledBackground: 'transparent',
+  },
 };
 
 const plainLightVars = {
@@ -352,12 +363,188 @@ export const plainTheme = createTheme({
     h6: { fontFamily: '"Syne", sans-serif', fontWeight: 600 },
     button: { textTransform: 'none', fontWeight: 600 },
   },
-  shape: { borderRadius: 4 },
+  shape: { borderRadius: 0 },
   shadows: Array(25).fill('none') as never,
   components: {
+    // Text buttons: no fill, no border, gray text; hover darkens and
+    // underlines, like a link in a document. Applies to every variant
+    // (contained/outlined included) so hardcoded variants in components
+    // cannot leak a color block into Plain. Destructive stays red text.
     MuiButton: {
       defaultProps: { disableElevation: true },
-      styleOverrides: { root: { borderRadius: 4 } },
+      styleOverrides: {
+        root: {
+          borderRadius: 0,
+          backgroundColor: 'transparent',
+          border: 'none',
+          boxShadow: 'none',
+          color: 'var(--mui-palette-text-secondary)',
+          '&:hover': {
+            backgroundColor: 'transparent',
+            border: 'none',
+            boxShadow: 'none',
+            color: 'var(--mui-palette-text-primary)',
+            textDecoration: 'underline',
+            textUnderlineOffset: 3,
+          },
+          '&.Mui-disabled': {
+            backgroundColor: 'transparent',
+            border: 'none',
+            color: 'var(--mui-palette-text-disabled)',
+          },
+        },
+      },
+      variants: [
+        {
+          props: { color: 'error' },
+          style: {
+            color: 'var(--mui-palette-error-main)',
+            '&:hover': { color: 'var(--mui-palette-error-main)' },
+          },
+        },
+      ],
+    },
+    MuiIconButton: {
+      styleOverrides: {
+        root: {
+          borderRadius: 0,
+          color: 'var(--mui-palette-text-secondary)',
+          '&:hover': {
+            backgroundColor: 'transparent',
+            color: 'var(--mui-palette-text-primary)',
+          },
+        },
+      },
+    },
+    MuiChip: {
+      styleOverrides: {
+        root: {
+          borderRadius: 0,
+          backgroundColor: 'transparent',
+          border: 'none',
+          color: 'var(--mui-palette-text-secondary)',
+        },
+        deleteIcon: { color: 'var(--mui-palette-text-secondary)' },
+      },
+    },
+    MuiListItemButton: {
+      styleOverrides: {
+        root: {
+          borderRadius: 0,
+          '&.Mui-selected': { backgroundColor: 'var(--chatao-accent-soft)' },
+          '&.Mui-selected:hover': { backgroundColor: 'var(--chatao-accent-soft)' },
+        },
+      },
+    },
+    MuiMenuItem: {
+      styleOverrides: {
+        root: {
+          borderRadius: 0,
+          '&.Mui-selected': { backgroundColor: 'var(--chatao-accent-soft)' },
+          '&.Mui-selected:hover': { backgroundColor: 'var(--chatao-accent-soft)' },
+        },
+      },
+    },
+    MuiTab: {
+      styleOverrides: {
+        root: {
+          color: 'var(--mui-palette-text-secondary)',
+          '&.Mui-selected': { color: 'var(--mui-palette-text-primary)' },
+        },
+      },
+    },
+    MuiTabs: {
+      styleOverrides: {
+        indicator: { backgroundColor: 'var(--mui-palette-text-primary)' },
+      },
+    },
+    MuiLink: {
+      styleOverrides: {
+        root: {
+          color: 'var(--mui-palette-text-secondary)',
+          textDecorationColor: 'var(--mui-palette-divider)',
+          '&:hover': { color: 'var(--mui-palette-text-primary)' },
+        },
+      },
+    },
+    MuiAlert: {
+      styleOverrides: {
+        root: {
+          borderRadius: 0,
+          backgroundColor: 'transparent',
+          border: 'none',
+          color: 'var(--mui-palette-text-secondary)',
+          paddingLeft: 0,
+          paddingRight: 0,
+        },
+        icon: { color: 'inherit' },
+        standardError: { color: 'var(--mui-palette-error-main)' },
+      },
+    },
+    MuiBadge: {
+      styleOverrides: {
+        badge: {
+          backgroundColor: 'var(--mui-palette-text-secondary)',
+          color: 'var(--mui-palette-background-paper)',
+        },
+      },
+    },
+    MuiToggleButton: {
+      styleOverrides: {
+        root: {
+          border: 'none',
+          borderRadius: 0,
+          color: 'var(--mui-palette-text-secondary)',
+          '&:hover': {
+            backgroundColor: 'transparent',
+            color: 'var(--mui-palette-text-primary)',
+            textDecoration: 'underline',
+            textUnderlineOffset: 3,
+          },
+          '&.Mui-selected': {
+            backgroundColor: 'transparent',
+            color: 'var(--mui-palette-text-primary)',
+            textDecoration: 'underline',
+            textUnderlineOffset: 3,
+          },
+          '&.Mui-selected:hover': { backgroundColor: 'transparent' },
+        },
+      },
+    },
+    MuiAccordion: {
+      styleOverrides: {
+        root: {
+          backgroundColor: 'transparent',
+          border: 'none',
+          boxShadow: 'none',
+          '&::before': { display: 'none' },
+        },
+      },
+    },
+    MuiPaper: {
+      styleOverrides: { root: { borderRadius: 0, backgroundImage: 'none' } },
+    },
+    MuiDialog: {
+      styleOverrides: {
+        paper: { border: '1px solid var(--mui-palette-divider)' },
+      },
+    },
+    MuiOutlinedInput: {
+      styleOverrides: {
+        root: {
+          borderRadius: 0,
+          '& .MuiOutlinedInput-notchedOutline': {
+            borderColor: 'var(--mui-palette-divider)',
+          },
+          '&:hover .MuiOutlinedInput-notchedOutline': {
+            borderColor: 'var(--mui-palette-text-secondary)',
+          },
+          '&.Mui-focused .MuiOutlinedInput-notchedOutline': {
+            borderColor: 'var(--mui-palette-text-secondary)',
+            borderWidth: 1,
+          },
+        },
+      },
     },
     MuiCssBaseline: {
       styleOverrides: {

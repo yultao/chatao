@@ -52,7 +52,13 @@ function initials(name: string): string {
   return `${parts[0]![0] ?? ''}${parts[1]![0] ?? ''}`.toUpperCase();
 }
 
-function presenceDot(status: PresenceStatus | undefined): string {
+function presenceDot(status: PresenceStatus | undefined, plain = false): string {
+  // Plain is monochrome: presence reads by darkness, not hue.
+  if (plain) {
+    if (status === 'online') return 'var(--mui-palette-text-secondary)';
+    if (status === 'away') return 'var(--mui-palette-text-disabled)';
+    return 'var(--mui-palette-divider)';
+  }
   if (status === 'online') return '#2dd4bf';
   if (status === 'away') return '#f59e0b';
   return '#64748b';
@@ -238,6 +244,7 @@ function MemberAvatar({
   presence?: PresenceStatus;
   size?: number;
 }) {
+  const plain = usePlainAppearance();
   const name = member.displayName ?? member.id;
   return (
     <Box sx={{ position: 'relative', width: size, height: size, flexShrink: 0 }}>
@@ -261,7 +268,7 @@ function MemberAvatar({
           width: 10,
           height: 10,
           borderRadius: '50%',
-          bgcolor: presenceDot(presence),
+          bgcolor: presenceDot(presence, plain),
           border: '2px solid',
           borderColor: 'background.paper',
         }}

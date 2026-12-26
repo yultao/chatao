@@ -1,4 +1,5 @@
 import { ink } from '../theme';
+import { usePlainAppearance } from '../appearance';
 import { useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import {
   Box,
@@ -103,6 +104,7 @@ export function buildMentions(
 }
 
 export function Composer({ members, disabled, onSend, followUpName, onClearFollowUp }: Props) {
+  const plain = usePlainAppearance();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
@@ -301,6 +303,27 @@ export function Composer({ members, disabled, onSend, followUpName, onClearFollo
             if (t) updateMentionState(text, t.selectionStart ?? text.length);
           }}
           placeholder="Message the room — use @ to mention"
+          sx={
+            plain
+              ? {
+                  '& .MuiOutlinedInput-root': { borderRadius: 0 },
+                  '& .MuiOutlinedInput-notchedOutline': {
+                    border: 'none',
+                    borderBottom: '1px solid var(--mui-palette-divider)',
+                  },
+                  '& .MuiOutlinedInput-root:hover .MuiOutlinedInput-notchedOutline': {
+                    borderBottomColor: 'var(--mui-palette-text-secondary)',
+                  },
+                  '& .MuiOutlinedInput-root.Mui-focused .MuiOutlinedInput-notchedOutline': {
+                    borderBottom: '1px solid var(--mui-palette-text-secondary)',
+                  },
+                  '& .MuiInputBase-input::placeholder': {
+                    color: 'var(--mui-palette-text-secondary)',
+                    opacity: 0.7,
+                  },
+                }
+              : undefined
+          }
           fullWidth
           multiline
           maxRows={5}

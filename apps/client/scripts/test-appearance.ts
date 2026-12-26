@@ -37,4 +37,23 @@ assert.notEqual(
 assert.equal(THEME_COLOR_META.plainLight, '#fbfbfa');
 assert.equal(THEME_COLOR_META.plainDark, '#1c1c1c');
 
+// Plain de-chat: text buttons (no fill/border), monochrome status colors,
+// square corners. Normal theme keeps its solid contained buttons.
+const plainButton = plainTheme.components?.MuiButton?.styleOverrides?.root as
+  | Record<string, unknown>
+  | undefined;
+assert.equal(plainButton?.backgroundColor, 'transparent');
+assert.equal(plainButton?.border, 'none');
+assert.equal(plainButton?.borderRadius, 0);
+assert.equal(plainTheme.shape.borderRadius, 0);
+assert.equal(
+  plainTheme.colorSchemes.light.palette.success.main,
+  plainTheme.colorSchemes.light.palette.warning.main,
+);
+assert.notEqual(
+  plainTheme.colorSchemes.light.palette.error.main,
+  plainTheme.colorSchemes.light.palette.success.main,
+);
+assert.equal(theme.shape.borderRadius, 10);
+
 console.log('appearance ok');
