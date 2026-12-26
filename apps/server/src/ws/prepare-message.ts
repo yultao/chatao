@@ -11,6 +11,20 @@ import { rewriteWithFlow } from '../repos/flows.js';
 import { getRoomById, membersToActors } from '../repos/rooms.js';
 
 /**
+ * A bot never wakes itself. Quoting a message that @-mentioned the quoter
+ * copies the annotated token into the new text; without this filter the
+ * copy would re-wake the sender. The token stays in the display text —
+ * only the wake list drops it.
+ */
+function dropSelfMention(
+  sender: ActorRef,
+  mentions: MessageMention[],
+): MessageMention[] {
+  if (sender.kind !== 'bot') return mentions;
+  return mentions.filter((m) => !(m.kind === 'bot' && m.id === sender.id));
+}
+
+/**
  * Mentions for a durable send.
  *
  * The room contributes only its selected flow id. That flow's graph rewrites
@@ -41,7 +55,7 @@ export function prepareDurableMessage(opts: {
     opts.sender.kind === 'user'
       ? mergeMentions(explicit, parseRosterMentions(opts.text, members))
       : explicit;
-  if (!flowId) return { text: opts.text, mentions: resolved };
+  if (!flowId) return { text: opts.text, mentions: dropSelfMention(opts.sender, resolved) };
   const priorMessages = listRoomMessages(opts.roomId, 200).map((message) => ({
     sender: { id: message.sender.id, kind: message.sender.kind },
     text: message.text,
@@ -56,7 +70,7 @@ export function prepareDurableMessage(opts: {
   });
   return {
     text: rewritten.text,
-    mentions: rewritten.mentions,
+    mentions: dropSelfMention(opts.sender, rewritten.mentions),
     ...(rewritten.systemMessage
       ? { systemMessage: rewritten.systemMessage }
       : {}),

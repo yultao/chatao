@@ -178,6 +178,22 @@ const glassSend = prepareDurableMessage({
 });
 assert.deepEqual(mentionedBotIds(glassSend.mentions), [concise.id]);
 
+// Self-mention never wakes the sender: quoting a message that @-mentioned
+// the quoter copies the token, but only other bots stay in the wake list.
+const selfQuote = prepareDurableMessage({
+  roomId: glass.id,
+  sender: { id: grammar.id, kind: 'bot', displayName: 'Grammar' },
+  text: `You said "@Grammar (id=${grammar.id} kind=bot) fix this" — @Concise (id=${concise.id} kind=bot) thoughts?`,
+});
+assert.deepEqual(mentionedBotIds(selfQuote.mentions), [concise.id]);
+const selfOnly = prepareDurableMessage({
+  roomId: glass.id,
+  sender: { id: grammar.id, kind: 'bot', displayName: 'Grammar' },
+  text: `Quoting "@Grammar (id=${grammar.id} kind=bot)" back at myself`,
+  mentions: [{ id: grammar.id, kind: 'bot', displayName: 'Grammar' }],
+});
+assert.deepEqual(mentionedBotIds(selfOnly.mentions), []);
+
 const fanout = parseFlowGraphInput({
   nodes: [
     { id: HUMAN_NODE_ID, kind: 'human' },
