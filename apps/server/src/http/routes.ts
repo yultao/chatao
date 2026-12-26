@@ -87,6 +87,7 @@ import {
   userToActor,
   type UserRow,
 } from '../repos/users.js';
+import { clearActiveInterlocutor } from '../repos/active-interlocutor.js';
 import { verifyPassword } from '../util/passwords.js';
 import { collaboration } from '../ws/collaboration.js';
 import { makeEnvelope } from '../ws/envelopes.js';
@@ -592,6 +593,22 @@ export function buildApiRouter(): Router {
     const before = typeof req.query.before === 'string' ? req.query.before : undefined;
     const messages = listRoomMessages(roomId, Number.isFinite(limit) ? limit : 50, before);
     res.json({ messages });
+  });
+
+  /** Clear the caller's follow-up (active interlocutor) bot in a room. */
+  api.delete('/rooms/:roomId/active-bot', requireUser, (req: AuthedRequest, res) => {
+    const roomId = req.params.roomId!;
+    const room = getRoomById(roomId);
+    if (!room) {
+      res.status(404).json({ error: 'not_found', message: 'Room not found' });
+      return;
+    }
+    if (!isRoomMember(roomId, req.user!.id)) {
+      res.status(403).json({ error: 'forbidden', message: 'Not a room member' });
+      return;
+    }
+    clearActiveInterlocutor(roomId, req.user!.id);
+    res.json({ ok: true, roomId });
   });
 
   /** Permanently clear durable message history for one room (owner or admin). */

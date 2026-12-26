@@ -187,6 +187,13 @@ export const api = {
     });
   },
 
+  /** Clear my follow-up (active interlocutor) bot in a room. */
+  clearActiveBot(roomId: string): Promise<{ ok: boolean; roomId: string }> {
+    return request(`/api/rooms/${encodeURIComponent(roomId)}/active-bot`, {
+      method: 'DELETE',
+    });
+  },
+
   /** Delete one durable message. */
   deleteMessage(
     roomId: string,

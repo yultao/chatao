@@ -1,6 +1,6 @@
 /**
- * Client mirror of server human↔bot continuity for the room header.
- * Server remains authoritative for wakes; this only drives the active-bot label.
+ * Client mirror of server human↔bot continuity for the composer follow-up chip.
+ * Server remains authoritative for wakes; this only drives the follow-up chip.
  */
 import {
   mentionedBotIds,

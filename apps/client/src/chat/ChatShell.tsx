@@ -525,6 +525,21 @@ export function ChatShell() {
     }
   }
 
+  async function handleClearFollowUp() {
+    if (!activeRoomId) return;
+    const prev = activeBotRef.current;
+    setActiveBot(null);
+    activeBotRef.current = null;
+    try {
+      await api.clearActiveBot(activeRoomId);
+    } catch (err) {
+      // Server still has continuity — restore the chip so it stays honest.
+      setActiveBot(prev);
+      activeBotRef.current = prev;
+      setError(err instanceof Error ? err.message : 'Failed to clear follow-up');
+    }
+  }
+
   async function handleClearRoomHistory(roomId: string) {
     try {
       await api.clearRoomMessages(roomId);
@@ -785,7 +800,6 @@ export function ChatShell() {
         <MessageTimeline
           roomName={activeRoom.name}
           roomId={activeRoom.id}
-          activeBotName={activeBot?.displayName ?? null}
           messages={messages}
           liveEvents={liveEvents}
           wakeAcks={wakeAcks}
@@ -803,7 +817,13 @@ export function ChatShell() {
           sidebarFocus={sidebarFocusButton}
         />
       </Box>
-      <Composer members={members} disabled={!activeRoomId} onSend={handleSend} />
+      <Composer
+        members={members}
+        disabled={!activeRoomId}
+        onSend={handleSend}
+        followUpName={activeBot?.displayName ?? null}
+        onClearFollowUp={() => void handleClearFollowUp()}
+      />
     </Box>
   ) : (
     <Box

@@ -3,6 +3,7 @@ import { useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'r
 import {
   Box,
   Button,
+  Chip,
   List,
   ListItemButton,
   ListItemText,
@@ -22,6 +23,10 @@ type Props = {
   members: ActorRef[];
   disabled?: boolean;
   onSend: (input: { text: string; mentions: MessageMention[] }) => Promise<void> | void;
+  /** Follow-up bot: plain messages keep going to it. Null hides the chip. */
+  followUpName?: string | null;
+  /** Clear the follow-up target (chip click). */
+  onClearFollowUp?: () => void;
 };
 
 type MentionCandidate = ActorRef & { label: string };
@@ -97,7 +102,7 @@ export function buildMentions(
   return { text, mentions };
 }
 
-export function Composer({ members, disabled, onSend }: Props) {
+export function Composer({ members, disabled, onSend, followUpName, onClearFollowUp }: Props) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
@@ -264,6 +269,21 @@ export function Composer({ members, disabled, onSend }: Props) {
             ))}
           </List>
         </Paper>
+      ) : null}
+
+      {followUpName ? (
+        <Box sx={{ mb: 0.75 }}>
+          <Chip
+            size="small"
+            variant="outlined"
+            label={`↪ ${followUpName}`}
+            title={`Follow-up goes to ${followUpName} — click to clear`}
+            aria-label={`Follow-up goes to ${followUpName}. Click to clear.`}
+            onClick={onClearFollowUp}
+            onDelete={onClearFollowUp}
+            sx={{ color: 'text.secondary', borderColor: 'divider', boxShadow: 'none' }}
+          />
+        </Box>
       ) : null}
 
       <Stack direction="row" spacing={1} alignItems="flex-end">

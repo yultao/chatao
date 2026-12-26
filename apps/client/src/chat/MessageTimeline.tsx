@@ -34,8 +34,6 @@ import { shouldFollowTimeline, timelineDistanceFromBottom } from './timelineFoll
 type Props = {
   roomName: string;
   roomId?: string;
-  /** Current active bot display name for this viewer; empty when none. */
-  activeBotName?: string | null;
   messages: RoomMessage[];
   liveEvents: EventNewPayload[];
   /** Bots that decided to act on a message, keyed by message id. */
@@ -165,7 +163,6 @@ const messageActionSx = {
 export function MessageTimeline({
   roomName,
   roomId,
-  activeBotName,
   messages,
   liveEvents,
   wakeAcks,
@@ -330,8 +327,6 @@ export function MessageTimeline({
     }
   }
 
-  const botLabel = activeBotName?.trim() ? activeBotName.trim() : null;
-
   return (
     <Box
       sx={{
@@ -346,7 +341,7 @@ export function MessageTimeline({
       <Box
         sx={{
           display: 'grid',
-          gridTemplateColumns: '1fr auto 1fr',
+          gridTemplateColumns: '1fr auto',
           alignItems: 'center',
           columnGap: 1,
           px: 2.5,
@@ -361,22 +356,6 @@ export function MessageTimeline({
             {roomName}
           </Typography>
         </Box>
-        <Typography
-          variant="subtitle1"
-          fontWeight={600}
-          noWrap
-          sx={{
-            justifySelf: 'center',
-            maxWidth: { xs: '36vw', sm: '40vw' },
-            letterSpacing: '-0.01em',
-            color: botLabel ? 'text.primary' : 'transparent',
-            userSelect: botLabel ? 'auto' : 'none',
-          }}
-          aria-label={botLabel ? `Active bot ${botLabel}` : undefined}
-          title={botLabel ?? undefined}
-        >
-          {botLabel ?? '\u00a0'}
-        </Typography>
         <Box sx={{ justifySelf: 'end', flexShrink: 0, display: 'flex', alignItems: 'center' }}>
           {onOpenMembers ? (
             <Button size="small" onClick={onOpenMembers} sx={{ minWidth: 0 }}>
