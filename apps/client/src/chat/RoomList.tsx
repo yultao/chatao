@@ -13,7 +13,7 @@ import {
 } from '@mui/material';
 import type { Flow, Room, RoomVisibility, UserRole } from '../api/types';
 import { ink } from '../theme';
-import { RoomStrategyIcon } from './sidebarIcons';
+import { PrivateRoomIcon, RoomStrategyIcon } from './sidebarIcons';
 import {
   OthersPrivateLabel,
   privateRoomKind,
@@ -138,6 +138,7 @@ export function RoomList({
             noWrap: true,
           }}
         />
+        {roomVisibility(room) === 'private' ? <PrivateRoomIcon /> : null}
       </ListItemButton>
     );
   }
