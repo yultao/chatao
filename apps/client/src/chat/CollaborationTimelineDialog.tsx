@@ -685,10 +685,12 @@ export function CollaborationTimelineDialog({
               )}
               <Typography variant="caption" color="text.secondary">
                 This axis runs from the human message through the last message
-                before the next one. Bars run wake to @handoff or finish;
-                always-policy bots start at the human message even without an
+                before the next one. One bar per turn: bars run wake to
+                @handoff or finish, and a wake while a bot is busy queues
+                its own bar starting when the previous reply posts.
+                Always-policy bots start at the human message even without an
                 @. Arrows touch both spans at the @ time, so they never run
-                backward when the callee was already working.
+                backward.
               </Typography>
             </Stack>
           </Stack>

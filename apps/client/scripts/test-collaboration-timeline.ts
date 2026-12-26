@@ -307,8 +307,9 @@ assert.equal(hub.rows.filter((r) => r.actorId === 'bot_scout').length, 1);
 assert.equal(hub.rows.filter((r) => r.actorId === 'bot_crafter').length, 1);
 assert.equal(hub.rows.filter((r) => r.actorId === 'bot_critic').length, 1);
 
-// Lead: wake→fan-out, then one absorbed return span until synthesis.
-assert.equal(hubBy.bot_lead.segments.length, 2, 'Lead: fan-out + return');
+// Lead: wake→fan-out, return span until synthesis, then the two extra
+// specialist @s are queued turns with their own pending bars (unmerged).
+assert.equal(hubBy.bot_lead.segments.length, 4, 'Lead: fan-out + return + 2 queued');
 const leadFan = hubBy.bot_lead.segments[0]!;
 const leadReturn = hubBy.bot_lead.segments[1]!;
 assert.equal(leadFan.startMs, h0);
@@ -743,8 +744,9 @@ noOverlap(twoRow.segments);
 
 // ---------------------------------------------------------------------------
 // Salon parallel mentions: Moderator @s all seats at once; a seat then @s
-// another seat that is already running. The absorbed wake must not draw an
-// arrow back to the callee's earlier span start.
+// another seat that is already running. The second wake queues its own
+// segment starting when the first reply posts — bars unmerged, edge
+// targets the queued segment, arrow never backward.
 // ---------------------------------------------------------------------------
 const moderator: ActorRef = { id: 'bot_mod', kind: 'bot', displayName: 'Moderator' };
 const advocate: ActorRef = { id: 'bot_adv', kind: 'bot', displayName: 'Advocate' };
@@ -781,27 +783,48 @@ const salon = buildCollaborationTimeline(
       text: 'rebuttal',
       createdAt: new Date(t3).toISOString(),
     }),
+    // Queued turn (Advocate's @) runs next and posts its own reply.
+    msg({
+      id: 'salon_cri2',
+      sender: salonCritic,
+      text: 'and another thing',
+      createdAt: new Date(t3 + 3000).toISOString(),
+    }),
   ],
-  { nowMs: t3 + 1000 },
+  { nowMs: t3 + 4000 },
 );
 const criticRow = salon.rows.find((r) => r.actorId === 'bot_cri')!;
-assert.equal(criticRow.segments.length, 1, 'absorbed wake merges into open span');
-assert.equal(criticRow.segments[0]?.startMs, t1, 'Critic span starts at Moderator @');
+assert.equal(criticRow.segments.length, 2, 'queued wake gets its own segment');
+assert.equal(criticRow.segments[0]?.startMs, t1, 'first turn starts at Moderator @');
+assert.equal(criticRow.segments[0]?.endMs, t3, 'first reply end time visible');
+assert.equal(
+  criticRow.segments[1]?.startMs,
+  t3,
+  'queued segment starts when first reply posts',
+);
+assert.equal(criticRow.segments[1]?.endMs, t3 + 3000);
+assert.equal(criticRow.segments[1]?.messageId, 'salon_cri2');
+noOverlap(criticRow.segments);
 const advToCritic = salon.edges.find(
   (e) => e.fromActorId === 'bot_adv' && e.toActorId === 'bot_cri',
 )!;
 assert.equal(advToCritic.atMs, t2);
 const advRow = salon.rows.find((r) => r.actorId === 'bot_adv')!;
+assert.equal(
+  advToCritic.toSegmentId,
+  criticRow.segments[1]?.id,
+  'edge targets the queued segment the @ caused',
+);
 const anchor = edgeAnchorMs(
   advToCritic,
   advRow.segments[0]!,
-  criticRow.segments[0]!,
+  criticRow.segments[1]!,
 );
 assert.equal(anchor.fromMs, t2, 'arrow leaves Advocate at mention time');
 assert.equal(
   anchor.toMs,
-  t2,
-  'arrow touches Critic mid-bar at mention time, not back at t1 start',
+  t3,
+  'arrow runs forward to queued segment start, not back at t1',
 );
 assert.ok(anchor.toMs >= anchor.fromMs, 'arrow never runs backward in time');
 // Every edge in the Salon timeline anchors forward.

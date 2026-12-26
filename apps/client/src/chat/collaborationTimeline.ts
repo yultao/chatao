@@ -7,11 +7,14 @@
  *   to someone else, or finishes without a further @.
  * - On A @ B: A's open bar ends at A's message time; B's bar starts then;
  *   an edge A→B is recorded.
- * - At most one open span per bot — extra wakes while already open are
- *   absorbed (no overlapping bars). Same bot woken again later → new segment.
- *   An absorbed wake's edge anchors at the mention time on B's already-open
- *   bar (see `edgeAnchorMs`), never back at B's earlier span start — arrows
- *   must not run backward in time (Salon parallel mentions).
+ * - One segment per turn, multiple bars per row: a wake while the bot is
+ *   already working queues its own segment (the bot's turn queue runs it
+ *   after the current turn), starting at max(wake time, previous segment
+ *   end) — exact queued-turn start is not in the messages, so the previous
+ *   reply's post time is the boundary. The edge from that @ targets the
+ *   queued segment it caused. Bars never overlap and never merge, so each
+ *   reply's end time stays visible (Salon parallel mentions). A queued
+ *   wake whose turn has not posted yet shows as a pending bar.
  * - Edges come from structured `mentions[]` bot ids, not bare `@Name`.
  * - Always-policy rooms (e.g. Glass): the human never @s anyone, yet every
  *   always bot answers. A bot reply inside a window (human head → next
@@ -87,6 +90,8 @@ export type CollabTimeline = {
 type OpenSeg = {
   id: string;
   startMs: number;
+  /** Wake (@) time; queued segments start at max(wakeMs, prev segment end). */
+  wakeMs: number;
   wakeMessageId: string;
   depth: number;
   /** Bot has posted at least one durable message in this span. */
@@ -126,6 +131,7 @@ export function buildCollaborationTimeline(
 
   const rowsByActor = new Map<string, CollabRow>();
   const openByBot = new Map<string, OpenSeg>();
+  const queuedByBot = new Map<string, OpenSeg[]>();
   const edges: CollabEdge[] = [];
   const depthByMessageId = new Map<string, number>();
   const closedMessageIds = new Set<string>();
@@ -167,6 +173,16 @@ export function buildCollaborationTimeline(
     row.segments.push(seg);
     row.firstStartMs = Math.min(row.firstStartMs, seg.startMs);
     row.maxDepth = Math.max(row.maxDepth, seg.depth);
+  }
+
+  /** Previous turn posted: the next queued wake becomes the open segment. */
+  function promoteQueued(botId: string, prevEndMs: number): void {
+    const queue = queuedByBot.get(botId);
+    const next = queue?.shift();
+    if (!next) return;
+    if (!queue!.length) queuedByBot.delete(botId);
+    next.startMs = Math.max(next.wakeMs, prevEndMs);
+    openByBot.set(botId, next);
   }
 
   function ensureHumanRoot(m: RoomMessage): string {
@@ -226,6 +242,7 @@ export function buildCollaborationTimeline(
       };
       pushSegment(row, seg);
       openByBot.delete(m.sender.id);
+      promoteQueued(m.sender.id, seg.endMs);
       closedMessageIds.add(m.id);
       depthByMessageId.set(m.id, open.depth);
       return open.id;
@@ -250,8 +267,9 @@ export function buildCollaborationTimeline(
   }
 
   /**
-   * Start (or absorb into) callee work at wake time. Returns the open/active
-   * segment id used as the edge target.
+   * Start callee work at wake time, or queue a new segment behind the
+   * bot's current turn. Returns the segment id used as the edge target —
+   * for a busy bot, the queued segment this @ caused.
    */
   function wakeBot(optsWake: {
     botId: string;
@@ -263,22 +281,26 @@ export function buildCollaborationTimeline(
     const { botId, displayName, wakeMessage, atMs, parentDepth } = optsWake;
     ensureRow({ id: botId, kind: 'bot', displayName });
 
-    const existing = openByBot.get(botId);
-    if (existing) {
-      // Already working — absorb; keep earliest start, no overlapping bar.
-      return existing.id;
-    }
-
     const depth = parentDepth + 1;
     const id = nextSegId(`seg:${botId}`);
-    openByBot.set(botId, {
+    const seg: OpenSeg = {
       id,
       startMs: atMs,
+      wakeMs: atMs,
       wakeMessageId: wakeMessage.id,
       depth,
       replied: false,
       label: 'Waiting for reply…',
-    });
+    };
+    if (openByBot.has(botId)) {
+      // Already working — this @ is a queued turn with its own segment,
+      // starting when the previous turn posts (promoteQueued).
+      const queue = queuedByBot.get(botId) ?? [];
+      queue.push(seg);
+      queuedByBot.set(botId, queue);
+    } else {
+      openByBot.set(botId, seg);
+    }
     depthByMessageId.set(wakeMessage.id, parentDepth);
     return id;
   }
@@ -358,6 +380,7 @@ export function buildCollaborationTimeline(
     openByBot.set(m.sender.id, {
       id,
       startMs,
+      wakeMs: headMs,
       wakeMessageId: head.id,
       depth: 1,
       replied: false,
@@ -406,6 +429,7 @@ export function buildCollaborationTimeline(
       depth: open.depth,
     });
     openByBot.delete(m.sender.id);
+    promoteQueued(m.sender.id, Math.max(end, open.startMs));
     closedMessageIds.add(m.id);
   }
 
@@ -457,26 +481,37 @@ export function buildCollaborationTimeline(
     }
   }
 
-  // Still-open spans → pending (or active-looking open) bars to now.
-  for (const [botId, open] of openByBot) {
+  // Still-open and queued spans → pending bars to now. Queued segments
+  // chain after the open one: each starts at max(its wake, previous end).
+  const pendingBots = new Set([...openByBot.keys(), ...queuedByBot.keys()]);
+  for (const botId of pendingBots) {
     const row = rowsByActor.get(botId);
     if (!row) continue;
-    const end = Math.max(
-      nowMs,
-      open.startMs,
-      tMax === Number.NEGATIVE_INFINITY ? open.startMs : tMax,
-    );
-    pushSegment(row, {
-      id: open.id,
-      kind: open.replied ? 'active' : 'pending',
-      label: open.replied ? open.label : 'Waiting for reply…',
-      startMs: open.startMs,
-      endMs: end,
-      wakeMessageId: open.wakeMessageId,
-      depth: open.depth,
-    });
-    tMin = Math.min(tMin, open.startMs);
-    tMax = Math.max(tMax, end);
+    const chain = [
+      ...(openByBot.has(botId) ? [openByBot.get(botId)!] : []),
+      ...(queuedByBot.get(botId) ?? []),
+    ];
+    let prevEnd = Number.NEGATIVE_INFINITY;
+    for (const open of chain) {
+      const startMs = Math.max(open.startMs, open.wakeMs, prevEnd);
+      const end = Math.max(
+        nowMs,
+        startMs,
+        tMax === Number.NEGATIVE_INFINITY ? startMs : tMax,
+      );
+      pushSegment(row, {
+        id: open.id,
+        kind: open.replied ? 'active' : 'pending',
+        label: open.replied ? open.label : 'Waiting for reply…',
+        startMs,
+        endMs: end,
+        wakeMessageId: open.wakeMessageId,
+        depth: open.depth,
+      });
+      prevEnd = end;
+      tMin = Math.min(tMin, startMs);
+      tMax = Math.max(tMax, end);
+    }
   }
 
   if (!Number.isFinite(tMin) || !Number.isFinite(tMax)) {
@@ -571,9 +606,9 @@ export function timelineForWindow(window: CollabWindow): CollabTimeline {
 /**
  * Where an edge's arrow touches each bar, in time. Both ends anchor at the
  * mention time (`edge.atMs`), clamped onto the respective segment: the
- * caller segment ends at the mention, and a callee that was already running
- * (absorbed wake) is touched mid-bar at the mention — not at its earlier
- * start. Guarantees toMs >= fromMs, so arrows never run backward in time.
+ * caller segment ends at the mention; a queued callee segment starts at
+ * or after the mention, so the arrow runs forward to its start.
+ * Guarantees toMs >= fromMs, so arrows never run backward in time.
  */
 export function edgeAnchorMs(
   edge: Pick<CollabEdge, 'atMs'>,
