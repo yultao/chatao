@@ -6,6 +6,7 @@ import type { ActorRef, RoomMessage } from '@chatao/protocol';
 import {
   buildCollaborationTimeline,
   edgeAnchorMs,
+  handoffArrow,
   handoffArrowPath,
   listCollaborationWindows,
   timelineExportMarkdown,
@@ -848,5 +849,106 @@ for (const edge of salon.edges) {
   const a = edgeAnchorMs(edge, fromSeg, toSeg);
   assert.ok(a.toMs >= a.fromMs, `edge ${edge.id} anchors backward`);
 }
+
+// ---------------------------------------------------------------------------
+// Multi-@ queue (Salon backlog): seats @ each other repeatedly while busy,
+// several queued turns never post. Every segment caused by an @ — running,
+// queued, or still pending — must have exactly one incoming edge landing
+// at its waiting start (wakeMs). Only roots and repeat always-policy
+// follow-on segments legitimately have no incoming edge.
+// ---------------------------------------------------------------------------
+const analyst: ActorRef = { id: 'bot_ana', kind: 'bot', displayName: 'Analyst' };
+const q0 = t0;
+const q = (s: number) => new Date(q0 + s * 1000).toISOString();
+const mention = (a: ActorRef) => ({
+  id: a.id,
+  kind: 'bot' as const,
+  displayName: a.displayName,
+});
+const backlog = buildCollaborationTimeline(
+  [
+    msg({ id: 'q_h', sender: human, text: 'topic, no @', createdAt: q(0) }),
+    // Moderator (always) opens and @s all three seats.
+    msg({
+      id: 'q_mod',
+      sender: moderator,
+      text: '@Advocate @Critic @Analyst go',
+      createdAt: q(10),
+      mentions: [mention(advocate), mention(salonCritic), mention(analyst)],
+    }),
+    // Critic finishes first, @s Analyst (busy) and Advocate (busy).
+    msg({
+      id: 'q_cri',
+      sender: salonCritic,
+      text: '@Analyst @Advocate rebut',
+      createdAt: q(40),
+      mentions: [mention(analyst), mention(advocate)],
+    }),
+    // Advocate finishes, @s Analyst again (still busy, second queue entry).
+    msg({
+      id: 'q_adv',
+      sender: advocate,
+      text: '@Analyst numbers?',
+      createdAt: q(70),
+      mentions: [mention(analyst)],
+    }),
+    // Analyst finally posts first reply, @s Critic.
+    msg({
+      id: 'q_ana',
+      sender: analyst,
+      text: '@Critic data says…',
+      createdAt: q(120),
+      mentions: [mention(salonCritic)],
+    }),
+    // Analyst posts queued turn 1; queued turn 2 never posts in window.
+    msg({ id: 'q_ana2', sender: analyst, text: 'more data', createdAt: q(150) }),
+    msg({ id: 'q_cri2', sender: salonCritic, text: 'closing', createdAt: q(180) }),
+  ],
+  { nowMs: q0 + 180_000 },
+);
+const incomingBySegment = new Map<string, number>();
+for (const e of backlog.edges) {
+  incomingBySegment.set(e.toSegmentId, (incomingBySegment.get(e.toSegmentId) ?? 0) + 1);
+}
+for (const row of backlog.rows) {
+  for (const seg of row.segments) {
+    if (seg.kind === 'root') continue;
+    assert.equal(
+      incomingBySegment.get(seg.id) ?? 0,
+      1,
+      `${row.actorId} segment ${seg.id} (wake ${seg.wakeMs}) must have exactly one incoming arrow`,
+    );
+    const edge = backlog.edges.find((e) => e.toSegmentId === seg.id)!;
+    assert.equal(
+      edge.atMs,
+      seg.wakeMs,
+      `arrow for ${seg.id} lands at its waiting start`,
+    );
+  }
+}
+const analystRow = backlog.rows.find((r) => r.actorId === 'bot_ana')!;
+assert.equal(analystRow.segments.length, 3, 'Analyst: 1 running + 2 queued turns');
+assert.ok(
+  analystRow.segments[2]!.wakeMs < analystRow.segments[2]!.startMs,
+  'never-posted queued turn still shows waiting span with its arrow',
+);
+
+// Arrowhead geometry: tip at final-leg end, direction along final leg, so
+// the dialog can draw heads on top of bars (3px lane gap hides under-bar
+// markers behind the neighbouring lane).
+const drop = handoffArrow({ fromEndX: 100, fromY: 40, toStartX: 100, toY: 48, barH: 5 });
+assert.deepEqual(
+  { tipX: drop.tipX, tipY: drop.tipY, dirX: drop.dirX, dirY: drop.dirY },
+  { tipX: 100, tipY: 44, dirX: 0, dirY: 1 },
+  'straight drop into next lane: head points down at waiting start',
+);
+const rise = handoffArrow({ fromEndX: 100, fromY: 48, toStartX: 100, toY: 40, barH: 5 });
+assert.equal(rise.dirY, -1, 'upward handoff head points up');
+const elbow = handoffArrow({ fromEndX: 80, fromY: 40, toStartX: 160, toY: 80, barH: 5 });
+assert.deepEqual(
+  { tipX: elbow.tipX, tipY: elbow.tipY, dirX: elbow.dirX, dirY: elbow.dirY },
+  { tipX: 160, tipY: 80, dirX: 1, dirY: 0 },
+  'elbow head points into child bar left edge',
+);
 
 console.log('OK — collaboration timeline one-row-per-actor + Hub + always-policy (Glass)');

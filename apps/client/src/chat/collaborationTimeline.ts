@@ -648,13 +648,23 @@ function fmtCoord(v: number): string {
  * child, then crosses into the child's start. The path stays off the
  * child bar when that span has already started.
  */
-export function handoffArrowPath(args: {
+export type HandoffArrow = {
+  path: string;
+  /** Arrowhead tip, at the end of the path's final leg. */
+  tipX: number;
+  tipY: number;
+  /** Unit direction of the final leg (axis-aligned). */
+  dirX: number;
+  dirY: number;
+};
+
+export function handoffArrow(args: {
   fromEndX: number;
   fromY: number;
   toStartX: number;
   toY: number;
   barH: number;
-}): string {
+}): HandoffArrow {
   const { fromEndX, fromY, toStartX, toY, barH } = args;
   const dir = toY >= fromY ? 1 : -1;
   const yLeave = fromY + dir * (barH / 2 + ARROW_GAP);
@@ -665,23 +675,57 @@ export function handoffArrowPath(args: {
   const p = (x: number, y: number) => `${fmtCoord(x)} ${fmtCoord(y)}`;
 
   if (Math.abs(toY - fromY) < 1) {
-    return `M ${p(x1, fromY)} L ${p(x2, toY)}`;
+    return {
+      path: `M ${p(x1, fromY)} L ${p(x2, toY)}`,
+      tipX: x2,
+      tipY: toY,
+      dirX: x2 >= x1 ? 1 : -1,
+      dirY: 0,
+    };
   }
 
   // Simultaneous handoff: a straight drop or rise between the bars.
   if (Math.abs(x2 - x1) <= ARROW_ALIGN_PX) {
-    return `M ${p(x1, yLeave)} L ${p(x1, yEdge)}`;
+    return {
+      path: `M ${p(x1, yLeave)} L ${p(x1, yEdge)}`,
+      tipX: x1,
+      tipY: yEdge,
+      dirX: 0,
+      dirY: dir,
+    };
   }
 
   // Child starts after the parent ends: down from the parent end, then
   // across into the left edge of the child span.
   if (x2 > x1) {
-    return `M ${p(x1, yLeave)} L ${p(x1, toY)} L ${p(x2, toY)}`;
+    return {
+      path: `M ${p(x1, yLeave)} L ${p(x1, toY)} L ${p(x2, toY)}`,
+      tipX: x2,
+      tipY: toY,
+      dirX: 1,
+      dirY: 0,
+    };
   }
 
   // Parent ends after the child span started. Keep the long run in the
   // gutter beside the bar, then a short arrow into the start.
-  return `M ${p(x1, yLeave)} L ${p(x1, yEdge)} L ${p(x2, yEdge)} L ${p(x2, yTip)}`;
+  return {
+    path: `M ${p(x1, yLeave)} L ${p(x1, yEdge)} L ${p(x2, yEdge)} L ${p(x2, yTip)}`,
+    tipX: x2,
+    tipY: yTip,
+    dirX: 0,
+    dirY: dir,
+  };
+}
+
+export function handoffArrowPath(args: {
+  fromEndX: number;
+  fromY: number;
+  toStartX: number;
+  toY: number;
+  barH: number;
+}): string {
+  return handoffArrow(args).path;
 }
 
 /**

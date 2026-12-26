@@ -18,7 +18,7 @@ import { ink } from '../theme';
 import { api } from '../api/http';
 import {
   edgeAnchorMs,
-  handoffArrowPath,
+  handoffArrow,
   listCollaborationWindows,
   suggestedExportFilename,
   timelineExportMarkdown,
@@ -229,17 +229,6 @@ function WaterfallSvg({ timeline }: { timeline: CollabTimeline }) {
       aria-label="Collaboration waterfall"
     >
       <defs>
-        <marker
-          id="collab-arrow"
-          markerWidth="4"
-          markerHeight="4"
-          refX="3.5"
-          refY="2"
-          orient="auto"
-          markerUnits="userSpaceOnUse"
-        >
-          <path d="M0,0.35 L3.5,2 L0,3.65 Z" style={{ fill: ARROW_STROKE }} />
-        </marker>
         <pattern
           id="collab-pending"
           width="6"
@@ -355,7 +344,10 @@ function WaterfallSvg({ timeline }: { timeline: CollabTimeline }) {
         );
       })}
 
-      {/* Handoff arrows sit under the span bars so a connector never covers a bar. */}
+      {/* Connector lines sit under the span bars so a connector never
+          covers a bar. Arrowheads are a separate layer on top: lanes are
+          only 3px apart, so a head drawn under the bars is hidden behind
+          the lane above/below its target. */}
       {edges.map((edge) => (
         <EdgePath
           key={edge.id}
@@ -363,6 +355,7 @@ function WaterfallSvg({ timeline }: { timeline: CollabTimeline }) {
           anchors={segAnchor}
           rowIndex={rowIndex}
           xAtMs={(ms) => xFor(ms, tMin, tMax, trackX, trackW)}
+          layer="line"
         />
       ))}
 
@@ -381,6 +374,17 @@ function WaterfallSvg({ timeline }: { timeline: CollabTimeline }) {
             />
           ))}
         </g>
+      ))}
+
+      {edges.map((edge) => (
+        <EdgePath
+          key={`${edge.id}-head`}
+          edge={edge}
+          anchors={segAnchor}
+          rowIndex={rowIndex}
+          xAtMs={(ms) => xFor(ms, tMin, tMax, trackX, trackW)}
+          layer="head"
+        />
       ))}
     </Box>
   );
@@ -484,13 +488,18 @@ function SegmentShape({
   );
 }
 
+const ARROW_HEAD_LEN = 6;
+const ARROW_HEAD_HALF = 2.5;
+
 function EdgePath({
   edge,
   anchors,
   rowIndex,
   xAtMs,
+  layer,
 }: {
   edge: CollabEdge;
+  layer: 'line' | 'head';
   anchors: Map<
     string,
     {
@@ -528,7 +537,7 @@ function EdgePath({
     return null;
   }
 
-  const path = handoffArrowPath({
+  const arrow = handoffArrow({
     fromEndX: x1,
     fromY: y1,
     toStartX: x2,
@@ -536,15 +545,28 @@ function EdgePath({
     barH: BAR_H,
   });
 
+  if (layer === 'head') {
+    const { tipX, tipY, dirX, dirY } = arrow;
+    const baseX = tipX - dirX * ARROW_HEAD_LEN;
+    const baseY = tipY - dirY * ARROW_HEAD_LEN;
+    const points = [
+      `${tipX},${tipY}`,
+      `${baseX - dirY * ARROW_HEAD_HALF},${baseY + dirX * ARROW_HEAD_HALF}`,
+      `${baseX + dirY * ARROW_HEAD_HALF},${baseY - dirX * ARROW_HEAD_HALF}`,
+    ].join(' ');
+    return (
+      <polygon points={points} style={{ fill: ARROW_STROKE }} pointerEvents="none" />
+    );
+  }
+
   return (
     <path
-      d={path}
+      d={arrow.path}
       fill="none"
       style={{ stroke: ARROW_STROKE }}
       strokeWidth={1}
       strokeLinejoin="round"
       strokeLinecap="round"
-      markerEnd="url(#collab-arrow)"
     >
       <title>{`${edge.fromActorId} → ${edge.toActorId}`}</title>
     </path>
