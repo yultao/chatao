@@ -47,7 +47,7 @@ const BAR_H = 5;
 const AXIS_H = 44;
 const PAD_R = 16;
 const PAD_L = 8;
-/** Light connector, distinct from the span bars. */
+/** Warm connector, distinct from the green span bars and gray rows. */
 const ARROW_STROKE = 'var(--chatao-arrow)';
 
 function formatClock(ms: number): string {
@@ -488,8 +488,8 @@ function SegmentShape({
   );
 }
 
-const ARROW_HEAD_LEN = 6;
-const ARROW_HEAD_HALF = 2.5;
+const ARROW_HEAD_LEN = 3.5;
+const ARROW_HEAD_HALF = 1.4;
 
 function EdgePath({
   edge,
