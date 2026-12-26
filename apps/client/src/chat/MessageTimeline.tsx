@@ -360,16 +360,6 @@ export function MessageTimeline({
           <Typography variant="h6" sx={{ letterSpacing: '-0.02em' }} noWrap>
             {roomName}
           </Typography>
-          {roomId ? (
-            <Typography
-              variant="caption"
-              color="text.secondary"
-              sx={{ fontFamily: 'ui-monospace, monospace' }}
-              title="Use as CHATAO_ROOM_ID for taobot"
-            >
-              {roomId}
-            </Typography>
-          ) : null}
         </Box>
         <Typography
           variant="subtitle1"
