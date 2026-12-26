@@ -9,6 +9,9 @@
  *   an edge A→B is recorded.
  * - At most one open span per bot — extra wakes while already open are
  *   absorbed (no overlapping bars). Same bot woken again later → new segment.
+ *   An absorbed wake's edge anchors at the mention time on B's already-open
+ *   bar (see `edgeAnchorMs`), never back at B's earlier span start — arrows
+ *   must not run backward in time (Salon parallel mentions).
  * - Edges come from structured `mentions[]` bot ids, not bare `@Name`.
  * - Always-policy rooms (e.g. Glass): the human never @s anyone, yet every
  *   always bot answers. A bot reply inside a window (human head → next
@@ -563,6 +566,25 @@ export function listCollaborationWindows(
  */
 export function timelineForWindow(window: CollabWindow): CollabTimeline {
   return buildCollaborationTimeline(window.messages, { nowMs: window.endMs });
+}
+
+/**
+ * Where an edge's arrow touches each bar, in time. Both ends anchor at the
+ * mention time (`edge.atMs`), clamped onto the respective segment: the
+ * caller segment ends at the mention, and a callee that was already running
+ * (absorbed wake) is touched mid-bar at the mention — not at its earlier
+ * start. Guarantees toMs >= fromMs, so arrows never run backward in time.
+ */
+export function edgeAnchorMs(
+  edge: Pick<CollabEdge, 'atMs'>,
+  fromSeg: Pick<CollabSegment, 'startMs' | 'endMs'>,
+  toSeg: Pick<CollabSegment, 'startMs' | 'endMs'>,
+): { fromMs: number; toMs: number } {
+  const clamp = (ms: number, seg: { startMs: number; endMs: number }) =>
+    Math.min(Math.max(ms, seg.startMs), Math.max(seg.endMs, seg.startMs));
+  const fromMs = clamp(edge.atMs, fromSeg);
+  const toMs = Math.max(clamp(edge.atMs, toSeg), fromMs);
+  return { fromMs, toMs };
 }
 
 const ARROW_GAP = 1.5;

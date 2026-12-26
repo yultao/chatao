@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import type { ActorRef, RoomMessage } from '@chatao/protocol';
 import {
   buildCollaborationTimeline,
+  edgeAnchorMs,
   handoffArrowPath,
   listCollaborationWindows,
   timelineExportMarkdown,
@@ -739,5 +740,80 @@ assert.equal(twoRow.segments.length, 2);
 assert.equal(twoRow.segments[1]?.startMs, t2, 'second segment starts at second head');
 noOverlap(twoRow.segments);
 
+
+// ---------------------------------------------------------------------------
+// Salon parallel mentions: Moderator @s all seats at once; a seat then @s
+// another seat that is already running. The absorbed wake must not draw an
+// arrow back to the callee's earlier span start.
+// ---------------------------------------------------------------------------
+const moderator: ActorRef = { id: 'bot_mod', kind: 'bot', displayName: 'Moderator' };
+const advocate: ActorRef = { id: 'bot_adv', kind: 'bot', displayName: 'Advocate' };
+const salonCritic: ActorRef = { id: 'bot_cri', kind: 'bot', displayName: 'Critic' };
+const salon = buildCollaborationTimeline(
+  [
+    msg({
+      id: 'salon_h',
+      sender: human,
+      text: 'AI and developer careers?',
+      createdAt: new Date(t0).toISOString(),
+    }),
+    msg({
+      id: 'salon_mod',
+      sender: moderator,
+      text: '@Advocate @Critic go',
+      createdAt: new Date(t1).toISOString(),
+      mentions: [
+        { id: 'bot_adv', kind: 'bot', displayName: 'Advocate' },
+        { id: 'bot_cri', kind: 'bot', displayName: 'Critic' },
+      ],
+    }),
+    // Advocate finishes first and @s Critic, who has been running since t1.
+    msg({
+      id: 'salon_adv',
+      sender: advocate,
+      text: 'my case. @Critic your move',
+      createdAt: new Date(t2).toISOString(),
+      mentions: [{ id: 'bot_cri', kind: 'bot', displayName: 'Critic' }],
+    }),
+    msg({
+      id: 'salon_cri',
+      sender: salonCritic,
+      text: 'rebuttal',
+      createdAt: new Date(t3).toISOString(),
+    }),
+  ],
+  { nowMs: t3 + 1000 },
+);
+const criticRow = salon.rows.find((r) => r.actorId === 'bot_cri')!;
+assert.equal(criticRow.segments.length, 1, 'absorbed wake merges into open span');
+assert.equal(criticRow.segments[0]?.startMs, t1, 'Critic span starts at Moderator @');
+const advToCritic = salon.edges.find(
+  (e) => e.fromActorId === 'bot_adv' && e.toActorId === 'bot_cri',
+)!;
+assert.equal(advToCritic.atMs, t2);
+const advRow = salon.rows.find((r) => r.actorId === 'bot_adv')!;
+const anchor = edgeAnchorMs(
+  advToCritic,
+  advRow.segments[0]!,
+  criticRow.segments[0]!,
+);
+assert.equal(anchor.fromMs, t2, 'arrow leaves Advocate at mention time');
+assert.equal(
+  anchor.toMs,
+  t2,
+  'arrow touches Critic mid-bar at mention time, not back at t1 start',
+);
+assert.ok(anchor.toMs >= anchor.fromMs, 'arrow never runs backward in time');
+// Every edge in the Salon timeline anchors forward.
+for (const edge of salon.edges) {
+  const fromSeg = salon.rows
+    .find((r) => r.actorId === edge.fromActorId)!
+    .segments.find((s) => s.id === edge.fromSegmentId)!;
+  const toSeg = salon.rows
+    .find((r) => r.actorId === edge.toActorId)!
+    .segments.find((s) => s.id === edge.toSegmentId)!;
+  const a = edgeAnchorMs(edge, fromSeg, toSeg);
+  assert.ok(a.toMs >= a.fromMs, `edge ${edge.id} anchors backward`);
+}
 
 console.log('OK — collaboration timeline one-row-per-actor + Hub + always-policy (Glass)');

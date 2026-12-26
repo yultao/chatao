@@ -17,6 +17,7 @@ import type { RoomMessage } from '@chatao/protocol';
 import { ink } from '../theme';
 import { api } from '../api/http';
 import {
+  edgeAnchorMs,
   handoffArrowPath,
   listCollaborationWindows,
   suggestedExportFilename,
@@ -158,7 +159,14 @@ function WaterfallSvg({ timeline }: { timeline: CollabTimeline }) {
 
   const segAnchor = new Map<
     string,
-    { row: number; startX: number; endX: number; y: number }
+    {
+      row: number;
+      startX: number;
+      endX: number;
+      y: number;
+      startMs: number;
+      endMs: number;
+    }
   >();
   rows.forEach((row, i) => {
     const y = rowY(i);
@@ -173,6 +181,8 @@ function WaterfallSvg({ timeline }: { timeline: CollabTimeline }) {
         startX,
         endX,
         y,
+        startMs: seg.startMs,
+        endMs: seg.endMs,
       });
     }
   });
@@ -325,6 +335,7 @@ function WaterfallSvg({ timeline }: { timeline: CollabTimeline }) {
           edge={edge}
           anchors={segAnchor}
           rowIndex={rowIndex}
+          xAtMs={(ms) => xFor(ms, tMin, tMax, trackX, trackW)}
         />
       ))}
 
@@ -419,18 +430,37 @@ function EdgePath({
   edge,
   anchors,
   rowIndex,
+  xAtMs,
 }: {
   edge: CollabEdge;
-  anchors: Map<string, { row: number; startX: number; endX: number; y: number }>;
+  anchors: Map<
+    string,
+    {
+      row: number;
+      startX: number;
+      endX: number;
+      y: number;
+      startMs: number;
+      endMs: number;
+    }
+  >;
   rowIndex: Map<string, number>;
+  xAtMs: (ms: number) => number;
 }) {
   const from = anchors.get(edge.fromSegmentId);
   const to = anchors.get(edge.toSegmentId);
   if (!from || !to) return null;
 
-  const x1 = from.endX;
+  // Anchor at the mention time on both bars (clamped), not caller-end →
+  // callee-start: an already-running callee started earlier, and pointing
+  // back at its start would run the arrow backward in time.
+  const { fromMs, toMs } = edgeAnchorMs(edge, from, to);
+  const x1 = Math.min(Math.max(xAtMs(fromMs), from.startX), from.endX);
   const y1 = from.y;
-  const x2 = to.startX;
+  const x2 = Math.max(
+    Math.min(Math.max(xAtMs(toMs), to.startX), to.endX),
+    x1,
+  );
   const y2 = to.y;
   if (
     rowIndex.get(edge.fromActorId) === undefined ||
@@ -657,8 +687,8 @@ export function CollaborationTimelineDialog({
                 This axis runs from the human message through the last message
                 before the next one. Bars run wake to @handoff or finish;
                 always-policy bots start at the human message even without an
-                @. Arrows run from the end of a caller span to the start of
-                the callee span.
+                @. Arrows touch both spans at the @ time, so they never run
+                backward when the callee was already working.
               </Typography>
             </Stack>
           </Stack>
