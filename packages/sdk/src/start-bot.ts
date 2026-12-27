@@ -16,6 +16,14 @@ import {
   type UploadAttachmentInput,
 } from './http.js';
 import { RoomTurnQueue } from './room-queue.js';
+import {
+  attachReplyMedia,
+  attachmentPromptContext,
+  materializeTurnAttachments,
+  uploadAttachmentFile,
+  type FailedAttachment,
+  type MaterializedAttachment,
+} from './attachments.js';
 
 const DEFAULT_HTTP_URL = 'http://127.0.0.1:8787';
 
@@ -38,6 +46,16 @@ export interface BotTurn {
   httpUrl: string;
   /** Files attached to the inbound message (metadata only). */
   attachments: AttachmentRef[];
+  /**
+   * Inbound attachments downloaded into `<workdir>/attachments/`
+   * by the SDK (empty unless startBot got a workdir). Local paths
+   * in filename order — read them directly, never post them.
+   */
+  attachmentFiles: MaterializedAttachment[];
+  attachmentPaths: string[];
+  attachmentFailures: FailedAttachment[];
+  /** Prompt-ready context naming attachmentPaths/failures; '' if none. */
+  attachmentContext: string;
   /**
    * Download one inbound attachment's bytes (this bot is a room member,
    * so the server serves them). Accepts the ref from `turn.attachments`
@@ -82,6 +100,13 @@ export interface StartBotInput {
   httpUrl?: string;
   roomId?: string;
   roomIds?: string[];
+  /**
+   * Bot workdir. When set, the SDK downloads inbound attachments
+   * into `<workdir>/attachments/` before each turn and exposes
+   * their paths on the turn. Reply media path lines are uploaded
+   * and attached transparently either way.
+   */
+  workdir?: string;
 }
 
 export interface RunningBot {
@@ -195,6 +220,10 @@ function buildTurn(
     token: bot.config.botToken,
     httpUrl: bot.config.httpUrl,
     attachments: message.attachments ?? [],
+    attachmentFiles: [],
+    attachmentPaths: [],
+    attachmentFailures: [],
+    attachmentContext: '',
     downloadAttachment: (attachment) => bot.downloadAttachment(attachment),
     uploadAttachment: (input) => bot.uploadAttachment(message.roomId, input),
     progress: (event) => {
@@ -240,7 +269,44 @@ async function runTurn(
   const taskId = message.correlationId ?? message.id;
   const turn = buildTurn(bot, message, duty, taskId);
   try {
-    const reply = normalizeBotReply(await input.reply(turn));
+    if (input.workdir && turn.attachments.length) {
+      const materialized = await materializeTurnAttachments(
+        turn.attachments,
+        input.workdir,
+        turn.downloadAttachment,
+      );
+      turn.attachmentFiles = materialized.files;
+      turn.attachmentPaths = materialized.files.map((f) => f.filePath);
+      turn.attachmentFailures = materialized.failures;
+      turn.attachmentContext = attachmentPromptContext(materialized);
+    }
+    const raw = await input.reply(turn);
+    const rawText = typeof raw === 'string' ? raw : raw?.text ?? '';
+    const media = rawText.trim()
+      ? await attachReplyMedia({
+          text: rawText,
+          upload: (filePath) =>
+            uploadAttachmentFile(
+              bot.config.httpUrl,
+              bot.config.botToken,
+              message.roomId,
+              filePath,
+            ),
+        })
+      : rawText;
+    const withMedia =
+      typeof media === 'string'
+        ? raw && typeof raw === 'object'
+          ? { ...raw, text: media }
+          : media
+        : {
+            text: media.text,
+            attachmentIds: [
+              ...(raw && typeof raw === 'object' ? raw.attachmentIds ?? [] : []),
+              ...media.attachmentIds,
+            ],
+          };
+    const reply = normalizeBotReply(withMedia);
     if (!reply) {
       bot.publishEvent({
         roomId: message.roomId,

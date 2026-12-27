@@ -26,6 +26,7 @@ import {
   type CollaborationPromptInput,
 } from './collaboration.js';
 import { makeEnvelope, parseEnvelope } from './envelope.js';
+import { uploadAttachmentFile } from './attachments.js';
 
 /** `message.send` was rejected. `reply_already_sent` means stop; do not retry. */
 export class MessageSendRejected extends Error {
@@ -414,6 +415,16 @@ export class ChataoBot {
    */
   uploadAttachment(roomId: string, input: UploadAttachmentInput): Promise<AttachmentRef> {
     return uploadAttachment(this.config.httpUrl, this.config.botToken, roomId, input);
+  }
+
+  /** Upload a local media file (image/video) to a room by path. */
+  uploadFile(roomId: string, filePath: string): Promise<AttachmentRef> {
+    return uploadAttachmentFile(
+      this.config.httpUrl,
+      this.config.botToken,
+      roomId,
+      filePath,
+    );
   }
 
   /**

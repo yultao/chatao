@@ -50,6 +50,14 @@ export {
 
 export { RoomTurnQueue } from './room-queue.js';
 export {
+  uploadAttachmentFile,
+  mediaPathLine,
+  mimeTypeFor,
+  type MaterializedAttachment,
+  type FailedAttachment,
+  type MaterializedTurnAttachments,
+} from './attachments.js';
+export {
   RoomContext,
   ROOM_HISTORY_LIMIT,
   mergeActorRef,
