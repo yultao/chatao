@@ -26,6 +26,7 @@ import {
   isThinkingStreamEvent,
   statusLabel,
   streamTextFromEvent,
+  thinkingTextFromEvent,
 } from './botStatus';
 import { CollaborationTimelineDialog } from './CollaborationTimelineDialog';
 import { MessageMarkdown } from './MessageMarkdown';
@@ -160,6 +161,42 @@ const messageActionSx = {
   color: 'text.secondary',
 } as const;
 
+/**
+ * Inner stream body (thinking / assistant draft) with stick-to-bottom:
+ * follows new text only while the reader is at the bottom; scrolling up
+ * stops following, scrolling back to the bottom resumes it.
+ */
+function StickToBottom({
+  children,
+  sx,
+}: {
+  children: ReactNode;
+  sx?: React.ComponentProps<typeof Box>['sx'];
+}) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const followRef = useRef(true);
+
+  function handleScroll() {
+    const el = ref.current;
+    if (!el) return;
+    followRef.current = shouldFollowTimeline(timelineDistanceFromBottom(el));
+  }
+
+  // Runs after every render: content growth while following pins to the
+  // newest text; growth while scrolled away leaves the reader alone.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || !followRef.current) return;
+    el.scrollTop = el.scrollHeight;
+  });
+
+  return (
+    <Box ref={ref} onScroll={handleScroll} sx={{ overflow: 'auto', ...sx }}>
+      {children}
+    </Box>
+  );
+}
+
 export function MessageTimeline({
   roomName,
   roomId,
@@ -175,8 +212,6 @@ export function MessageTimeline({
   const plain = usePlainAppearance();
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const followStreamRef = useRef(true);
-  const adjustingScrollRef = useRef(false);
-  const pinnedScrollTopRef = useRef<number | null>(null);
   const [collabOpen, setCollabOpen] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -223,24 +258,16 @@ export function MessageTimeline({
 
   function handleScrollerScroll() {
     const el = scrollerRef.current;
-    if (!el || adjustingScrollRef.current) return;
-    if (
-      pinnedScrollTopRef.current !== null &&
-      Math.abs(el.scrollTop - pinnedScrollTopRef.current) <= 1
-    ) {
-      followStreamRef.current = true;
-      return;
-    }
+    if (!el) return;
+    // Stick-to-bottom: following only while at (or near) the bottom.
+    // Programmatic scrolls to the bottom keep this true on their own.
     followStreamRef.current = shouldFollowTimeline(timelineDistanceFromBottom(el));
   }
 
   useLayoutEffect(() => {
     const el = scrollerRef.current;
     if (!el || !followStreamRef.current) return;
-    adjustingScrollRef.current = true;
     el.scrollTop = el.scrollHeight;
-    pinnedScrollTopRef.current = el.scrollTop;
-    adjustingScrollRef.current = false;
   }, [messages.length, liveStreamSig]);
 
   useLayoutEffect(() => {
@@ -254,10 +281,7 @@ export function MessageTimeline({
     if (!button) return;
     const delta = button.getBoundingClientRect().top - pending.top;
     if (Math.abs(delta) < 1) return;
-    adjustingScrollRef.current = true;
     scroller.scrollTop += delta;
-    pinnedScrollTopRef.current = scroller.scrollTop;
-    adjustingScrollRef.current = false;
   }, [collapsedBeforeId]);
 
   useEffect(() => {
@@ -691,13 +715,17 @@ export function MessageTimeline({
               const streaming = thinkingStream || assistantStream;
               // Thinking always gets a visible body — model may emit no thinking_delta
               // (common on Ollama / models without extended thinking).
+              // Thinking accumulated so far stays visible through the tool
+              // phase instead of vanishing until the next thinking segment.
+              const preservedThinking = toolBusy ? thinkingTextFromEvent(ev) : undefined;
               const streamBody = thinkingKind
                 ? streamTextFromEvent(ev) || ev.summary || 'Thinking…'
                 : streaming
                   ? streamTextFromEvent(ev)
                   : toolBusy
-                    ? ev.summary || streamTextFromEvent(ev)
+                    ? preservedThinking || ev.summary || streamTextFromEvent(ev)
                     : undefined;
+              const thinkingBody = thinkingKind || thinkingStream || Boolean(preservedThinking);
               const label = statusLabel(ev.kind, assistantStream);
               const showCaret = thinkingStream || assistantStream || thinkingKind;
               return (
@@ -735,14 +763,15 @@ export function MessageTimeline({
                     />
                     <Typography variant="caption" fontWeight={600} color="primary.main">
                       {ev.actor.displayName ?? ev.actor.id} · {label}
-                      {!streamBody && ev.summary ? ` — ${ev.summary}` : ''}
+                      {(!streamBody || preservedThinking) && ev.summary
+                        ? ` — ${ev.summary}`
+                        : ''}
                     </Typography>
                   </Box>
                   {streamBody && assistantStream ? (
-                    <Box
+                    <StickToBottom
                       sx={{
                         maxHeight: 320,
-                        overflow: 'auto',
                         pl: 2,
                         color: 'text.primary',
                       }}
@@ -765,8 +794,11 @@ export function MessageTimeline({
                           }}
                         />
                       ) : null}
-                    </Box>
+                    </StickToBottom>
                   ) : streamBody ? (
+                    <StickToBottom
+                      sx={{ maxHeight: thinkingBody ? 220 : 140, pl: 2 }}
+                    >
                     <Typography
                       variant="body2"
                       component="pre"
@@ -777,13 +809,7 @@ export function MessageTimeline({
                         fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
                         fontSize: 12,
                         lineHeight: 1.45,
-                        color:
-                          thinkingKind || thinkingStream
-                            ? 'text.secondary'
-                            : 'text.primary',
-                        maxHeight: thinkingKind || thinkingStream ? 220 : 140,
-                        overflow: 'auto',
-                        pl: 2,
+                        color: thinkingBody ? 'text.secondary' : 'text.primary',
                       }}
                     >
                       {/* Thinking/tool chrome stays plain text; assistant stream renders Markdown above. */}
@@ -807,6 +833,7 @@ export function MessageTimeline({
                         />
                       ) : null}
                     </Typography>
+                    </StickToBottom>
                   ) : null}
                 </Box>
               );

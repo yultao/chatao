@@ -123,8 +123,17 @@ export function mergeLiveBotEvents(
   limit = 12,
 ): EventNewPayload[] {
   if (payload.kind === 'wake') return prev;
+  const prior = prev.find((e) => e.actor.id === payload.actor.id);
   const next = prev.filter((e) => e.actor.id !== payload.actor.id);
-  return [...next, payload].slice(-limit);
+  // A phase change (thinking -> tool -> thinking) replaces the card, but the
+  // accumulated thinking must not vanish with it: carry it into the new
+  // event when the producer did not include it.
+  const priorThinking = prior ? thinkingTextFromEvent(prior) : undefined;
+  const merged =
+    priorThinking && !thinkingTextFromEvent(payload) && isActiveKind(payload.kind)
+      ? { ...payload, data: { ...(dataRecord(payload) ?? {}), thinking: priorThinking } }
+      : payload;
+  return [...next, merged].slice(-limit);
 }
 
 /**

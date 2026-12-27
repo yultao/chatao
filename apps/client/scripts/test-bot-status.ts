@@ -84,4 +84,18 @@ const afterWake = mergeLiveBotEvents(live, wake);
 assert.equal(afterWake.length, live.length, 'wake ack does not replace the stream card');
 assert.equal(inProgressCards([wake]).length, 0);
 
+// Thinking survives a phase change to tool_call (card replaced, body kept).
+const thinkEv = ev(scribe, 'thinking', '2026-12-13T04:23:00.000Z', 'Thinking…');
+thinkEv.data = { stream: true, stream_channel: 'thinking', thinking: 'long reasoning so far' };
+const toolEv = ev(scribe, 'tool_call', '2026-12-13T04:23:01.000Z', 'Running Bash…');
+toolEv.data = { stream: true, stream_channel: 'tool', tool: 'Bash', text: 'Running Bash…' };
+let phase = mergeLiveBotEvents([], thinkEv);
+phase = mergeLiveBotEvents(phase, toolEv);
+assert.equal(phase.length, 1, 'still one card per bot');
+assert.equal(
+  (phase[0]!.data as Record<string, unknown>).thinking,
+  'long reasoning so far',
+  'accumulated thinking carried into tool phase',
+);
+
 console.log('test-bot-status: ok');
