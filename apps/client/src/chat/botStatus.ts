@@ -94,6 +94,11 @@ export function statusLabel(kind: RuntimeEventKind, streaming = false): string {
   }
 }
 
+/** True while a bot is mid-turn. Member list shows this as a breathing dot. */
+export function isBotBusy(runtime: BotRuntimeStatus | undefined): boolean {
+  return Boolean(runtime && isActiveKind(runtime.kind));
+}
+
 export function isActiveKind(kind: RuntimeEventKind): boolean {
   // `wake` is an icon under a message, not the in-progress card.
   return (

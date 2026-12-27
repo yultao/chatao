@@ -8,6 +8,7 @@ import {
   dropInProgressStatus,
   inProgressCards,
   isActiveKind,
+  isBotBusy,
   mergeLiveBotEvents,
   wakeTargetMessageId,
   type BotRuntimeStatus,
@@ -97,5 +98,14 @@ assert.equal(
   'long reasoning so far',
   'accumulated thinking carried into tool phase',
 );
+
+// Member-list breathing dot: busy only mid-turn, not idle/terminal/absent.
+assert.equal(isBotBusy(undefined), false);
+assert.equal(isBotBusy({ kind: 'thinking', updatedAt: 't' }), true);
+assert.equal(isBotBusy({ kind: 'tool_call', updatedAt: 't' }), true);
+assert.equal(isBotBusy({ kind: 'status', updatedAt: 't' }), true);
+assert.equal(isBotBusy({ kind: 'completed', updatedAt: 't' }), false);
+assert.equal(isBotBusy({ kind: 'failed', updatedAt: 't' }), false);
+assert.equal(isBotBusy({ kind: 'wake', updatedAt: 't' }), false);
 
 console.log('test-bot-status: ok');

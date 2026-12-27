@@ -20,7 +20,7 @@ import { usePlainAppearance } from '../appearance';
 import { ink } from '../theme';
 import { botAvatarSx, InviteGlyph, SidebarChevron } from './sidebarIcons';
 import {
-  isActiveKind,
+  isBotBusy,
   statusLabel,
   type BotRuntimeStatus,
 } from './botStatus';
@@ -62,6 +62,33 @@ function presenceDot(status: PresenceStatus | undefined, plain = false): string 
   if (status === 'online') return '#2dd4bf';
   if (status === 'away') return '#f59e0b';
   return '#64748b';
+}
+
+/**
+ * Member-list status dot. Busy bots breathe; idle bots are static gray.
+ * The center in-progress panel is the only place streaming/thinking text
+ * shows — this list answers "who is busy", never "busy with what", so it
+ * does not flash or jitter while a bot works. Plain stays grayscale.
+ */
+function statusDotSx(busy: boolean, plain: boolean, idleColor: string) {
+  return {
+    borderRadius: '50%',
+    bgcolor: busy
+      ? plain
+        ? 'var(--mui-palette-text-secondary)'
+        : '#2dd4bf'
+      : idleColor,
+    ...(busy
+      ? {
+          animation: 'chataoBreathe 1.6s ease-in-out infinite',
+          '@keyframes chataoBreathe': {
+            '0%, 100%': { opacity: 0.45, transform: 'scale(0.8)' },
+            '50%': { opacity: 1, transform: 'scale(1.15)' },
+          },
+          '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
+        }
+      : null),
+  } as const;
 }
 
 export function MemberList({
@@ -145,6 +172,7 @@ export function MemberList({
               key={m.id}
               member={m}
               presence={presence[m.id]}
+              runtime={botStatus[m.id]}
               onClick={onOpenBot ? () => onOpenBot(m) : undefined}
             />
           ))}
@@ -238,13 +266,16 @@ const memberColumnSx = {
 function MemberAvatar({
   member,
   presence,
+  runtime,
   size = 36,
 }: {
   member: ActorRef;
   presence?: PresenceStatus;
+  runtime?: BotRuntimeStatus;
   size?: number;
 }) {
   const plain = usePlainAppearance();
+  const busy = member.kind === 'bot' && isBotBusy(runtime);
   const name = member.displayName ?? member.id;
   return (
     <Box sx={{ position: 'relative', width: size, height: size, flexShrink: 0 }}>
@@ -261,16 +292,19 @@ function MemberAvatar({
         {initials(name)}
       </Avatar>
       <Box
+        aria-hidden
         sx={{
           position: 'absolute',
           right: -1,
           bottom: -1,
           width: 10,
           height: 10,
-          borderRadius: '50%',
-          bgcolor: presenceDot(presence, plain),
           border: '2px solid',
           borderColor: 'background.paper',
+          // Bots: breathing = busy, static gray = idle. People: presence.
+          ...(member.kind === 'bot'
+            ? statusDotSx(busy, plain, plain ? 'var(--mui-palette-divider)' : '#64748b')
+            : { borderRadius: '50%', bgcolor: presenceDot(presence, plain) }),
         }}
       />
     </Box>
@@ -280,14 +314,18 @@ function MemberAvatar({
 function MemberRailAvatar({
   member,
   presence,
+  runtime,
   onClick,
 }: {
   member: ActorRef;
   presence?: PresenceStatus;
+  runtime?: BotRuntimeStatus;
   onClick?: () => void;
 }) {
   const plain = usePlainAppearance();
   const name = member.displayName ?? member.id;
+  const busy = member.kind === 'bot' && isBotBusy(runtime);
+  const label = busy ? `${name} · Working` : name;
   // Plain: no avatar circle. The rail is avatars-only, so keep bare
   // initials text (plus presence dot) as the identifier.
   const avatar = plain ? (
@@ -296,26 +334,31 @@ function MemberRailAvatar({
         {initials(name)}
       </Typography>
       <Box
+        aria-hidden
         sx={{
           position: 'absolute',
           right: -7,
           bottom: -2,
           width: 7,
           height: 7,
-          borderRadius: '50%',
-          bgcolor: presence === 'online' ? 'text.secondary' : 'grey.400',
+          ...(member.kind === 'bot'
+            ? statusDotSx(busy, true, 'var(--mui-palette-divider)')
+            : {
+                borderRadius: '50%',
+                bgcolor: presence === 'online' ? 'text.secondary' : 'grey.400',
+              }),
         }}
       />
     </Box>
   ) : (
-    <MemberAvatar member={member} presence={presence} />
+    <MemberAvatar member={member} presence={presence} runtime={runtime} />
   );
   if (!onClick) {
     return (
-      <Tooltip title={name} placement="left">
+      <Tooltip title={label} placement="left">
         <Box
           role="img"
-          aria-label={name}
+          aria-label={label}
           sx={{ width: 40, height: 40, display: 'grid', placeItems: 'center', flexShrink: 0 }}
         >
           {avatar}
@@ -324,9 +367,9 @@ function MemberRailAvatar({
     );
   }
   return (
-    <Tooltip title={name} placement="left">
+    <Tooltip title={label} placement="left">
       <IconButton
-        aria-label={name}
+        aria-label={label}
         onClick={onClick}
         sx={{ width: 40, height: 40, p: 0, flexShrink: 0 }}
       >
@@ -386,7 +429,7 @@ function MemberRow({
 }) {
   const plain = usePlainAppearance();
   const name = member.displayName ?? member.id;
-  const active = runtime && isActiveKind(runtime.kind);
+  const active = isBotBusy(runtime);
   const showBadge = runtime && (active || runtime.kind === 'completed' || runtime.kind === 'failed');
   const discoveryLine =
     member.kind === 'bot'
@@ -433,7 +476,7 @@ function MemberRow({
     <>
       {plain ? null : (
         <ListItemAvatar sx={{ minWidth: 44 }}>
-          <MemberAvatar member={member} presence={presence} />
+          <MemberAvatar member={member} presence={presence} runtime={runtime} />
         </ListItemAvatar>
       )}
       <ListItemText
@@ -445,9 +488,13 @@ function MemberRow({
                 sx={{
                   width: 7,
                   height: 7,
-                  borderRadius: '50%',
                   flexShrink: 0,
-                  bgcolor: presence === 'online' ? 'text.secondary' : 'grey.400',
+                  ...(member.kind === 'bot'
+                    ? statusDotSx(active, true, 'var(--mui-palette-divider)')
+                    : {
+                        borderRadius: '50%',
+                        bgcolor: presence === 'online' ? 'text.secondary' : 'grey.400',
+                      }),
                 }}
               />
             ) : null}
@@ -493,19 +540,7 @@ function MemberRow({
                   fontWeight: 600,
                 }}
               >
-                {statusLabel(
-                  runtime.kind,
-                  Boolean(runtime.streamText) && runtime.kind !== 'thinking',
-                )}
-                {runtime.kind === 'thinking' && runtime.thinkingText
-                  ? ` · ${runtime.thinkingText.length > 48 ? `…${runtime.thinkingText.slice(-48)}` : runtime.thinkingText}`
-                  : runtime.streamText
-                    ? ` · ${runtime.streamText.length > 48 ? `…${runtime.streamText.slice(-48)}` : runtime.streamText}`
-                    : runtime.thinkingText
-                      ? ` · ${runtime.thinkingText.length > 48 ? `…${runtime.thinkingText.slice(-48)}` : runtime.thinkingText}`
-                      : runtime.summary
-                        ? ` · ${runtime.summary}`
-                        : ''}
+                {statusLabel(runtime.kind)}
               </Typography>
             ) : (
               <Typography component="span" variant="caption" color="text.secondary">
