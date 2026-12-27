@@ -2,6 +2,13 @@ import type { ActorRef, MessageMention, RoomMessage } from '@chatao/protocol';
 import { getDb } from '../db/index.js';
 import { row, rows } from '../db/sql.js';
 import { newId, nowIso } from '../util/ids.js';
+import {
+  attachmentStorageNamesForMessages,
+  attachmentStorageNamesForRoomMessages,
+  linkAttachmentsToMessage,
+  listAttachmentsForMessage,
+  unlinkAttachmentFiles,
+} from './attachments.js';
 import { resolveActorRef } from './rooms.js';
 
 export interface MessageRow {
@@ -31,6 +38,12 @@ export interface InsertMessageInput {
   sender: ActorRef;
   text: string;
   mentions?: MessageMention[];
+  /**
+   * Ids of attachments uploaded to this room by the sender. Validated and
+   * linked in the insert transaction; an invalid id rolls the send back
+   * (AttachmentValidationError).
+   */
+  attachmentIds?: string[];
   replyToMessageId?: string;
   correlationId?: string;
   clientMessageId?: string;
@@ -96,6 +109,7 @@ export function messageRowToRoomMessage(row: MessageRow): RoomMessage {
     roomId: row.room_id,
     sender,
     text: row.text,
+    attachments: listAttachmentsForMessage(row.id),
     createdAt: row.created_at,
   };
   if (mentions.length) message.mentions = mentions;
@@ -184,6 +198,14 @@ export function insertMessage(input: InsertMessageInput): RoomMessage {
         );
       }
     }
+    if (input.attachmentIds?.length) {
+      linkAttachmentsToMessage({
+        attachmentIds: input.attachmentIds,
+        roomId: input.roomId,
+        uploaderId: input.sender.id,
+        messageId: id,
+      });
+    }
     db.exec('COMMIT');
   } catch (err) {
     try {
@@ -260,14 +282,10 @@ export function listMessagesByCorrelation(
 }
 
 /**
- * Permanently delete all durable messages in a room.
- * `message_mentions` cascade via FK. Clears `bot_sessions.last_seen_message_id`
- * for the room so those pointers are not left dangling (no FK on that column).
- * No reactions/attachments tables exist today.
- */
-/**
  * Delete one durable message, or that message and every earlier one in the room.
- * Later messages stay. `message_mentions` and reply claims cascade.
+ * Later messages stay. `message_mentions`, reply claims, and attachment
+ * rows cascade via FK; attachment files are unlinked after the delete
+ * commits (storage names collected first, while the rows still exist).
  * Does not touch `bot_sessions` (CLI `runtime_session_id` stays).
  * Returns the deleted ids, or `undefined` when that id is not in the room.
  */
@@ -296,21 +314,32 @@ export function deleteRoomMessages(
         ).map((found) => found.id);
 
   const placeholders = ids.map(() => '?').join(', ');
+  const storageNames = attachmentStorageNamesForMessages(ids);
   db.prepare(`DELETE FROM messages WHERE room_id = ? AND id IN (${placeholders})`).run(
     roomId,
     ...ids,
   );
+  unlinkAttachmentFiles(storageNames);
   return ids;
 }
 
+/**
+ * Permanently delete all durable messages in a room.
+ * `message_mentions` and attachment rows cascade via FK; attachment files
+ * are unlinked after the delete. Unattached uploads (not yet sent) stay.
+ * Clears `bot_sessions.last_seen_message_id` for the room so those
+ * pointers are not left dangling (no FK on that column).
+ */
 export function clearRoomMessages(roomId: string): number {
   const db = getDb();
   const now = nowIso();
+  const storageNames = attachmentStorageNamesForRoomMessages(roomId);
   db.prepare(
     `UPDATE bot_sessions
      SET last_seen_message_id = NULL, updated_at = ?
      WHERE room_id = ? AND last_seen_message_id IS NOT NULL`,
   ).run(now, roomId);
   const result = db.prepare(`DELETE FROM messages WHERE room_id = ?`).run(roomId);
+  unlinkAttachmentFiles(storageNames);
   return Number(result.changes ?? 0);
 }

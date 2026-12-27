@@ -163,6 +163,7 @@ export function resolveAddressing(opts: {
     roomId: opts.roomId,
     sender: opts.sender,
     text: '',
+    attachments: [],
     createdAt: new Date().toISOString(),
     ...(opts.mentions ? { mentions: [...opts.mentions] } : {}),
     ...(opts.replyToMessageId ? { replyToMessageId: opts.replyToMessageId } : {}),

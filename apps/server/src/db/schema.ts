@@ -125,6 +125,27 @@ CREATE TABLE IF NOT EXISTS message_mentions (
 CREATE INDEX IF NOT EXISTS idx_message_mentions_target
   ON message_mentions(mention_id, mention_kind);
 
+-- Uploaded files. Bytes live on disk in the attachments dir (beside the DB
+-- file, or CHATAO_ATTACHMENTS_DIR) under storage_name; this row is metadata.
+-- message_id is NULL between upload and the message that claims the file;
+-- unclaimed rows are swept at startup. uploader_id is a user or bot id
+-- (no FK: either table). Rows cascade with their room/message; the files
+-- are unlinked by the repos that delete messages/rooms.
+CREATE TABLE IF NOT EXISTS attachments (
+  id TEXT PRIMARY KEY,
+  room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+  message_id TEXT REFERENCES messages(id) ON DELETE CASCADE,
+  uploader_id TEXT NOT NULL,
+  filename TEXT NOT NULL,
+  mime_type TEXT NOT NULL,
+  size_bytes INTEGER NOT NULL,
+  storage_name TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_attachments_message ON attachments(message_id);
+CREATE INDEX IF NOT EXISTS idx_attachments_room ON attachments(room_id);
+
 -- Per-bot-per-room product session (distinct from WS connection sessionId).
 -- Room Message history stays in messages; runtime events stay on the event stream.
 CREATE TABLE IF NOT EXISTS bot_sessions (

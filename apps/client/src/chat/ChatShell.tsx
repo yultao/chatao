@@ -589,7 +589,17 @@ export function ChatShell() {
     }
   }
 
-  async function handleSend(input: { text: string; mentions: MessageMention[] }) {
+  async function handleUploadAttachment(file: File) {
+    if (!activeRoomId) throw new Error('No room selected');
+    const { attachment } = await api.uploadAttachment(activeRoomId, file);
+    return attachment;
+  }
+
+  async function handleSend(input: {
+    text: string;
+    mentions: MessageMention[];
+    attachmentIds: string[];
+  }) {
     if (!activeRoomId) return;
     // Prefer HTTP so history is durable even if WS hiccups; WS still delivers realtime.
     // clientMessageId makes retries idempotent if the UI retries after a timeout.
@@ -598,6 +608,7 @@ export function ChatShell() {
       const { message } = await api.sendMessage(activeRoomId, {
         text: input.text,
         ...(input.mentions.length ? { mentions: input.mentions } : {}),
+        ...(input.attachmentIds.length ? { attachmentIds: input.attachmentIds } : {}),
         clientMessageId,
       });
       setMessages((prev) => mergeMessages(prev, [message]));
@@ -822,6 +833,7 @@ export function ChatShell() {
         members={members}
         disabled={!activeRoomId}
         onSend={handleSend}
+        onUploadAttachment={handleUploadAttachment}
         followUpName={activeBot?.displayName ?? null}
         onClearFollowUp={() => void handleClearFollowUp()}
       />

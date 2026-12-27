@@ -53,7 +53,12 @@ export function formatRoomTranscriptForPrompt(
         : '';
     const text = stripAnnotatedMentions(message.text).trim();
     const indented = text.split('\n').join('\n  ');
-    return `[${who}]${latest} ${indented}`;
+    const attachments = message.attachments?.length
+      ? ` [attachments: ${message.attachments
+          .map((a) => `${a.filename} (${a.kind}, ${a.mimeType}, ${a.sizeBytes} bytes)`)
+          .join(', ')}]`
+      : '';
+    return `[${who}]${latest} ${indented}${attachments}`;
   });
   return [
     'Room transcript (oldest to newest). Messages after your own last message are the current round; earlier messages are context only.',

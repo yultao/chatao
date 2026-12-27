@@ -1,5 +1,6 @@
 import type {
   ActorRef,
+  AttachmentRef,
   FlowEdge,
   FlowGraph,
   FlowNode,
@@ -93,4 +94,12 @@ export interface Flow {
   updated_at: string;
 }
 
-export type { ActorRef, FlowEdge, FlowGraph, FlowNode, MessageMention, RoomMessage };
+export type {
+  ActorRef,
+  AttachmentRef,
+  FlowEdge,
+  FlowGraph,
+  FlowNode,
+  MessageMention,
+  RoomMessage,
+};

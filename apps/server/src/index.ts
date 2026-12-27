@@ -2,12 +2,20 @@ import { createServer } from 'node:http';
 import { config } from './config.js';
 import { closeDb, initDb } from './db/index.js';
 import { createApp } from './http/app.js';
+import { sweepOrphanAttachments } from './repos/attachments.js';
 import { seedLocalDev } from './seed/local-dev.js';
 import { ensureBootstrapAdmin } from './bootstrap-admin.js';
 import { hub } from './ws/hub.js';
 import { attachWebSocketServer } from './ws/server.js';
 
 initDb();
+// Before serving: drop never-sent uploads, row-less files, file-less rows.
+const swept = sweepOrphanAttachments();
+if (swept.removedRows || swept.removedFiles) {
+  console.log(
+    `[chatao-server] attachment sweep: removed ${swept.removedRows} row(s), ${swept.removedFiles} file(s)`,
+  );
+}
 seedLocalDev();
 ensureBootstrapAdmin();
 

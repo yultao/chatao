@@ -125,6 +125,8 @@ Human clients use a separate auth path (e.g. HTTP session / cookie then WS upgra
 
 Accepted durable messages fan out as `message.new`. When `clientMessageId` was supplied, the server echoes it on `RoomMessage.clientMessageId` so clients can treat `message.new` as an ACK.
 
+**Attachments.** Files never ride the WebSocket. Upload first over HTTP: `POST /api/rooms/:roomId/attachments` with the raw binary body, `Content-Type` set to the file's mime type, and `X-Filename` set to the percent-encoded filename. Auth is a human session or a bot Bearer token; room membership is required either way. Limit 100 MB, empty bodies rejected. The 201 response is `{ attachment: AttachmentRef }` where `AttachmentRef = { id, filename, mimeType, sizeBytes, kind: 'image' | 'video' | 'file' }`. Then name the ids in `attachmentIds` on `message.send` (or the human `POST /api/rooms/:roomId/messages` body); each id must exist, belong to that room, have been uploaded by the sender, and still be unattached, or the whole send is rejected. Empty `text` is allowed when `attachmentIds` is non-empty. Every `RoomMessage` carries `attachments: AttachmentRef[]` (always an array). Bytes are served at `GET /api/attachments/:id` to a human session or a bot Bearer token, room membership required either way (inline disposition, single-range support) — so a bot member can read files another member attached. Uploads never named by a message are swept at server startup; deleting a message (or clearing/deleting the room) deletes its attachment rows and files.
+
 ### 3.5 Runtime events (not chat history)
 
 | Type | Direction | Purpose |

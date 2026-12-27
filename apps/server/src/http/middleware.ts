@@ -41,6 +41,21 @@ export function requireBot(req: AuthedRequest, res: Response, next: NextFunction
   next();
 }
 
+/**
+ * Authenticate as a human session OR a bot token, whichever was presented.
+ * A `chtb_…` Bearer token authenticates the bot (`req.bot`); anything else
+ * falls through to the human session check (`req.user`). Used by endpoints
+ * both humans and bots call (attachment upload and download).
+ */
+export function requireUserOrBot(req: AuthedRequest, res: Response, next: NextFunction): void {
+  const bearer = readBearerToken(req);
+  if (bearer?.startsWith('chtb_')) {
+    requireBot(req, res, next);
+    return;
+  }
+  requireUser(req, res, next);
+}
+
 export function optionalUser(req: AuthedRequest, _res: Response, next: NextFunction): void {
   const token = readSessionToken(req);
   if (token) {

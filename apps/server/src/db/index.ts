@@ -5,6 +5,7 @@ import { config } from '../config.js';
 import { SCHEMA_SQL } from './schema.js';
 
 let db: DatabaseSync | undefined;
+let dbFilePath: string | undefined;
 
 export function getDb(): DatabaseSync {
   if (!db) {
@@ -13,11 +14,17 @@ export function getDb(): DatabaseSync {
   return db;
 }
 
+/** Path of the open DB file, once initDb() has run. */
+export function getDbPath(): string | undefined {
+  return dbFilePath;
+}
+
 export function initDb(dbPath = config.dbPath): DatabaseSync {
   if (db) return db;
 
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
   db = new DatabaseSync(dbPath);
+  dbFilePath = dbPath;
   db.exec('PRAGMA foreign_keys = ON;');
   db.exec('PRAGMA journal_mode = WAL;');
   db.exec(SCHEMA_SQL);
@@ -33,5 +40,6 @@ export function closeDb(): void {
   if (db) {
     db.close();
     db = undefined;
+    dbFilePath = undefined;
   }
 }

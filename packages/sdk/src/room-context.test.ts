@@ -20,6 +20,7 @@ function msg(
     roomId: 'room_1',
     sender: { id: senderId, kind, displayName },
     text,
+    attachments: [],
     createdAt: `2026-12-13T19:${String(minute).padStart(2, '0')}:00.000Z`,
   };
 }

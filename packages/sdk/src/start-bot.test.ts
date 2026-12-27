@@ -8,6 +8,7 @@ import { wsUrlFromHttpUrl } from './http.js';
 import {
   botShouldAct,
   dutyTextForModel,
+  normalizeBotReply,
   publicReplyText,
   startBot,
 } from './start-bot.js';
@@ -31,6 +32,7 @@ function payload(
       roomId: 'room_1',
       sender: { id: 'user_1', kind: 'user', displayName: 'Admin' },
       text: 'hello',
+      attachments: [],
       createdAt: '2026-12-22T18:00:00.000Z',
       ...message,
     },
@@ -114,6 +116,21 @@ describe('duty and silence', () => {
     assert.equal(publicReplyText('  hi  '), 'hi');
     assert.equal(publicReplyText('   '), '');
     assert.equal(publicReplyText(undefined), '');
+  });
+
+  it('normalizes string and attachment replies; attachments alone still post', () => {
+    assert.deepEqual(normalizeBotReply('  hi  '), { text: 'hi', attachmentIds: [] });
+    assert.equal(normalizeBotReply('   '), null);
+    assert.equal(normalizeBotReply(undefined), null);
+    assert.deepEqual(normalizeBotReply({ text: 'see file', attachmentIds: ['att_1'] }), {
+      text: 'see file',
+      attachmentIds: ['att_1'],
+    });
+    assert.deepEqual(normalizeBotReply({ text: '', attachmentIds: ['att_1'] }), {
+      text: '',
+      attachmentIds: ['att_1'],
+    });
+    assert.equal(normalizeBotReply({ text: ' ', attachmentIds: [] }), null);
   });
 });
 

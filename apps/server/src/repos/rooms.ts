@@ -3,6 +3,10 @@ import { parseRoomAutoActPolicy, roomAutoActPolicyForFlow } from '@chatao/protoc
 import { getDb } from '../db/index.js';
 import { row, rows } from '../db/sql.js';
 import { newId, nowIso } from '../util/ids.js';
+import {
+  attachmentStorageNamesForRoom,
+  unlinkAttachmentFiles,
+} from './attachments.js';
 import { getBotById, botToActor } from './bots.js';
 import {
   getUserById,
@@ -220,12 +224,17 @@ export function updateRoom(
 }
 
 /**
- * Delete a room. FK cascades remove members, messages (+mentions), and bot_sessions.
- * Callers should clear live WS room subscriptions separately.
+ * Delete a room. FK cascades remove members, messages (+mentions),
+ * attachment rows, and bot_sessions; attachment files are unlinked after
+ * the delete (storage names collected first). Callers should clear live
+ * WS room subscriptions separately.
  */
 export function deleteRoom(roomId: string): boolean {
+  const storageNames = attachmentStorageNamesForRoom(roomId);
   const result = getDb().prepare(`DELETE FROM rooms WHERE id = ?`).run(roomId);
-  return Number(result.changes ?? 0) > 0;
+  const deleted = Number(result.changes ?? 0) > 0;
+  if (deleted) unlinkAttachmentFiles(storageNames);
+  return deleted;
 }
 
 export function addRoomMember(input: {

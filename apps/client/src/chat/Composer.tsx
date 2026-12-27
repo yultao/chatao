@@ -1,6 +1,13 @@
 import { ink } from '../theme';
 import { usePlainAppearance } from '../appearance';
-import { useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import {
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+  type KeyboardEvent,
+} from 'react';
 import {
   Box,
   Button,
@@ -19,11 +26,21 @@ import {
   type ActorRef,
   type MessageMention,
 } from '@chatao/protocol';
+import type { AttachmentRef } from '../api/types';
+import { randomUuid } from '../uuid';
+import { formatAttachmentSize } from './MessageAttachments';
 
 type Props = {
   members: ActorRef[];
   disabled?: boolean;
-  onSend: (input: { text: string; mentions: MessageMention[] }) => Promise<void> | void;
+  onSend: (input: {
+    text: string;
+    mentions: MessageMention[];
+    /** Ids of attachments uploaded for this draft, in attach order. */
+    attachmentIds: string[];
+  }) => Promise<void> | void;
+  /** Upload one picked file to the room; resolves with its attachment ref. */
+  onUploadAttachment?: (file: File) => Promise<AttachmentRef>;
   /** Follow-up bot: plain messages keep going to it. Null hides the chip. */
   followUpName?: string | null;
   /** Clear the follow-up target (chip click). */
@@ -103,7 +120,43 @@ export function buildMentions(
   return { text, mentions };
 }
 
-export function Composer({ members, disabled, onSend, followUpName, onClearFollowUp }: Props) {
+/** One picked file: uploading until `attachment` lands, then ready to send. */
+type PendingAttachment = {
+  key: string;
+  filename: string;
+  attachment: AttachmentRef | null;
+};
+
+function PaperclipGlyph() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      focusable="false"
+      style={{ display: 'block' }}
+    >
+      <path
+        d="M20.5 11.5 12.6 19.4a5.25 5.25 0 0 1-7.4-7.4l7.9-7.9a3.5 3.5 0 0 1 5 5l-7.9 7.9a1.75 1.75 0 0 1-2.5-2.5l7-7"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function Composer({
+  members,
+  disabled,
+  onSend,
+  onUploadAttachment,
+  followUpName,
+  onClearFollowUp,
+}: Props) {
   const plain = usePlainAppearance();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -113,6 +166,15 @@ export function Composer({ members, disabled, onSend, followUpName, onClearFollo
   /** Ids chosen via autocomplete — authoritative for structured mentions[].id. */
   const selectedMentionsRef = useRef<Map<string, MessageMention>>(new Map());
   const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [pendingAttachments, setPendingAttachments] = useState<PendingAttachment[]>([]);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  // Bumped when the draft is cleared so a late upload cannot resurrect chips.
+  const uploadGenerationRef = useRef(0);
+  const uploading = pendingAttachments.some((pending) => pending.attachment === null);
+  const readyAttachmentIds = pendingAttachments.flatMap((pending) =>
+    pending.attachment ? [pending.attachment.id] : [],
+  );
 
   const candidates: MentionCandidate[] = useMemo(() => {
     if (mentionQuery === null) return [];
@@ -165,17 +227,59 @@ export function Composer({ members, disabled, onSend, followUpName, onClearFollo
     });
   }
 
+  function clearPendingAttachments() {
+    uploadGenerationRef.current += 1;
+    setPendingAttachments([]);
+    setUploadError(null);
+  }
+
+  async function handleFilesPicked(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files ?? []);
+    // Reset so picking the same file again still fires onChange.
+    event.target.value = '';
+    if (!files.length || !onUploadAttachment) return;
+    const generation = uploadGenerationRef.current;
+    const picked: PendingAttachment[] = files.map((file) => ({
+      key: randomUuid(),
+      filename: file.name,
+      attachment: null,
+    }));
+    setUploadError(null);
+    setPendingAttachments((prev) => [...prev, ...picked]);
+    await Promise.all(
+      files.map(async (file, index) => {
+        const key = picked[index]!.key;
+        try {
+          const attachment = await onUploadAttachment(file);
+          if (uploadGenerationRef.current !== generation) return;
+          setPendingAttachments((prev) =>
+            prev.map((pending) =>
+              pending.key === key ? { ...pending, attachment } : pending,
+            ),
+          );
+        } catch (err) {
+          if (uploadGenerationRef.current !== generation) return;
+          setPendingAttachments((prev) => prev.filter((pending) => pending.key !== key));
+          const message = err instanceof Error ? err.message : 'Upload failed';
+          const failure = `Could not upload ${file.name}: ${message}`;
+          setUploadError((prev) => (prev ? `${prev} ${failure}` : failure));
+        }
+      }),
+    );
+  }
+
   async function submit() {
     const trimmed = text.trim();
-    if (!trimmed || busy || disabled) return;
+    if ((!trimmed && readyAttachmentIds.length === 0) || busy || disabled || uploading) return;
     setBusy(true);
     try {
       const payload = buildMentions(trimmed, members, selectedMentionsRef.current);
-      await onSend(payload);
+      await onSend({ ...payload, attachmentIds: readyAttachmentIds });
       setText('');
       selectedMentionsRef.current.clear();
       setMentionQuery(null);
       setMentionStart(null);
+      clearPendingAttachments();
     } finally {
       setBusy(false);
       // Keep typing focus after send (disabled-while-busy would steal it).
@@ -203,6 +307,7 @@ export function Composer({ members, disabled, onSend, followUpName, onClearFollo
       selectedMentionsRef.current.clear();
       setMentionQuery(null);
       setMentionStart(null);
+      clearPendingAttachments();
       return;
     }
     if (mentionQuery !== null && candidates.length > 0) {
@@ -304,7 +409,69 @@ export function Composer({ members, disabled, onSend, followUpName, onClearFollo
         </Box>
       ) : null}
 
+      {pendingAttachments.length > 0 ? (
+        <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap sx={{ mb: 0.75 }}>
+          {pendingAttachments.map((pending) => (
+            <Chip
+              key={pending.key}
+              size="small"
+              variant="outlined"
+              label={
+                pending.attachment
+                  ? `${pending.filename} (${formatAttachmentSize(pending.attachment.sizeBytes)})`
+                  : `${pending.filename} — uploading…`
+              }
+              onDelete={() =>
+                setPendingAttachments((prev) =>
+                  prev.filter((item) => item.key !== pending.key),
+                )
+              }
+              sx={{
+                color: 'text.secondary',
+                borderColor: 'divider',
+                boxShadow: 'none',
+                ...(plain ? { borderRadius: 0 } : {}),
+              }}
+            />
+          ))}
+        </Stack>
+      ) : null}
+
+      {uploadError ? (
+        <Typography variant="body2" role="alert" sx={{ mb: 0.75, color: 'error.main' }}>
+          {uploadError}
+        </Typography>
+      ) : null}
+
       <Stack direction="row" spacing={1} alignItems="flex-end">
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*,video/*"
+          multiple
+          hidden
+          onChange={(event) => void handleFilesPicked(event)}
+        />
+        <Button
+          type="button"
+          variant="text"
+          color="inherit"
+          disabled={disabled || busy || !onUploadAttachment}
+          onClick={() => fileInputRef.current?.click()}
+          startIcon={<PaperclipGlyph />}
+          aria-label="Attach image or video"
+          title="Attach image or video"
+          sx={{
+            minWidth: 0,
+            height: 40,
+            flexShrink: 0,
+            textTransform: 'none',
+            // Plain (and normal): a quiet gray text button, no filled chrome.
+            color: 'text.secondary',
+          }}
+        >
+          Attach
+        </Button>
         <TextField
           inputRef={inputRef}
           value={text}
@@ -349,7 +516,9 @@ export function Composer({ members, disabled, onSend, followUpName, onClearFollo
         <Button
           type="submit"
           variant="contained"
-          disabled={disabled || busy || !text.trim()}
+          disabled={
+            disabled || busy || uploading || (!text.trim() && readyAttachmentIds.length === 0)
+          }
           sx={{ minWidth: 88, height: 40 }}
         >
           Send

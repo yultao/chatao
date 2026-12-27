@@ -8,6 +8,11 @@
   "properties": {
     "roomId": { "type": "string", "minLength": 1 },
     "text": { "type": "string" },
+    "attachmentIds": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "Ids of attachments already uploaded to this room by the sender (POST /api/rooms/:roomId/attachments). Linked to the new message."
+    },
     "mentions": {
       "type": "array",
       "items": { "$ref": "mention.schema.json" }

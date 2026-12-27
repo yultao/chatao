@@ -2,6 +2,9 @@
  * Thin HTTP helpers for bot provisioning and BotSession.
  * Auth for bot endpoints: Authorization: Bearer chtb_…
  */
+import type { AttachmentRef } from '@chatao/protocol';
+
+export type { AttachmentRef };
 
 export class ChataoHttpError extends Error {
   constructor(
@@ -236,4 +239,109 @@ export async function upsertBotSession(
     { method: 'PUT', token: botToken, body: patch },
   );
   return res.session;
+}
+
+export interface UploadAttachmentInput {
+  filename: string;
+  mimeType: string;
+  data: Uint8Array | Blob;
+}
+
+/**
+ * Upload one file to a room as this bot (raw binary body; the bot must be
+ * a room member). Returns the AttachmentRef; pass its `id` in
+ * `attachmentIds` on the message send that should carry the file. An
+ * upload never named by a message is swept at server startup.
+ */
+export async function uploadAttachment(
+  httpUrl: string,
+  botToken: string,
+  roomId: string,
+  input: UploadAttachmentInput,
+): Promise<AttachmentRef> {
+  const res = await fetch(
+    `${httpUrl.replace(/\/$/, '')}/api/rooms/${encodeURIComponent(roomId)}/attachments`,
+    {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${botToken}`,
+        'content-type': input.mimeType,
+        'x-filename': encodeURIComponent(input.filename),
+      },
+      body: input.data as BodyInit,
+    },
+  );
+  const json = (await res.json().catch(() => ({}))) as {
+    attachment?: AttachmentRef;
+    error?: string;
+    message?: string;
+  };
+  if (!res.ok || !json.attachment) {
+    throw new ChataoHttpError(
+      res.status,
+      json.error ?? 'error',
+      json.message ?? res.statusText,
+    );
+  }
+  return json.attachment;
+}
+
+export interface DownloadedAttachment {
+  data: Uint8Array;
+  /** Response Content-Type, parameters stripped; '' when the server sent none. */
+  mimeType: string;
+  /** Filename from Content-Disposition, when the server sent one. */
+  filename?: string;
+}
+
+/** Filename from a Content-Disposition header (`filename*=UTF-8''…` wins). */
+function filenameFromContentDisposition(raw: string | null): string | undefined {
+  if (!raw) return undefined;
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(raw)?.[1];
+  if (encoded) {
+    try {
+      return decodeURIComponent(encoded.trim());
+    } catch {
+      // Not percent-encoded after all; fall through to the plain form.
+    }
+  }
+  const plain = /filename="([^"]*)"/i.exec(raw)?.[1] ?? /filename=([^;]+)/i.exec(raw)?.[1];
+  const name = plain?.trim();
+  return name ? name : undefined;
+}
+
+/**
+ * Download one attachment's bytes as this bot (the bot must be a member
+ * of the attachment's room). Inbound `turn.attachments` carries only
+ * metadata; this fetches the file itself, e.g. so a runtime can write
+ * it to its workdir for a model tool to read.
+ */
+export async function downloadAttachment(
+  httpUrl: string,
+  botToken: string,
+  attachmentId: string,
+): Promise<DownloadedAttachment> {
+  const res = await fetch(
+    `${httpUrl.replace(/\/$/, '')}/api/attachments/${encodeURIComponent(attachmentId)}`,
+    { headers: { authorization: `Bearer ${botToken}` } },
+  );
+  if (!res.ok) {
+    const json = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      message?: string;
+    };
+    throw new ChataoHttpError(
+      res.status,
+      json.error ?? 'error',
+      json.message ?? res.statusText,
+    );
+  }
+  const filename = filenameFromContentDisposition(
+    res.headers.get('content-disposition'),
+  );
+  return {
+    data: new Uint8Array(await res.arrayBuffer()),
+    mimeType: (res.headers.get('content-type') ?? '').split(';', 1)[0]?.trim() ?? '',
+    ...(filename ? { filename } : {}),
+  };
 }

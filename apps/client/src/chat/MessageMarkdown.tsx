@@ -1,4 +1,4 @@
-import { Children, isValidElement, useEffect, useRef, useState, useMemo, type ReactNode } from 'react';
+import { Children, isValidElement, useMemo, type ReactNode } from 'react';
 import { Box } from '@mui/material';
 import ReactMarkdown, { type Options as MarkdownOptions } from 'react-markdown';
 import remarkBreaks from 'remark-breaks';
@@ -8,13 +8,10 @@ import type { Element, Root, Text } from 'hast';
 import type { Image, PhrasingContent, Root as MdastRoot } from 'mdast';
 import { SKIP, visit } from 'unist-util-visit';
 import type { MessageMention } from '@chatao/protocol';
-import { getStoredToken } from '../api/http';
-import { apiUrl } from '../config';
 import { MermaidBlock } from './MermaidBlock';
 import {
   allowedImageKind,
   bareMessageImage,
-  localImageRoute,
   mediaKindOfSrc,
   preparedImageSrc,
   splitMessageImages,
@@ -78,7 +75,7 @@ function hastSrc(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
 
-/** Point local markdown images at the file route before sanitize checks the src scheme. */
+/** Normalize remote markdown image srcs before sanitize checks the src scheme. */
 function rehypePrepareImages() {
   return (tree: Root) => {
     visit(tree, 'element', (node: Element) => {
@@ -119,7 +116,8 @@ function phrasingText(node: PhrasingContent): string {
 }
 
 /**
- * Turn each image URL or local image path in prose into an image node.
+ * Turn each remote image URL in prose into an image node. Local filesystem
+ * paths stay plain text — pictures arrive as message attachments.
  * Fenced code is left alone. A backtick span counts only when it is the token.
  * Runs before autolink so a picture URL does not become a plain link.
  */
@@ -162,7 +160,7 @@ function remarkInlineImages() {
   };
 }
 
-/** Drop img nodes whose src is not http(s) or the local image route. */
+/** Drop img nodes whose src is not http(s). */
 function rehypeDropDisallowedImages() {
   return (tree: Root) => {
     visit(tree, 'element', (node: Element, index, parent) => {
@@ -306,109 +304,6 @@ const videoSx = {
   bgcolor: 'black',
 } as const;
 
-/**
- * The src is the authenticated file route. If the browser does not send the
- * session cookie (cross-site), load the same route with the bearer token.
- */
-function LocalImage({
-  src,
-  alt,
-  title,
-  media = 'image',
-}: {
-  src: string;
-  alt: string;
-  title?: string;
-  media?: 'image' | 'video';
-}) {
-  const [shown, setShown] = useState(src);
-  const blobUrl = useRef<string | null>(null);
-  const attempted = useRef(false);
-
-  useEffect(() => {
-    attempted.current = false;
-    setShown(src);
-    // <video> does not reliably fire onError for a failed src load, so the
-    // img-style fallback never runs. Fetch local videos up front with the
-    // bearer token and play the blob instead.
-    if (media !== 'video') return;
-    let cancelled = false;
-    const token = getStoredToken();
-    void fetch(src, {
-      credentials: 'include',
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    })
-      .then(async (res) => {
-        if (!res.ok) return null;
-        const type = res.headers.get('content-type') ?? '';
-        if (!type.startsWith('video/')) return null;
-        return res.blob();
-      })
-      .then((blob) => {
-        if (!blob || cancelled) return;
-        const url = URL.createObjectURL(blob);
-        if (blobUrl.current) URL.revokeObjectURL(blobUrl.current);
-        blobUrl.current = url;
-        setShown(url);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [src, media]);
-
-  useEffect(() => {
-    return () => {
-      if (blobUrl.current) {
-        URL.revokeObjectURL(blobUrl.current);
-        blobUrl.current = null;
-      }
-    };
-  }, []);
-
-  const onError = () => {
-        if (attempted.current) return;
-        attempted.current = true;
-        const token = getStoredToken();
-        void fetch(src, {
-          credentials: 'include',
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        })
-          .then(async (res) => {
-            if (!res.ok) return null;
-            const type = res.headers.get('content-type') ?? '';
-            if (!type.startsWith('image/') && !type.startsWith('video/')) return null;
-            return res.blob();
-          })
-          .then((blob) => {
-            if (!blob) return;
-            const url = URL.createObjectURL(blob);
-            if (blobUrl.current) URL.revokeObjectURL(blobUrl.current);
-            blobUrl.current = url;
-            setShown(url);
-          })
-          .catch(() => undefined);
-  };
-
-  if (media === 'video') {
-    return (
-      <Box
-        component="video"
-        src={shown}
-        title={title ?? alt}
-        controls
-        preload="metadata"
-        playsInline
-        sx={videoSx}
-        onError={onError}
-      />
-    );
-  }
-  return (
-    <Box component="img" src={shown} alt={alt} title={title} sx={imageSx} onError={onError} />
-  );
-}
-
 function remoteVideo(src: string, alt: string, title?: string) {
   return (
     <Box
@@ -446,10 +341,6 @@ function markdownComponents(streaming = false): NonNullable<MarkdownOptions['com
       const label = typeof alt === 'string' ? alt : '';
       const tip = typeof title === 'string' ? title : undefined;
       const media = mediaKindOfSrc(raw);
-      if (kind === 'local') {
-        const route = raw.trim().startsWith('/api/local-images?') ? raw.trim() : localImageRoute(raw);
-        return <LocalImage src={apiUrl(route)} alt={label} title={tip} media={media} />;
-      }
       return media === 'video'
         ? remoteVideo(raw.trim(), label, tip)
         : remoteImage(raw.trim(), label, tip);
@@ -615,7 +506,7 @@ type Props = {
   mentions?: readonly MessageMention[];
   /**
    * Partial streamed text: render Markdown, but do not turn image/video
-   * tokens into media yet — a half-typed path would flicker broken media.
+   * tokens into media yet — a half-typed URL would flicker broken media.
    * The durable message re-renders with media enabled.
    */
   streaming?: boolean;
@@ -625,8 +516,8 @@ type Props = {
  * Safe Markdown body for room messages. Preserves structured @mention chips
  * via range placeholders; plain multi-line text still wraps with soft breaks.
  * ```mermaid fences render as diagrams; a bad diagram stays a code block.
- * Each remote image URL and each local image path renders as a picture,
- * including when other words are in the same message. A query string still
+ * Each remote image URL renders as a picture, including when other words
+ * are in the same message. A query string still
  * counts, and so does a token wrapped in quotes or backticks. Fenced code
  * stays code. The stored text is not changed here.
  */
@@ -653,13 +544,7 @@ export function MessageMarkdown({ text, mentions, streaming = false }: Props) {
   if (picture) {
     return (
       <Box sx={markdownSx}>
-        {picture.kind === 'local' ? (
-          <LocalImage src={apiUrl(picture.src)} alt="" media={picture.media} />
-        ) : picture.media === 'video' ? (
-          remoteVideo(picture.src, '')
-        ) : (
-          remoteImage(picture.src, '')
-        )}
+        {picture.media === 'video' ? remoteVideo(picture.src, '') : remoteImage(picture.src, '')}
       </Box>
     );
   }

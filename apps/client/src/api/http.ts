@@ -7,6 +7,7 @@ import type {
 } from '@chatao/protocol';
 import { apiUrl } from '../config';
 import type {
+  AttachmentRef,
   AuthResponse,
   BotListItem,
   CreateBotResponse,
@@ -27,6 +28,11 @@ export function getStoredToken(): string | null {
 export function setStoredToken(token: string | null): void {
   if (token) localStorage.setItem(TOKEN_KEY, token);
   else localStorage.removeItem(TOKEN_KEY);
+}
+
+/** URL serving an attachment's bytes (`GET /api/attachments/:id`, session auth). */
+export function attachmentUrl(attachmentId: string): string {
+  return apiUrl(`/api/attachments/${encodeURIComponent(attachmentId)}`);
 }
 
 export class ApiError extends Error {
@@ -220,6 +226,8 @@ export const api = {
     input: {
       text: string;
       mentions?: MessageMention[];
+      /** Ids of attachments already uploaded to this room. */
+      attachmentIds?: string[];
       clientMessageId?: string;
       correlationId?: string;
       replyToMessageId?: string;
@@ -228,6 +236,25 @@ export const api = {
     return request(`/api/rooms/${encodeURIComponent(roomId)}/messages`, {
       method: 'POST',
       body: JSON.stringify(input),
+    });
+  },
+
+  /**
+   * Upload one file to a room as a raw binary body. The file's mime type is
+   * the Content-Type; its name rides in `X-Filename` (percent-encoded).
+   * Human auth (bearer token + session cookie) is added by `request`.
+   */
+  uploadAttachment(
+    roomId: string,
+    file: File,
+  ): Promise<{ attachment: AttachmentRef }> {
+    return request(`/api/rooms/${encodeURIComponent(roomId)}/attachments`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': file.type || 'application/octet-stream',
+        'X-Filename': encodeURIComponent(file.name),
+      },
+      body: file,
     });
   },
 

@@ -75,11 +75,42 @@ export interface RoomJoinPayload {
   historyLimit?: number;
 }
 
+// --- Attachments --------------------------------------------------------------
+
+/** How a client should present an attachment: inline image, inline video, or a file chip. */
+export type AttachmentKind = 'image' | 'video' | 'file';
+
+/**
+ * A file uploaded to a room and attached to a durable message.
+ * Upload: `POST /api/rooms/:roomId/attachments` (raw binary body,
+ * `Content-Type` = mime type, `X-Filename` = percent-encoded filename;
+ * human session or bot Bearer token, room membership required).
+ * Download: `GET /api/attachments/:id` (human session + room membership).
+ * The ref carries metadata only; bytes never ride the WebSocket.
+ */
+export interface AttachmentRef {
+  id: string;
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
+  kind: AttachmentKind;
+}
+
+/** Presentation kind for a mime type: `image/*` → image, `video/*` → video, else file. */
+export function attachmentKindForMimeType(mimeType: string): AttachmentKind {
+  const mime = mimeType.split(';', 1)[0]?.trim().toLowerCase() ?? '';
+  if (mime.startsWith('image/')) return 'image';
+  if (mime.startsWith('video/')) return 'video';
+  return 'file';
+}
+
 export interface RoomMessage {
   id: string;
   roomId: string;
   sender: ActorRef;
   text: string;
+  /** Files attached to this message. Always an array; empty when none. */
+  attachments: AttachmentRef[];
   mentions?: MessageMention[];
   createdAt: string;
   /** Parent / reply-to durable message id, if any. */
@@ -136,6 +167,12 @@ export interface RoomLeftPayload {
 export interface MessageSendPayload {
   roomId: string;
   text: string;
+  /**
+   * Ids of attachments already uploaded to this room by the sender
+   * (see AttachmentRef). The server links them to the new message;
+   * each must exist, belong to this room and sender, and be unattached.
+   */
+  attachmentIds?: string[];
   mentions?: MessageMention[];
   replyToMessageId?: string;
   /**

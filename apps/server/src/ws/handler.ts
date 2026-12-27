@@ -25,6 +25,10 @@ import {
   updateBotProfile,
 } from '../repos/bots.js';
 import {
+  AttachmentValidationError,
+  parseAttachmentIds,
+} from '../repos/attachments.js';
+import {
   IdempotencyConflictError,
   ReplyAlreadySentError,
   insertMessage,
@@ -450,7 +454,16 @@ function handleRoomLeave(state: ConnectionState, envelope: ProtocolMessage): voi
 function handleMessageSend(state: ConnectionState, envelope: ProtocolMessage): void {
   const payload = envelope.payload as MessageSendPayload;
   const roomId = payload?.roomId ?? envelope.roomId;
-  if (!roomId || typeof payload?.text !== 'string') {
+  const attachmentIds = parseAttachmentIds(payload?.attachmentIds);
+  if (attachmentIds === null) {
+    hub.sendError(state.id, 'invalid_payload', 'attachmentIds must be an array of strings', {
+      failedMessageId: envelope.id,
+      ...(roomId ? { roomId } : {}),
+    });
+    return;
+  }
+  // Empty text is allowed when the message carries attachments.
+  if (!roomId || typeof payload?.text !== 'string' || (!payload.text && !attachmentIds?.length)) {
     hub.sendError(state.id, 'invalid_payload', 'message.send requires roomId and text', {
       failedMessageId: envelope.id,
     });
@@ -533,6 +546,7 @@ function handleMessageSend(state: ConnectionState, envelope: ProtocolMessage): v
       sender: state.actor,
       text: prepared.text,
       ...(mentions.length ? { mentions } : {}),
+      ...(attachmentIds?.length ? { attachmentIds } : {}),
       ...(payload.replyToMessageId ? { replyToMessageId: payload.replyToMessageId } : {}),
       correlationId,
       clientMessageId: idempotencyKey,
@@ -586,6 +600,13 @@ function handleMessageSend(state: ConnectionState, envelope: ProtocolMessage): v
     }
     if (err instanceof ReplyAlreadySentError) {
       hub.sendError(state.id, 'reply_already_sent', 'This bot already replied to that message', {
+        failedMessageId: envelope.id,
+        roomId,
+      });
+      return;
+    }
+    if (err instanceof AttachmentValidationError) {
+      hub.sendError(state.id, 'invalid_payload', err.message, {
         failedMessageId: envelope.id,
         roomId,
       });

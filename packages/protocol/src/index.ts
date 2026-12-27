@@ -43,7 +43,10 @@ export {
   type MessageMention,
 } from './mentions.js';
 
+export { attachmentKindForMimeType } from './payloads.js';
 export type {
+  AttachmentKind,
+  AttachmentRef,
   RuntimeEventKind,
   BotConnectPayload,
   BotConnectedPayload,

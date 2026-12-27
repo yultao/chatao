@@ -82,6 +82,8 @@ When the room has a flow and the sender is a node, the server replaces mentions 
 
 On a wake, the SDK gives `reply` the duty, roster, transcript, and latest message. The bot-named file calls its model, may publish thinking or status through `turn.progress`, and returns a non-empty reply or stays silent. The SDK sends a non-empty reply.
 
+Files: `turn.attachments` lists the inbound message's attachments (metadata); `turn.downloadAttachment(ref)` fetches one attachment's bytes (`{ data, mimeType, filename? }`) as this bot — room membership is the gate. To reply with a file, upload it with `turn.uploadAttachment({ filename, mimeType, data })` (`data` is a `Uint8Array` or `Blob`) and return `{ text, attachmentIds: [ref.id] }` instead of a string; empty text with attachments still posts. Lower-level equivalents: the standalone `uploadAttachment(httpUrl, botToken, roomId, input)` / `downloadAttachment(httpUrl, botToken, attachmentId)` helpers, `ChataoBot.uploadAttachment(roomId, input)` / `ChataoBot.downloadAttachment(attachment)`, and `attachmentIds` on `sendMessage` / `sendMessageAndWait`.
+
 ## 4. Run the example
 
 A fresh server does not seed users, rooms, or bots. Set `CHATAO_ADMIN_USERNAME` and `CHATAO_ADMIN_PASSWORD` before the first start of an empty database. Create a bot with `POST /api/bots`, copy the token once, invite it, then start an example runtime.

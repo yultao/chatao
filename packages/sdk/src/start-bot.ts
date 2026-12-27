@@ -4,12 +4,17 @@
  */
 import {
   shouldAutoAct,
+  type AttachmentRef,
   type BotRuntimeIdentity,
   type MessageNewPayload,
   type RoomMessage,
 } from '@chatao/protocol';
 import { ChataoBot, isReplyAlreadySent } from './client.js';
-import { wsUrlFromHttpUrl } from './http.js';
+import {
+  wsUrlFromHttpUrl,
+  type DownloadedAttachment,
+  type UploadAttachmentInput,
+} from './http.js';
 import { RoomTurnQueue } from './room-queue.js';
 
 const DEFAULT_HTTP_URL = 'http://127.0.0.1:8787';
@@ -31,6 +36,21 @@ export interface BotTurn {
   correlationId: string;
   token: string;
   httpUrl: string;
+  /** Files attached to the inbound message (metadata only). */
+  attachments: AttachmentRef[];
+  /**
+   * Download one inbound attachment's bytes (this bot is a room member,
+   * so the server serves them). Accepts the ref from `turn.attachments`
+   * or a bare attachment id.
+   */
+  downloadAttachment: (
+    attachment: string | AttachmentRef,
+  ) => Promise<DownloadedAttachment>;
+  /**
+   * Upload a file to this room. Return `{ text, attachmentIds: [ref.id] }`
+   * from the reply method to attach it to the public reply.
+   */
+  uploadAttachment: (input: UploadAttachmentInput) => Promise<AttachmentRef>;
   progress: (event: {
     kind: BotProgressKind;
     text: string;
@@ -38,7 +58,15 @@ export interface BotTurn {
   }) => void;
 }
 
-export type ReplyMethod = (turn: BotTurn) => string | Promise<string>;
+/** A public reply with files: ids from `turn.uploadAttachment(...)`. */
+export interface BotReply {
+  text: string;
+  attachmentIds?: string[];
+}
+
+export type ReplyMethod = (
+  turn: BotTurn,
+) => string | BotReply | void | Promise<string | BotReply | void>;
 export type BotStart = () => void | Promise<void>;
 
 export interface StartBotInput {
@@ -103,6 +131,24 @@ export function publicReplyText(raw: string | void): string {
   return typeof raw === 'string' ? raw.trim() : '';
 }
 
+/**
+ * Normalize a reply method's return. `null` = stay silent: no text and
+ * no attachments. Attachments alone (empty text) still post.
+ */
+export function normalizeBotReply(
+  raw: string | BotReply | void,
+): { text: string; attachmentIds: string[] } | null {
+  if (typeof raw === 'string' || raw == null) {
+    const text = publicReplyText(raw ?? undefined);
+    return text ? { text, attachmentIds: [] } : null;
+  }
+  const text = typeof raw.text === 'string' ? raw.text.trim() : '';
+  const attachmentIds = Array.isArray(raw.attachmentIds)
+    ? raw.attachmentIds.filter((id) => typeof id === 'string' && id.length > 0)
+    : [];
+  return text || attachmentIds.length ? { text, attachmentIds } : null;
+}
+
 function requireToken(explicit?: string): string {
   const token = explicit?.trim() || process.env.CHATAO_BOT_TOKEN?.trim();
   if (!token) throw new Error('CHATAO_BOT_TOKEN is required');
@@ -148,6 +194,9 @@ function buildTurn(
     correlationId: taskId,
     token: bot.config.botToken,
     httpUrl: bot.config.httpUrl,
+    attachments: message.attachments ?? [],
+    downloadAttachment: (attachment) => bot.downloadAttachment(attachment),
+    uploadAttachment: (input) => bot.uploadAttachment(message.roomId, input),
     progress: (event) => {
       bot.publishEvent({
         roomId: message.roomId,
@@ -165,12 +214,13 @@ function buildTurn(
 async function sendPublicReply(
   bot: ChataoBot,
   message: RoomMessage,
-  text: string,
+  reply: { text: string; attachmentIds: string[] },
 ): Promise<void> {
   try {
     await bot.sendMessageAndWait({
       roomId: message.roomId,
-      text,
+      text: reply.text,
+      ...(reply.attachmentIds.length ? { attachmentIds: reply.attachmentIds } : {}),
       replyToMessageId: message.id,
       correlationId: message.correlationId ?? message.id,
     });
@@ -190,7 +240,7 @@ async function runTurn(
   const taskId = message.correlationId ?? message.id;
   const turn = buildTurn(bot, message, duty, taskId);
   try {
-    const reply = publicReplyText(await input.reply(turn));
+    const reply = normalizeBotReply(await input.reply(turn));
     if (!reply) {
       bot.publishEvent({
         roomId: message.roomId,
@@ -209,7 +259,7 @@ async function runTurn(
       summary: 'Replied',
       taskId,
       correlationId: taskId,
-      data: { chars: reply.length },
+      data: { chars: reply.text.length, attachments: reply.attachmentIds.length },
     });
   } catch (err) {
     if (isReplyAlreadySent(err)) return;

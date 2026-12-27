@@ -93,13 +93,21 @@ import { collaboration } from '../ws/collaboration.js';
 import { makeEnvelope } from '../ws/envelopes.js';
 import { detachActorFromRoom, joinConnectedActorToRoom } from '../ws/handler.js';
 import { hub } from '../ws/hub.js';
-import { localImageHandler } from './local-image.js';
+import {
+  AttachmentValidationError,
+  parseAttachmentIds,
+} from '../repos/attachments.js';
+import {
+  downloadAttachmentHandler,
+  uploadAttachmentHandler,
+} from './attachments.js';
 import { exportTimelineHandler, listExportFolders } from './export-timeline.js';
 import {
   clearSessionCookie,
   readSessionToken,
   requireBot,
   requireUser,
+  requireUserOrBot,
   setSessionCookie,
   type AuthedRequest,
 } from './middleware.js';
@@ -111,8 +119,12 @@ export function buildApiRouter(): Router {
     res.json({ ok: true, service: 'chatao-server', protocol: '1.0' });
   });
 
-  // Picture bytes for a local path already stored as message text. Auth required.
-  api.get('/local-images', requireUser, localImageHandler);
+  // Attachment bytes. Upload is raw binary; download serves the bytes.
+  // Both accept a human session or a bot token, with room membership
+  // required either way — a bot member (e.g. Minutes Reader) must be
+  // able to read the screenshots another member attached.
+  api.post('/rooms/:roomId/attachments', requireUserOrBot, uploadAttachmentHandler);
+  api.get('/attachments/:id', requireUserOrBot, downloadAttachmentHandler);
 
   // Timeline export: one collaboration segment -> Markdown file, folder = topic.
   api.get('/export/folders', requireUser, listExportFolders);
@@ -671,7 +683,15 @@ export function buildApiRouter(): Router {
     }
 
     const { text, mentions, replyToMessageId, clientMessageId, correlationId } = req.body ?? {};
-    if (typeof text !== 'string' || !text.length) {
+    const attachmentIds = parseAttachmentIds(req.body?.attachmentIds);
+    if (attachmentIds === null) {
+      res
+        .status(400)
+        .json({ error: 'invalid_payload', message: 'attachmentIds must be an array of strings' });
+      return;
+    }
+    // Empty text is allowed when the message carries attachments.
+    if (typeof text !== 'string' || (!text.length && !attachmentIds?.length)) {
       res.status(400).json({ error: 'invalid_payload', message: 'text required' });
       return;
     }
@@ -689,6 +709,7 @@ export function buildApiRouter(): Router {
         sender,
         text: prepared.text,
         ...(prepared.mentions.length ? { mentions: prepared.mentions } : {}),
+        ...(attachmentIds?.length ? { attachmentIds } : {}),
         ...(typeof replyToMessageId === 'string' ? { replyToMessageId } : {}),
         ...(typeof clientMessageId === 'string' ? { clientMessageId } : {}),
         ...(typeof correlationId === 'string' ? { correlationId } : {}),
@@ -726,6 +747,10 @@ export function buildApiRouter(): Router {
           error: 'reply_already_sent',
           message: 'This bot already replied to that message',
         });
+        return;
+      }
+      if (err instanceof AttachmentValidationError) {
+        res.status(400).json({ error: 'invalid_attachment', message: err.message });
         return;
       }
       console.error(err);

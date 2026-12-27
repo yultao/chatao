@@ -4,6 +4,7 @@ import {
   ProtocolLimits,
   enrichMentionsForSend,
   type ActorRef,
+  type AttachmentRef,
   type AutoActMode,
   type BotConnectedPayload,
   type BotRegisteredPayload,
@@ -39,7 +40,14 @@ export class MessageSendRejected extends Error {
 export function isReplyAlreadySent(err: unknown): boolean {
   return err instanceof MessageSendRejected && err.code === 'reply_already_sent';
 }
-import { httpUrlFromWsUrl, listBotRooms } from './http.js';
+import {
+  downloadAttachment,
+  httpUrlFromWsUrl,
+  listBotRooms,
+  uploadAttachment,
+  type DownloadedAttachment,
+  type UploadAttachmentInput,
+} from './http.js';
 import { RoomContext, type RoomParticipant } from './room-context.js';
 import {
   formatRoomTranscriptForPrompt,
@@ -401,6 +409,25 @@ export class ChataoBot {
   }
 
   /**
+   * Upload one file to a room (bot must be a member). Pass the returned
+   * ref's `id` in `attachmentIds` on `sendMessage` / `sendMessageAndWait`.
+   */
+  uploadAttachment(roomId: string, input: UploadAttachmentInput): Promise<AttachmentRef> {
+    return uploadAttachment(this.config.httpUrl, this.config.botToken, roomId, input);
+  }
+
+  /**
+   * Download one attachment's bytes (bot must be a member of the
+   * attachment's room). Accepts the id or the AttachmentRef itself.
+   */
+  downloadAttachment(
+    attachment: string | AttachmentRef,
+  ): Promise<DownloadedAttachment> {
+    const id = typeof attachment === 'string' ? attachment : attachment.id;
+    return downloadAttachment(this.config.httpUrl, this.config.botToken, id);
+  }
+
+  /**
    * Fire-and-forget `message.send`. Prefer `sendMessageAndWait` when you need ACK.
    */
   sendMessage(input: MessageSendPayload & { correlationId?: string }): string {
@@ -419,6 +446,7 @@ export class ChataoBot {
       text: input.text,
       clientMessageId,
       ...(mentions.length ? { mentions } : {}),
+      ...(input.attachmentIds?.length ? { attachmentIds: input.attachmentIds } : {}),
       ...(input.replyToMessageId ? { replyToMessageId: input.replyToMessageId } : {}),
     };
     const envelope = makeEnvelope(MessageTypes.MessageSend, payload, {
@@ -453,6 +481,7 @@ export class ChataoBot {
       text: input.text,
       clientMessageId,
       ...(mentions.length ? { mentions } : {}),
+      ...(input.attachmentIds?.length ? { attachmentIds: input.attachmentIds } : {}),
       ...(input.replyToMessageId ? { replyToMessageId: input.replyToMessageId } : {}),
     };
     const envelope = makeEnvelope(MessageTypes.MessageSend, payload, {

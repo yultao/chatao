@@ -30,6 +30,7 @@ import {
 } from './botStatus';
 import { CollaborationTimelineDialog } from './CollaborationTimelineDialog';
 import { MessageMarkdown } from './MessageMarkdown';
+import { MessageAttachments } from './MessageAttachments';
 import { shouldFollowTimeline, timelineDistanceFromBottom } from './timelineFollow';
 
 type Props = {
@@ -621,6 +622,7 @@ export function MessageTimeline({
                       </Typography>
                     </Stack>
                     <MessageMarkdown text={m.text} mentions={m.mentions} />
+                    <MessageAttachments attachments={m.attachments ?? []} />
                     {!plain && (wakeAcks?.[m.id]?.length ?? 0) > 0 ? (
                       <Stack
                         direction="row"
