@@ -17,7 +17,7 @@
 #   ./scripts/start-all.sh
 #
 # Env overrides:
-#   TAOBOT_HOME   logs root (default: $HOME/Taobots)
+#   CHATAO_LOG_DIR  server/client logs (default: $HOME/.chatao/logs)
 #   CHATAO_URL    HTTP origin (default: http://127.0.0.1:8787)
 #   CHATAO_ENV_FILE — env file to load (default: $ROOT/.env; see .env.example)
 #   SKIP_INSTALL=1  skip npm install
@@ -85,9 +85,8 @@ if [[ -f "$CHATAO_ENV_FILE" ]]; then
   printf '[bootstrap] loaded %s\n' "$CHATAO_ENV_FILE"
 fi
 
-TAOBOT_HOME="${TAOBOT_HOME:-$HOME/Taobots}"
 CHATAO_URL="${CHATAO_URL:-http://127.0.0.1:8787}"
-LOG_DIR="$TAOBOT_HOME/logs"
+LOG_DIR="${CHATAO_LOG_DIR:-$HOME/.chatao/logs}"
 PIDS=()
 
 cleanup() {
