@@ -189,6 +189,22 @@ export function Composer({ members, disabled, onSend, followUpName, onClearFollo
   }
 
   function onKeyDown(e: KeyboardEvent) {
+    // Ctrl+U clears the whole draft (terminal habit). Not during IME
+    // composition, where the keystroke belongs to the input method.
+    if (
+      e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
+      e.key.toLowerCase() === 'u' &&
+      !e.nativeEvent.isComposing
+    ) {
+      e.preventDefault();
+      setText('');
+      selectedMentionsRef.current.clear();
+      setMentionQuery(null);
+      setMentionStart(null);
+      return;
+    }
     if (mentionQuery !== null && candidates.length > 0) {
       if (e.key === 'ArrowDown') {
         e.preventDefault();
