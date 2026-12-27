@@ -257,14 +257,7 @@ export function buildApiRouter(): Router {
   });
 
   api.post('/rooms', requireUser, (req: AuthedRequest, res) => {
-    const { name, visibility, autoActPolicy, autoExport } = req.body ?? {};
-    if (autoExport !== undefined && typeof autoExport !== 'boolean') {
-      res.status(400).json({
-        error: 'invalid_payload',
-        message: 'autoExport must be a boolean',
-      });
-      return;
-    }
+    const { name, visibility, autoActPolicy } = req.body ?? {};
     if (typeof name !== 'string' || !name.trim()) {
       res.status(400).json({ error: 'invalid_payload', message: 'name required' });
       return;
@@ -294,7 +287,6 @@ export function buildApiRouter(): Router {
       ...(parsePublicRoomPolicy(autoActPolicy)
         ? { autoActPolicy: parsePublicRoomPolicy(autoActPolicy)! }
         : {}),
-      ...(autoExport !== undefined ? { autoExport } : {}),
     });
     res.status(201).json({ room });
   });
@@ -335,15 +327,6 @@ export function buildApiRouter(): Router {
       body.visibility === 'public' || body.visibility === 'private';
     const policy = parsePublicRoomPolicy(body.autoActPolicy);
     const hasPolicy = body.autoActPolicy !== undefined;
-    const rawAutoExport = body.autoExport ?? body.auto_export;
-    const hasAutoExport = rawAutoExport !== undefined;
-    if (hasAutoExport && typeof rawAutoExport !== 'boolean') {
-      res.status(400).json({
-        error: 'invalid_payload',
-        message: 'autoExport must be a boolean',
-      });
-      return;
-    }
     if ('botSequence' in body) {
       res.status(400).json({
         error: 'invalid_payload',
@@ -408,10 +391,10 @@ export function buildApiRouter(): Router {
       return;
     }
 
-    if (!hasName && !hasVisibility && !policy && !hasFlow && !hasAutoExport) {
+    if (!hasName && !hasVisibility && !policy && !hasFlow) {
       res.status(400).json({
         error: 'invalid_payload',
-        message: 'Provide name, visibility, autoActPolicy, autoExport, and/or flowId',
+        message: 'Provide name, visibility, autoActPolicy, and/or flowId',
       });
       return;
     }
@@ -428,7 +411,6 @@ export function buildApiRouter(): Router {
           }
         : {}),
       ...(hasFlow ? { flowId: flowId ?? null } : {}),
-      ...(hasAutoExport ? { autoExport: rawAutoExport as boolean } : {}),
     });
     if (!updated) {
       res.status(400).json({
@@ -919,7 +901,7 @@ export function buildApiRouter(): Router {
       ...(typeof tokenLabel === 'string' ? { tokenLabel } : {}),
     });
     res.status(201).json({
-      bot: botToActor(bot),
+      bot: { ...botToActor(bot), createdBy: bot.created_by, createdAt: bot.created_at },
       description: bot.description,
       capabilities: botCapabilities(bot),
       token,

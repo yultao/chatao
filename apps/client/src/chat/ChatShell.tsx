@@ -52,7 +52,7 @@ function applyActiveEvents(
   return { liveEvents, botStatus };
 }
 import { nextActiveBotLabel, type ActiveBotLabel } from './activeBot';
-import { BotDetailDialog } from './BotDetailDialog';
+import { BotDetailDialog } from './BotDetail';
 import { BotList, BotPanel, useBotPanel } from './BotPanel';
 import { Composer } from './Composer';
 import { InviteBotDialog } from './InviteBotDialog';
@@ -105,12 +105,14 @@ function mergeActor(prev: ActorRef | undefined, next: ActorRef): ActorRef {
       ? next.capabilities
       : prev.capabilities;
   const autoAct = next.autoAct ?? prev.autoAct;
+  const model = next.model ?? prev.model;
   const runtime = next.runtime ?? prev.runtime;
   if (displayName !== undefined) merged.displayName = displayName;
   if (avatarUrl !== undefined) merged.avatarUrl = avatarUrl;
   if (description !== undefined) merged.description = description;
   if (capabilities !== undefined) merged.capabilities = capabilities;
   if (autoAct !== undefined) merged.autoAct = autoAct;
+  if (model !== undefined) merged.model = model;
   if (runtime !== undefined) merged.runtime = runtime;
   return merged;
 }
@@ -477,7 +479,6 @@ export function ChatShell() {
       visibility?: RoomVisibility;
       autoActPolicy?: RoomAutoActPolicy;
       flowId?: string | null;
-      autoExport?: boolean;
     },
   ) {
     try {
@@ -859,7 +860,9 @@ export function ChatShell() {
     />
   ) : null;
 
-  const botsPane = <BotPanel state={botPanel} activeRoomId={activeRoomId} />;
+  const botsPane = (
+    <BotPanel state={botPanel} activeRoomId={activeRoomId} viewerId={user?.id} />
+  );
 
   const memberPane = (
     <MemberList
@@ -884,7 +887,30 @@ export function ChatShell() {
       <BotDetailDialog
         open={Boolean(botDetail)}
         bot={botDetail}
+        viewerId={user?.id}
         onClose={() => setBotDetail(null)}
+        onSaved={(updated) => {
+          // Presence broadcast also carries this, but replace (not
+          // merge) here so a cleared model/duty does not linger.
+          setBotDetail(updated);
+          setMembers((prev) =>
+            prev.map((m) =>
+              m.id === updated.id
+                ? {
+                    id: updated.id,
+                    kind: 'bot' as const,
+                    displayName: updated.displayName,
+                    avatarUrl: updated.avatarUrl,
+                    description: updated.description,
+                    capabilities: updated.capabilities,
+                    autoAct: updated.autoAct,
+                    model: updated.model,
+                    runtime: updated.runtime,
+                  }
+                : m,
+            ),
+          );
+        }}
       />
       {activeRoomId && activeRoom ? (
         <InviteBotDialog

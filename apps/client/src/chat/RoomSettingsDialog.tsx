@@ -16,7 +16,6 @@ import {
   Radio,
   Select,
   Stack,
-  Switch,
   TextField,
   Typography,
 } from '@mui/material';
@@ -54,7 +53,6 @@ type Props = {
     visibility?: RoomVisibility;
     autoActPolicy?: RoomAutoActPolicy;
     flowId?: string | null;
-    autoExport?: boolean;
   }) => Promise<void>;
   onDelete: () => Promise<void>;
 };
@@ -71,7 +69,6 @@ export function RoomSettingsDialog({
   const [name, setName] = useState(room.name);
   const [visibility, setVisibility] = useState<RoomVisibility>(roomVisibility(room));
   const [draft, setDraft] = useState<CollaborationDraft>(() => collaborationFromRoom(room));
-  const [autoExport, setAutoExport] = useState(room.autoExport === true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -81,7 +78,6 @@ export function RoomSettingsDialog({
     setName(room.name);
     setVisibility(roomVisibility(room));
     setDraft(collaborationFromRoom(room));
-    setAutoExport(room.autoExport === true);
     setError(null);
     setConfirmDelete(false);
   }, [open, room]);
@@ -107,7 +103,6 @@ export function RoomSettingsDialog({
         visibility?: RoomVisibility;
         autoActPolicy?: RoomAutoActPolicy;
         flowId?: string | null;
-        autoExport?: boolean;
       } = {};
       if (trimmed !== room.name) patch.name = trimmed;
       if (visibility !== roomVisibility(room)) patch.visibility = visibility;
@@ -115,7 +110,6 @@ export function RoomSettingsDialog({
         patch.autoActPolicy = collaboration.patch.autoActPolicy;
       }
       if ('flowId' in collaboration.patch) patch.flowId = collaboration.patch.flowId;
-      if (autoExport !== (room.autoExport === true)) patch.autoExport = autoExport;
       if (Object.keys(patch).length === 0) {
         onClose();
         return;
@@ -280,18 +274,6 @@ export function RoomSettingsDialog({
               </Box>
             ) : null}
           </FormControl>
-
-          <FormControlLabel
-            control={
-              <Switch
-                size="small"
-                checked={autoExport}
-                disabled={!canEdit || busy}
-                onChange={(e) => setAutoExport(e.target.checked)}
-              />
-            }
-            label="Auto-export segments to Markdown"
-          />
 
           <Typography
             variant="caption"

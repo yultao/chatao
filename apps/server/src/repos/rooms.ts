@@ -21,8 +21,6 @@ export interface RoomRow {
   visibility: RoomVisibility;
   /** Room reply override: always | mention | decide. */
   autoActPolicy: RoomAutoActPolicy;
-  /** Auto-export completed timeline segments as Markdown. Default off. */
-  autoExport: boolean;
   /** Assigned flow id. Null means no flow and model mentions stand. */
   flowId: string | null;
   created_by: string;
@@ -55,8 +53,6 @@ function mapRoom(raw: Record<string, unknown> | undefined): RoomRow | undefined 
       ),
     ),
     flowId,
-    // Missing column (pre-migration row shape) means off, matching the default.
-    autoExport: raw.auto_export === undefined ? false : Number(raw.auto_export) !== 0,
     created_by: String(raw.created_by),
     created_at: String(raw.created_at),
   };
@@ -68,20 +64,17 @@ export function createRoom(input: {
   visibility?: RoomVisibility;
   /** Default `decide`: do not override each bot's own always/mention. */
   autoActPolicy?: RoomAutoActPolicy;
-  /** Default false: room opted in to automatic segment export. The server stores the flag and does not write files. */
-  autoExport?: boolean;
 }): RoomRow {
   const id = newId('room');
   const createdAt = nowIso();
   const visibility = input.visibility ?? 'public';
   const autoActPolicy = input.autoActPolicy ?? 'decide';
-  const autoExport = input.autoExport ?? false;
   const db = getDb();
 
   db.prepare(
-    `INSERT INTO rooms (id, name, visibility, auto_act_policy, auto_export, created_by, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-  ).run(id, input.name.trim(), visibility, autoActPolicy, autoExport ? 1 : 0, input.createdBy, createdAt);
+    `INSERT INTO rooms (id, name, visibility, auto_act_policy, created_by, created_at)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  ).run(id, input.name.trim(), visibility, autoActPolicy, input.createdBy, createdAt);
 
   const user = getUserById(input.createdBy);
   db.prepare(
@@ -184,7 +177,6 @@ export function updateRoom(
     name?: string;
     visibility?: RoomVisibility;
     autoActPolicy?: RoomAutoActPolicy;
-    autoExport?: boolean;
     /**
      * Replace the assigned flow. `null` clears it. Omit to leave it.
      * The caller checks that a non-null id exists.
@@ -213,19 +205,16 @@ export function updateRoom(
     input.autoActPolicy ?? existing.autoActPolicy,
   );
 
-  const autoExport = input.autoExport ?? existing.autoExport;
-
   getDb()
     .prepare(
       `UPDATE rooms
        SET name = ?,
            visibility = ?,
            auto_act_policy = ?,
-           auto_export = ?,
            flow_id = ?
        WHERE id = ?`,
     )
-    .run(name, visibility, autoActPolicy, autoExport ? 1 : 0, flowId, roomId);
+    .run(name, visibility, autoActPolicy, flowId, roomId);
 
   return getRoomById(roomId)!;
 }
@@ -294,7 +283,7 @@ export function listRoomsForActor(actorId: string): Array<RoomRow & { joined_at:
   return rows<Record<string, unknown>>(
     getDb()
       .prepare(
-        `SELECT r.id, r.name, r.visibility, r.auto_act_policy, r.auto_export, r.flow_id,
+        `SELECT r.id, r.name, r.visibility, r.auto_act_policy, r.flow_id,
                 r.created_by, r.created_at, rm.joined_at
          FROM rooms r
          INNER JOIN room_members rm ON rm.room_id = r.id

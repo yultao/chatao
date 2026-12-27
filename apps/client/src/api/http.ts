@@ -139,7 +139,6 @@ export const api = {
       visibility?: RoomVisibility;
       autoActPolicy?: RoomAutoActPolicy;
       flowId?: string | null;
-      autoExport?: boolean;
     },
   ): Promise<{ room: Room }> {
     return request(`/api/rooms/${encodeURIComponent(roomId)}`, {
@@ -279,6 +278,18 @@ export const api = {
     });
   },
 
+  getBot(botId: string): Promise<{
+    bot: BotListItem;
+    capabilities: string[];
+    description: string | null;
+    createdAt: string;
+    createdBy: string | null;
+    online: boolean;
+    rooms: Array<{ id: string; name: string }>;
+  }> {
+    return request(`/api/bots/${encodeURIComponent(botId)}`);
+  },
+
   renameBot(
     botId: string,
     input: {
@@ -291,10 +302,12 @@ export const api = {
       model?: string | null;
     },
   ): Promise<{
-    bot: ActorRef & { kind: 'bot' };
+    bot: ActorRef & { kind: 'bot'; createdBy?: string | null; createdAt?: string };
     capabilities: string[];
     description: string | null;
     autoAct?: 'mention' | 'always';
+    createdAt?: string;
+    createdBy?: string | null;
   }> {
     return request(`/api/bots/${encodeURIComponent(botId)}`, {
       method: 'PATCH',

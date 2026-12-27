@@ -6,14 +6,11 @@ import {
   Chip,
   CircularProgress,
   Divider,
-  FormControl,
-  InputLabel,
   List,
   ListItem,
   ListItemButton,
   ListItemText,
   MenuItem,
-  Select,
   Stack,
   TextField,
   Typography,
@@ -25,6 +22,7 @@ import { ink } from '../theme';
 import { BOT_AUTO_ACT_OPTIONS } from './autoActCopy';
 import { summarizeBotDuty } from './botSummary';
 import { BotPolicyIcon } from './sidebarIcons';
+import { BotDetail } from './BotDetail';
 import { DetailHeader } from './DetailHeader';
 import {
   SidebarHeaderButton,
@@ -49,11 +47,6 @@ export function useBotPanel(enabled: boolean) {
   const [capabilitiesText, setCapabilitiesText] = useState('');
   const [autoAct, setAutoAct] = useState<ActorAutoAct>('mention');
   const [busy, setBusy] = useState(false);
-
-  const [profileName, setProfileName] = useState('');
-  const [profileDuty, setProfileDuty] = useState('');
-  const [profileCaps, setProfileCaps] = useState('');
-  const [profilePolicy, setProfilePolicy] = useState<ActorAutoAct>('mention');
 
   const [revealedToken, setRevealedToken] = useState<string | null>(null);
   const [tokenWarning, setTokenWarning] = useState<string | null>(null);
@@ -101,12 +94,7 @@ export function useBotPanel(enabled: boolean) {
 
   useEffect(() => {
     setConfirmDelete(false);
-    if (!selected) return;
-    setProfileName(selected.displayName ?? '');
-    setProfileDuty(selected.description ?? '');
-    setProfileCaps((selected.capabilities ?? []).join(', '));
-    setProfilePolicy(selected.autoAct === 'always' ? 'always' : 'mention');
-  }, [selectedId, selected]);
+  }, [selectedId]);
 
   useEffect(() => {
     if (!selectedId) {
@@ -209,41 +197,9 @@ export function useBotPanel(enabled: boolean) {
     }
   }
 
-  async function handleSaveProfile(e: FormEvent) {
-    e.preventDefault();
-    if (!selectedId || !selected) return;
-    const caps = parseCaps(profileCaps);
-    if (!profileName.trim() || !profileDuty.trim() || caps.length === 0) {
-      setError('Name, duty and at least one capability are required.');
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await api.renameBot(selectedId, {
-        name: profileName.trim(),
-        description: profileDuty.trim(),
-        capabilities: caps,
-        autoAct: profilePolicy,
-      });
-      setBots((prev) =>
-        prev.map((b) =>
-          b.id === selectedId
-            ? {
-                ...b,
-                ...res.bot,
-                description: res.description ?? profileDuty.trim(),
-                capabilities: res.capabilities,
-                autoAct: res.autoAct ?? res.bot.autoAct ?? profilePolicy,
-              }
-            : b,
-        ),
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save bot profile');
-    } finally {
-      setBusy(false);
-    }
+  /** BotDetail saved: fold the updated profile back into the list. */
+  function applyBotUpdate(updated: BotListItem) {
+    setBots((prev) => prev.map((b) => (b.id === updated.id ? { ...b, ...updated } : b)));
   }
 
   async function handleDeleteBot() {
@@ -292,14 +248,6 @@ export function useBotPanel(enabled: boolean) {
     setCapabilitiesText,
     autoAct,
     setAutoAct,
-    profileName,
-    setProfileName,
-    profileDuty,
-    setProfileDuty,
-    profileCaps,
-    setProfileCaps,
-    profilePolicy,
-    setProfilePolicy,
     busy,
     revealedToken,
     setRevealedToken,
@@ -310,7 +258,7 @@ export function useBotPanel(enabled: boolean) {
     confirmDelete,
     setConfirmDelete,
     handleCreate,
-    handleSaveProfile,
+    applyBotUpdate,
     handleCreateToken,
     handleRevoke,
     handleDeleteBot,
@@ -473,9 +421,11 @@ export function BotList({
 export function BotPanel({
   state,
   activeRoomId,
+  viewerId,
 }: {
   state: BotPanelState;
   activeRoomId?: string | null;
+  viewerId?: string | null;
 }) {
   const {
     selected,
@@ -491,15 +441,7 @@ export function BotPanel({
     setNewTokenLabel,
     confirmDelete,
     setConfirmDelete,
-    profileName,
-    setProfileName,
-    profileDuty,
-    setProfileDuty,
-    profileCaps,
-    setProfileCaps,
-    profilePolicy,
-    setProfilePolicy,
-    handleSaveProfile,
+    applyBotUpdate,
     handleCreateToken,
     handleRevoke,
     handleDeleteBot,
@@ -608,140 +550,14 @@ export function BotPanel({
                       ? Active tokens will be revoked and room memberships removed.
                     </>
                   }
-                  subheader={
-                    <>
-                      <Stack
-                        direction="row"
-                        spacing={0.75}
-                        alignItems="center"
-                        sx={{ mt: 0.5 }}
-                      >
-                        <BotPolicyIcon autoAct={selected.autoAct} tone="paper" />
-                        <Typography variant="body2" color="text.secondary">
-                          Reply policy ·{' '}
-                          {selected.autoAct === 'always'
-                            ? 'Always — replies to every human message (unless @ names someone else)'
-                            : 'Mention only — replies when @-mentioned'}
-                        </Typography>
-                      </Stack>
-                      {selected.runtime?.implementation ? (
-                        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                          Runtime · {selected.runtime.implementation}
-                          {selected.runtime.provider
-                            ? ` · ${selected.runtime.provider}`
-                            : ''}
-                          {selected.runtime.model ? ` · ${selected.runtime.model}` : ''}
-                        </Typography>
-                      ) : null}
-                      <Stack
-                        direction="row"
-                        spacing={0.75}
-                        alignItems="center"
-                        sx={{ mt: 0.75 }}
-                      >
-                        <Box
-                          component="span"
-                          sx={{
-                            width: 8,
-                            height: 8,
-                            borderRadius: '50%',
-                            bgcolor: selected.online ? 'success.main' : 'grey.400',
-                            flexShrink: 0,
-                          }}
-                        />
-                        <Typography variant="body2" color="text.secondary">
-                          {selected.online ? 'Online' : 'Offline'}
-                          {selected.createdAt
-                            ? ` · Created ${formatWhen(selected.createdAt)}`
-                            : ''}
-                        </Typography>
-                      </Stack>
-                    </>
-                  }
                 />
 
-                <Box component="form" onSubmit={(e) => void handleSaveProfile(e)}>
-                  <Stack spacing={1.5}>
-                    <TextField
-                      size="small"
-                      fullWidth
-                      label="Name"
-                      value={profileName}
-                      onChange={(e) => setProfileName(e.target.value)}
-                      required
-                    />
-                    <FormControl size="small" fullWidth>
-                      <InputLabel id="bot-reply-policy">Reply policy</InputLabel>
-                      <Select
-                        labelId="bot-reply-policy"
-                        label="Reply policy"
-                        value={profilePolicy}
-                        onChange={(e) => setProfilePolicy(e.target.value as ActorAutoAct)}
-                      >
-                        {BOT_AUTO_ACT_OPTIONS.map((opt) => (
-                          <MenuItem key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </MenuItem>
-                        ))}
-                      </Select>
-                    </FormControl>
-                    <TextField
-                      size="small"
-                      fullWidth
-                      label="Capabilities"
-                      helperText="Comma-separated"
-                      value={profileCaps}
-                      onChange={(e) => setProfileCaps(e.target.value)}
-                      required
-                    />
-                    <TextField
-                      size="small"
-                      fullWidth
-                      label="Duty"
-                      value={profileDuty}
-                      onChange={(e) => setProfileDuty(e.target.value)}
-                      required
-                      multiline
-                      minRows={4}
-                      maxRows={16}
-                    />
-                    <Button
-                      type="submit"
-                      variant="contained"
-                      size="small"
-                      disabled={
-                        busy ||
-                        !profileName.trim() ||
-                        !profileDuty.trim() ||
-                        !profileCaps.split(',').some((part) => part.trim())
-                      }
-                      sx={{ alignSelf: 'flex-start' }}
-                    >
-                      Save
-                    </Button>
-                  </Stack>
-                </Box>
-
-                <Box>
-                  <Typography
-                    variant="overline"
-                    color="text.secondary"
-                    sx={{ letterSpacing: '0.08em' }}
-                  >
-                    Rooms
-                  </Typography>
-                  {selected.rooms?.length ? (
-                    <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap sx={{ mt: 0.75 }}>
-                      {selected.rooms.map((room) => (
-                        <Chip key={room.id} size="small" label={room.name} />
-                      ))}
-                    </Stack>
-                  ) : (
-                    <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>
-                      Not a member of any room yet.
-                    </Typography>
-                  )}
-                </Box>
+                <BotDetail
+                  key={selected.id}
+                  bot={selected}
+                  viewerId={viewerId}
+                  onSaved={applyBotUpdate}
+                />
 
                 <Divider />
 

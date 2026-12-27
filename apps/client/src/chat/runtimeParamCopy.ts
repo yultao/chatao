@@ -1,5 +1,5 @@
 /**
- * Human copy for bot-reported runtime params shown in BotDetailDialog.
+ * Human copy for bot-reported runtime params shown in BotDetail.
  * Known keys get a plain meaning; unknown keys stay raw `key: value`.
  * `mode` comes from the bot runtimes: `live` = real model calls,
  * `mock` = canned replies with no model behind them (e.g. CLAUDE_MOCK

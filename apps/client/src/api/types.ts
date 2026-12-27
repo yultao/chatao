@@ -39,8 +39,6 @@ export interface Room {
    * Chain, Collect, and Check are seeded with their flows; other rooms start with none.
    */
   flowId?: string | null;
-  /** Auto-export completed segments as Markdown. Defaults to off when omitted. */
-  autoExport?: boolean;
   created_by: string;
   created_at: string;
 }
@@ -72,7 +70,7 @@ export interface PublicBotToken {
 }
 
 export interface CreateBotResponse {
-  bot: ActorRef & { kind: 'bot' };
+  bot: ActorRef & { kind: 'bot'; createdBy?: string | null; createdAt?: string };
   capabilities: string[];
   token: string;
   tokenMeta: PublicBotToken;
