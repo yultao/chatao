@@ -24,6 +24,8 @@ export interface BotTurn {
   fromKind: string;
   duty: string;
   botName: string;
+  /** Configured model from the DB bot definition; undefined = default. */
+  model?: string;
   transcript: string;
   roster: string;
   correlationId: string;
@@ -128,6 +130,7 @@ function buildTurn(
   duty: string,
   taskId: string,
 ): BotTurn {
+  const model = bot.getServerModel();
   return {
     roomId: message.roomId,
     messageId: message.id,
@@ -136,6 +139,7 @@ function buildTurn(
     fromKind: message.sender.kind,
     duty,
     botName: bot.getDisplayName(),
+    ...(model ? { model } : {}),
     transcript: bot.buildRoomTranscriptPrompt(message.roomId, {
       latestMessageId: message.id,
       excludeLatest: true,

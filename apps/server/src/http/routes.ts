@@ -879,7 +879,7 @@ export function buildApiRouter(): Router {
 
   api.post('/bots', requireUser, (req: AuthedRequest, res) => {
     // `role` in the body is accepted and ignored (removed 2026-12-18).
-    const { name, avatarUrl, description, capabilities, autoAct, tokenLabel } =
+    const { name, avatarUrl, description, capabilities, autoAct, tokenLabel, model } =
       req.body ?? {};
     if (typeof name !== 'string' || !name.trim()) {
       res.status(400).json({ error: 'invalid_payload', message: 'name required' });
@@ -914,6 +914,7 @@ export function buildApiRouter(): Router {
       description,
       capabilities: caps,
       autoAct: replyPolicy,
+      ...(typeof model === 'string' && model.trim() ? { model: model.trim() } : {}),
       ...(typeof avatarUrl === 'string' ? { avatarUrl } : {}),
       ...(typeof tokenLabel === 'string' ? { tokenLabel } : {}),
     });
@@ -960,7 +961,22 @@ export function buildApiRouter(): Router {
         : typeof req.body?.displayName === 'string'
           ? req.body.displayName
           : '';
-    if (!rawName.trim()) {
+    const hasModel = req.body?.model !== undefined;
+    const model =
+      hasModel && typeof req.body.model === 'string' ? req.body.model.trim() : null;
+    if (hasModel && req.body.model !== null && typeof req.body.model !== 'string') {
+      res.status(400).json({ error: 'invalid_payload', message: 'model must be a string' });
+      return;
+    }
+    if (model && (model.length > 128 || /\s/.test(model))) {
+      res.status(400).json({
+        error: 'invalid_payload',
+        message: 'model must be one token, max 128 chars (empty = default)',
+      });
+      return;
+    }
+    if (!rawName.trim() && !hasModel && req.body?.description === undefined &&
+        req.body?.capabilities === undefined && req.body?.autoAct === undefined) {
       res.status(400).json({
         error: 'invalid_payload',
         message: 'name or displayName required',
@@ -1000,7 +1016,8 @@ export function buildApiRouter(): Router {
       return;
     }
     const updated = updateBotProfile(bot.id, {
-      name: rawName,
+      ...(rawName.trim() ? { name: rawName } : {}),
+      ...(hasModel ? { model } : {}),
       ...(description !== undefined ? { description } : {}),
       ...(capabilities ? { capabilities } : {}),
       ...(autoAct ? { autoAct } : {}),

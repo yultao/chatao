@@ -15,6 +15,8 @@ export interface BotRow {
   capabilities_json: string;
   /** Bot auto-act preference (mention|always). Room policy can override it. */
   auto_act: string;
+  /** Configured model; null = default. */
+  model: string | null;
   /** Safe runtime identity JSON from bot.register (or null). */
   runtime_json: string | null;
   created_by: string | null;
@@ -92,6 +94,8 @@ export function createBot(input: {
   capabilities?: string[];
   /** Reply policy. Omitted → mention. */
   autoAct?: ActorAutoAct;
+  /** Configured model; omit/empty = default (NULL). */
+  model?: string;
   tokenLabel?: string;
 }): { bot: BotRow; token: string; tokenMeta: PublicBotToken } {
   const id = newId('bot');
@@ -103,8 +107,8 @@ export function createBot(input: {
   db.prepare(
     `INSERT INTO bots (
        id, name, token_hash, token_prefix, avatar_url, description,
-       capabilities_json, auto_act, created_by, created_at, updated_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       capabilities_json, auto_act, model, created_by, created_at, updated_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     id,
     input.name.trim(),
@@ -114,6 +118,7 @@ export function createBot(input: {
     input.description ?? null,
     capabilitiesJson,
     input.autoAct ?? 'mention',
+    input.model?.trim() || null,
     input.createdBy ?? null,
     now,
     now,
@@ -229,6 +234,8 @@ export function updateBotProfile(
     description?: string;
     capabilities?: string[];
     autoAct?: ActorAutoAct;
+    /** Configured model: string sets, null/empty clears to default, omit keeps. */
+    model?: string | null;
     /** Bot-reported runtime identity (sanitized). Omit to leave unchanged. */
     runtime?: BotRuntimeIdentity;
   },
@@ -246,6 +253,7 @@ export function updateBotProfile(
            description = COALESCE(?, description),
            capabilities_json = COALESCE(?, capabilities_json),
            auto_act = COALESCE(?, auto_act),
+           model = CASE WHEN ? THEN ? ELSE model END,
            runtime_json = COALESCE(?, runtime_json),
            updated_at = ?
        WHERE id = ?`,
@@ -256,6 +264,8 @@ export function updateBotProfile(
       input.description ?? null,
       input.capabilities ? JSON.stringify(input.capabilities) : null,
       autoAct ?? null,
+      input.model !== undefined ? 1 : 0,
+      input.model?.trim() || null,
       runtime ? JSON.stringify(runtime) : null,
       now,
       botId,
@@ -328,6 +338,7 @@ export function botToActor(bot: BotRow): ActorRef & { kind: 'bot' } {
   };
   if (bot.avatar_url) actor.avatarUrl = bot.avatar_url;
   if (bot.description) actor.description = bot.description;
+  if (bot.model?.trim()) actor.model = bot.model.trim();
   const caps = botCapabilities(bot);
   if (caps.length) actor.capabilities = caps;
   const runtime = botRuntime(bot);

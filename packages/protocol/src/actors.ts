@@ -49,6 +49,14 @@ export interface ActorRef {
    */
   autoAct?: ActorAutoAct;
   /**
+   * Bot-only: configured model from the server bots row (DB owns it;
+   * catalog/frontmatter is seed-only). Omitted = default model.
+   * Delivered on bot.registered / room.joined / presence so the bot
+   * process applies it per turn; UI edits reach a live bot via the
+   * presence broadcast after PATCH /api/bots/:id.
+   */
+  model?: string;
+  /**
    * Bot-only: safe runtime identity from `bot.register`
    * (implementation / model / provider / params). UI shows read-only.
    */

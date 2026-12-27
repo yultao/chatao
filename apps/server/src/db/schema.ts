@@ -71,6 +71,9 @@ CREATE TABLE IF NOT EXISTS bots (
   capabilities_json TEXT NOT NULL DEFAULT '[]',
   -- Bot reply policy: mention|always. Stored on this row; register does not write it.
   auto_act TEXT NOT NULL DEFAULT 'mention',
+  -- Configured model for this bot. NULL = default. DB owns the value;
+  -- catalog frontmatter only seeds it at creation.
+  model TEXT,
   -- Safe runtime identity from bot.register (implementation/model/provider/params JSON)
   runtime_json TEXT,
   created_by TEXT REFERENCES users(id),

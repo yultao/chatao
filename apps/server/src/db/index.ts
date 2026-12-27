@@ -21,6 +21,11 @@ export function initDb(dbPath = config.dbPath): DatabaseSync {
   db.exec('PRAGMA foreign_keys = ON;');
   db.exec('PRAGMA journal_mode = WAL;');
   db.exec(SCHEMA_SQL);
+  // Idempotent column add for DBs created before bots.model existed.
+  const botCols = db.prepare('PRAGMA table_info(bots)').all() as Array<{ name: string }>;
+  if (!botCols.some((c) => c.name === 'model')) {
+    db.exec('ALTER TABLE bots ADD COLUMN model TEXT');
+  }
   return db;
 }
 

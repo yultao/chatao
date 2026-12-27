@@ -157,6 +157,8 @@ export class ChataoBot {
   private serverDuty = '';
   private serverCapabilities: string[] = [];
   private serverAutoAct: AutoActMode = 'mention';
+  /** Configured model from the bots row; undefined = default. */
+  private serverModel: string | undefined;
   private registeredResolvers: Array<(info: BotRegisteredPayload) => void> = [];
   private readonly handlers: {
     [K in keyof ChataoBotEvents]?: Array<ChataoBotEvents[K]>;
@@ -245,6 +247,11 @@ export class ChataoBot {
     return this.serverAutoAct;
   }
 
+  /** Configured model from the server bots row; undefined = default. */
+  getServerModel(): string | undefined {
+    return this.serverModel;
+  }
+
   /** Capability tags from the server bots row. */
   getCapabilities(): string[] {
     return [...this.serverCapabilities];
@@ -259,6 +266,8 @@ export class ChataoBot {
     if (actor.autoAct === 'always' || actor.autoAct === 'mention') {
       this.serverAutoAct = actor.autoAct;
     }
+    // Own profile always comes from botToActor, so omission means default.
+    this.serverModel = actor.model?.trim() || undefined;
   }
 
   private waitForRegistered(): Promise<BotRegisteredPayload> {

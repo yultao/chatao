@@ -269,6 +269,7 @@ export const api = {
     description: string;
     capabilities: string[];
     autoAct?: 'mention' | 'always';
+    model?: string;
     avatarUrl?: string;
     tokenLabel?: string;
   }): Promise<CreateBotResponse> {
@@ -286,6 +287,8 @@ export const api = {
       description?: string;
       capabilities?: string[];
       autoAct?: 'mention' | 'always';
+      /** Configured model; empty/null clears to default. */
+      model?: string | null;
     },
   ): Promise<{
     bot: ActorRef & { kind: 'bot' };

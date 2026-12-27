@@ -7,8 +7,11 @@ import {
   DialogContent,
   DialogTitle,
   Stack,
+  TextField,
   Typography,
 } from '@mui/material';
+import { useEffect, useState } from 'react';
+import { api } from '../api/http';
 import type { ActorRef } from '@chatao/protocol';
 import { ink } from '../theme';
 import { botAutoActCopy } from './autoActCopy';
@@ -20,7 +23,7 @@ type Props = {
   onClose: () => void;
 };
 
-/** Read-only bot detail — full duty/description, matching room settings dialog shape. */
+/** Bot detail — duty/capabilities read-only; configured model editable (DB-owned). */
 export function BotDetailDialog({ open, bot, onClose }: Props) {
   const name = bot?.displayName ?? bot?.id ?? 'Bot';
   const duty = bot?.description?.trim() || null;
@@ -30,6 +33,29 @@ export function BotDetailDialog({ open, bot, onClose }: Props) {
   const runtimeParams = runtime?.params
     ? Object.entries(runtime.params).filter(([, v]) => v !== undefined && v !== '')
     : [];
+  const [modelDraft, setModelDraft] = useState('');
+  const [savedModel, setSavedModel] = useState<string | undefined>(undefined);
+  const [modelError, setModelError] = useState('');
+  const [savingModel, setSavingModel] = useState(false);
+  useEffect(() => {
+    setModelDraft(bot?.model ?? '');
+    setSavedModel(bot?.model);
+    setModelError('');
+  }, [bot?.id, bot?.model, open]);
+  const saveModel = async () => {
+    if (!bot) return;
+    setSavingModel(true);
+    setModelError('');
+    try {
+      const res = await api.renameBot(bot.id, { model: modelDraft.trim() || null });
+      setSavedModel(res.bot.model);
+      setModelDraft(res.bot.model ?? '');
+    } catch (err) {
+      setModelError(err instanceof Error ? err.message : 'Save failed');
+    } finally {
+      setSavingModel(false);
+    }
+  };
 
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="md" scroll="paper">
@@ -79,9 +105,11 @@ export function BotDetailDialog({ open, bot, onClose }: Props) {
                     {runtime.provider ? (
                       <Chip size="small" label={`provider · ${runtime.provider}`} variant="outlined" />
                     ) : null}
-                    {runtime.model ? (
-                      <Chip size="small" label={`model · ${runtime.model}`} variant="outlined" />
-                    ) : null}
+                    <Chip
+                      size="small"
+                      label={`reported model · ${runtime.model ?? 'default'}`}
+                      variant="outlined"
+                    />
                   </Stack>
                   {runtimeParams.length ? (
                     <Stack spacing={0.25}>
@@ -106,6 +134,37 @@ export function BotDetailDialog({ open, bot, onClose }: Props) {
                   No runtime identity reported yet (bot must register while online).
                 </Typography>
               )}
+            </Box>
+
+            <Box>
+              <Typography
+                variant="overline"
+                color="text.secondary"
+                sx={{ letterSpacing: '0.08em' }}
+              >
+                Model
+              </Typography>
+              <Stack direction="row" spacing={1} alignItems="flex-start" sx={{ mt: 0.75 }}>
+                <TextField
+                  size="small"
+                  value={modelDraft}
+                  onChange={(e) => setModelDraft(e.target.value)}
+                  placeholder="default"
+                  helperText={
+                    modelError ||
+                    `Configured model for this bot. Empty = default. Current: ${savedModel ?? 'default'}`
+                  }
+                  error={Boolean(modelError)}
+                  sx={{ minWidth: 260 }}
+                />
+                <Button
+                  variant="outlined"
+                  onClick={() => void saveModel()}
+                  disabled={savingModel || modelDraft.trim() === (savedModel ?? '')}
+                >
+                  Save
+                </Button>
+              </Stack>
             </Box>
 
             <Box>
