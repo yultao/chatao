@@ -50,6 +50,7 @@ export function useBotPanel(enabled: boolean) {
   const [autoAct, setAutoAct] = useState<ActorAutoAct>('mention');
   const [busy, setBusy] = useState(false);
 
+  const [profileName, setProfileName] = useState('');
   const [profileDuty, setProfileDuty] = useState('');
   const [profileCaps, setProfileCaps] = useState('');
   const [profilePolicy, setProfilePolicy] = useState<ActorAutoAct>('mention');
@@ -58,8 +59,6 @@ export function useBotPanel(enabled: boolean) {
   const [tokenWarning, setTokenWarning] = useState<string | null>(null);
   const [newTokenLabel, setNewTokenLabel] = useState('');
 
-  const [renaming, setRenaming] = useState(false);
-  const [renameValue, setRenameValue] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const selected = bots.find((b) => b.id === selectedId) ?? null;
@@ -101,9 +100,9 @@ export function useBotPanel(enabled: boolean) {
   }, [enabled, refreshBots]);
 
   useEffect(() => {
-    setRenaming(false);
     setConfirmDelete(false);
     if (!selected) return;
+    setProfileName(selected.displayName ?? '');
     setProfileDuty(selected.description ?? '');
     setProfileCaps((selected.capabilities ?? []).join(', '));
     setProfilePolicy(selected.autoAct === 'always' ? 'always' : 'mention');
@@ -210,52 +209,19 @@ export function useBotPanel(enabled: boolean) {
     }
   }
 
-  function startRename() {
-    if (!selected) return;
-    setRenameValue(selected.displayName ?? '');
-    setRenaming(true);
-  }
-
-  async function handleRename(e: FormEvent) {
-    e.preventDefault();
-    if (!selectedId || !renameValue.trim()) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await api.renameBot(selectedId, { name: renameValue.trim() });
-      setBots((prev) =>
-        prev.map((b) =>
-          b.id === selectedId
-            ? {
-                ...b,
-                ...res.bot,
-                ...(res.description ? { description: res.description } : {}),
-                capabilities: res.capabilities,
-              }
-            : b,
-        ),
-      );
-      setRenaming(false);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to rename bot');
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function handleSaveProfile(e: FormEvent) {
     e.preventDefault();
     if (!selectedId || !selected) return;
     const caps = parseCaps(profileCaps);
-    if (!profileDuty.trim() || caps.length === 0) {
-      setError('Duty and at least one capability are required.');
+    if (!profileName.trim() || !profileDuty.trim() || caps.length === 0) {
+      setError('Name, duty and at least one capability are required.');
       return;
     }
     setBusy(true);
     setError(null);
     try {
       const res = await api.renameBot(selectedId, {
-        name: selected.displayName ?? selected.id,
+        name: profileName.trim(),
         description: profileDuty.trim(),
         capabilities: caps,
         autoAct: profilePolicy,
@@ -288,7 +254,6 @@ export function useBotPanel(enabled: boolean) {
       const deletedId = selectedId;
       await api.deleteBot(deletedId);
       setConfirmDelete(false);
-      setRenaming(false);
       setTokens([]);
       setRevealedToken(null);
       const list = await refreshBots();
@@ -327,6 +292,8 @@ export function useBotPanel(enabled: boolean) {
     setCapabilitiesText,
     autoAct,
     setAutoAct,
+    profileName,
+    setProfileName,
     profileDuty,
     setProfileDuty,
     profileCaps,
@@ -340,18 +307,12 @@ export function useBotPanel(enabled: boolean) {
     setTokenWarning,
     newTokenLabel,
     setNewTokenLabel,
-    renaming,
-    setRenaming,
-    renameValue,
-    setRenameValue,
     confirmDelete,
     setConfirmDelete,
     handleCreate,
     handleSaveProfile,
     handleCreateToken,
     handleRevoke,
-    startRename,
-    handleRename,
     handleDeleteBot,
     copyText,
   };
@@ -528,12 +489,10 @@ export function BotPanel({
     setTokenWarning,
     newTokenLabel,
     setNewTokenLabel,
-    renaming,
-    setRenaming,
-    renameValue,
-    setRenameValue,
     confirmDelete,
     setConfirmDelete,
+    profileName,
+    setProfileName,
     profileDuty,
     setProfileDuty,
     profileCaps,
@@ -543,8 +502,6 @@ export function BotPanel({
     handleSaveProfile,
     handleCreateToken,
     handleRevoke,
-    startRename,
-    handleRename,
     handleDeleteBot,
     copyText,
   } = state;
@@ -637,14 +594,7 @@ export function BotPanel({
                 <DetailHeader
                   name={selected.displayName ?? selected.id}
                   id={selected.id}
-                  renameLabel="Display name"
                   busy={busy}
-                  renaming={renaming}
-                  renameValue={renameValue}
-                  onRenameValueChange={setRenameValue}
-                  onStartRename={startRename}
-                  onCancelRename={() => setRenaming(false)}
-                  onSubmitRename={(e) => void handleRename(e)}
                   confirmDelete={confirmDelete}
                   onConfirmDeleteChange={setConfirmDelete}
                   onDelete={() => void handleDeleteBot()}
@@ -712,6 +662,14 @@ export function BotPanel({
 
                 <Box component="form" onSubmit={(e) => void handleSaveProfile(e)}>
                   <Stack spacing={1.5}>
+                    <TextField
+                      size="small"
+                      fullWidth
+                      label="Name"
+                      value={profileName}
+                      onChange={(e) => setProfileName(e.target.value)}
+                      required
+                    />
                     <FormControl size="small" fullWidth>
                       <InputLabel id="bot-reply-policy">Reply policy</InputLabel>
                       <Select
@@ -753,12 +711,13 @@ export function BotPanel({
                       size="small"
                       disabled={
                         busy ||
+                        !profileName.trim() ||
                         !profileDuty.trim() ||
                         !profileCaps.split(',').some((part) => part.trim())
                       }
                       sx={{ alignSelf: 'flex-start' }}
                     >
-                      Save profile
+                      Save
                     </Button>
                   </Stack>
                 </Box>

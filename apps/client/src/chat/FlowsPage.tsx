@@ -133,8 +133,7 @@ export function FlowsPage({
 }: Props) {
   const selected = flows.find((flow) => flow.id === selectedId) ?? null;
   const [bots, setBots] = useState<BotListItem[]>([]);
-  const [renaming, setRenaming] = useState(false);
-  const [renameValue, setRenameValue] = useState('');
+  const [nameValue, setNameValue] = useState('');
   const [nodes, setNodes] = useState<FlowNode[]>([]);
   const [edges, setEdges] = useState<FlowEdge[]>([]);
   const [addBotId, setAddBotId] = useState('');
@@ -192,7 +191,7 @@ export function FlowsPage({
       setEdgeTo('');
       setEdgeCondition('');
       setError(null);
-      setRenaming(false);
+      setNameValue(selected?.name ?? '');
       setConfirmDelete(false);
       setSelection(null);
       return;
@@ -241,7 +240,9 @@ export function FlowsPage({
   );
   draftRef.current = { nodes, edges: normalizedEdges };
   const dirty = Boolean(
-    selected && !graphEquals({ nodes, edges: normalizedEdges }, selected.graph),
+    selected &&
+      (nameValue.trim() !== selected.name ||
+        !graphEquals({ nodes, edges: normalizedEdges }, selected.graph)),
   );
 
   async function saveFlow() {
@@ -250,36 +251,10 @@ export function FlowsPage({
     setError(null);
     try {
       const graph = { nodes, edges: normalizedEdges };
-      await api.updateFlow(selected.id, { name: selected.name, graph });
+      await api.updateFlow(selected.id, { name: nameValue.trim(), graph });
       await onChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save flow');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function startRename() {
-    if (!selected) return;
-    setRenameValue(selected.name);
-    setRenaming(true);
-  }
-
-  async function renameFlow(e: FormEvent) {
-    e.preventDefault();
-    if (!selected || !canEdit || !renameValue.trim()) return;
-    setBusy(true);
-    setError(null);
-    try {
-      // Rename against the saved graph, never the unsaved draft.
-      await api.updateFlow(selected.id, {
-        name: renameValue.trim(),
-        graph: selected.graph,
-      });
-      setRenaming(false);
-      await onChanged();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to rename flow');
     } finally {
       setBusy(false);
     }
@@ -461,15 +436,7 @@ export function FlowsPage({
             <DetailHeader
               name={selected.name}
               id={selected.id}
-              renameLabel="Name"
-              canEdit={canEdit}
               busy={busy}
-              renaming={renaming}
-              renameValue={renameValue}
-              onRenameValueChange={setRenameValue}
-              onStartRename={startRename}
-              onCancelRename={() => setRenaming(false)}
-              onSubmitRename={(e) => void renameFlow(e)}
               confirmDelete={confirmDelete}
               onConfirmDeleteChange={setConfirmDelete}
               onDelete={() => void removeFlow()}
@@ -484,6 +451,17 @@ export function FlowsPage({
                 </>
               }
             />
+
+            {canEdit ? (
+              <TextField
+                size="small"
+                fullWidth
+                label="Name"
+                value={nameValue}
+                onChange={(e) => setNameValue(e.target.value)}
+                required
+              />
+            ) : null}
 
             <Stack
               direction="row"
@@ -528,11 +506,11 @@ export function FlowsPage({
                   <Button
                     size="small"
                     variant="contained"
-                    disabled={busy || !dirty || !validation.ok}
+                    disabled={busy || !dirty || !nameValue.trim() || !validation.ok}
                     onClick={() => void saveFlow()}
                     sx={{ flexShrink: 0 }}
                   >
-                    Save flow
+                    Save
                   </Button>
                 </>
               ) : null}

@@ -173,7 +173,7 @@ export function BotDetailDialog({ open, bot, onClose }: Props) {
                 color="text.secondary"
                 sx={{ letterSpacing: '0.08em' }}
               >
-                Auto-act
+                Reply policy
               </Typography>
               <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 0.75 }}>
                 <Chip size="small" label={autoAct.label} variant="outlined" />
