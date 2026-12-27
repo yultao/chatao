@@ -12,6 +12,7 @@ import {
 import type { ActorRef } from '@chatao/protocol';
 import { ink } from '../theme';
 import { botAutoActCopy } from './autoActCopy';
+import { runtimeParamCopy } from './runtimeParamCopy';
 
 type Props = {
   open: boolean;
@@ -91,7 +92,7 @@ export function BotDetailDialog({ open, bot, onClose }: Props) {
                           color="text.secondary"
                           sx={{ fontFamily: 'ui-monospace, monospace' }}
                         >
-                          {key}: {String(value)}
+                          {runtimeParamCopy(key, value)}
                         </Typography>
                       ))}
                     </Stack>
@@ -117,9 +118,6 @@ export function BotDetailDialog({ open, bot, onClose }: Props) {
               </Typography>
               <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 0.75 }}>
                 <Chip size="small" label={autoAct.label} variant="outlined" />
-                <Typography variant="caption" color="text.secondary">
-                  {autoAct.value}
-                </Typography>
               </Stack>
               <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>
                 {autoAct.hint}
