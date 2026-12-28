@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useId, useState, type FormEvent } from 'react';
 import {
   Alert,
   Box,
@@ -37,14 +37,23 @@ import { runtimeParamCopy } from './runtimeParamCopy';
  * Drafts initialise from `bot` on mount; parents key this component by
  * bot id so switching bots resets the form.
  */
+export type BotSaveState = { canEdit: boolean; disabled: boolean };
+
 export function BotDetail({
   bot,
   viewerId,
   onSaved,
+  formId,
+  hideSaveButton = false,
+  onSaveStateChange,
 }: {
   bot: BotListItem;
   viewerId?: string | null;
   onSaved?: (bot: BotListItem) => void;
+  /** Lets a parent render its own submit button (e.g. dialog actions). */
+  formId?: string;
+  hideSaveButton?: boolean;
+  onSaveStateChange?: (state: BotSaveState) => void;
 }) {
   const canEdit = Boolean(viewerId && bot.createdBy && bot.createdBy === viewerId);
 
@@ -129,6 +138,11 @@ export function BotDetail({
   }
 
   const fieldDisabled = !canEdit || busy;
+  const saveDisabled = busy || !valid || !dirty;
+
+  useEffect(() => {
+    onSaveStateChange?.({ canEdit, disabled: saveDisabled });
+  }, [canEdit, saveDisabled, onSaveStateChange]);
 
   return (
     <Stack spacing={2}>
@@ -164,7 +178,7 @@ export function BotDetail({
         <Alert severity="info">Only the bot owner can edit this bot.</Alert>
       ) : null}
 
-      <Box component="form" onSubmit={(e) => void handleSave(e)}>
+      <Box component="form" id={formId} onSubmit={(e) => void handleSave(e)}>
         <Stack spacing={1.5}>
           <TextField
             size="small"
@@ -225,12 +239,12 @@ export function BotDetail({
             maxRows={16}
             disabled={fieldDisabled}
           />
-          {canEdit ? (
+          {canEdit && !hideSaveButton ? (
             <Button
               type="submit"
               variant="contained"
               size="small"
-              disabled={busy || !valid || !dirty}
+              disabled={saveDisabled}
               sx={{ alignSelf: 'flex-start' }}
             >
               Save
@@ -326,11 +340,17 @@ export function BotDetailDialog({
   const [loaded, setLoaded] = useState<BotListItem | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [saveState, setSaveState] = useState<BotSaveState>({
+    canEdit: false,
+    disabled: true,
+  });
+  const formId = useId();
   const botId = bot?.id ?? null;
 
   useEffect(() => {
     setLoaded(null);
     setLoadError(null);
+    setSaveState({ canEdit: false, disabled: true });
     if (!open || !botId) return;
     let cancelled = false;
     setLoading(true);
@@ -404,6 +424,9 @@ export function BotDetailDialog({
               key={`${shown.id}:${loaded ? 'loaded' : 'snapshot'}`}
               bot={shown}
               viewerId={viewerId}
+              formId={formId}
+              hideSaveButton
+              onSaveStateChange={setSaveState}
               onSaved={(updated) => {
                 setLoaded(updated);
                 onSaved?.(updated);
@@ -413,6 +436,17 @@ export function BotDetailDialog({
         )}
       </DialogContent>
       <DialogActions>
+        {shown && saveState.canEdit ? (
+          <Button
+            type="submit"
+            form={formId}
+            variant="contained"
+            size="small"
+            disabled={saveState.disabled}
+          >
+            Save
+          </Button>
+        ) : null}
         <Button onClick={onClose}>Close</Button>
       </DialogActions>
     </Dialog>

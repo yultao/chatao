@@ -6,7 +6,12 @@ import { ink } from '../theme';
 import { privateRoomKind } from './roomVisibility';
 import { sortRooms } from './roomOrder';
 import { titleCaseRoomName } from './roomTitle';
-import { RoomAvatar, SidebarChevron, SidebarNavIcon } from './sidebarIcons';
+import {
+  PrivateRoomIcon,
+  RoomStrategyIcon,
+  SidebarChevron,
+  SidebarNavIcon,
+} from './sidebarIcons';
 
 type Section = 'rooms' | 'flows' | 'bots';
 
@@ -109,21 +114,23 @@ export function SidebarRail({
 
   function renderRoom(room: Room) {
     const name = titleCaseRoomName(room.name);
+    const isPrivate = room.visibility === 'private';
     return (
       <RailButton
         key={room.id}
-        label={name}
+        label={isPrivate ? `${name} · Private` : name}
         selected={room.id === activeRoomId}
         onClick={() => onSelectRoom(room.id)}
       >
-        <RoomAvatar
-          name={name}
-          flowId={room.flowId}
-          autoActPolicy={room.autoActPolicy}
-          graph={flows.find((flow) => flow.id === room.flowId)?.graph}
-          isPrivate={room.visibility === 'private'}
-          tooltip={false}
-        />
+        <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center' }}>
+          <RoomStrategyIcon
+            flowId={room.flowId}
+            autoActPolicy={room.autoActPolicy}
+            graph={flows.find((flow) => flow.id === room.flowId)?.graph}
+            tooltip={false}
+          />
+          {isPrivate ? <PrivateRoomIcon tooltip={false} /> : null}
+        </Box>
       </RailButton>
     );
   }
