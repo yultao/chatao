@@ -6,7 +6,7 @@ import { ink } from '../theme';
 import { privateRoomKind } from './roomVisibility';
 import { sortRooms } from './roomOrder';
 import { titleCaseRoomName } from './roomTitle';
-import { RoomStrategyIcon, SidebarChevron, SidebarNavIcon } from './sidebarIcons';
+import { RoomAvatar, SidebarChevron, SidebarNavIcon } from './sidebarIcons';
 
 type Section = 'rooms' | 'flows' | 'bots';
 
@@ -116,10 +116,12 @@ export function SidebarRail({
         selected={room.id === activeRoomId}
         onClick={() => onSelectRoom(room.id)}
       >
-        <RoomStrategyIcon
+        <RoomAvatar
+          name={name}
           flowId={room.flowId}
           autoActPolicy={room.autoActPolicy}
           graph={flows.find((flow) => flow.id === room.flowId)?.graph}
+          isPrivate={room.visibility === 'private'}
           tooltip={false}
         />
       </RailButton>

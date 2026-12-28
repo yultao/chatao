@@ -1,7 +1,7 @@
-import type { ReactNode } from 'react';
 import { Box, Tooltip } from '@mui/material';
 import type { RoomAutoActPolicy } from '@chatao/protocol';
 import { roomIconStrategy, type SmartChoice } from './roomCollaboration';
+import { usePlainAppearance } from '../appearance';
 import { ink } from '../theme';
 
 /**
@@ -118,10 +118,10 @@ const FLOW_KIND_LABEL: Record<FlowKind, string> = {
   graph: 'Flow',
 };
 
-function FlowKindGlyph({ kind }: { kind: FlowKind }) {
+function FlowKindGlyph({ kind, size = 14 }: { kind: FlowKind; size?: number }) {
   const common = {
-    width: 14,
-    height: 14,
+    width: size,
+    height: size,
     viewBox: '0 0 24 24',
     fill: 'none',
     'aria-hidden': true,
@@ -192,37 +192,6 @@ function FlowKindGlyph({ kind }: { kind: FlowKind }) {
   }
 }
 
-function StrategySlot({
-  title,
-  tooltip = true,
-  children,
-}: {
-  title: string;
-  /** Room rails name the button instead, so the glyph stays decorative. */
-  tooltip?: boolean;
-  children: ReactNode;
-}) {
-  const slot = (
-    <Box
-      component="span"
-      aria-label={tooltip ? title : undefined}
-      aria-hidden={tooltip ? undefined : true}
-      sx={{
-        ...slotSx,
-        color: iconTone.sidebar,
-      }}
-    >
-      {children}
-    </Box>
-  );
-  if (!tooltip) return slot;
-  return (
-    <Tooltip title={title} placement="right">
-      {slot}
-    </Tooltip>
-  );
-}
-
 const SMART_STRATEGY_LABEL: Record<SmartChoice, string> = {
   always: 'Always',
   mentions: 'Mentions',
@@ -230,10 +199,10 @@ const SMART_STRATEGY_LABEL: Record<SmartChoice, string> = {
 };
 
 /** Smart-mode mark. Same stroke weight as the flow glyphs, and not a graph. */
-function SmartStrategyGlyph({ choice }: { choice: SmartChoice }) {
+function SmartStrategyGlyph({ choice, size = 14 }: { choice: SmartChoice; size?: number }) {
   const common = {
-    width: 14,
-    height: 14,
+    width: size,
+    height: size,
     viewBox: '0 0 24 24',
     fill: 'none',
     'aria-hidden': true,
@@ -265,69 +234,6 @@ function SmartStrategyGlyph({ choice }: { choice: SmartChoice }) {
       <circle cx="17" cy="8" r="2.25" stroke="currentColor" strokeWidth="1.75" />
       <circle cx="12" cy="16.5" r="2.25" stroke="currentColor" strokeWidth="1.75" />
     </svg>
-  );
-}
-
-/**
- * Sidebar room icon: the selected flow's glyph, or a smart-mode mark
- * (always, mentions, bots) when the room has no flow.
- */
-export function RoomStrategyIcon({
-  flowId,
-  autoActPolicy,
-  graph,
-  tooltip = true,
-}: {
-  flowId?: string | null;
-  autoActPolicy?: RoomAutoActPolicy;
-  graph?: GraphLike | null;
-  /** False when a parent control already names the room. */
-  tooltip?: boolean;
-}) {
-  const strategy = roomIconStrategy({ flowId, autoActPolicy });
-  if (strategy.kind === 'flow') {
-    if (graph) return <FlowGraphIcon graph={graph} tooltip={tooltip} />;
-    return (
-      <StrategySlot title="Flow" tooltip={tooltip}>
-        <FlowKindGlyph kind="graph" />
-      </StrategySlot>
-    );
-  }
-  return (
-    <StrategySlot title={SMART_STRATEGY_LABEL[strategy.choice]} tooltip={tooltip}>
-      <SmartStrategyGlyph choice={strategy.choice} />
-    </StrategySlot>
-  );
-}
-
-/** Private room marker next to the room name. Gray in both styles. */
-export function PrivateRoomIcon() {
-  return (
-    <Tooltip title="Private" placement="right">
-      <Box
-        component="span"
-        aria-label="Private"
-        sx={{ ...slotSx, color: iconTone.sidebar }}
-      >
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden>
-          <rect
-            x="5"
-            y="11"
-            width="14"
-            height="9"
-            rx="1.5"
-            stroke="currentColor"
-            strokeWidth="1.75"
-          />
-          <path
-            d="M8 11V8a4 4 0 0 1 8 0v3"
-            stroke="currentColor"
-            strokeWidth="1.75"
-            strokeLinecap="round"
-          />
-        </svg>
-      </Box>
-    </Tooltip>
   );
 }
 
@@ -431,6 +337,128 @@ export function FlowGraphIcon({
   return (
     <Tooltip title={title} placement="right">
       {mark}
+    </Tooltip>
+  );
+}
+
+function LockGlyph({ size = 9 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden>
+      <rect x="5" y="11" width="14" height="9" rx="1.5" stroke="currentColor" strokeWidth="2.25" />
+      <path d="M8 11V8a4 4 0 0 1 8 0v3" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function roomInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return '?';
+  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
+  return `${parts[0]![0] ?? ''}${parts[1]![0] ?? ''}`.toUpperCase();
+}
+
+/**
+ * Room icon at bot-avatar size (36): initials disc, flow/strategy type
+ * as a small badge bottom-right, lock overlay top-right when private.
+ * Plain: no disc fill, initials + badges in gray.
+ */
+export function RoomAvatar({
+  name,
+  flowId,
+  autoActPolicy,
+  graph,
+  isPrivate = false,
+  tooltip = true,
+}: {
+  name: string;
+  flowId?: string | null;
+  autoActPolicy?: RoomAutoActPolicy;
+  graph?: GraphLike | null;
+  isPrivate?: boolean;
+  tooltip?: boolean;
+}) {
+  const plain = usePlainAppearance();
+  const strategy = roomIconStrategy({ flowId, autoActPolicy });
+  const kindLabel =
+    strategy.kind === 'flow'
+      ? graph
+        ? FLOW_KIND_LABEL[flowKind(graph)]
+        : 'Flow'
+      : SMART_STRATEGY_LABEL[strategy.choice];
+  const title = isPrivate ? `${kindLabel} · Private` : kindLabel;
+  const badge = (
+    <Box
+      aria-hidden
+      sx={{
+        position: 'absolute',
+        right: -2,
+        bottom: -2,
+        width: 16,
+        height: 16,
+        borderRadius: '50%',
+        display: 'grid',
+        placeItems: 'center',
+        color: plain ? iconTone.sidebar : ink.sidebarBright,
+        bgcolor: plain ? 'transparent' : ink.sidebarMuted,
+        border: plain ? 'none' : '1.5px solid var(--chatao-sidebar)',
+      }}
+    >
+      {strategy.kind === 'flow' ? (
+        <FlowKindGlyph kind={graph ? flowKind(graph) : 'graph'} size={11} />
+      ) : (
+        <SmartStrategyGlyph choice={strategy.choice} size={11} />
+      )}
+    </Box>
+  );
+  const avatar = (
+    <Box
+      component="span"
+      aria-label={tooltip ? title : undefined}
+      aria-hidden={tooltip ? undefined : true}
+      sx={{ position: 'relative', width: 36, height: 36, flexShrink: 0, display: 'inline-block' }}
+    >
+      <Box
+        sx={{
+          width: 36,
+          height: 36,
+          borderRadius: '50%',
+          display: 'grid',
+          placeItems: 'center',
+          fontSize: 13,
+          fontWeight: 600,
+          ...(plain
+            ? { color: iconTone.sidebar }
+            : { bgcolor: ink.avatarBg, color: '#fff' }),
+        }}
+      >
+        {roomInitials(name)}
+      </Box>
+      {badge}
+      {isPrivate ? (
+        <Box
+          aria-hidden
+          sx={{
+            position: 'absolute',
+            right: -2,
+            top: -2,
+            width: 14,
+            height: 14,
+            borderRadius: '50%',
+            display: 'grid',
+            placeItems: 'center',
+            color: plain ? iconTone.sidebar : ink.sidebarBright,
+            bgcolor: plain ? 'transparent' : ink.sidebarMuted,
+          }}
+        >
+          <LockGlyph />
+        </Box>
+      ) : null}
+    </Box>
+  );
+  if (!tooltip) return avatar;
+  return (
+    <Tooltip title={title} placement="right">
+      {avatar}
     </Tooltip>
   );
 }
