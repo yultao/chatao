@@ -192,14 +192,51 @@ function FlowKindGlyph({ kind }: { kind: FlowKind }) {
   }
 }
 
+/** Tiny lock badge overlapping the strategy glyph's bottom-right corner. */
+function PrivateLockBadge() {
+  return (
+    <Box
+      component="span"
+      aria-hidden
+      sx={{
+        position: 'absolute',
+        right: -2,
+        bottom: -2,
+        width: 10,
+        height: 10,
+        borderRadius: '50%',
+        bgcolor: 'var(--chatao-sidebar)',
+        color: 'var(--chatao-sidebar-text)',
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        pointerEvents: 'none',
+      }}
+    >
+      <svg width="8" height="8" viewBox="0 0 24 24" fill="none" aria-hidden>
+        <path
+          d="M8 11V8a4 4 0 0 1 8 0v3"
+          stroke="currentColor"
+          strokeWidth="3"
+          strokeLinecap="round"
+        />
+        <rect x="5" y="11" width="14" height="9" rx="1.5" fill="currentColor" />
+      </svg>
+    </Box>
+  );
+}
+
 function StrategySlot({
   title,
   tooltip = true,
+  isPrivate = false,
   children,
 }: {
   title: string;
   /** Room rails name the button instead, so the glyph stays decorative. */
   tooltip?: boolean;
+  /** Private room: lock badge on the glyph corner, same 16px footprint. */
+  isPrivate?: boolean;
   children: ReactNode;
 }) {
   const slot = (
@@ -209,10 +246,12 @@ function StrategySlot({
       aria-hidden={tooltip ? undefined : true}
       sx={{
         ...slotSx,
+        position: 'relative',
         color: iconTone.sidebar,
       }}
     >
       {children}
+      {isPrivate ? <PrivateLockBadge /> : null}
     </Box>
   );
   if (!tooltip) return slot;
@@ -277,62 +316,40 @@ export function RoomStrategyIcon({
   autoActPolicy,
   graph,
   tooltip = true,
+  isPrivate = false,
 }: {
   flowId?: string | null;
   autoActPolicy?: RoomAutoActPolicy;
   graph?: GraphLike | null;
   /** False when a parent control already names the room. */
   tooltip?: boolean;
+  /** Private room: tiny lock badge overlapping the glyph corner. */
+  isPrivate?: boolean;
 }) {
   const strategy = roomIconStrategy({ flowId, autoActPolicy });
   if (strategy.kind === 'flow') {
-    if (graph) return <FlowGraphIcon graph={graph} tooltip={tooltip} />;
+    if (graph) {
+      return <FlowGraphIcon graph={graph} tooltip={tooltip} isPrivate={isPrivate} />;
+    }
     return (
-      <StrategySlot title="Flow" tooltip={tooltip}>
+      <StrategySlot
+        title={isPrivate ? 'Flow · Private' : 'Flow'}
+        tooltip={tooltip}
+        isPrivate={isPrivate}
+      >
         <FlowKindGlyph kind="graph" />
       </StrategySlot>
     );
   }
+  const label = SMART_STRATEGY_LABEL[strategy.choice];
   return (
-    <StrategySlot title={SMART_STRATEGY_LABEL[strategy.choice]} tooltip={tooltip}>
+    <StrategySlot
+      title={isPrivate ? `${label} · Private` : label}
+      tooltip={tooltip}
+      isPrivate={isPrivate}
+    >
       <SmartStrategyGlyph choice={strategy.choice} />
     </StrategySlot>
-  );
-}
-
-/** Private room lock, alongside the room strategy icon. Gray in both styles. */
-export function PrivateRoomIcon({ tooltip = true }: { tooltip?: boolean } = {}) {
-  const icon = (
-    <Box
-      component="span"
-      aria-label={tooltip ? 'Private' : undefined}
-      aria-hidden={tooltip ? undefined : true}
-      sx={{ ...slotSx, color: iconTone.sidebar }}
-    >
-      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden>
-        <rect
-          x="5"
-          y="11"
-          width="14"
-          height="9"
-          rx="1.5"
-          stroke="currentColor"
-          strokeWidth="1.75"
-        />
-        <path
-          d="M8 11V8a4 4 0 0 1 8 0v3"
-          stroke="currentColor"
-          strokeWidth="1.75"
-          strokeLinecap="round"
-        />
-      </svg>
-    </Box>
-  );
-  if (!tooltip) return icon;
-  return (
-    <Tooltip title="Private" placement="right">
-      {icon}
-    </Tooltip>
   );
 }
 
@@ -413,29 +430,19 @@ export function InviteGlyph() {
 export function FlowGraphIcon({
   graph,
   tooltip = true,
+  isPrivate = false,
 }: {
   graph: GraphLike;
   tooltip?: boolean;
+  /** Private room: tiny lock badge overlapping the glyph corner. */
+  isPrivate?: boolean;
 }) {
   const kind = flowKind(graph);
-  const title = `${FLOW_KIND_LABEL[kind]} · ${graph.nodes.length} nodes · ${graph.edges.length} edges`;
-  const mark = (
-    <Box
-      component="span"
-      aria-label={tooltip ? title : undefined}
-      aria-hidden={tooltip ? undefined : true}
-      sx={{
-        ...slotSx,
-        color: iconTone.sidebar,
-      }}
-    >
-      <FlowKindGlyph kind={kind} />
-    </Box>
-  );
-  if (!tooltip) return mark;
+  const base = `${FLOW_KIND_LABEL[kind]} · ${graph.nodes.length} nodes · ${graph.edges.length} edges`;
+  const title = isPrivate ? `${base} · Private` : base;
   return (
-    <Tooltip title={title} placement="right">
-      {mark}
-    </Tooltip>
+    <StrategySlot title={title} tooltip={tooltip} isPrivate={isPrivate}>
+      <FlowKindGlyph kind={kind} />
+    </StrategySlot>
   );
 }

@@ -13,7 +13,7 @@ import {
 } from '@mui/material';
 import type { Flow, Room, RoomVisibility, UserRole } from '../api/types';
 import { ink } from '../theme';
-import { PrivateRoomIcon, RoomStrategyIcon } from './sidebarIcons';
+import { RoomStrategyIcon } from './sidebarIcons';
 import {
   OthersPrivateLabel,
   privateRoomKind,
@@ -110,14 +110,12 @@ export function RoomList({
         onClick={() => onSelect(room.id)}
         sx={{ ...sidebarItemSx, gap: 1 }}
       >
-        <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25, flexShrink: 0 }}>
-          <RoomStrategyIcon
-            flowId={room.flowId}
-            autoActPolicy={room.autoActPolicy}
-            graph={flows.find((flow) => flow.id === room.flowId)?.graph}
-          />
-          {roomVisibility(room) === 'private' ? <PrivateRoomIcon /> : null}
-        </Box>
+        <RoomStrategyIcon
+          flowId={room.flowId}
+          autoActPolicy={room.autoActPolicy}
+          graph={flows.find((flow) => flow.id === room.flowId)?.graph}
+          isPrivate={roomVisibility(room) === 'private'}
+        />
         <ListItemText
           primary={titleCaseRoomName(room.name)}
           secondary={

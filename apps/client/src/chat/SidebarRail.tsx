@@ -7,7 +7,6 @@ import { privateRoomKind } from './roomVisibility';
 import { sortRooms } from './roomOrder';
 import { titleCaseRoomName } from './roomTitle';
 import {
-  PrivateRoomIcon,
   RoomStrategyIcon,
   SidebarChevron,
   SidebarNavIcon,
@@ -122,15 +121,13 @@ export function SidebarRail({
         selected={room.id === activeRoomId}
         onClick={() => onSelectRoom(room.id)}
       >
-        <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center' }}>
-          <RoomStrategyIcon
-            flowId={room.flowId}
-            autoActPolicy={room.autoActPolicy}
-            graph={flows.find((flow) => flow.id === room.flowId)?.graph}
-            tooltip={false}
-          />
-          {isPrivate ? <PrivateRoomIcon tooltip={false} /> : null}
-        </Box>
+        <RoomStrategyIcon
+          flowId={room.flowId}
+          autoActPolicy={room.autoActPolicy}
+          graph={flows.find((flow) => flow.id === room.flowId)?.graph}
+          tooltip={false}
+          isPrivate={isPrivate}
+        />
       </RailButton>
     );
   }
