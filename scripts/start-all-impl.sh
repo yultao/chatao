@@ -115,8 +115,8 @@ export HOST PORT CHATAO_DB CHATAO_EXPORT_DIR CHATAO_ATTACHMENTS_DIR \
 # First start on an empty DB needs admin credentials; the block above
 # sets them, so this only fires if they were explicitly emptied.
 if [[ ! -f "$CHATAO_DB" && ( -z "${CHATAO_ADMIN_USERNAME:-}" || -z "${CHATAO_ADMIN_PASSWORD:-}" ) ]]; then
-  printf '[bootstrap] no database at %s and CHATAO_ADMIN_USERNAME / CHATAO_ADMIN_PASSWORD are not set.\n' "$CHATAO_DB" >&2
-  printf '[bootstrap] Set both in %s (see .env.example). There is no default admin account.\n' "$CHATAO_ENV_FILE" >&2
+  printf '[bootstrap] no database yet at %s -- it will be created automatically on first start; you do not need to create it.\n' "$CHATAO_DB" >&2
+  printf '[bootstrap] But CHATAO_ADMIN_USERNAME / CHATAO_ADMIN_PASSWORD are not set: they are required to create the first admin account in the new database. Set both in %s (see .env.example). There is no default admin account.\n' "$CHATAO_ENV_FILE" >&2
   exit 1
 fi
 PIDS=()

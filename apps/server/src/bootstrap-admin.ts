@@ -19,15 +19,16 @@ export function ensureBootstrapAdmin(): void {
   const password = process.env.CHATAO_ADMIN_PASSWORD;
   if (!username || !password) {
     throw new Error(
-      'empty user table: CHATAO_ADMIN_USERNAME and CHATAO_ADMIN_PASSWORD are ' +
-        'required to create the first admin account. Set them in the ' +
-        'environment (launch script / docker compose / .env). ' +
-        'There is no default admin account.',
+      'no users yet (new database, created automatically -- you do not ' +
+        'need to create it): CHATAO_ADMIN_USERNAME and ' +
+        'CHATAO_ADMIN_PASSWORD are required to create the first admin ' +
+        'account. Set them in the environment (launch script / docker ' +
+        'compose / .env). There is no default admin account.',
     );
   }
   if (username.length < 2 || password.length < 4) {
     throw new Error(
-      'empty user table: CHATAO_ADMIN_USERNAME needs min 2 chars and CHATAO_ADMIN_PASSWORD needs min 4 chars',
+      'creating the first admin account: CHATAO_ADMIN_USERNAME needs min 2 chars and CHATAO_ADMIN_PASSWORD needs min 4 chars',
     );
   }
 
