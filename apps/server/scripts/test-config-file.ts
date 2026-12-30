@@ -1,5 +1,6 @@
 /**
- * ~/.chatao/config.json resolution test: env > config > default.
+ * ~/.chatao/config.json resolution test: env > config, no defaults.
+ * Missing values are a startup error naming what is missing.
  * Run: npm run test:config-file -w @chatao/server
  */
 import assert from 'node:assert/strict';
@@ -10,12 +11,6 @@ import { resolveMachineConfig } from '../src/config-file.js';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'chatao-config-'));
 const homeDir = path.join(dir, 'home');
-const defaults = {
-  exportDir: path.join(homeDir, '.chatao', 'exports'),
-  dbPath: path.join(dir, 'default.sqlite'),
-  port: 8787,
-  host: '0.0.0.0',
-};
 
 function writeConfig(name: string, content: string): string {
   const file = path.join(dir, name);
@@ -23,20 +18,57 @@ function writeConfig(name: string, content: string): string {
   return file;
 }
 
-// Missing file -> defaults, no error.
+const fullEnv = {
+  CHATAO_EXPORT_DIR: '/env/exports',
+  CHATAO_DB: '/env/chatao.sqlite',
+  PORT: '8787',
+  HOST: '127.0.0.1',
+};
+
+// Missing file + missing env -> error naming every missing value.
 {
-  const cfg = resolveMachineConfig({
-    env: { CHATAO_CONFIG: path.join(dir, 'nope.json') },
-    homeDir,
-    defaults,
-  });
-  assert.equal(cfg.exportDir, defaults.exportDir);
-  assert.equal(cfg.dbPath, defaults.dbPath);
-  assert.equal(cfg.port, 8787);
-  assert.equal(cfg.host, '0.0.0.0');
+  assert.throws(
+    () =>
+      resolveMachineConfig({
+        env: { CHATAO_CONFIG: path.join(dir, 'nope.json') },
+        homeDir,
+      }),
+    (err: Error) =>
+      err.message.includes('CHATAO_EXPORT_DIR') &&
+      err.message.includes('CHATAO_DB') &&
+      err.message.includes('PORT') &&
+      err.message.includes('HOST'),
+  );
 }
 
-// Config file beats default; tilde expands against home.
+// Partial env -> error naming only what is still missing.
+{
+  assert.throws(
+    () =>
+      resolveMachineConfig({
+        env: { CHATAO_CONFIG: path.join(dir, 'nope.json'), PORT: '8787', HOST: '127.0.0.1' },
+        homeDir,
+      }),
+    (err: Error) =>
+      err.message.includes('CHATAO_EXPORT_DIR') &&
+      err.message.includes('CHATAO_DB') &&
+      !err.message.includes('PORT ('),
+  );
+}
+
+// Env alone is complete configuration.
+{
+  const cfg = resolveMachineConfig({
+    env: { CHATAO_CONFIG: path.join(dir, 'nope.json'), ...fullEnv },
+    homeDir,
+  });
+  assert.equal(cfg.exportDir, '/env/exports');
+  assert.equal(cfg.dbPath, '/env/chatao.sqlite');
+  assert.equal(cfg.port, 8787);
+  assert.equal(cfg.host, '127.0.0.1');
+}
+
+// Config file alone is complete; tilde expands against home.
 {
   const file = writeConfig(
     'config.json',
@@ -47,7 +79,7 @@ function writeConfig(name: string, content: string): string {
       host: '127.0.0.1',
     }),
   );
-  const cfg = resolveMachineConfig({ env: { CHATAO_CONFIG: file }, homeDir, defaults });
+  const cfg = resolveMachineConfig({ env: { CHATAO_CONFIG: file }, homeDir });
   assert.equal(cfg.exportDir, path.join(homeDir, 'Documents', 'exports'));
   assert.equal(cfg.dbPath, path.join(homeDir, '.chatao', 'server', 'chatao.sqlite'));
   assert.equal(cfg.port, 9999);
@@ -59,29 +91,34 @@ function writeConfig(name: string, content: string): string {
 {
   const file = writeConfig(
     'config2.json',
-    JSON.stringify({ exportDir: '/from/config', port: 9999 }),
+    JSON.stringify({
+      exportDir: '/from/config',
+      dbPath: '/from/config.sqlite',
+      port: 9999,
+      host: '0.0.0.0',
+    }),
   );
   const cfg = resolveMachineConfig({
     env: { CHATAO_CONFIG: file, CHATAO_EXPORT_DIR: '/from/env', PORT: '7777' },
     homeDir,
-    defaults,
   });
   assert.equal(cfg.exportDir, '/from/env');
   assert.equal(cfg.port, 7777);
+  assert.equal(cfg.dbPath, '/from/config.sqlite');
+  assert.equal(cfg.host, '0.0.0.0');
 }
 
-// Default config path is ~/.chatao/config.json (missing there -> defaults).
+// Default config path is ~/.chatao/config.json.
 {
-  const cfg = resolveMachineConfig({ env: {}, homeDir, defaults });
+  const cfg = resolveMachineConfig({ env: { ...fullEnv }, homeDir });
   assert.equal(cfg.configFile, path.join(homeDir, '.chatao', 'config.json'));
-  assert.equal(cfg.exportDir, defaults.exportDir);
 }
 
 // Invalid JSON -> error naming the file, never silent fallback.
 {
   const file = writeConfig('bad.json', '{ not json');
   assert.throws(
-    () => resolveMachineConfig({ env: { CHATAO_CONFIG: file }, homeDir, defaults }),
+    () => resolveMachineConfig({ env: { CHATAO_CONFIG: file, ...fullEnv }, homeDir }),
     (err: Error) => err.message.includes(file) && err.message.includes('invalid JSON'),
   );
 }
@@ -90,17 +127,17 @@ function writeConfig(name: string, content: string): string {
 {
   const file = writeConfig('bad-port.json', JSON.stringify({ port: '9999' }));
   assert.throws(
-    () => resolveMachineConfig({ env: { CHATAO_CONFIG: file }, homeDir, defaults }),
+    () => resolveMachineConfig({ env: { CHATAO_CONFIG: file, ...fullEnv }, homeDir }),
     (err: Error) => err.message.includes(file) && err.message.includes('"port"'),
   );
   const file2 = writeConfig('bad-export.json', JSON.stringify({ exportDir: 42 }));
   assert.throws(
-    () => resolveMachineConfig({ env: { CHATAO_CONFIG: file2 }, homeDir, defaults }),
+    () => resolveMachineConfig({ env: { CHATAO_CONFIG: file2, ...fullEnv }, homeDir }),
     (err: Error) => err.message.includes(file2) && err.message.includes('"exportDir"'),
   );
   const file3 = writeConfig('bad-top.json', '[1,2]');
   assert.throws(
-    () => resolveMachineConfig({ env: { CHATAO_CONFIG: file3 }, homeDir, defaults }),
+    () => resolveMachineConfig({ env: { CHATAO_CONFIG: file3, ...fullEnv }, homeDir }),
     (err: Error) => err.message.includes(file3),
   );
 }
@@ -113,9 +150,8 @@ function writeConfig(name: string, content: string): string {
   );
   const warnings: string[] = [];
   const cfg = resolveMachineConfig({
-    env: { CHATAO_CONFIG: file },
+    env: { CHATAO_CONFIG: file, CHATAO_DB: '/env/db.sqlite', PORT: '8787', HOST: '127.0.0.1' },
     homeDir,
-    defaults,
     warn: (m) => warnings.push(m),
   });
   assert.equal(cfg.exportDir, '/known');
@@ -126,7 +162,10 @@ function writeConfig(name: string, content: string): string {
 // Relative path resolves as-is against cwd (documented behavior).
 {
   const file = writeConfig('relative.json', JSON.stringify({ exportDir: 'relative/exports' }));
-  const cfg = resolveMachineConfig({ env: { CHATAO_CONFIG: file }, homeDir, defaults });
+  const cfg = resolveMachineConfig({
+    env: { CHATAO_CONFIG: file, CHATAO_DB: '/env/db.sqlite', PORT: '8787', HOST: '127.0.0.1' },
+    homeDir,
+  });
   assert.equal(cfg.exportDir, path.resolve('relative/exports'));
 }
 

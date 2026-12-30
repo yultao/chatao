@@ -17,7 +17,7 @@ function streamer() {
 }
 
 /**
- * Startup line after OPENAI_* defaults.
+ * Startup line from the explicit OPENAI_* configuration.
  * Prints set/unset for OPENAI_API_KEY. Never prints the key.
  */
 export function startupLogLine(
@@ -32,7 +32,7 @@ export function startupLogLine(
     `name=${JSON.stringify(botName)}`,
     'type=model',
     'runtime="OpenAI-compatible"',
-    `baseUrl=${JSON.stringify(cfg.baseURL)}`,
+    `baseUrl=${JSON.stringify(cfg.forceMock ? 'mock' : cfg.baseURL)}`,
     `model=${JSON.stringify(model)}`,
     `credential=${credential}`,
   ].join(' ');

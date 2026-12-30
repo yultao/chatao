@@ -15,7 +15,7 @@ npm run dev:server          # terminal 1 — http://127.0.0.1:8787
 npm run dev:client          # terminal 2 — http://127.0.0.1:5173
 ```
 
-Vite proxies `/api` and `/ws` to the server (`CHATAO_SERVER_URL` overrides the default `http://127.0.0.1:8787`).
+Vite proxies `/api` and `/ws` to the server. Dev configuration is explicit, with no defaults: `CHATAO_SERVER_URL` (proxy target), `CHATAO_CLIENT_HOST`, and `CHATAO_CLIENT_PORT` must be set — `npm run bootstrap:local` sets them; running `npm run dev:client` directly requires them in your shell.
 
 ## Auth
 

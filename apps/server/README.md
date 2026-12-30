@@ -17,20 +17,34 @@ From the monorepo root:
 ```bash
 npm install
 npm run build -w @chatao/protocol
-CHATAO_ADMIN_USERNAME=… CHATAO_ADMIN_PASSWORD=… npm run dev -w @chatao/server
+npm run bootstrap:local   # sets every required value explicitly, then starts server + client
 ```
 
-Server listens on `http://127.0.0.1:8787` (override with `PORT` / `HOST`; use `HOST=0.0.0.0` on Render).
-SQLite file defaults to `apps/server/data/chatao.sqlite` (`CHATAO_DB` to override).
+The server has **no configuration defaults**. Every value must be set
+explicitly in the environment (launch script / docker compose / .env)
+or in `~/.chatao/config.json` (machine settings only); startup fails
+naming anything missing:
 
-First start of an empty database needs `CHATAO_ADMIN_USERNAME` and `CHATAO_ADMIN_PASSWORD`. Later registrations are role `user`. `CHATAO_SEED` is off by default. This server does not write automatic exports. Manual UI export writes Markdown under `exportDir`. Production (Render): set `CHATAO_SEED=0`, the admin env vars, `CHATAO_CORS_ORIGINS` to the Static Site origin, `COOKIE_SECURE=1`, and preferably `COOKIE_SAMESITE=none`. Clients should use Bearer `sessionToken` cross-origin. Deploy guide: [`docs/deploy-render.md`](../../docs/deploy-render.md).
+| Variable | Purpose |
+| --- | --- |
+| `HOST`, `PORT` | Listen address (or config.json `host`/`port`) |
+| `CHATAO_DB` | SQLite file path (or config.json `dbPath`) |
+| `CHATAO_EXPORT_DIR` | Timeline Markdown export root (or config.json `exportDir`) |
+| `CHATAO_ATTACHMENTS_DIR` | Attachment file storage |
+| `CHATAO_SEED` | `0` or `1` — seed the catalog in `src/seed/data/` |
+| `COOKIE_SECURE` | `0` or `1` |
+| `COOKIE_SAMESITE` | `lax`, `strict`, or `none` |
+| `CHATAO_CORS_ORIGINS` | `*` (reflect any Origin) or comma-separated origins |
+| `CHATAO_ADMIN_USERNAME`, `CHATAO_ADMIN_PASSWORD` | First admin, required when the user table is empty; no default admin account |
+
+First start of an empty database needs `CHATAO_ADMIN_USERNAME` and `CHATAO_ADMIN_PASSWORD`. Later registrations are role `user`. This server does not write automatic exports. Manual UI export writes Markdown under `exportDir`. Production (Render): set `CHATAO_SEED=0`, the admin env vars, `CHATAO_CORS_ORIGINS` to the Static Site origin, `COOKIE_SECURE=1`, and preferably `COOKIE_SAMESITE=none`. Clients should use Bearer `sessionToken` cross-origin. Deploy guide: [`docs/deploy-render.md`](../../docs/deploy-render.md).
 
 ### Smoke test (two WS clients in one room)
 
 With the server running in another terminal:
 
 ```bash
-npm run smoke -w @chatao/server
+CHATAO_URL=http://127.0.0.1:8787 npm run smoke -w @chatao/server
 ```
 
 Expect: `SMOKE OK — Bob received Alice message in realtime`.
@@ -38,7 +52,7 @@ Expect: `SMOKE OK — Bob received Alice message in realtime`.
 Room/bot rename + delete (owner-only + cascades):
 
 ```bash
-npm run smoke:rename-delete -w @chatao/server
+CHATAO_URL=http://127.0.0.1:8787 npm run smoke:rename-delete -w @chatao/server
 ```
 
 Expect: `SMOKE OK — room/bot rename + delete (owner-only, cascades)`.

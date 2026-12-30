@@ -173,6 +173,17 @@ describe('startBot', () => {
           }),
         /duty must be a string/,
       );
+      // No url option and no CHATAO_URL: fail fast, no default endpoint.
+      const previousUrl = process.env.CHATAO_URL;
+      delete process.env.CHATAO_URL;
+      try {
+        await assert.rejects(
+          () => startBot({ token: 'chtb_test', reply: async () => 'hi' }),
+          /CHATAO_URL is required/,
+        );
+      } finally {
+        if (previousUrl !== undefined) process.env.CHATAO_URL = previousUrl;
+      }
     } finally {
       if (previous !== undefined) process.env.CHATAO_BOT_TOKEN = previous;
     }

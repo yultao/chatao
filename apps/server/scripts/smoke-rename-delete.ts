@@ -8,7 +8,15 @@
 import { randomUUID } from 'node:crypto';
 import WebSocket from 'ws';
 
-const BASE = process.env.CHATAO_URL ?? 'http://127.0.0.1:8787';
+const BASE = (() => {
+  const url = process.env.CHATAO_URL?.trim().replace(/\/$/, '');
+  if (!url) {
+    throw new Error(
+      'CHATAO_URL is required, e.g. CHATAO_URL=http://127.0.0.1:8787. There is no default.',
+    );
+  }
+  return url;
+})();
 
 async function api<T>(
   path: string,

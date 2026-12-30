@@ -2,17 +2,16 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { attachmentKindForMimeType, type AttachmentRef } from '@chatao/protocol';
-import { config } from '../config.js';
 import { expandPath } from '../config-file.js';
-import { getDb, getDbPath } from '../db/index.js';
+import { getDb } from '../db/index.js';
 import { row, rows } from '../db/sql.js';
 import { newId, nowIso } from '../util/ids.js';
 
 /**
  * Attachment metadata rows + the files behind them.
  *
- * Bytes live in the attachments dir: `CHATAO_ATTACHMENTS_DIR` when set,
- * else an `attachments/` folder beside the SQLite DB file. The on-disk
+ * Bytes live in the attachments dir named by `CHATAO_ATTACHMENTS_DIR`
+ * (required, no default). The on-disk
  * name (`storage_name`) is server-generated (the attachment id) — the
  * uploader's filename is display metadata only, never a path.
  *
@@ -44,9 +43,15 @@ export class AttachmentValidationError extends Error {
 }
 
 export function attachmentsDir(): string {
-  const override = process.env.CHATAO_ATTACHMENTS_DIR?.trim();
-  if (override) return expandPath(override, os.homedir());
-  return path.join(path.dirname(getDbPath() ?? config.dbPath), 'attachments');
+  const dir = process.env.CHATAO_ATTACHMENTS_DIR?.trim();
+  if (!dir) {
+    throw new Error(
+      'missing required configuration: CHATAO_ATTACHMENTS_DIR. ' +
+        'Set it in the environment (launch script / docker compose / .env). ' +
+        'There is no default.',
+    );
+  }
+  return expandPath(dir, os.homedir());
 }
 
 /** Absolute path of a stored file. `storageName` is server-generated; basename is belt-and-braces. */

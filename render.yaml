@@ -26,6 +26,10 @@ services:
       # PORT is injected by Render
       - key: CHATAO_DB
         value: /opt/render/project/src/apps/server/data/chatao.sqlite
+      - key: CHATAO_EXPORT_DIR
+        value: /opt/render/project/src/apps/server/data/exports
+      - key: CHATAO_ATTACHMENTS_DIR
+        value: /opt/render/project/src/apps/server/data/attachments
       - key: COOKIE_SECURE
         value: "1"
       - key: COOKIE_SAMESITE
@@ -33,7 +37,8 @@ services:
       # Do not seed local-dev users/bots/tokens on hosted deploys.
       - key: CHATAO_SEED
         value: "0"
-      # First boot on an empty DB creates this admin. Set both in the dashboard.
+      # First boot on an empty DB creates this admin from these two
+      # values; there is no default admin. Set both in the dashboard.
       - key: CHATAO_ADMIN_USERNAME
         sync: false
       - key: CHATAO_ADMIN_PASSWORD

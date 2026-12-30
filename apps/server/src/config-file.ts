@@ -1,11 +1,15 @@
 /**
  * Per-machine, non-secret settings from ~/.chatao/config.json.
  *
- * Precedence (highest first): environment variable > config.json > hardcoded
- * default. Secrets, endpoints, and models stay in the repo-root .env;
- * CORS/cookie deploy settings stay env-only.
+ * Precedence (highest first): environment variable > config.json.
+ * There are no hardcoded defaults: every setting must be set explicitly
+ * in the environment (launch script / docker compose / .env) or in
+ * config.json, or startup fails naming what is missing. Secrets,
+ * endpoints, and models stay in the repo-root .env; CORS/cookie deploy
+ * settings stay env-only.
  *
- * A missing config file means defaults, no error. A present but invalid
+ * A missing config file is fine only when the environment sets every
+ * value. A present but invalid
  * file (bad JSON, wrong types) is a startup error naming the file/field —
  * never a silent fallback, so a typo can't masquerade as "setting ignored".
  * Unknown keys warn and are ignored (forward compatibility).
@@ -29,13 +33,6 @@ export interface MachineConfig {
   host: string;
   /** Config file consulted (may not exist). Env CHATAO_CONFIG. */
   configFile: string;
-}
-
-export interface MachineConfigDefaults {
-  exportDir: string;
-  dbPath: string;
-  port: number;
-  host: string;
 }
 
 const KNOWN_KEYS = new Set(['exportDir', 'dbPath', 'port', 'host']);
@@ -114,7 +111,6 @@ function readConfigFile(configFile: string, warn: (msg: string) => void): FileCo
 export function resolveMachineConfig(opts: {
   env?: NodeJS.ProcessEnv;
   homeDir?: string;
-  defaults: MachineConfigDefaults;
   warn?: (msg: string) => void;
 }): MachineConfig {
   const env = opts.env ?? process.env;
@@ -130,16 +126,28 @@ export function resolveMachineConfig(opts: {
   const exportDirRaw = envValue(env, 'CHATAO_EXPORT_DIR') ?? file.exportDir;
   const dbPathRaw = envValue(env, 'CHATAO_DB') ?? file.dbPath;
   const portRaw = envValue(env, 'PORT');
-  const host = envValue(env, 'HOST') ?? file.host ?? opts.defaults.host;
+  const host = envValue(env, 'HOST') ?? file.host;
+  const port =
+    portRaw !== undefined ? parsePort(portRaw, 'env PORT') : file.port;
+
+  const missing: string[] = [];
+  if (!exportDirRaw) missing.push('CHATAO_EXPORT_DIR (or config.json "exportDir")');
+  if (!dbPathRaw) missing.push('CHATAO_DB (or config.json "dbPath")');
+  if (port === undefined) missing.push('PORT (or config.json "port")');
+  if (!host) missing.push('HOST (or config.json "host")');
+  if (missing.length > 0) {
+    throw new Error(
+      `missing required configuration: ${missing.join(', ')}. ` +
+        `Set them in the environment (launch script / docker compose / .env) ` +
+        `or in ${configFile}. There are no defaults.`,
+    );
+  }
 
   return {
-    exportDir: exportDirRaw ? expandPath(exportDirRaw, homeDir) : opts.defaults.exportDir,
-    dbPath: dbPathRaw ? expandPath(dbPathRaw, homeDir) : opts.defaults.dbPath,
-    port:
-      portRaw !== undefined
-        ? parsePort(portRaw, 'env PORT')
-        : (file.port ?? opts.defaults.port),
-    host,
+    exportDir: expandPath(exportDirRaw!, homeDir),
+    dbPath: expandPath(dbPathRaw!, homeDir),
+    port: port!,
+    host: host!,
     configFile,
   };
 }

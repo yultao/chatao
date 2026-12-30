@@ -24,7 +24,7 @@ chatao/
 └── package.json
 ```
 
-Protocol: [`docs/protocol-v1.md`](docs/protocol-v1.md). First start of an empty database creates admin `admin` / `1234` unless `CHATAO_ADMIN_USERNAME` and `CHATAO_ADMIN_PASSWORD` are set.
+Protocol: [`docs/protocol-v1.md`](docs/protocol-v1.md). First start of an empty database creates the admin from `CHATAO_ADMIN_USERNAME` and `CHATAO_ADMIN_PASSWORD` — both required, there is no default admin account. Configuration has no defaults anywhere: launch script / docker compose / .env set every value explicitly, and missing values are startup errors naming them.
 
 ## 1. Run on this machine, no Docker
 
@@ -47,7 +47,7 @@ Terminal 2:
 npm run dev:client
 ```
 
-Open [http://127.0.0.1:5173](http://127.0.0.1:5173). Sign in as `admin` / `1234`.
+Open [http://127.0.0.1:5173](http://127.0.0.1:5173). Sign in with the admin account you set in `.env` (`CHATAO_ADMIN_USERNAME` / `CHATAO_ADMIN_PASSWORD` — required on first start; there is no default admin).
 
 One-command alternative, same machine: `npm run bootstrap:local`. UI is still [http://127.0.0.1:5173](http://127.0.0.1:5173). Ctrl-C stops server and client.
 
@@ -59,7 +59,7 @@ Needs Docker Compose. Run this in the repo root on **this machine**:
 docker compose up --build
 ```
 
-Open [http://127.0.0.1:18080](http://127.0.0.1:18080). Sign in as `admin` / `1234`. Ctrl-C stops the containers. Chat data stays in the `chatao-data` volume.
+Open [http://127.0.0.1:18080](http://127.0.0.1:18080). Sign in with the admin account from `.env` (see below). Ctrl-C stops the containers. Chat data stays in the `chatao-data` volume.
 
 ## 3. Deploy to a Linux server
 
@@ -86,9 +86,9 @@ Open these TCP ports on the server:
 - **18080** — browser
 - **8787** — bot on this machine
 
-On **this machine**, open `http://SERVER:18080`. Sign in as `admin` / `1234`, unless you set the admin env below before the first start.
+On **this machine**, open `http://SERVER:18080` and sign in with the admin account below.
 
-To set the first-boot admin, create `~/chatao/.env` on the server **before** the first `docker compose up`:
+The first-boot admin is required configuration — there is no default admin account. Create `~/chatao/.env` on the server **before** the first `docker compose up`:
 
 ```bash
 CHATAO_ADMIN_USERNAME=admin
@@ -111,7 +111,7 @@ npm run build -w @chatao/protocol
 npm run build -w @chatao/sdk
 ```
 
-Bot against a server on this machine (`CHATAO_URL` defaults to `http://127.0.0.1:8787`):
+Bot against a server on this machine (`CHATAO_URL` is required; there is no default):
 
 ```bash
 CHATAO_BOT_TOKEN=chtb_… npm start -w @chatao/openai-stream-bot-example

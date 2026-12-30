@@ -14,11 +14,21 @@ services:
       dockerfile: apps/server/Dockerfile
     ports:
       - "8787:8787"
+    # Every value the server needs is set explicitly here (or passed
+    # through from the shell/.env). The server has no defaults and
+    # fails fast naming anything missing.
     environment:
       HOST: 0.0.0.0
       PORT: "8787"
       CHATAO_DB: /data/chatao.sqlite
+      CHATAO_EXPORT_DIR: /data/exports
+      CHATAO_ATTACHMENTS_DIR: /data/attachments
       CHATAO_SEED: "0"
+      COOKIE_SECURE: "0"
+      COOKIE_SAMESITE: lax
+      # "*" reflects any Origin. Restrict to your client origin(s) if
+      # this stack is reachable beyond your own network.
+      CHATAO_CORS_ORIGINS: "*"
       CHATAO_ADMIN_USERNAME: ${CHATAO_ADMIN_USERNAME:-}
       CHATAO_ADMIN_PASSWORD: ${CHATAO_ADMIN_PASSWORD:-}
     volumes:

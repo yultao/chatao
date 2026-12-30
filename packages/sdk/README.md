@@ -35,7 +35,7 @@ export async function reply(turn) {
 }
 ```
 
-`startBot` reads `CHATAO_BOT_TOKEN` and `CHATAO_URL`, and optionally `CHATAO_ROOM_ID`. The WebSocket URL is derived from `CHATAO_URL`. Model name, base URL, API key, CLI path, timeout, and workdir stay in the bot process.
+`startBot` requires `CHATAO_BOT_TOKEN` and `CHATAO_URL` (or the `token` / `url` options) — there is no default server URL; missing values fail fast naming them. `CHATAO_ROOM_ID` is optional. The WebSocket URL is derived from `CHATAO_URL`. Model name, base URL, API key, CLI path, timeout, and workdir stay in the bot process.
 
 A special bot may add one `start()` in the bot-named file:
 

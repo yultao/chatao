@@ -1,7 +1,6 @@
 /**
- * Optional local-dev seed. Public default is off: a fresh server has no
- * users, rooms, bots, or flows until someone registers and uses the API.
- * Set CHATAO_SEED=1 to insert whatever is in seed/data/ (empty in this
+ * Optional local-dev seed. CHATAO_SEED must be set explicitly: "0"
+ * skips seeding, "1" inserts whatever is in seed/data/ (empty in this
  * tree). Insert-only: existing rows stay DB-owned.
  */
 import { createHash } from 'node:crypto';
@@ -19,9 +18,13 @@ function hashToken(token: string): string {
 }
 
 function shouldRunLocalDevSeed(): boolean {
-  const raw = process.env.CHATAO_SEED?.trim().toLowerCase();
-  if (raw === '1' || raw === 'true' || raw === 'on' || raw === 'yes') return true;
-  return false;
+  const raw = process.env.CHATAO_SEED?.trim();
+  if (raw === '1') return true;
+  if (raw === '0') return false;
+  throw new Error(
+    `CHATAO_SEED must be set explicitly to "0" or "1", got ${JSON.stringify(raw ?? '(unset)')}. ` +
+      'Set it in the environment (launch script / docker compose / .env). There is no default.',
+  );
 }
 
 function ensureUser(spec: {
@@ -144,7 +147,7 @@ function ensureMember(
 /** Seed local-dev rows when CHATAO_SEED=1. Public default skips. */
 export function seedLocalDev(): void {
   if (!shouldRunLocalDevSeed()) {
-    console.log('[chatao-server] local-dev seed skipped (CHATAO_SEED is off; register to start)');
+    console.log('[chatao-server] local-dev seed skipped (CHATAO_SEED=0)');
     return;
   }
 

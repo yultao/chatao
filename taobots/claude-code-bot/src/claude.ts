@@ -1,15 +1,14 @@
 /**
  * Claude bot reply. Standing duty comes from startBot or the server row.
  * CLI path, workdir, timeout, and tools stay in CLAUDE_*.
- * Unset ANTHROPIC_* names default to local Ollama (URL, token ollama,
- * empty API key, model qwen3) unless Claude Code already has a stored login.
- * A value in the environment overrides the default. .env is only for overrides.
+ * ANTHROPIC_* values are explicit configuration: nothing is defaulted.
+ * A live run needs a stored Claude Code login or an explicit env
+ * credential, else startup fails naming what to set.
  */
 import type { BotRuntimeIdentity } from '@chatao/protocol';
 import type { BotTurn } from '@chatao/sdk';
 import { getBotSession, upsertBotSession } from '@chatao/sdk';
 import {
-  applyClaudeEnvDefaults,
   createClaudeRunner,
   hasStoredClaudeLogin,
   resolveDangerouslySkipPermissions,
@@ -51,15 +50,16 @@ function claudeCredentialLabel(env: NodeJS.ProcessEnv): string {
 }
 
 /**
- * Startup line after Ollama defaults and stored-login detection.
- * Prints set/unset and the credential name. Never prints a key or token.
+ * Startup line from the explicit ANTHROPIC_* configuration and
+ * stored-login detection. Prints set/unset and the credential name.
+ * Never prints a key or token.
  */
 export function startupLogLine(
   botName: string,
   env: NodeJS.ProcessEnv = process.env,
 ): string {
   const storedLogin = hasStoredClaudeLogin(env);
-  const effective = applyClaudeEnvDefaults({ ...env });
+  const effective = { ...env };
   const storedLoginUsed =
     storedLogin &&
     !envValueSet(env, 'ANTHROPIC_API_KEY') &&

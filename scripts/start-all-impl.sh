@@ -2,9 +2,11 @@
 # Local bootstrap: one command from a fresh clone.
 # Creates repo-root .env from .env.example when it is missing, npm install,
 # build, then starts server + client. Does not start bots.
-# The server creates apps/server/data/chatao.sqlite. Seed is off unless
-# CHATAO_SEED=1. First start creates admin from CHATAO_ADMIN_USERNAME
-# and CHATAO_ADMIN_PASSWORD, or local default admin / 1234 when unset.
+# This script is the configuration layer: every value the server and
+# client need is set explicitly below (shell/.env values win). The code
+# has no defaults and fails fast naming anything missing. First start
+# (empty DB) creates the admin from CHATAO_ADMIN_USERNAME and
+# CHATAO_ADMIN_PASSWORD — required, there is no default admin account.
 # Later accounts use Register in the UI.
 # Ctrl-C stops the whole process group.
 #
@@ -16,10 +18,9 @@
 #   # or
 #   ./scripts/start-all.sh
 #
-# Env overrides:
-#   CHATAO_LOG_DIR  server/client logs (default: $HOME/.chatao/logs)
-#   CHATAO_URL    HTTP origin (default: http://127.0.0.1:8787)
-#   CHATAO_ENV_FILE — env file to load (default: $ROOT/.env; see .env.example)
+# Env overrides (values this script sets when unset are in the
+# "Explicit local configuration" block below):
+#   CHATAO_ENV_FILE — env file to load (this script: $ROOT/.env)
 #   SKIP_INSTALL=1  skip npm install
 #   SKIP_BUILD=1    skip npm run build
 set -euo pipefail
@@ -58,7 +59,7 @@ if [[ ! -f "$CHATAO_ENV_FILE" && "$CHATAO_ENV_FILE" == "$ROOT/.env" && -f "$ROOT
   cp "$ROOT/.env.example" "$CHATAO_ENV_FILE"
   log "created $CHATAO_ENV_FILE from .env.example"
 elif [[ ! -f "$CHATAO_ENV_FILE" ]]; then
-  log "no env file at $CHATAO_ENV_FILE — using built-in defaults"
+  log "no env file at $CHATAO_ENV_FILE"
 fi
 if [[ -f "$CHATAO_ENV_FILE" ]]; then
   while IFS= read -r _env_line || [[ -n "$_env_line" ]]; do
@@ -85,8 +86,34 @@ if [[ -f "$CHATAO_ENV_FILE" ]]; then
   printf '[bootstrap] loaded %s\n' "$CHATAO_ENV_FILE"
 fi
 
+# --- Explicit local configuration -------------------------------------
+# Every value below is set here, in the open. A value already set in
+# the shell or .env wins. Server/client code has no defaults: anything
+# not set here or there is a startup error naming the variable.
+HOST="${HOST:-0.0.0.0}"
+PORT="${PORT:-8787}"
+CHATAO_DB="${CHATAO_DB:-$ROOT/apps/server/data/chatao.sqlite}"
+CHATAO_EXPORT_DIR="${CHATAO_EXPORT_DIR:-$HOME/.chatao/exports}"
+CHATAO_ATTACHMENTS_DIR="${CHATAO_ATTACHMENTS_DIR:-$ROOT/apps/server/data/attachments}"
+CHATAO_SEED="${CHATAO_SEED:-0}"
+COOKIE_SECURE="${COOKIE_SECURE:-0}"
+COOKIE_SAMESITE="${COOKIE_SAMESITE:-lax}"
+CHATAO_CORS_ORIGINS="${CHATAO_CORS_ORIGINS:-*}"
 CHATAO_URL="${CHATAO_URL:-http://127.0.0.1:8787}"
+CHATAO_SERVER_URL="${CHATAO_SERVER_URL:-$CHATAO_URL}"
+CHATAO_CLIENT_HOST="${CHATAO_CLIENT_HOST:-127.0.0.1}"
+CHATAO_CLIENT_PORT="${CHATAO_CLIENT_PORT:-5173}"
 LOG_DIR="${CHATAO_LOG_DIR:-$HOME/.chatao/logs}"
+export HOST PORT CHATAO_DB CHATAO_EXPORT_DIR CHATAO_ATTACHMENTS_DIR \
+  CHATAO_SEED COOKIE_SECURE COOKIE_SAMESITE CHATAO_CORS_ORIGINS \
+  CHATAO_URL CHATAO_SERVER_URL CHATAO_CLIENT_HOST CHATAO_CLIENT_PORT
+
+# First start on an empty DB needs explicit admin credentials.
+if [[ ! -f "$CHATAO_DB" && ( -z "${CHATAO_ADMIN_USERNAME:-}" || -z "${CHATAO_ADMIN_PASSWORD:-}" ) ]]; then
+  printf '[bootstrap] no database at %s and CHATAO_ADMIN_USERNAME / CHATAO_ADMIN_PASSWORD are not set.\n' "$CHATAO_DB" >&2
+  printf '[bootstrap] Set both in %s (see .env.example). There is no default admin account.\n' "$CHATAO_ENV_FILE" >&2
+  exit 1
+fi
 PIDS=()
 
 cleanup() {
@@ -152,9 +179,8 @@ fi
 
 mkdir -p "$LOG_DIR"
 log "logs → $LOG_DIR"
-seed_db="${CHATAO_DB:-$ROOT/apps/server/data/chatao.sqlite}"
-mkdir -p "$(dirname "$seed_db")"
-log "sqlite → $seed_db (first start creates admin from CHATAO_ADMIN_USERNAME, or local default admin)"
+mkdir -p "$(dirname "$CHATAO_DB")"
+log "sqlite → $CHATAO_DB"
 
 start_bg server npm run dev:server
 wait_health
@@ -163,7 +189,7 @@ start_bg client npm run dev:client
 cat <<EOF
 
 [bootstrap] ready
-  UI:       http://127.0.0.1:5173  (sign in as CHATAO_ADMIN_USERNAME, or local default admin; later users register)
+  UI:       http://$CHATAO_CLIENT_HOST:$CHATAO_CLIENT_PORT  (sign in as CHATAO_ADMIN_USERNAME; later users register)
   API:      $CHATAO_URL
   Bots:     none started. Create a bot in the UI, copy the token, invite it, then run an example runtime.
   Logs:     $LOG_DIR/<server|client>.log

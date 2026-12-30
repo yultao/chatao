@@ -1,46 +1,60 @@
-import os from 'node:os';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { resolveMachineConfig } from './config-file.js';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+function requiredEnv(name: string): string {
+  const v = process.env[name]?.trim();
+  if (!v) {
+    throw new Error(
+      `missing required configuration: ${name}. ` +
+        'Set it in the environment (launch script / docker compose / .env). ' +
+        'There are no defaults.',
+    );
+  }
+  return v;
+}
 
-function parseCorsOrigins(raw: string | undefined): true | string[] {
-  const trimmed = raw?.trim();
-  if (!trimmed) return true; // reflect request Origin (local / open)
-  return trimmed
+/**
+ * CORS allowed origins: comma-separated list, or "*" to reflect any
+ * request Origin. Must be set explicitly — unset is a startup error,
+ * never silently open.
+ */
+function parseCorsOrigins(raw: string): true | string[] {
+  if (raw === '*') return true;
+  const origins = raw
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
+  if (origins.length === 0) {
+    throw new Error(
+      'CHATAO_CORS_ORIGINS must be "*" or a comma-separated list of origins',
+    );
+  }
+  return origins;
 }
 
-function parseSameSite(raw: string | undefined, cookieSecure: boolean): 'lax' | 'strict' | 'none' {
-  const v = raw?.trim().toLowerCase();
+function parseCookieSecure(raw: string): boolean {
+  if (raw === '1') return true;
+  if (raw === '0') return false;
+  throw new Error(`COOKIE_SECURE must be "0" or "1", got ${JSON.stringify(raw)}`);
+}
+
+function parseSameSite(raw: string): 'lax' | 'strict' | 'none' {
+  const v = raw.toLowerCase();
   if (v === 'none' || v === 'lax' || v === 'strict') return v;
-  // Cross-site Static Site → API needs SameSite=None + Secure when cookies matter.
-  // Client auth prefers Bearer (localStorage); cookies are best-effort.
-  return cookieSecure ? 'none' : 'lax';
+  throw new Error(
+    `COOKIE_SAMESITE must be "lax", "strict", or "none", got ${JSON.stringify(raw)}`,
+  );
 }
-
-const cookieSecure = process.env.COOKIE_SECURE === '1';
 
 /**
- * Non-secret machine settings: env > ~/.chatao/config.json > default.
+ * Non-secret machine settings: env > ~/.chatao/config.json, no defaults.
  * See config-file.ts. Secrets/endpoints/models stay in .env.
  */
-const machine = resolveMachineConfig({
-  defaults: {
-    exportDir: path.join(os.homedir(), '.chatao', 'exports'),
-    dbPath: path.resolve(__dirname, '../data/chatao.sqlite'),
-    port: 8787,
-    host: '0.0.0.0',
-  },
-});
+const machine = resolveMachineConfig({});
 
 export const config = {
   port: machine.port,
   host: machine.host,
-  /** SQLite file path. Env CHATAO_DB, config dbPath, default apps/server/data/chatao.sqlite */
+  /** SQLite file path. Env CHATAO_DB or config.json dbPath. Required. */
   dbPath: machine.dbPath,
   /** Config file consulted for machine settings (may not exist). */
   configFile: machine.configFile,
@@ -48,18 +62,20 @@ export const config = {
   sessionCookie: 'chatao_session',
   /** Session TTL in milliseconds (7 days). */
   sessionTtlMs: 7 * 24 * 60 * 60 * 1000,
-  /** Cookie secure flag (enable behind HTTPS). */
-  cookieSecure,
+  /** Cookie secure flag (enable behind HTTPS). Env COOKIE_SECURE=0|1. Required. */
+  cookieSecure: parseCookieSecure(requiredEnv('COOKIE_SECURE')),
   /**
-   * Cookie SameSite. Use `none` (+ Secure) for cross-site Static Site → API.
+   * Cookie SameSite. Env COOKIE_SAMESITE=lax|strict|none. Required.
+   * Use `none` (+ Secure) for cross-site Static Site → API.
    * Prefer Bearer `sessionToken` on the client for Render; cookies may be blocked.
    */
-  cookieSameSite: parseSameSite(process.env.COOKIE_SAMESITE, cookieSecure),
+  cookieSameSite: parseSameSite(requiredEnv('COOKIE_SAMESITE')),
   /**
-   * CORS allowed origins. Comma-separated list, e.g. `https://chatao-web.onrender.com`.
-   * Unset → reflect request Origin (`origin: true`).
+   * CORS allowed origins. Env CHATAO_CORS_ORIGINS. Required:
+   * "*" reflects any Origin; otherwise a comma-separated list,
+   * e.g. `https://chatao-web.onrender.com`.
    */
-  corsOrigins: parseCorsOrigins(process.env.CHATAO_CORS_ORIGINS),
+  corsOrigins: parseCorsOrigins(requiredEnv('CHATAO_CORS_ORIGINS')),
   /** Root folder for timeline Markdown exports. Folder inside = topic. */
   exportDir: machine.exportDir,
 } as const;

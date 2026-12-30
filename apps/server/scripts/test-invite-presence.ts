@@ -13,6 +13,15 @@ import type { WebSocket } from 'ws';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'chatao-invite-presence-'));
 process.env.CHATAO_DB = path.join(dir, 't.sqlite');
+// Explicit test configuration: server code has no defaults.
+process.env.HOST = '127.0.0.1';
+process.env.PORT = '0';
+process.env.CHATAO_EXPORT_DIR = path.join(dir, 'exports');
+process.env.CHATAO_ATTACHMENTS_DIR = path.join(dir, 'attachments');
+process.env.CHATAO_CORS_ORIGINS = '*';
+process.env.COOKIE_SECURE = '0';
+process.env.COOKIE_SAMESITE = 'lax';
+
 process.env.CHATAO_SEED = '0';
 
 const { initDb, closeDb } = await import('../src/db/index.ts');

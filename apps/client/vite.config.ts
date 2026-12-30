@@ -2,14 +2,27 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-const serverTarget = process.env.CHATAO_SERVER_URL ?? 'http://127.0.0.1:8787';
+// Dev-server configuration is explicit: scripts/start-all.sh sets these,
+// or set them in your shell. No defaults — `vite` (serve) fails fast
+// naming anything missing. `vite build` needs none of them.
+function requiredDevEnv(name: string): string {
+  const v = process.env[name]?.trim();
+  if (!v) {
+    throw new Error(
+      `missing required configuration: ${name}. ` +
+        'Set it in the environment (scripts/start-all.sh sets it for local dev). ' +
+        'There are no defaults.',
+    );
+  }
+  return v;
+}
 
 /** Theme tokens — keep in sync with `src/theme.ts` (primary + page background). */
 const THEME_COLOR = '#0c1219';
 const BACKGROUND_COLOR = '#dfe7ee';
 
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   plugins: [
     react(),
     VitePWA({
@@ -79,19 +92,22 @@ export default defineConfig({
       devOptions: { enabled: false },
     }),
   ],
-  server: {
-    host: '127.0.0.1',
-    port: Number(process.env.PORT ?? 5173),
-    proxy: {
-      '/api': {
-        target: serverTarget,
-        changeOrigin: true,
-      },
-      '/ws': {
-        target: serverTarget,
-        ws: true,
-        changeOrigin: true,
-      },
-    },
-  },
-});
+  server:
+    command === 'serve'
+      ? {
+          host: requiredDevEnv('CHATAO_CLIENT_HOST'),
+          port: Number(requiredDevEnv('CHATAO_CLIENT_PORT')),
+          proxy: {
+            '/api': {
+              target: requiredDevEnv('CHATAO_SERVER_URL'),
+              changeOrigin: true,
+            },
+            '/ws': {
+              target: requiredDevEnv('CHATAO_SERVER_URL'),
+              ws: true,
+              changeOrigin: true,
+            },
+          },
+        }
+      : undefined,
+}));

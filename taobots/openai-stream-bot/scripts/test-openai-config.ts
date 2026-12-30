@@ -1,41 +1,55 @@
 /**
- * OpenAI mock vs live selection. Run: npm run test:openai-config -w @chatao/openai-stream-bot-example
+ * OpenAI explicit config vs mock selection. No defaults: missing
+ * OPENAI_* values fail fast naming them.
+ * Run: npm run test:openai-config -w @chatao/openai-stream-bot-example
  */
 import assert from 'node:assert/strict';
-import {
-  DEFAULT_OPENAI_BASE_URL,
-  DEFAULT_OPENAI_MODEL,
-  createOpenAiStreamer,
-  resolveOpenAiConfig,
-} from '../src/stream.js';
+import { createOpenAiStreamer, resolveOpenAiConfig } from '../src/stream.js';
 import { startupLogLine } from '../src/openai.js';
 
-assert.deepEqual(resolveOpenAiConfig({}), {
-  baseURL: DEFAULT_OPENAI_BASE_URL,
-  model: DEFAULT_OPENAI_MODEL,
+const localOllama = {
+  OPENAI_BASE_URL: 'http://127.0.0.1:11434/v1',
+  OPENAI_MODEL: 'qwen3',
+  OPENAI_API_KEY: 'ollama',
+};
+
+// Nothing set: error naming all three required variables.
+assert.throws(
+  () => resolveOpenAiConfig({}),
+  (err: Error) =>
+    err.message.includes('OPENAI_BASE_URL') &&
+    err.message.includes('OPENAI_MODEL') &&
+    err.message.includes('OPENAI_API_KEY'),
+);
+
+// Partially set: error naming only what is missing.
+assert.throws(
+  () => resolveOpenAiConfig({ OPENAI_BASE_URL: localOllama.OPENAI_BASE_URL }),
+  (err: Error) =>
+    err.message.includes('OPENAI_MODEL') &&
+    err.message.includes('OPENAI_API_KEY') &&
+    !err.message.includes('OPENAI_BASE_URL,'),
+);
+
+// Explicit local Ollama config is live, exactly as set.
+assert.deepEqual(resolveOpenAiConfig(localOllama), {
+  apiKey: 'ollama',
+  baseURL: 'http://127.0.0.1:11434/v1',
+  model: 'qwen3',
   forceMock: false,
 });
-
 {
-  const live = createOpenAiStreamer({});
+  const live = createOpenAiStreamer(localOllama);
   assert.equal(live.mode, 'live');
-  assert.equal(live.model, DEFAULT_OPENAI_MODEL);
+  assert.equal(live.model, 'qwen3');
 }
 
-{
-  const live = createOpenAiStreamer({
-    OPENAI_BASE_URL: ` ${DEFAULT_OPENAI_BASE_URL}/ `,
-  });
-  assert.equal(live.mode, 'live');
-  assert.equal(live.model, DEFAULT_OPENAI_MODEL);
-}
-
+// Mock needs no OPENAI_* values.
 {
   const mock = createOpenAiStreamer({ OPENAI_MOCK: '1' });
   assert.equal(mock.mode, 'mock');
   assert.equal(mock.model, 'mock');
 }
-
 {
   const mock = createOpenAiStreamer({
     OPENAI_MOCK: 'true',
@@ -44,6 +58,7 @@ assert.deepEqual(resolveOpenAiConfig({}), {
   assert.equal(mock.mode, 'mock');
 }
 
+// Company endpoint with explicit key and model.
 {
   const live = createOpenAiStreamer({
     OPENAI_API_KEY: 'sk-test',
@@ -54,25 +69,9 @@ assert.deepEqual(resolveOpenAiConfig({}), {
   assert.equal(live.model, 'company-model');
 }
 
-assert.throws(
-  () =>
-    createOpenAiStreamer({
-      OPENAI_BASE_URL: 'https://api.example.com/v1',
-    }),
-  /OPENAI_API_KEY is required/,
-);
-
-assert.throws(
-  () =>
-    createOpenAiStreamer({
-      OPENAI_BASE_URL: 'http://localhost:11434/v1',
-    }),
-  /OPENAI_API_KEY is required/,
-);
-
 assert.equal(
-  startupLogLine('OpenAI Sample', {}),
-  '[openai-stream-bot] name="OpenAI Sample" type=model runtime="OpenAI-compatible" baseUrl="http://127.0.0.1:11434/v1" model="qwen3" credential=OPENAI_API_KEY unset',
+  startupLogLine('OpenAI Sample', localOllama),
+  '[openai-stream-bot] name="OpenAI Sample" type=model runtime="OpenAI-compatible" baseUrl="http://127.0.0.1:11434/v1" model="qwen3" credential=OPENAI_API_KEY set',
 );
 
 {
@@ -90,7 +89,7 @@ assert.equal(
 
 assert.equal(
   startupLogLine('OpenAI Sample', { OPENAI_MOCK: '1' }),
-  '[openai-stream-bot] name="OpenAI Sample" type=model runtime="OpenAI-compatible" baseUrl="http://127.0.0.1:11434/v1" model="mock" credential=OPENAI_API_KEY unset',
+  '[openai-stream-bot] name="OpenAI Sample" type=model runtime="OpenAI-compatible" baseUrl="mock" model="mock" credential=OPENAI_API_KEY unset',
 );
 
 console.log('ok');

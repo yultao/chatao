@@ -1,23 +1,18 @@
 /**
  * OpenAI-compatible chat completions stream + offline mock.
  *
- * Env:
+ * Env (all required for a live stream; there are no defaults):
  *   OPENAI_BASE_URL  — OpenAI-compatible API base URL
- *   OPENAI_API_KEY   — API key for that base URL
+ *   OPENAI_API_KEY   — API key for that base URL (local Ollama: set
+ *                      the placeholder your server accepts, e.g. ollama)
  *   OPENAI_MODEL     — model name
  *   OPENAI_MOCK=1    — force mock stream (offline; tests set this internally)
  *
- * Missing OPENAI_API_KEY still calls the local default Ollama URL.
- * The OpenAI client sends a placeholder key in that case.
- * A non-local OPENAI_BASE_URL with no key fails instead of mocking.
+ * Missing values fail fast naming the variable. Nothing is guessed:
+ * no default endpoint, no default model, no placeholder key.
  */
 import OpenAI from 'openai';
 
-/** Default OpenAI-compatible endpoint when OPENAI_BASE_URL is unset. */
-export const DEFAULT_OPENAI_BASE_URL = 'http://127.0.0.1:11434/v1';
-export const DEFAULT_OPENAI_MODEL = 'qwen3';
-/** Sent to the local default endpoint when OPENAI_API_KEY is unset. */
-export const LOCAL_OPENAI_PLACEHOLDER_KEY = 'ollama';
 
 export type StreamDelta = {
   /** Incremental token/text chunk (may be empty on control frames). */
@@ -34,25 +29,35 @@ export type CompletionStreamer = (input: {
 
 export function resolveOpenAiConfig(env: NodeJS.ProcessEnv = process.env): {
   apiKey?: string;
-  baseURL: string;
-  model: string;
+  baseURL?: string;
+  model?: string;
   forceMock: boolean;
 } {
-  const baseURL = env.OPENAI_BASE_URL?.trim() || DEFAULT_OPENAI_BASE_URL;
-  const model = env.OPENAI_MODEL?.trim() || DEFAULT_OPENAI_MODEL;
   const forceMock = env.OPENAI_MOCK === '1' || env.OPENAI_MOCK === 'true';
+  const baseURL = env.OPENAI_BASE_URL?.trim() || undefined;
+  const model = env.OPENAI_MODEL?.trim() || undefined;
   const apiKey = env.OPENAI_API_KEY?.trim() || undefined;
+
+  if (!forceMock) {
+    const missing: string[] = [];
+    if (!baseURL) missing.push('OPENAI_BASE_URL');
+    if (!model) missing.push('OPENAI_MODEL');
+    if (!apiKey) missing.push('OPENAI_API_KEY');
+    if (missing.length > 0) {
+      throw new Error(
+        `missing required configuration: ${missing.join(', ')}. ` +
+          'Set them in the environment (launch script / .env), or set ' +
+          'OPENAI_MOCK=1 for the offline mock stream. There are no defaults.',
+      );
+    }
+  }
 
   return {
     ...(apiKey ? { apiKey } : {}),
-    baseURL,
-    model,
+    ...(baseURL ? { baseURL } : {}),
+    ...(model ? { model } : {}),
     forceMock,
   };
-}
-
-function isLocalDefaultOpenAiBaseUrl(baseURL: string): boolean {
-  return baseURL.replace(/\/+$/, '') === DEFAULT_OPENAI_BASE_URL;
 }
 
 /** Word-ish mock stream for smoke / offline demos. */
@@ -84,17 +89,11 @@ export function createOpenAiStreamer(
     };
   }
 
-  if (!cfg.apiKey && !isLocalDefaultOpenAiBaseUrl(cfg.baseURL)) {
-    throw new Error(
-      `OPENAI_API_KEY is required for ${cfg.baseURL}. Set OPENAI_MOCK=1 to force the offline mock stream.`,
-    );
-  }
-
   const client = new OpenAI({
-    apiKey: cfg.apiKey ?? LOCAL_OPENAI_PLACEHOLDER_KEY,
-    baseURL: cfg.baseURL,
+    apiKey: cfg.apiKey!,
+    baseURL: cfg.baseURL!,
   });
-  const model = cfg.model;
+  const model = cfg.model!;
 
   return {
     mode: 'live',

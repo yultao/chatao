@@ -17,14 +17,15 @@
  *        only use in an isolated sandbox / trusted workdir)
  *   CLAUDE_MOCK=1                 — offline mock (no binary)
  *   ANTHROPIC_BASE_URL            — API endpoint the Claude CLI already reads
- *                                   (default: http://127.0.0.1:11434 when unset
- *                                   and Claude Code has no stored login)
  *   ANTHROPIC_API_KEY             — API key the Claude CLI already reads
- *                                   (default: empty when unset and no stored login)
  *   ANTHROPIC_AUTH_TOKEN          — bearer token the Claude CLI already reads
- *                                   (default: ollama when unset and no stored login)
  *   ANTHROPIC_MODEL               — model name the Claude CLI already reads
- *                                   (default: qwen3 when unset and no stored login)
+ *
+ * No ANTHROPIC_* defaults are filled in. A live runner requires either
+ * a stored Claude Code login or an explicit env credential
+ * (ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN / CLAUDE_CODE_OAUTH_TOKEN);
+ * otherwise startup fails naming what to set. For local Ollama, set
+ * the four ANTHROPIC_* values explicitly (see .env.example).
  *
  * Turns:
  *   First:  claude -p "<text>" --output-format json|stream-json [--verbose] [tool flags]
@@ -37,13 +38,6 @@ import { createHash } from 'node:crypto';
 import { accessSync, constants as fsConstants, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, isAbsolute, join, resolve as resolvePath } from 'node:path';
-
-/** Local Ollama Anthropic-compatible URL when ANTHROPIC_BASE_URL is unset. */
-export const DEFAULT_ANTHROPIC_BASE_URL = 'http://127.0.0.1:11434';
-/** Placeholder bearer token local Ollama accepts. */
-export const DEFAULT_ANTHROPIC_AUTH_TOKEN = 'ollama';
-/** Local model when ANTHROPIC_MODEL is unset and Claude Code has no stored login. */
-export const DEFAULT_ANTHROPIC_MODEL = 'qwen3';
 
 export type ClaudeOutputFormat = 'json' | 'stream-json';
 
@@ -136,13 +130,14 @@ function macKeychainHasLogin(env: NodeJS.ProcessEnv): boolean {
   if (result.status === 0 && result.stdout.trim()) return true;
   const detail = `${result.stderr ?? ''} ${result.stdout ?? ''}`;
   if (result.status === 44 || /could not be found/i.test(detail)) return false;
-  // Unreadable Keychain: keep a possible stored login instead of forcing Ollama.
+  // Unreadable Keychain: assume a stored login may exist; the CLI itself
+  // will fail loudly at spawn time if it cannot authenticate.
   return true;
 }
 
 /**
  * True when Claude Code already has a stored login on this machine.
- * A stored login must keep working with no .env; Ollama defaults must not replace it.
+ * A stored login is explicit configuration owned by Claude Code itself.
  */
 export function hasStoredClaudeLogin(
   env: NodeJS.ProcessEnv = process.env,
@@ -165,49 +160,40 @@ function hasEnvClaudeCredential(env: NodeJS.ProcessEnv): boolean {
 }
 
 /**
- * Fill unset ANTHROPIC_* names with local Ollama defaults.
- * A set env value wins. A stored Claude login or an env credential skips the defaults
- * so Claude Code keeps that login instead of local Ollama and qwen3.
+ * Fail fast when a live Claude run has no way to authenticate:
+ * neither a stored Claude Code login nor an explicit env credential.
+ * Nothing is filled in — no default endpoint, token, or model.
  */
-export function applyClaudeEnvDefaults(
-  env: NodeJS.ProcessEnv,
-): NodeJS.ProcessEnv {
-  const child = { ...env };
-  if (hasStoredClaudeLogin(child) || hasEnvClaudeCredential(child)) {
-    return child;
-  }
-  if (!envNameSet(child, 'ANTHROPIC_BASE_URL')) {
-    child.ANTHROPIC_BASE_URL = DEFAULT_ANTHROPIC_BASE_URL;
-  }
-  if (!envNameSet(child, 'ANTHROPIC_AUTH_TOKEN')) {
-    child.ANTHROPIC_AUTH_TOKEN = DEFAULT_ANTHROPIC_AUTH_TOKEN;
-  }
-  if (child.ANTHROPIC_API_KEY === undefined) {
-    child.ANTHROPIC_API_KEY = '';
-  }
-  if (!envNameSet(child, 'ANTHROPIC_MODEL')) {
-    child.ANTHROPIC_MODEL = DEFAULT_ANTHROPIC_MODEL;
-  }
-  return child;
+export function requireClaudeCredential(
+  env: NodeJS.ProcessEnv = process.env,
+): void {
+  if (hasStoredClaudeLogin(env) || hasEnvClaudeCredential(env)) return;
+  throw new Error(
+    'missing required configuration: no stored Claude Code login and none of ' +
+      'ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN / CLAUDE_CODE_OAUTH_TOKEN is set. ' +
+      'Set ANTHROPIC_BASE_URL, ANTHROPIC_AUTH_TOKEN (or ANTHROPIC_API_KEY), and ' +
+      'ANTHROPIC_MODEL explicitly in the environment (launch script / .env) — ' +
+      'for local Ollama see taobots/claude-code-bot/.env.example — or run ' +
+      '`claude` once to store a login. There are no defaults.',
+  );
 }
 
 /** Model name the Claude CLI already reads from ANTHROPIC_MODEL. */
 export function resolveClaudeModel(
   env: NodeJS.ProcessEnv = process.env,
 ): string | undefined {
-  const model = applyClaudeEnvDefaults(env).ANTHROPIC_MODEL?.trim();
+  const model = env.ANTHROPIC_MODEL?.trim();
   return model || undefined;
 }
 
 /**
- * Child process env for one Claude spawn.
- * Inherit the process env, then fill unset ANTHROPIC_* with local Ollama defaults
- * unless Claude Code already has a stored login or the environment already has a credential.
+ * Child process env for one Claude spawn: the inherited process env,
+ * exactly as configured. Nothing is added or defaulted.
  */
 export function buildClaudeChildEnv(
   env: NodeJS.ProcessEnv = process.env,
 ): NodeJS.ProcessEnv {
-  return applyClaudeEnvDefaults({ ...process.env, ...env });
+  return { ...process.env, ...env };
 }
 
 export function resolveClaudeWorkdir(env: NodeJS.ProcessEnv = process.env): string {
@@ -219,7 +205,12 @@ export function resolveClaudeTimeoutMs(env: NodeJS.ProcessEnv = process.env): nu
   const raw = env.CLAUDE_TIMEOUT_MS?.trim();
   if (!raw) return 600_000;
   const n = Number(raw);
-  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 600_000;
+  if (!Number.isFinite(n) || n <= 0) {
+    throw new Error(
+      `CLAUDE_TIMEOUT_MS must be a positive number of milliseconds, got ${JSON.stringify(raw)}`,
+    );
+  }
+  return Math.floor(n);
 }
 
 export function preferStreamJson(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -993,7 +984,17 @@ export function createClaudeRunner(
   const allowedTools = resolveAllowedTools(env);
   const dangerouslySkipPermissions = resolveDangerouslySkipPermissions(env);
   const model = resolveClaudeModel(env);
-  const mock = forceMock(env) || !isClaudeCliAvailable(bin);
+  const mock = forceMock(env);
+  if (!mock) {
+    if (!isClaudeCliAvailable(bin)) {
+      throw new Error(
+        `Claude Code CLI not available (CLAUDE_BIN=${JSON.stringify(bin)}). ` +
+          'Install `claude`, set CLAUDE_BIN to its path, or set CLAUDE_MOCK=1 ' +
+          'for the offline mock. The bot does not silently fall back to mock.',
+      );
+    }
+    requireClaudeCredential(env);
+  }
 
   if (mock) {
     return {

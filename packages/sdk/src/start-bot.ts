@@ -25,8 +25,6 @@ import {
   type MaterializedAttachment,
 } from './attachments.js';
 
-const DEFAULT_HTTP_URL = 'http://127.0.0.1:8787';
-
 export type BotProgressKind = 'thinking' | 'status' | 'tool_call';
 
 export interface BotTurn {
@@ -95,7 +93,10 @@ export interface StartBotInput {
   /** Special bots only. One fixed extra behavior. */
   start?: BotStart;
   token?: string;
-  /** HTTP origin of the Chatao server. WebSocket URL is derived from this. */
+  /**
+   * HTTP origin of the Chatao server. WebSocket URL is derived from this.
+   * Required here or via CHATAO_URL — there is no default.
+   */
   url?: string;
   httpUrl?: string;
   roomId?: string;
@@ -181,12 +182,17 @@ function requireToken(explicit?: string): string {
 }
 
 function resolveHttpUrl(explicitUrl?: string, explicitHttp?: string): string {
-  return (
+  const url =
     explicitHttp?.replace(/\/$/, '') ||
     explicitUrl?.replace(/\/$/, '') ||
-    process.env.CHATAO_URL?.replace(/\/$/, '') ||
-    DEFAULT_HTTP_URL
-  );
+    process.env.CHATAO_URL?.replace(/\/$/, '');
+  if (!url) {
+    throw new Error(
+      'CHATAO_URL is required (or pass url/httpUrl to startBot). ' +
+        'Set it in the environment (launch script / .env). There is no default.',
+    );
+  }
+  return url;
 }
 
 function resolveRoomIds(input: StartBotInput): string[] {

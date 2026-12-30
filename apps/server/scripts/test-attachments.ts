@@ -18,6 +18,15 @@ const dir = mkdtempSync(path.join(tmpdir(), 'chatao-attachments-'));
 const dbPath = path.join(dir, 't.sqlite');
 const attachmentsOverride = path.join(dir, 'files');
 process.env.CHATAO_DB = dbPath;
+// Explicit test configuration: server code has no defaults.
+process.env.HOST = '127.0.0.1';
+process.env.PORT = '0';
+process.env.CHATAO_EXPORT_DIR = path.join(dir, 'exports');
+process.env.CHATAO_ATTACHMENTS_DIR = path.join(dir, 'attachments');
+process.env.CHATAO_CORS_ORIGINS = '*';
+process.env.COOKIE_SECURE = '0';
+process.env.COOKIE_SAMESITE = 'lax';
+
 process.env.CHATAO_ATTACHMENTS_DIR = attachmentsOverride;
 process.env.CHATAO_SEED = '0';
 
@@ -33,10 +42,10 @@ const { attachWebSocketServer } = await import('../src/ws/server.ts');
 
 initDb();
 
-// Env override wins; without it files live beside the DB file.
+// CHATAO_ATTACHMENTS_DIR is required; there is no default location.
 assert.equal(attachmentsDir(), attachmentsOverride);
 delete process.env.CHATAO_ATTACHMENTS_DIR;
-assert.equal(attachmentsDir(), path.join(dir, 'attachments'));
+assert.throws(() => attachmentsDir(), /CHATAO_ATTACHMENTS_DIR/);
 process.env.CHATAO_ATTACHMENTS_DIR = attachmentsOverride;
 
 const owner = createUser({ username: 'owner', password: 'pw-owner' });

@@ -23,9 +23,11 @@ RUN npm run build -w @chatao/protocol && npm run build -w @chatao/server
 FROM node:22-bookworm-slim AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
-ENV HOST=0.0.0.0
-ENV PORT=8787
-ENV CHATAO_DB=/data/chatao.sqlite
+# No config defaults baked into the image: HOST, PORT, CHATAO_DB,
+# CHATAO_EXPORT_DIR, CHATAO_ATTACHMENTS_DIR, CHATAO_SEED, COOKIE_SECURE,
+# COOKIE_SAMESITE, CHATAO_CORS_ORIGINS (and CHATAO_ADMIN_* on an empty
+# DB) must be set by docker compose / the deployment environment.
+# The server fails fast naming anything missing.
 
 COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
