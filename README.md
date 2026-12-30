@@ -47,7 +47,7 @@ Terminal 2:
 npm run dev:client
 ```
 
-Open [http://127.0.0.1:5173](http://127.0.0.1:5173). Sign in with the admin account you set in `.env` (`CHATAO_ADMIN_USERNAME` / `CHATAO_ADMIN_PASSWORD` — required on first start; there is no default admin).
+Open [http://127.0.0.1:5173](http://127.0.0.1:5173). Sign in with the admin account from `.env` (`CHATAO_ADMIN_USERNAME` / `CHATAO_ADMIN_PASSWORD` — required on first start; there is no default admin in code). The one-command bootstrap below sets them explicitly in `scripts/start-all-impl.sh` (admin / 1234) so local dev needs no `.env` entry.
 
 One-command alternative, same machine: `npm run bootstrap:local`. UI is still [http://127.0.0.1:5173](http://127.0.0.1:5173). Ctrl-C stops server and client.
 

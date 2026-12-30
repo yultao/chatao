@@ -6,7 +6,8 @@
 # client need is set explicitly below (shell/.env values win). The code
 # has no defaults and fails fast naming anything missing. First start
 # (empty DB) creates the admin from CHATAO_ADMIN_USERNAME and
-# CHATAO_ADMIN_PASSWORD — required, there is no default admin account.
+# CHATAO_ADMIN_PASSWORD, set explicitly in the configuration block
+# below (admin / 1234 for local dev; shell/.env values win).
 # Later accounts use Register in the UI.
 # Ctrl-C stops the whole process group.
 #
@@ -103,12 +104,16 @@ CHATAO_URL="${CHATAO_URL:-http://127.0.0.1:8787}"
 CHATAO_SERVER_URL="${CHATAO_SERVER_URL:-$CHATAO_URL}"
 CHATAO_CLIENT_HOST="${CHATAO_CLIENT_HOST:-127.0.0.1}"
 CHATAO_CLIENT_PORT="${CHATAO_CLIENT_PORT:-5173}"
+CHATAO_ADMIN_USERNAME="${CHATAO_ADMIN_USERNAME:-admin}"
+CHATAO_ADMIN_PASSWORD="${CHATAO_ADMIN_PASSWORD:-1234}"
 LOG_DIR="${CHATAO_LOG_DIR:-$HOME/.chatao/logs}"
 export HOST PORT CHATAO_DB CHATAO_EXPORT_DIR CHATAO_ATTACHMENTS_DIR \
   CHATAO_SEED COOKIE_SECURE COOKIE_SAMESITE CHATAO_CORS_ORIGINS \
-  CHATAO_URL CHATAO_SERVER_URL CHATAO_CLIENT_HOST CHATAO_CLIENT_PORT
+  CHATAO_URL CHATAO_SERVER_URL CHATAO_CLIENT_HOST CHATAO_CLIENT_PORT \
+  CHATAO_ADMIN_USERNAME CHATAO_ADMIN_PASSWORD
 
-# First start on an empty DB needs explicit admin credentials.
+# First start on an empty DB needs admin credentials; the block above
+# sets them, so this only fires if they were explicitly emptied.
 if [[ ! -f "$CHATAO_DB" && ( -z "${CHATAO_ADMIN_USERNAME:-}" || -z "${CHATAO_ADMIN_PASSWORD:-}" ) ]]; then
   printf '[bootstrap] no database at %s and CHATAO_ADMIN_USERNAME / CHATAO_ADMIN_PASSWORD are not set.\n' "$CHATAO_DB" >&2
   printf '[bootstrap] Set both in %s (see .env.example). There is no default admin account.\n' "$CHATAO_ENV_FILE" >&2
