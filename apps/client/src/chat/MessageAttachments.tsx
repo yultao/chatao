@@ -40,9 +40,15 @@ export function MessageAttachments({ attachments }: { attachments: readonly Atta
               title={attachment.filename}
               sx={{
                 display: 'block',
+                // Stack is a flex column: without flex-start the img is
+                // stretched to the full message width, and maxHeight then
+                // distorts it in wide windows. Natural size, capped only.
+                alignSelf: 'flex-start',
+                width: 'auto',
                 maxWidth: '100%',
                 maxHeight: 480,
                 height: 'auto',
+                objectFit: 'contain',
                 borderRadius: plain ? 0 : 1,
               }}
             />
@@ -60,8 +66,12 @@ export function MessageAttachments({ attachments }: { attachments: readonly Atta
               playsInline
               sx={{
                 display: 'block',
+                alignSelf: 'flex-start',
+                width: 'auto',
                 maxWidth: '100%',
                 maxHeight: 480,
+                height: 'auto',
+                objectFit: 'contain',
                 borderRadius: plain ? 0 : 1,
                 bgcolor: 'black',
               }}

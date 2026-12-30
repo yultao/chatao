@@ -289,16 +289,26 @@ function mentionChipSx(kind: string) {
 
 const imageSx = {
   display: 'block',
+  // Natural size capped by the container: never stretched to fill the
+  // message width (flex parents stretch replaced elements by default),
+  // never upscaled past intrinsic pixels.
+  alignSelf: 'flex-start',
+  width: 'auto',
   maxWidth: '100%',
   height: 'auto',
+  objectFit: 'contain',
   borderRadius: 1,
   my: 0.5,
 } as const;
 
 const videoSx = {
   display: 'block',
+  alignSelf: 'flex-start',
+  width: 'auto',
   maxWidth: '100%',
   maxHeight: 480,
+  height: 'auto',
+  objectFit: 'contain',
   borderRadius: 1,
   my: 0.5,
   bgcolor: 'black',
@@ -457,8 +467,11 @@ const markdownSx = {
   },
   '& img': {
     display: 'block',
+    alignSelf: 'flex-start',
+    width: 'auto',
     maxWidth: '100%',
     height: 'auto',
+    objectFit: 'contain',
     borderRadius: 1,
     my: 0.5,
   },
