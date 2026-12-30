@@ -76,5 +76,26 @@ ensureBootstrapAdmin();
 assert.equal(userCount(), 2);
 assert.equal(getUserByUsername('admin'), undefined);
 
+// Fresh DB, username admin: login name stays admin, display name is
+// Admin from creation — no later UPDATE fixing it up.
+openFreshDb('admin.sqlite');
+process.env.CHATAO_ADMIN_USERNAME = 'admin';
+process.env.CHATAO_ADMIN_PASSWORD = 'admin-pass';
+ensureBootstrapAdmin();
+const admin = getUserByUsername('admin');
+assert.ok(admin);
+assert.equal(admin.username, 'admin');
+assert.equal(admin.display_name, 'Admin');
+assert.equal(admin.role, 'admin');
+
+// Existing users are left alone: a lowercase display name already in
+// the DB is not rewritten by bootstrap.
+openFreshDb('existing.sqlite');
+createUser({ username: 'admin', password: 'admin-pass', displayName: 'admin', role: 'admin' });
+ensureBootstrapAdmin();
+assert.equal(getUserByUsername('admin')?.display_name, 'admin');
+delete process.env.CHATAO_ADMIN_USERNAME;
+delete process.env.CHATAO_ADMIN_PASSWORD;
+
 closeDb();
 console.log('bootstrap admin ok');

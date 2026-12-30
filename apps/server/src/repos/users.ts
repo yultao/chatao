@@ -89,6 +89,18 @@ export function updateUserPassword(userId: string, newPassword: string): UserRow
   return getUserById(userId);
 }
 
+export function updateUserDisplayName(
+  userId: string,
+  displayName: string,
+): UserRow | undefined {
+  const existing = getUserById(userId);
+  if (!existing) return undefined;
+  getDb()
+    .prepare(`UPDATE users SET display_name = ? WHERE id = ?`)
+    .run(displayName.trim(), userId);
+  return getUserById(userId);
+}
+
 export function updateUserAvatar(userId: string, avatarUrl: string | null): UserRow | undefined {
   const existing = getUserById(userId);
   if (!existing) return undefined;

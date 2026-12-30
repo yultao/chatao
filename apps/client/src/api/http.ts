@@ -107,6 +107,7 @@ export const api = {
   },
 
   updateMe(input: {
+    displayName?: string;
     avatarUrl?: string | null;
     currentPassword?: string;
     newPassword?: string;

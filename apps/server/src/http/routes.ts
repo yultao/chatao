@@ -83,6 +83,7 @@ import {
   deleteSession,
   getUserByUsername,
   updateUserAvatar,
+  updateUserDisplayName,
   updateUserPassword,
   userToActor,
   type UserRow,
@@ -196,13 +197,31 @@ export function buildApiRouter(): Router {
   api.patch('/auth/me', requireUser, (req: AuthedRequest, res) => {
     const body = req.body ?? {};
     const hasAvatar = Object.prototype.hasOwnProperty.call(body, 'avatarUrl');
+    const hasDisplayName = Object.prototype.hasOwnProperty.call(body, 'displayName');
     const hasPassword =
       typeof body.currentPassword === 'string' || typeof body.newPassword === 'string';
 
-    if (!hasAvatar && !hasPassword) {
+    if (!hasAvatar && !hasDisplayName && !hasPassword) {
       res.status(400).json({
         error: 'invalid_payload',
-        message: 'Provide avatarUrl and/or currentPassword + newPassword',
+        message: 'Provide displayName, avatarUrl and/or currentPassword + newPassword',
+      });
+      return;
+    }
+
+    // Validate everything before applying anything, so a bad field
+    // cannot leave a half-applied profile update behind.
+    if (hasDisplayName && (typeof body.displayName !== 'string' || !body.displayName.trim())) {
+      res.status(400).json({
+        error: 'invalid_payload',
+        message: 'displayName must be a non-empty string',
+      });
+      return;
+    }
+    if (hasAvatar && body.avatarUrl !== null && typeof body.avatarUrl !== 'string') {
+      res.status(400).json({
+        error: 'invalid_payload',
+        message: 'avatarUrl must be a string or null',
       });
       return;
     }
@@ -242,15 +261,17 @@ export function buildApiRouter(): Router {
       user = updated;
     }
 
-    if (hasAvatar) {
-      const raw = body.avatarUrl;
-      if (raw !== null && typeof raw !== 'string') {
-        res.status(400).json({
-          error: 'invalid_payload',
-          message: 'avatarUrl must be a string or null',
-        });
+    if (hasDisplayName) {
+      const updated = updateUserDisplayName(user.id, body.displayName);
+      if (!updated) {
+        res.status(404).json({ error: 'not_found', message: 'User not found' });
         return;
       }
+      user = updated;
+    }
+
+    if (hasAvatar) {
+      const raw = body.avatarUrl;
       const updated = updateUserAvatar(user.id, raw);
       if (!updated) {
         res.status(404).json({ error: 'not_found', message: 'User not found' });

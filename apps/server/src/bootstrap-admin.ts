@@ -35,7 +35,8 @@ export function ensureBootstrapAdmin(): void {
   createUser({
     username,
     password,
-    displayName: username,
+    // Login name stays as configured (admin); display name is Admin.
+    displayName: username.toLowerCase() === 'admin' ? 'Admin' : username,
     role: 'admin',
   });
   console.log(`[chatao-server] created admin user ${username}`);

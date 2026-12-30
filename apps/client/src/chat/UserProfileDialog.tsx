@@ -43,6 +43,7 @@ export function UserProfileDialog({ open, user, onClose, onUpdated, onLogout }: 
   const { mode, setMode } = useColorScheme();
   const style = useAppearanceStyle();
   const plain = style === 'plain';
+  const [displayName, setDisplayName] = useState(user.displayName);
   const [avatarUrl, setAvatarUrl] = useState(user.avatarUrl ?? '');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -53,6 +54,7 @@ export function UserProfileDialog({ open, user, onClose, onUpdated, onLogout }: 
 
   useEffect(() => {
     if (!open) return;
+    setDisplayName(user.displayName);
     setAvatarUrl(user.avatarUrl ?? '');
     setCurrentPassword('');
     setNewPassword('');
@@ -68,10 +70,21 @@ export function UserProfileDialog({ open, user, onClose, onUpdated, onLogout }: 
     setOk(null);
     try {
       const patch: {
+        displayName?: string;
         avatarUrl?: string | null;
         currentPassword?: string;
         newPassword?: string;
       } = {};
+
+      const nextDisplayName = displayName.trim();
+      if (!nextDisplayName) {
+        setError('Display name must not be empty');
+        setBusy(false);
+        return;
+      }
+      if (nextDisplayName !== user.displayName) {
+        patch.displayName = nextDisplayName;
+      }
 
       const nextAvatar = avatarUrl.trim();
       const prevAvatar = user.avatarUrl ?? '';
@@ -110,13 +123,12 @@ export function UserProfileDialog({ open, user, onClose, onUpdated, onLogout }: 
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      setOk(
-        changingPassword && patch.avatarUrl !== undefined
-          ? 'Password and avatar updated'
-          : changingPassword
-            ? 'Password updated'
-            : 'Avatar updated',
-      );
+      const updatedParts = [
+        ...(patch.displayName !== undefined ? ['display name'] : []),
+        ...(patch.avatarUrl !== undefined ? ['avatar'] : []),
+        ...(changingPassword ? ['password'] : []),
+      ];
+      setOk(`Updated: ${updatedParts.join(', ')}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update profile');
     } finally {
@@ -140,7 +152,7 @@ export function UserProfileDialog({ open, user, onClose, onUpdated, onLogout }: 
               src={avatarUrl.trim() || undefined}
               sx={{ width: 56, height: 56, bgcolor: ink.humanAvatarBg, fontSize: 18 }}
             >
-              {initials(user.displayName || user.username)}
+              {initials(displayName || user.username)}
             </Avatar>
             )}
             <Stack spacing={0.25} sx={{ minWidth: 0 }}>
@@ -163,6 +175,25 @@ export function UserProfileDialog({ open, user, onClose, onUpdated, onLogout }: 
               </Typography>
             </Stack>
           </Stack>
+
+          <TextField
+            label="Username"
+            value={user.username}
+            fullWidth
+            size="small"
+            disabled
+            helperText="Login name — cannot be changed"
+          />
+
+          <TextField
+            label="Display name"
+            value={displayName}
+            onChange={(e) => setDisplayName(e.target.value)}
+            fullWidth
+            size="small"
+            disabled={busy}
+            helperText="Name shown in rooms"
+          />
 
           <TextField
             label="Avatar URL"
