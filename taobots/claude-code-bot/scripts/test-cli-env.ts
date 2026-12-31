@@ -4,11 +4,14 @@
  * Run: npm run test:cli-env -w @chatao/claude-code-bot-example
  */
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
+  buildClaudeArgs,
   buildClaudeChildEnv,
+  createClaudeRunner,
+  formatClaudeCliCommand,
   hasStoredClaudeLogin,
   requireClaudeCredential,
   resolveClaudeBin,
@@ -152,5 +155,113 @@ assert.equal(
   '[claude-code-bot] name="Claude Sample" type=model runtime="Claude Code" baseUrl="unset" model="unset" credential=unset storedLogin=used',
 );
 assert.equal(loginLog.includes('stored-login'), false);
+
+const sampleArgs = buildClaudeArgs(
+  { prompt: 'hello world', resumeSessionId: 'sess-1' },
+  {
+    outputFormat: 'stream-json',
+    verbose: true,
+    includePartialMessages: true,
+    model: 'qwen3',
+    allowedTools: ['Read', 'Bash'],
+  },
+);
+assert.equal(
+  formatClaudeCliCommand('/opt/claude', sampleArgs),
+  '/opt/claude -p "hello world" --output-format stream-json --verbose --include-partial-messages --model qwen3 -r sess-1 --allowedTools Read Bash',
+);
+assert.equal(
+  formatClaudeCliCommand('claude', ['-p', 'say "hi"', '--output-format', 'json']),
+  'claude -p "say \\"hi\\"" --output-format json',
+);
+
+function writeFakeClaude(dir: string, body: string): string {
+  const bin = join(dir, 'fake-claude');
+  writeFileSync(bin, `#!/usr/bin/env node\n${body}\n`);
+  chmodSync(bin, 0o755);
+  return bin;
+}
+
+async function collectCliLogs(
+  env: NodeJS.ProcessEnv,
+  prompt: string,
+): Promise<{ logs: string[]; text: string }> {
+  const logs: string[] = [];
+  const original = console.log;
+  console.log = (...args: unknown[]) => {
+    logs.push(args.map(String).join(' '));
+  };
+  try {
+    const runner = createClaudeRunner(env);
+    let text = '';
+    for await (const chunk of runner.run({ prompt })) {
+      if (chunk.done) text = chunk.text;
+    }
+    return { logs, text };
+  } finally {
+    console.log = original;
+  }
+}
+
+const fakeDir = isolatedHome();
+const jsonBin = writeFakeClaude(
+  fakeDir,
+  `process.stdout.write(JSON.stringify({ result: 'json-ok', session_id: 'sess-json' }));`,
+);
+const jsonEnv = {
+  ...noLoginEnv,
+  CLAUDE_BIN: jsonBin,
+  CLAUDE_WORKDIR: fakeDir,
+  ANTHROPIC_API_KEY: 'sk-secret-must-not-appear',
+  ANTHROPIC_AUTH_TOKEN: 'token-secret-must-not-appear',
+  CLAUDE_CODE_OAUTH_TOKEN: 'oauth-secret-must-not-appear',
+};
+const jsonRun = await collectCliLogs(jsonEnv, 'hello world');
+assert.equal(jsonRun.text, 'json-ok');
+assert.equal(jsonRun.logs.length, 1);
+assert.equal(
+  jsonRun.logs[0],
+  `[claude-code-bot] cli ${jsonBin} -p "hello world" --output-format json`,
+);
+assert.equal(jsonRun.logs[0]!.includes('sk-secret-must-not-appear'), false);
+assert.equal(jsonRun.logs[0]!.includes('token-secret-must-not-appear'), false);
+assert.equal(jsonRun.logs[0]!.includes('oauth-secret-must-not-appear'), false);
+
+const streamBin = writeFakeClaude(
+  fakeDir,
+  `process.stdout.write(JSON.stringify({ type: 'result', result: 'stream-ok', session_id: 'sess-stream' }) + '\\n');`,
+);
+const streamEnv = {
+  ...jsonEnv,
+  CLAUDE_BIN: streamBin,
+  CLAUDE_STREAM: '1',
+  ANTHROPIC_MODEL: 'qwen3',
+};
+const streamRun = await collectCliLogs(streamEnv, 'resume please');
+assert.equal(streamRun.text, 'stream-ok');
+assert.equal(streamRun.logs.length, 1);
+assert.equal(
+  streamRun.logs[0],
+  `[claude-code-bot] cli ${streamBin} -p "resume please" --output-format stream-json --verbose --include-partial-messages`,
+);
+assert.equal(streamRun.logs[0]!.includes('sk-secret-must-not-appear'), false);
+
+const mockLogs: string[] = [];
+const originalLog = console.log;
+console.log = (...args: unknown[]) => {
+  mockLogs.push(args.map(String).join(' '));
+};
+try {
+  const mockRunner = createClaudeRunner({ CLAUDE_MOCK: '1' });
+  for await (const chunk of mockRunner.run({ prompt: 'mock turn' })) {
+    if (chunk.done) break;
+  }
+} finally {
+  console.log = originalLog;
+}
+assert.equal(
+  mockLogs.some((line) => line.startsWith('[claude-code-bot] cli ')),
+  false,
+);
 
 console.log('ok');
