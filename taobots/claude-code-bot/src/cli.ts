@@ -276,6 +276,28 @@ export function resolveDangerouslySkipPermissions(
   return v === '1' || v === 'true' || v === 'yes';
 }
 
+/**
+ * Quote one argv token for a printed command line.
+ * Tokens with spaces or quotes stay one argument in the log.
+ */
+function formatCliToken(value: string): string {
+  if (value.length > 0 && !/[\s"'\\]/.test(value)) return value;
+  return JSON.stringify(value);
+}
+
+/**
+ * Full Claude Code CLI command line: executable plus every argument.
+ * Does not include the child environment, so API keys and tokens stay out.
+ */
+export function formatClaudeCliCommand(bin: string, args: readonly string[]): string {
+  return [bin, ...args].map(formatCliToken).join(' ');
+}
+
+/** Print the full CLI command on the bot terminal before the process starts. */
+export function logClaudeCliCommand(bin: string, args: readonly string[]): void {
+  console.log(`[claude-code-bot] cli ${formatClaudeCliCommand(bin, args)}`);
+}
+
 /** Build argv for a non-interactive Claude Code turn. */
 export function buildClaudeArgs(
   input: ClaudeTurnInput,
@@ -829,6 +851,7 @@ function spawnClaudeJson(opts: {
   env: NodeJS.ProcessEnv;
 }): Promise<{ stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
+    logClaudeCliCommand(opts.bin, opts.args);
     const child = spawn(opts.bin, opts.args, {
       cwd: opts.workdir,
       env: opts.env,
@@ -885,6 +908,7 @@ async function* spawnClaudeStreamJson(opts: {
   timeoutMs: number;
   env: NodeJS.ProcessEnv;
 }): AsyncIterable<ClaudeDelta> {
+  logClaudeCliCommand(opts.bin, opts.args);
   const child = spawn(opts.bin, opts.args, {
     cwd: opts.workdir,
     env: opts.env,
