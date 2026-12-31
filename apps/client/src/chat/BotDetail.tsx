@@ -275,7 +275,7 @@ export function BotDetail({
                 variant="body2"
                 sx={{ fontFamily: 'ui-monospace, monospace' }}
               >
-                Model: {runtime.model ?? ''}
+                Model: {bot.model ?? ''}
               </Typography>
             </Stack>
             {runtimeParams.length ? (
