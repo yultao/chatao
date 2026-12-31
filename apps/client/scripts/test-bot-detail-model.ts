@@ -1,5 +1,6 @@
 /**
  * Bot detail shows the database Model once and never prints `default`.
+ * Runtime shows type, base URL, and the model the bot reported.
  * Run: npx tsx apps/client/scripts/test-bot-detail-model.ts
  */
 import assert from 'node:assert/strict';
@@ -16,11 +17,15 @@ assert.match(src, /label="Model"/, 'Model field is present');
 assert.match(src, /value=\{model\}/, 'Model field binds bots.model');
 assert.doesNotMatch(src, /placeholder="default"/, 'empty Model stays empty');
 assert.doesNotMatch(src, /Empty = default/, 'helper text does not say default');
-assert.doesNotMatch(src, /reported model/, 'Runtime does not show a second model');
+assert.doesNotMatch(src, /reported model/, 'Runtime does not label a second reported model');
+assert.match(src, /Type: \{runtime\.implementation\}/, 'Runtime shows bot type');
+assert.match(src, /Base URL: \{runtime\.baseUrl \?\? ''\}/, 'Runtime shows base URL');
+assert.match(src, /Model: \{runtime\.model \?\? ''\}/, 'Runtime shows reported model');
+assert.doesNotMatch(src, /provider ·/, 'Runtime does not show a provider chip');
 assert.doesNotMatch(
   src,
-  /runtime\.model/,
-  'Runtime section does not read runtime.model',
+  /label=\{runtime\.implementation\}/,
+  'Runtime does not show a bare implementation chip',
 );
 assert.doesNotMatch(
   src,

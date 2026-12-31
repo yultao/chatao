@@ -14,10 +14,12 @@ export type ActorAutoAct = 'mention' | 'always';
  * room/server source of truth. Omit secrets, API keys, and local paths.
  */
 export interface BotRuntimeIdentity {
-  /** Implementation type, e.g. "claude-code" | "openai" | "echo" | "cursor-agent". */
+  /** Bot process type, e.g. "openai-bot" | "claude-bot" | "photao-bot". */
   implementation: string;
-  /** Model id/name when the runtime uses one. */
+  /** Model id/name the process uses, when it has one. */
   model?: string;
+  /** Base URL the process calls, when it has one. Not a secret. */
+  baseUrl?: string;
   /** Backend provider when relevant (e.g. "anthropic", "ollama", "openai"). */
   provider?: string;
   /**
@@ -58,7 +60,7 @@ export interface ActorRef {
   model?: string;
   /**
    * Bot-only: safe runtime identity from `bot.register`
-   * (implementation / model / provider / params). UI shows read-only.
+   * (implementation / model / baseUrl / provider / params). UI shows read-only.
    */
   runtime?: BotRuntimeIdentity;
 }

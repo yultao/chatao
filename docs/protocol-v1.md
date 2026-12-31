@@ -83,15 +83,15 @@ Human clients use a separate auth path (e.g. HTTP session / cookie then WS upgra
 ```json
 {
   "runtime": {
-    "implementation": "custom",
+    "implementation": "openai-bot",
+    "baseUrl": "http://127.0.0.1:11434/v1",
     "model": "optional",
-    "provider": "optional",
     "params": { "mode": "live" }
   }
 }
 ```
 
-`bot.register` accepts only optional runtime. Name, avatar, duty (`description`), capabilities, and reply policy (`autoAct`) are managed in the server database once the bot exists there — set by the owner HTTP API / client — and ignored if an old client still sends them. `bot.registered` echoes the server profile. After a successful register, the server re-fans `presence.changed` into rooms the bot already belongs to so peers refresh their local roster. `runtime` is bot-reported identity only (implementation / model / provider / safe params) — omit secrets, API keys, and local paths; the UI shows it read-only. A bot reads its own duty from `bot.registered` and uses that as the standing prompt. Peer rosters show name and capabilities only, not duty.
+`bot.register` accepts only optional runtime. Name, avatar, duty (`description`), capabilities, and reply policy (`autoAct`) are managed in the server database once the bot exists there — set by the owner HTTP API / client — and ignored if an old client still sends them. `bot.registered` echoes the server profile. After a successful register, the server re-fans `presence.changed` into rooms the bot already belongs to so peers refresh their local roster. `runtime` is bot-reported identity only (implementation / baseUrl / model / safe params) — omit secrets, API keys, and local paths; the UI shows type, base URL, and model read-only. Empty values stay empty. A bot reads its own duty from `bot.registered` and uses that as the standing prompt. Peer rosters show name and capabilities only, not duty.
 
 ### 3.3 Rooms
 
@@ -203,7 +203,7 @@ See §7 for the full auto-act scheme.
 | `description` | bot (optional) | Standing duty. Server column. The bot uses its own; peer rosters omit it. |
 | `capabilities` | bot (optional) | Free-form tags. Server column. |
 | `autoAct` | bot (optional) | Reply policy `mention` \| `always` (no bot-level `decide`). Server column. A room `autoActPolicy` can override it. |
-| `runtime` | bot (optional) | Safe runtime identity (`implementation`, `model`, `provider`, `params`). Process-reported on `bot.register`. |
+| `runtime` | bot (optional) | Safe runtime identity (`implementation`, `baseUrl`, `model`, `params`). Process-reported on `bot.register`. |
 
 Humans typically omit discovery fields. Duty, capabilities, and reply policy are edited on the server (owner HTTP). Runtime is process-reported and not a server setting.
 
