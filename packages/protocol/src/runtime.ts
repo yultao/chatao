@@ -21,6 +21,20 @@ function isSafeScalar(value: unknown): value is string | number | boolean {
   return false;
 }
 
+/** HTTP(S) endpoint the bot calls. Rejects credentials in the URL. */
+function isSafeRuntimeUrl(value: string): boolean {
+  if (!value || value.length > 200) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+  if (parsed.username || parsed.password) return false;
+  return true;
+}
+
 function isSafeKey(key: string): boolean {
   if (!key || key.length > 64) return false;
   if (SECRET_KEY.test(key) || PATH_KEY.test(key)) return false;
@@ -45,6 +59,9 @@ export function sanitizeBotRuntimeIdentity(
 
   if (typeof obj.model === 'string' && isSafeScalar(obj.model.trim())) {
     out.model = obj.model.trim();
+  }
+  if (typeof obj.baseUrl === 'string' && isSafeRuntimeUrl(obj.baseUrl.trim())) {
+    out.baseUrl = obj.baseUrl.trim();
   }
   if (typeof obj.provider === 'string' && isSafeScalar(obj.provider.trim())) {
     out.provider = obj.provider.trim();

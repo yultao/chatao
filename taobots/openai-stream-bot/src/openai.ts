@@ -40,11 +40,12 @@ export function startupLogLine(
 
 /** Runtime identity announced on register. Secrets and local paths stay out. */
 export function runtime(): BotRuntimeIdentity {
+  const cfg = resolveOpenAiConfig();
   const { mode, model } = streamer();
   return {
-    implementation: 'openai',
-    model,
-    provider: mode === 'mock' ? 'mock' : 'openai',
+    implementation: 'openai-bot',
+    ...(!cfg.forceMock && cfg.baseURL ? { baseUrl: cfg.baseURL } : {}),
+    ...(model && model !== 'mock' ? { model } : {}),
     params: { mode },
   };
 }

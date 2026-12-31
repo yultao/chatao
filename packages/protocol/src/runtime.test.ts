@@ -4,17 +4,49 @@ import { sanitizeBotRuntimeIdentity } from './runtime.js';
 
 test('sanitizeBotRuntimeIdentity keeps safe fields', () => {
   const out = sanitizeBotRuntimeIdentity({
-    implementation: 'openai',
+    implementation: 'openai-bot',
     model: 'qwen3',
+    baseUrl: 'http://127.0.0.1:11434/v1',
     provider: 'ollama',
     params: { mode: 'live', stream: true, timeoutMs: 120000 },
   });
   assert.deepEqual(out, {
-    implementation: 'openai',
+    implementation: 'openai-bot',
     model: 'qwen3',
+    baseUrl: 'http://127.0.0.1:11434/v1',
     provider: 'ollama',
     params: { mode: 'live', stream: true, timeoutMs: 120000 },
   });
+});
+
+test('sanitizeBotRuntimeIdentity keeps Claude Ollama base URL', () => {
+  const out = sanitizeBotRuntimeIdentity({
+    implementation: 'claude-bot',
+    baseUrl: 'http://127.0.0.1:11434',
+    model: 'qwen3',
+  });
+  assert.deepEqual(out, {
+    implementation: 'claude-bot',
+    baseUrl: 'http://127.0.0.1:11434',
+    model: 'qwen3',
+  });
+});
+
+test('sanitizeBotRuntimeIdentity drops unsafe base URLs', () => {
+  assert.deepEqual(
+    sanitizeBotRuntimeIdentity({
+      implementation: 'openai-bot',
+      baseUrl: 'http://user:secret@127.0.0.1:11434/v1',
+    }),
+    { implementation: 'openai-bot' },
+  );
+  assert.deepEqual(
+    sanitizeBotRuntimeIdentity({
+      implementation: 'openai-bot',
+      baseUrl: '/v1',
+    }),
+    { implementation: 'openai-bot' },
+  );
 });
 
 test('sanitizeBotRuntimeIdentity strips secrets and paths', () => {

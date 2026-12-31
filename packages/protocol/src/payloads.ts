@@ -50,7 +50,7 @@ export interface BotRegisterPayload {
   /** Deprecated and ignored, like `name`. */
   avatarUrl?: string;
   /**
-   * Safe runtime identity (implementation / model / provider / params).
+   * Safe runtime identity (implementation / baseUrl / model / provider / params).
    * Bot-side report only — omit secrets, API keys, and local paths.
    * This is the only field register writes.
    */

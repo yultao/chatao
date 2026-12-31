@@ -89,7 +89,7 @@ export interface ChataoBotConfig {
   botName?: string;
   /**
    * Safe runtime identity announced on `bot.register` (implementation / model /
-   * provider / params). Bot-side report only — omit secrets and local paths.
+   * baseUrl / provider / params). Bot-side report only — omit secrets and local paths.
    * Role, duty, capabilities, and reply policy are read from the server row
    * after connect. They are not sent on register.
    */
@@ -777,6 +777,24 @@ export class ChataoBot {
       }),
     );
     await registered;
+
+    // Database Model is the turn model when set. Report that value so
+    // the detail page shows the model the next turn actually uses.
+    const serverModel = this.serverModel;
+    if (
+      this.config.runtime &&
+      serverModel &&
+      this.config.runtime.model !== serverModel
+    ) {
+      this.config.runtime = { ...this.config.runtime, model: serverModel };
+      const registeredAgain = this.waitForRegistered();
+      this.send(
+        makeEnvelope(MessageTypes.BotRegister, {
+          runtime: this.config.runtime,
+        }),
+      );
+      await registeredAgain;
+    }
 
     if (this.config.autoJoinMemberships) {
       await this.refreshMembershipRooms();

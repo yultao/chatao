@@ -258,11 +258,25 @@ export function BotDetail({
         </Typography>
         {runtime?.implementation ? (
           <Stack spacing={0.75} sx={{ mt: 0.75 }}>
-            <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
-              <Chip size="small" label={runtime.implementation} variant="outlined" />
-              {runtime.provider ? (
-                <Chip size="small" label={`provider · ${runtime.provider}`} variant="outlined" />
-              ) : null}
+            <Stack spacing={0.25}>
+              <Typography
+                variant="body2"
+                sx={{ fontFamily: 'ui-monospace, monospace' }}
+              >
+                Type: {runtime.implementation}
+              </Typography>
+              <Typography
+                variant="body2"
+                sx={{ fontFamily: 'ui-monospace, monospace' }}
+              >
+                Base URL: {runtime.baseUrl ?? ''}
+              </Typography>
+              <Typography
+                variant="body2"
+                sx={{ fontFamily: 'ui-monospace, monospace' }}
+              >
+                Model: {runtime.model ?? ''}
+              </Typography>
             </Stack>
             {runtimeParams.length ? (
               <Stack spacing={0.25}>

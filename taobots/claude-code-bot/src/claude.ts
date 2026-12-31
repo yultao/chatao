@@ -81,8 +81,10 @@ export function startupLogLine(
 /** Runtime identity announced on register. Secrets and local paths stay out. */
 export function runtime(): BotRuntimeIdentity {
   const active = runner();
+  const baseUrl = process.env.ANTHROPIC_BASE_URL?.trim();
   return {
-    implementation: 'claude-code',
+    implementation: 'claude-bot',
+    ...(baseUrl ? { baseUrl } : {}),
     ...(active.model ? { model: active.model } : {}),
     params: { mode: active.mode, stream: active.stream },
   };
