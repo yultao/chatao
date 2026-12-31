@@ -195,8 +195,7 @@ export function BotDetail({
             label="Model"
             value={model}
             onChange={(e) => setModel(e.target.value)}
-            placeholder="default"
-            helperText="Configured model for this bot. Empty = default."
+            helperText="Configured model for this bot."
             disabled={fieldDisabled}
           />
           <FormControl size="small" fullWidth disabled={fieldDisabled}>
@@ -264,11 +263,6 @@ export function BotDetail({
               {runtime.provider ? (
                 <Chip size="small" label={`provider · ${runtime.provider}`} variant="outlined" />
               ) : null}
-              <Chip
-                size="small"
-                label={`reported model · ${runtime.model ?? 'default'}`}
-                variant="outlined"
-              />
             </Stack>
             {runtimeParams.length ? (
               <Stack spacing={0.25}>
